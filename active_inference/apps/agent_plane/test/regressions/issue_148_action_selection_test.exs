@@ -17,9 +17,14 @@ defmodule AgentPlane.Regressions.Issue148Test do
     BundleBuilder.for_maze(
       Keyword.merge(
         [
-          width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
+          width: 3,
+          height: 3,
+          start_idx: 0,
+          goal_idx: 8,
+          walls: [],
           blanket: %{action_vocabulary: [:move_north, :move_south]},
-          horizon: 2, policy_depth: 2
+          horizon: 2,
+          policy_depth: 2
         ],
         opts
       )
