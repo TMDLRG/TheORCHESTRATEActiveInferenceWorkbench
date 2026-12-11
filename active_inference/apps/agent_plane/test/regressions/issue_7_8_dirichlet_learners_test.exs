@@ -14,17 +14,30 @@ defmodule AgentPlane.Regressions.Issue78Test do
   @moduletag issue: [7, 8]
 
   defp agent(learning?) do
-    bundle = Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, learning?)
+    bundle =
+      Meadow.simple(width: 4, height: 4, preferred_token: :t1)
+      |> Map.put(:learning_enabled, learning?)
+
     ActiveInferenceAgent.fresh("dir-78", bundle, Blanket.meadow_default())
   end
 
-  defp put_state(agent, kv), do: Enum.reduce(kv, agent, fn {k, v}, a -> put_in(a, [Access.key!(:state), Access.key!(k)], v) end)
+  defp put_state(agent, kv),
+    do:
+      Enum.reduce(kv, agent, fn {k, v}, a ->
+        put_in(a, [Access.key!(:state), Access.key!(k)], v)
+      end)
 
   defp onehot(n, i), do: for(j <- 0..(n - 1), do: if(j == i, do: 1.0, else: 0.0))
 
   test "A: disabled learning is a no-op (no counts, A untouched)" do
     ag = agent(false)
-    {ag2, _} = ActiveInferenceAgent.cmd(ag, {DirichletUpdateA, %{prior_concentration: 1.0, learning_rate: 1.0}})
+
+    {ag2, _} =
+      ActiveInferenceAgent.cmd(
+        ag,
+        {DirichletUpdateA, %{prior_concentration: 1.0, learning_rate: 1.0}}
+      )
+
     assert ag2.state.bundle.a == ag.state.bundle.a
     refute Map.has_key?(ag2.state.bundle, :dirichlet_a_counts)
   end
@@ -37,7 +50,12 @@ defmodule AgentPlane.Regressions.Issue78Test do
     ag =
       put_state(ag, obs_history: [onehot(n_obs, 7)], marginal_state_belief: onehot(n_states, 3))
 
-    {ag2, _} = ActiveInferenceAgent.cmd(ag, {DirichletUpdateA, %{prior_concentration: 1.0, learning_rate: 1.0}})
+    {ag2, _} =
+      ActiveInferenceAgent.cmd(
+        ag,
+        {DirichletUpdateA, %{prior_concentration: 1.0, learning_rate: 1.0}}
+      )
+
     old = ag.state.bundle.a
     new = ag2.state.bundle.a
 
@@ -88,7 +106,13 @@ defmodule AgentPlane.Regressions.Issue78Test do
     ag = agent(false)
     n = length(ag.state.bundle.d)
     t0 = put_state(ag, marginal_state_belief: onehot(n, 2), last_action: :move_east)
-    {t0, _} = ActiveInferenceAgent.cmd(t0, {DirichletUpdateB, %{prior_concentration: 1.0, learning_rate: 1.0}})
+
+    {t0, _} =
+      ActiveInferenceAgent.cmd(
+        t0,
+        {DirichletUpdateB, %{prior_concentration: 1.0, learning_rate: 1.0}}
+      )
+
     assert t0.state.bundle == ag.state.bundle
   end
 end

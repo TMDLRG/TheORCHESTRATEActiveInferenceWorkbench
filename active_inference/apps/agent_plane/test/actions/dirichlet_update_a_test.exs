@@ -23,7 +23,9 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
   alias SharedContracts.Blanket
 
   defp fresh_agent_with_obs(marginal) do
-    bundle = Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true)
+    bundle =
+      Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true)
+
     blanket = Blanket.meadow_default()
     agent = ActiveInferenceAgent.fresh("dir-a-test", bundle, blanket)
     n_obs = length(bundle.a)
@@ -98,7 +100,8 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
       # Empty marginal → uniform fallback. This is the documented behaviour
       # for an agent that hasn't run Plan yet.
       agent =
-        (Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true))
+        Meadow.simple(width: 4, height: 4, preferred_token: :t1)
+        |> Map.put(:learning_enabled, true)
         |> then(fn b ->
           ActiveInferenceAgent.fresh("dir-a-empty", b, Blanket.meadow_default())
         end)

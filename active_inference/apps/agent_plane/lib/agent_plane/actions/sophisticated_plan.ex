@@ -63,8 +63,14 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
           1,
           params.horizon,
           n_states * max(params.beam_width, 1)
-        )      else
-        AgentPlane.BundleBuilder.check_model_budget!(actions, params.horizon, params.horizon, n_states)
+        )
+      else
+        AgentPlane.BundleBuilder.check_model_budget!(
+          actions,
+          params.horizon,
+          params.horizon,
+          n_states
+        )
       end
     rescue
       e in ArgumentError ->

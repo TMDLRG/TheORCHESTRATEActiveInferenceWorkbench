@@ -36,8 +36,14 @@ defmodule AgentPlane.Regressions.Issue91Test do
       :timer.tc(fn ->
         assert_raise ArgumentError, fn ->
           BundleBuilder.for_maze(
-            width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
-            blanket: %{action_vocabulary: big}, horizon: 7, policy_depth: 7
+            width: 3,
+            height: 3,
+            start_idx: 0,
+            goal_idx: 8,
+            walls: [],
+            blanket: %{action_vocabulary: big},
+            horizon: 7,
+            policy_depth: 7
           )
         end
       end)
@@ -48,13 +54,23 @@ defmodule AgentPlane.Regressions.Issue91Test do
   test "SophisticatedPlan refuses an oversized horizon with a structured error" do
     bundle =
       BundleBuilder.for_maze(
-        width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
-        blanket: %{action_vocabulary: @four}, horizon: 1, policy_depth: 1
+        width: 3,
+        height: 3,
+        start_idx: 0,
+        goal_idx: 8,
+        walls: [],
+        blanket: %{action_vocabulary: @four},
+        horizon: 1,
+        policy_depth: 1
       )
 
     state = %{
-      bundle: bundle, beliefs: %{}, obs_history: [], marginal_state_belief: bundle.d,
-      last_action: nil, t: -1
+      bundle: bundle,
+      beliefs: %{},
+      obs_history: [],
+      marginal_state_belief: bundle.d,
+      last_action: nil,
+      t: -1
     }
 
     assert {:error, %Jido.Error.ValidationError{}} =

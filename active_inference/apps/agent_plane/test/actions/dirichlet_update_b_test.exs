@@ -24,7 +24,9 @@ defmodule AgentPlane.Actions.DirichletUpdateBTest do
   alias SharedContracts.Blanket
 
   defp fresh_agent(marginal, last_action) do
-    bundle = Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true)
+    bundle =
+      Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true)
+
     blanket = Blanket.meadow_default()
     agent = ActiveInferenceAgent.fresh("dir-b-test", bundle, blanket)
 
