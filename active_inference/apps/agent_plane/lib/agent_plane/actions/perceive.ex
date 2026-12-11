@@ -38,19 +38,25 @@ defmodule AgentPlane.Actions.Perceive do
     # expected log E[ln A] (not ln of the mean) so this sweep stays on the
     # same generative model the planner's choose_action uses. `nil` for a
     # fixed likelihood ⇒ sweep logs `bundle.a` as before.
-    ln_a = DiscreteTime.inference_log_a(state.bundle)
+    #
+    # Issue #10: Perceive must infer under the SAME model Plan does, so fold
+    # the sensory/transition precision (gamma_a/gamma_b) into A and B here too
+    # and iterate to the shared tolerance (n_iters is only a cap).
+    model = DiscreteTime.apply_precision(state.bundle)
+    ln_a = DiscreteTime.inference_log_a(model)
 
     updated_beliefs =
       Context.with_agent_context(state, fn ->
         DiscreteTime.sweep_state_beliefs(
           ensure_beliefs_initialised(state),
-          state.bundle.policies,
-          state.bundle.b,
-          state.bundle.a,
+          model.policies,
+          model.b,
+          model.a,
           new_history,
-          state.bundle.d,
+          model.d,
           n_iters,
-          ln_a: ln_a
+          ln_a: ln_a,
+          tol: DiscreteTime.inference_tol()
         )
       end)
 

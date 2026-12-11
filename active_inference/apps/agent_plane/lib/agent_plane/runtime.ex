@@ -130,9 +130,17 @@ defmodule AgentPlane.Runtime do
   def state(ref), do: AgentServer.state(resolve_ref(ref))
 
   defp current_state(ref) do
-    case AgentServer.state(resolve_ref(ref)) do
-      {:ok, state} -> {:ok, state}
-      _ -> :error
+    try do
+      case AgentServer.state(resolve_ref(ref)) do
+        {:ok, state} -> {:ok, state}
+        _ -> :error
+      end
+    catch
+      # A dead-but-still-registered agent (the termination/deregistration
+      # race) makes AgentServer.state's GenServer.call exit with :noproc.
+      # Treat any exit as "state unavailable" so stop_agent/1 falls back to
+      # minimal provenance instead of crashing the caller.
+      :exit, _ -> :error
     end
   end
 
