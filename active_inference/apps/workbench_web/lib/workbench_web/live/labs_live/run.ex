@@ -162,6 +162,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
       when not is_nil(pid) do
     Episode.stop(pid)
 
+    if is_binary(socket.assigns[:session_id]),
+      do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
+
     {:noreply,
      assign(socket,
        episode_pid: nil,
@@ -272,6 +275,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
         planner_params: planner_params,
         extra_actions: extra_actions
       )
+
+    # Issue #87: the creator owns the run (chip + /studio/run/:id); released on stop.
+    :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
 
     if connected?(socket), do: Bus.subscribe_agent(agent_id)
 

@@ -89,6 +89,7 @@ defmodule WorkbenchWeb.StudioController do
              recipe_slug: slug,
              name: "cookbook: #{slug}"
            ),
+         :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, conn.assigns[:owner_id]),
          {:ok, _ep_pid, session_id} <-
            Episode.attach(
              agent_id: agent_id,

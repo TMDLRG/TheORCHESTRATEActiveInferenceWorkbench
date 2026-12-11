@@ -28,7 +28,13 @@ defmodule WorkbenchWeb.StudioLive.New do
   @impl true
   def mount(params, _session, socket) do
     default_recipe = params["recipe"]
-    default_agent = params["agent"]
+    owner_id = socket.assigns[:owner_id]
+
+    # Issue #145: a client-chosen ?agent= is honoured only for agents this
+    # browser owns; the picker lists only owned agents too.
+    default_agent =
+      if WorkbenchWeb.RunOwners.agent_owner?(params["agent"], owner_id),
+        do: params["agent"]
 
     default_world =
       case params["world"] do
@@ -45,7 +51,11 @@ defmodule WorkbenchWeb.StudioLive.New do
 
     specs = AgentRegistry.list_specs()
     mazes = Worlds.all()
-    agents = Instances.list(states: [:live, :stopped])
+    mine = MapSet.new(WorkbenchWeb.RunOwners.agent_ids_for(owner_id))
+
+    agents =
+      Enum.filter(Instances.list(states: [:live, :stopped]), &MapSet.member?(mine, &1.agent_id))
+
     recipes = Loader.list()
 
     # If the URL names an agent, switch to the :attach flow and preselect.
@@ -152,6 +162,11 @@ defmodule WorkbenchWeb.StudioLive.New do
       is_nil(wid) ->
         {:noreply, assign(socket, error: "Pick a world.")}
 
+      # Issue #145: attaching drives (and Stop/Archive/Trash then act on) the
+      # agent, so it must belong to this browser.
+      not WorkbenchWeb.RunOwners.agent_owner?(aid, socket.assigns[:owner_id]) ->
+        {:noreply, assign(socket, error: "Selected agent is not registered.")}
+
       true ->
         try do
           case Episode.attach(agent_id: aid, world_id: wid, max_steps: 36) do
@@ -245,6 +260,7 @@ defmodule WorkbenchWeb.StudioLive.New do
                    },
                    lifecycle_opts
                  ),
+               :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id]),
                {:ok, _ep_pid, session_id} <-
                  Episode.attach(
                    agent_id: agent_id,

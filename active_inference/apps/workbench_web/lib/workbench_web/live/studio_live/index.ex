@@ -24,11 +24,15 @@ defmodule WorkbenchWeb.StudioLive.Index do
      )}
   end
 
+  # Issue #86: a browser only sees the agents it created.
   defp assign_all(socket, extra) do
-    live = Instances.list(state: :live)
-    stopped = Instances.list(state: :stopped)
-    archived = Instances.list(state: :archived)
-    trashed = Instances.list(states: [:trashed])
+    mine = MapSet.new(WorkbenchWeb.RunOwners.agent_ids_for(socket.assigns[:owner_id]))
+    owned = fn list -> Enum.filter(list, &MapSet.member?(mine, &1.agent_id)) end
+
+    live = owned.(Instances.list(state: :live))
+    stopped = owned.(Instances.list(state: :stopped))
+    archived = owned.(Instances.list(state: :archived))
+    trashed = owned.(Instances.list(states: [:trashed]))
 
     socket
     |> assign(extra)
