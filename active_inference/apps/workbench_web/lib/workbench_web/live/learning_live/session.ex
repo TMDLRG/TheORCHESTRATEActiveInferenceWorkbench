@@ -61,10 +61,18 @@ defmodule WorkbenchWeb.LearningLive.Session do
 
   @impl true
   def handle_event("quiz_answer", %{"q" => qidx, "choice" => cidx}, socket) do
-    qidx = String.to_integer(qidx)
-    cidx = String.to_integer(cidx)
-    state = Map.put(socket.assigns.quiz_state, qidx, cidx)
-    {:noreply, assign(socket, quiz_state: state, show_quiz_feedback: true)}
+    # Issue #55: q/choice are client-supplied. Only accept indices that exist in
+    # this session's quiz, so quiz_state is bounded by the quiz size.
+    quiz = socket.assigns.session.quiz
+
+    with {:ok, qidx} <- WorkbenchWeb.Params.int_in_range(qidx, 0, length(quiz) - 1),
+         q = Enum.at(quiz, qidx),
+         {:ok, cidx} <- WorkbenchWeb.Params.int_in_range(cidx, 0, length(q.choices) - 1) do
+      state = Map.put(socket.assigns.quiz_state, qidx, cidx)
+      {:noreply, assign(socket, quiz_state: state, show_quiz_feedback: true)}
+    else
+      _ -> {:noreply, socket}
+    end
   end
 
   @impl true
@@ -111,6 +119,9 @@ defmodule WorkbenchWeb.LearningLive.Session do
      |> push_event("suite_chip_update", %{label: WorkbenchWeb.LearningCatalog.path_label(path)})
      |> assign(learning_path: path)}
   end
+
+  # Malformed/unknown client events must never crash the view (issue #55).
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do
@@ -365,7 +376,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
     """
   end
 
-  defp path_narration(s, path) when is_binary(path), do: path_narration(s, String.to_atom(path))
+  defp path_narration(s, path) when is_binary(path), do: path_narration(s, WorkbenchWeb.SafeAtom.path(path))
 
   defp path_narration(s, path) do
     Map.get(s.path_text, path) || s.path_text.real

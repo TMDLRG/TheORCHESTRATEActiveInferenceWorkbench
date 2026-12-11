@@ -112,8 +112,10 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
     {:noreply,
      assign(socket,
-       horizon: params |> Map.get("horizon", "3") |> to_int(3),
-       policy_depth: params |> Map.get("policy_depth", "3") |> to_int(3),
+       # Server-side bounds (issue #42): the HTML max is advisory only.
+       horizon: params |> Map.get("horizon", "3") |> WorkbenchWeb.Params.clamp_int(3, 1, 10),
+       policy_depth:
+         params |> Map.get("policy_depth", "3") |> WorkbenchWeb.Params.clamp_int(3, 1, 7),
        preference_strength: params |> Map.get("preference_strength", "4.0") |> to_float(4.0),
        wall_hit_penalty: params |> Map.get("wall_hit_penalty", "4.0") |> to_float(4.0),
        episode_target: target

@@ -4,9 +4,14 @@ defmodule WorkbenchWeb.GuideLive.JidoTopic do
 
   @impl true
   def mount(%{"topic" => slug}, _session, socket) do
-    path = Path.join(WorkbenchWeb.KbPaths.knowledgebase_dir(), slug <> ".md")
+    # Issue #20: never join an untrusted slug into a path unchecked.
+    result =
+      case WorkbenchWeb.KbPaths.safe_md_path(slug) do
+        {:ok, path} -> File.read(path)
+        :error -> {:error, :enoent}
+      end
 
-    case File.read(path) do
+    case result do
       {:ok, body} ->
         {:ok,
          assign(socket,

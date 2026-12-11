@@ -25,6 +25,16 @@ if config_env() == :prod do
       Generate one with: mix phx.gen.secret
       """
 
+  # A publicly known or weak signing key lets anyone forge cookies/sessions
+  # (issue #27). Refuse the documented placeholder and anything too short.
+  if byte_size(secret_key_base) < 64 or
+       String.contains?(String.downcase(secret_key_base), ["replace-me", "changeme", "change-me"]) do
+    raise """
+    SECRET_KEY_BASE is a placeholder or shorter than 64 bytes.
+    Generate a real one with: mix phx.gen.secret
+    """
+  end
+
   host = System.get_env("PHX_HOST") || "localhost"
   port = String.to_integer(System.get_env("PORT") || "4000")
 

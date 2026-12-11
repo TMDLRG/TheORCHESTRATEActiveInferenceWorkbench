@@ -53,6 +53,9 @@ defmodule WorkbenchWeb.LearningLive.Hub do
      |> assign(learning_path: path)}
   end
 
+  # Malformed/unknown client events must never crash the view (issue #55).
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -186,7 +189,7 @@ defmodule WorkbenchWeb.LearningLive.Hub do
   end
 
   defp in_path?(%{levels: levels}, path) when is_binary(path),
-    do: in_path?(%{levels: levels}, String.to_atom(path))
+    do: in_path?(%{levels: levels}, WorkbenchWeb.SafeAtom.path(path))
 
   defp in_path?(%{levels: levels}, :kid), do: :P1 in levels or :P2 in levels
   defp in_path?(%{levels: levels}, :real), do: :P3 in levels

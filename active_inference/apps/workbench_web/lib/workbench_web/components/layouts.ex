@@ -34,7 +34,7 @@ defmodule WorkbenchWeb.Layouts do
             <.link navigate={~p"/labs/meadow"}>Meadow</.link>
             <.link navigate={~p"/studio"}>Studio</.link>
             <.link navigate={~p"/glass"}>Glass</.link>
-            <.running_chip />
+            <.running_chip owner_id={assigns[:owner_id]} />
             <span class="persona-chip-nav" id="persona-chip-nav" title="Current learning path">
               <%= WorkbenchWeb.LearningCatalog.path_label(assigns[:learning_path] || "real") %>
             </span>
@@ -81,6 +81,7 @@ defmodule WorkbenchWeb.Layouts do
         <link rel="stylesheet"
               href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css" />
         <script src={~p"/assets/composition_canvas.js"}></script>
+        <script src={~p"/assets/qwen_markdown.js"}></script>
         <script src={~p"/assets/app.js"}></script>
         <!-- Suite-wide cookie bridge: learners switch path on the hub; the
              cookie propagates to /learninglabs/*.html so the Shell respects
@@ -115,7 +116,7 @@ defmodule WorkbenchWeb.Layouts do
   dropdown; the browser handles open/close.
   """
   def running_chip(assigns) do
-    runs = WorkbenchWeb.ActiveRuns.list()
+    runs = WorkbenchWeb.ActiveRuns.list_for(assigns[:owner_id])
     assigns = assign(assigns, runs: runs, count: length(runs))
 
     ~H"""

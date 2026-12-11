@@ -225,6 +225,37 @@ defmodule AgentPlane.BundleBuilder do
     "bundle-" <> (:crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false))
   end
 
+  @max_policy_depth 10
+  @max_policies 100_000
+
+  @doc """
+  Guard the exponential policy space `|actions|^depth` (issue #42).
+
+  Raises `ArgumentError` when `depth` exceeds #{@max_policy_depth} or the policy
+  count would exceed #{@max_policies}. All policy enumerators call this first so
+  an out-of-range value (e.g. from a LiveView event) cannot exhaust memory.
+  """
+  @spec check_policy_space!([atom], integer()) :: :ok
+  def check_policy_space!(actions, d) when is_list(actions) and is_integer(d) do
+    n = length(actions)
+
+    cond do
+      d < 1 ->
+        raise ArgumentError, "policy_depth must be >= 1, got #{d}"
+
+      d > @max_policy_depth ->
+        raise ArgumentError,
+              "policy_depth #{d} exceeds the maximum of #{@max_policy_depth}"
+
+      n > 1 and Integer.pow(n, d) > @max_policies ->
+        raise ArgumentError,
+              "policy space #{n}^#{d} = #{Integer.pow(n, d)} exceeds the maximum of #{@max_policies}"
+
+      true ->
+        :ok
+    end
+  end
+
   @doc """
   Enumerate policies as all depth-`d` action sequences.
 
@@ -254,6 +285,8 @@ defmodule AgentPlane.BundleBuilder do
   """
   @spec enumerate_policies([atom], pos_integer()) :: [[atom]]
   def enumerate_policies(actions, d) when is_list(actions) and is_integer(d) and d >= 1 do
+    :ok = check_policy_space!(actions, d)
+
     Enum.reduce(1..d, [[]], fn _, acc ->
       for prefix <- acc, a <- actions, do: prefix ++ [a]
     end)

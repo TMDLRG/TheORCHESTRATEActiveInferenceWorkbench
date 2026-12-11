@@ -145,6 +145,8 @@ defmodule AgentPlane.BundleBuilder.CueTask do
   end
 
   defp enumerate_policies(actions, depth) do
+    :ok = AgentPlane.BundleBuilder.check_policy_space!(actions, depth)
+
     Enum.reduce(1..depth, [[]], fn _, acc ->
       for prefix <- acc, a <- actions, do: prefix ++ [a]
     end)

@@ -488,6 +488,8 @@ defmodule WorkbenchWeb.Qwen.PageContext do
                   studio_trash builder glass glass_agent guide learning_hub learn_progress
                   models world home)a
 
+  @known_type_map Map.new(@known_types, &{Atom.to_string(&1), &1})
+
   defp resolve_page_type(params) do
     case atomize_type(Map.get(params, "page_type")) do
       nil ->
@@ -507,8 +509,8 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   defp atomize_type(""), do: nil
 
   defp atomize_type(s) when is_binary(s) do
-    atom = String.to_atom(s)
-    if atom in @known_types, do: atom, else: :unknown
+    # Static lookup; never String.to_atom/1 on request data (issue #21).
+    Map.get(@known_type_map, s, :unknown)
   end
 
   defp atomize_type(a) when is_atom(a) do
@@ -520,7 +522,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   defp atomize_topic(s) when is_binary(s) do
     s
     |> String.replace("-", "_")
-    |> String.to_atom()
+    |> WorkbenchWeb.SafeAtom.existing()
   end
 
   defp atomize_topic(a) when is_atom(a), do: a

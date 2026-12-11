@@ -21,36 +21,60 @@ defmodule WorkbenchWeb.UberHelpController do
 
   alias WorkbenchWeb.Qwen.{PageContext, SystemPrompt, Client}
 
+  # Issue #21: this route sits in the :api pipeline (no CSRF token), so only
+  # accept JSON. A cross-site HTML form can only send form encodings; a
+  # cross-origin fetch with application/json needs a CORS preflight we never
+  # grant. Also cap the message so one request cannot be arbitrarily large.
+  @max_user_msg_bytes 8_000
+
   def ask(conn, params) do
     user_msg = Map.get(params, "user_msg", "")
 
-    if not is_binary(user_msg) or byte_size(user_msg) == 0 do
-      conn |> put_status(400) |> json(%{error: "user_msg required"})
-    else
-      packet = PageContext.build(params)
-      sys_prompt = SystemPrompt.render(packet)
+    cond do
+      not json_request?(conn) ->
+        conn |> put_status(415) |> json(%{error: "content-type must be application/json"})
 
-      case Client.chat(sys_prompt, user_msg) do
-        {:ok, reply} ->
-          json(conn, reply)
+      not is_binary(user_msg) or byte_size(user_msg) == 0 ->
+        conn |> put_status(400) |> json(%{error: "user_msg required"})
 
-        {:error, :offline} ->
-          conn |> put_status(503) |> json(Client.offline_response())
+      byte_size(user_msg) > @max_user_msg_bytes ->
+        conn |> put_status(413) |> json(%{error: "user_msg too long"})
 
-        {:error, :unreachable} ->
-          conn
-          |> put_status(503)
-          |> json(%{
-            error: "qwen upstream unreachable",
-            hint: "./Qwen3.6/scripts/start_qwen.ps1"
-          })
+      true ->
+        do_ask(conn, params, user_msg)
+    end
+  end
 
-        {:error, :malformed} ->
-          conn |> put_status(502) |> json(%{error: "qwen malformed response"})
+  defp json_request?(conn) do
+    conn
+    |> get_req_header("content-type")
+    |> Enum.any?(&String.starts_with?(String.downcase(&1), "application/json"))
+  end
 
-        {:error, {:upstream, status, detail}} ->
-          conn |> put_status(status) |> json(%{error: "qwen #{status}", detail: detail})
-      end
+  defp do_ask(conn, params, user_msg) do
+    packet = PageContext.build(params)
+    sys_prompt = SystemPrompt.render(packet)
+
+    case Client.chat(sys_prompt, user_msg) do
+      {:ok, reply} ->
+        json(conn, reply)
+
+      {:error, :offline} ->
+        conn |> put_status(503) |> json(Client.offline_response())
+
+      {:error, :unreachable} ->
+        conn
+        |> put_status(503)
+        |> json(%{
+          error: "qwen upstream unreachable",
+          hint: "./Qwen3.6/scripts/start_qwen.ps1"
+        })
+
+      {:error, :malformed} ->
+        conn |> put_status(502) |> json(%{error: "qwen malformed response"})
+
+      {:error, {:upstream, status, detail}} ->
+        conn |> put_status(status) |> json(%{error: "qwen #{status}", detail: detail})
     end
   end
 end

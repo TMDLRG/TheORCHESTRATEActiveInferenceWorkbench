@@ -135,7 +135,7 @@ defmodule WorkbenchWeb.LearningCatalog do
 
   @doc "Labs filtered by learning path (kid|real|equation|derivation)."
   @spec for_path(atom() | binary()) :: [map()]
-  def for_path(path) when is_binary(path), do: for_path(String.to_atom(path))
+  def for_path(path) when is_binary(path), do: for_path(WorkbenchWeb.SafeAtom.path(path))
   def for_path(:kid), do: Enum.filter(labs(), fn l -> :P1 in l.levels or :P2 in l.levels end)
   def for_path(:real), do: Enum.filter(labs(), fn l -> :P3 in l.levels end)
   def for_path(:equation), do: Enum.filter(labs(), fn l -> :P4 in l.levels end)
