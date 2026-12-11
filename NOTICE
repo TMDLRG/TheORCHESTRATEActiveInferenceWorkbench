@@ -1,0 +1,48 @@
+The ORCHESTRATE Active Inference Learning Workbench
+Copyright (c) 2026 Michael Polzin. Licensed under the MIT License (see LICENSE).
+
+This distribution includes or links third-party material. It is reproduced
+here to satisfy attribution requirements; it does not change any license.
+
+--------------------------------------------------------------------------
+1. Active Inference: The Free Energy Principle in Mind, Brain, and Behavior
+--------------------------------------------------------------------------
+Authors:    Thomas Parr, Giovanni Pezzulo, Karl J. Friston
+Publisher:  MIT Press, 2022 (ISBN 9780262369978)
+Source:     https://mitpress.mit.edu/9780262045353/active-inference/
+License:    Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
+            International (CC BY-NC-ND 4.0)
+            https://creativecommons.org/licenses/by-nc-nd/4.0/
+
+The files under
+  active_inference/apps/workbench_web/priv/book/        (chapters, sessions)
+  active_inference/apps/workbench_web/priv/static/book/ (chapters, figures, audio)
+are excerpts of, or media derived from, that book (text split per chapter with
+headings removed; text-to-speech narration; page figures). They are shared
+for non-commercial educational use with attribution to the authors and
+publisher above. No endorsement by the authors or MIT Press is implied.
+Because the license has a NoDerivatives term, redistribution of these files
+outside this project (or any commercial use) is not covered by this notice;
+obtain the book from the publisher link above. See BOOK_SOURCES.md.
+
+--------------------------------------------------------------------------
+2. Jido
+--------------------------------------------------------------------------
+Jido (https://github.com/agentjido/jido), Apache License 2.0, Copyright the
+Jido authors. The upstream license text ships in the release image at
+/licenses/jido-LICENSE and in the repository at jido/LICENSE.
+
+--------------------------------------------------------------------------
+3. Other dependencies
+--------------------------------------------------------------------------
+Elixir/OTP (Apache-2.0), Phoenix and Phoenix LiveView (MIT), litegraph.js
+(MIT), Piper TTS voices (see each voice's model card for its license), and
+the Hex packages listed in active_inference/mix.lock retain their own
+licenses. Run `mix hex.info <package>` for the license of a given package.
+
+--------------------------------------------------------------------------
+4. Not redistributed
+--------------------------------------------------------------------------
+THE ORCHESTRATE METHOD(TM) and LEVEL UP: The AI Usage Maturity Model are
+commercial works by Michael Polzin (Action Based Consulting, Inc.). Their
+text is NOT part of this repository; only framework names are applied.

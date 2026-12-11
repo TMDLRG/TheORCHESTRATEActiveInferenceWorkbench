@@ -1,6 +1,7 @@
 # Start the local Qwen 3.6-35B-A3B llama-server on a free port.
 # - Auto-resolves port conflicts (scans upward from $StartPort).
-# - Binds 0.0.0.0 so the Docker-hosted LibreChat can reach us via host.docker.internal:host-gateway.
+# - Binds 127.0.0.1 by default (set $env:QWEN_HOST='0.0.0.0' only if Docker on Linux needs
+#   host-gateway access, and then also set $env:QWEN_API_KEY: the endpoint has no other auth).
 # - Writes chosen port to .qwen_port and regenerates librechat/librechat.yaml from the template.
 # - Runs llama-server in the background; PID captured in .qwen_pid.
 
@@ -58,7 +59,7 @@ $stderr = Join-Path $logDir "llama-server.stderr.log"
 
 $args = @(
     "-m", $model,
-    "--host", "0.0.0.0",
+    "--host", $(if ($env:QWEN_HOST) { $env:QWEN_HOST } else { "127.0.0.1" }),
     "--port", "$port",
     "--ctx-size", "$CtxSize",
     "--parallel", "1",
@@ -72,6 +73,8 @@ $args = @(
     "--log-file", (Join-Path $logDir "llama-server.log"),
     "--metrics"
 )
+
+if ($env:QWEN_API_KEY) { $args += @("--api-key", $env:QWEN_API_KEY) }
 
 if (-not $KvOffload) {
     # Keep the full KV cache in system RAM. At 500K ctx it would blow through the T1000's 4 GB.
@@ -88,6 +91,15 @@ if (-not $NoYarn -and $CtxSize -gt $YarnOrigCtx) {
     )
     Write-Host "YaRN enabled: rope-scale=$scale (orig-ctx=$YarnOrigCtx, target=$CtxSize)"
 }
+
+# Start-Process joins -ArgumentList with spaces and does NOT quote elements, so a
+# model path containing a space (or the log-file path) was split into several
+# arguments ("The argument '.../rt' is not recognized"). Quote anything with
+# whitespace or a quote character.
+$args = @($args | ForEach-Object {
+    $a = "$_"
+    if ($a -match '[\s"]') { '"' + ($a -replace '"', '\"') + '"' } else { $a }
+})
 
 Write-Host "Launching: $bin $($args -join ' ')"
 $proc = Start-Process -FilePath $bin -ArgumentList $args -NoNewWindow -PassThru `

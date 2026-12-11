@@ -29,9 +29,12 @@ services:
       MNESIA_DIR: /data/mnesia
     volumes:
       - mnesia_data:/data
-    # Healthcheck hits / which is always served by WorkbenchWeb.
+    # Healthcheck hits / over HTTP. `bin/orcworkbench rpc` cannot be used: the
+    # image sets RELEASE_DISTRIBUTION=none, so `rpc` always exits 1 ("node is not
+    # alive") and the container was permanently unhealthy (#48). busybox wget is
+    # in the alpine runner image.
     healthcheck:
-      test: ["CMD-SHELL", "/app/bin/orcworkbench rpc 'IO.puts :ok' >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4000/ || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
