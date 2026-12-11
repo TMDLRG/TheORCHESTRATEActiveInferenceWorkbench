@@ -69,7 +69,7 @@ defmodule AgentPlane.EquationMapTest do
     # therefore always carry an equation_id).
     test "every public DiscreteTime function name is mapped (derived, not hand-listed)" do
       # Diagnostics that do not evaluate an equation.
-      non_equation = [:inference_path, :inference_tol]
+      non_equation = [:inference_path, :inference_tol, :inference_max_iters]
 
       mapped_names =
         EquationMap.all() |> Map.keys() |> Enum.map(fn {_m, f, _a} -> f end) |> MapSet.new()
