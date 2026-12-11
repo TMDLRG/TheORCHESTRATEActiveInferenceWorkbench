@@ -16,13 +16,17 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
+import secrets
 import time
 import uuid
 import wave
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
-from voice_catalog import VOICE_CATALOG, canonicalize
+from voice_catalog import VOICE_CATALOG, canonicalize, is_available
+
+log = logging.getLogger("voice.jobs")
 
 JobStatus = Literal["queued", "synthesizing", "done", "error", "stopped"]
 
@@ -119,6 +123,8 @@ class JobStore:
                 return
             job = self._jobs.get(job_id)
             if job is None or job.status == "stopped":
+                if job is not None:
+                    job.text = ""
                 continue
             job.status = "synthesizing"
             job.started_at = time.time()
@@ -127,15 +133,22 @@ class JobStore:
                     wav, sr, dur_ms = await asyncio.to_thread(self._run_piper, job)
                 else:
                     wav, sr, dur_ms = await asyncio.to_thread(self._run_xtts, job)
-                job.wav = wav
-                job.sample_rate = sr
-                job.duration_ms = dur_ms
-                job.status = "done"
+                # stop_speaking may have run while the engine was busy: a
+                # stopped job must stay stopped and must never gain audio (#46).
+                if job.status == "synthesizing":
+                    job.wav = wav
+                    job.sample_rate = sr
+                    job.duration_ms = dur_ms
+                    job.status = "done"
             except Exception as exc:  # noqa: BLE001
-                job.status = "error"
-                job.error = f"{exc!s}"
+                # Never surface raw exception text (absolute model paths, ...).
+                log.warning("synthesis failed for job %s: %s", job.id, exc)
+                if job.status == "synthesizing":
+                    job.status = "error"
+                    job.error = "synthesis failed"
             finally:
                 job.finished_at = time.time()
+                job.text = ""  # narration is not retained once the job is over
 
     def _run_piper(self, job: Job) -> tuple[bytes, int, int]:
         entry = VOICE_CATALOG[job.voice]
@@ -182,13 +195,16 @@ class JobStore:
         key = canonicalize(voice)
         if key not in VOICE_CATALOG:
             raise ValueError(f"unknown voice: {voice}")
+        if not is_available(key):
+            raise ValueError(f"voice not installed on this server: {key}")
         queued, inflight = self.queue_depth()
         if queued + inflight >= MAX_INFLIGHT + MAX_QUEUED:
             return None
         self._ensure_background()
         engine = VOICE_CATALOG[key]["engine"]
+        queued = self.queued_ahead(engine)
         job = Job(
-            id=uuid.uuid4().hex[:12],
+            id=secrets.token_urlsafe(16),  # unguessable: the play URL is a capability
             text=text,
             voice=key,
             rate=rate,
@@ -209,32 +225,39 @@ class JobStore:
                     job.status = "stopped"
                     if job.finished_at is None:
                         job.finished_at = time.time()
+                    job.text = ""
                     stopped.append(jid)
         return stopped
 
-    def list_queue(self) -> list[dict]:
-        piper_pos = 0
-        xtts_pos = 0
+    def queue_position(self, job: "Job") -> int:
+        """1-based position among *queued* jobs of the same engine (#119)."""
+        ahead = sum(
+            1
+            for j in self._jobs.values()
+            if j.engine == job.engine and j.status == "queued" and j.queued_at <= job.queued_at
+        )
+        return max(ahead, 1)
+
+    def queued_ahead(self, engine: str) -> int:
+        """How many jobs of ``engine`` are waiting right now (per-engine, #119)."""
+        return sum(1 for j in self._jobs.values() if j.engine == engine and j.status == "queued")
+
+    def list_queue(self, include_private: bool = False) -> list[dict]:
+        """Queue snapshot.  Job ids and narration text are only disclosed when
+        ``include_private`` (authenticated callers); otherwise entries carry
+        engine/voice/status/position only (#22)."""
+        pos = {"piper": 0, "xtts": 0}
         out: list[dict] = []
         for jid, job in self._jobs.items():
-            pos: Optional[int] = None
+            p: Optional[int] = None
             if job.status == "queued":
-                if job.engine == "piper":
-                    piper_pos += 1
-                    pos = piper_pos
-                else:
-                    xtts_pos += 1
-                    pos = xtts_pos
-            out.append(
-                {
-                    "job_id": jid,
-                    "engine": job.engine,
-                    "voice": job.voice,
-                    "position": pos,
-                    "status": job.status,
-                    "text_head": job.text[:80],
-                }
-            )
+                pos[job.engine] += 1
+                p = pos[job.engine]
+            entry = {"engine": job.engine, "voice": job.voice, "position": p, "status": job.status}
+            if include_private:
+                entry["job_id"] = jid
+                entry["text_head"] = job.text[:80]
+            out.append(entry)
         return out
 
 

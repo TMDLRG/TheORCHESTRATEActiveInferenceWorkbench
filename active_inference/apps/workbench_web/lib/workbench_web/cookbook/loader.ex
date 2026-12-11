@@ -87,6 +87,17 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   end
 
   @doc """
+  Like `spec_id_for/1` but `nil` for a slug that is not a recipe (issue #95):
+  a typo or stale link must not silently run the default L1 spec.
+  """
+  @spec known_spec_id_for(term()) :: String.t() | nil
+  def known_spec_id_for(slug) when is_binary(slug) do
+    if get(slug), do: spec_id_for(slug)
+  end
+
+  def known_spec_id_for(_), do: nil
+
+  @doc """
   Return the runnable spec for a recipe: a keyword list suitable for
   `AgentPlane.BundleBuilder.for_maze/1` plus the world id.  Used by the
   "Run in Builder" and "Run in Labs" buttons (D5 / D6 / G8).

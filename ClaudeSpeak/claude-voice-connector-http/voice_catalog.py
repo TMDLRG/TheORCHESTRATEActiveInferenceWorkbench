@@ -8,6 +8,9 @@ at least 5 total voices bundled and ready to use.
 """
 from __future__ import annotations
 
+import importlib.util
+import os
+from pathlib import Path
 from typing import Literal, TypedDict
 
 
@@ -101,3 +104,30 @@ def canonicalize(voice: str) -> str:
     if voice in VOICE_CATALOG:
         return voice
     return LEGACY_ALIASES.get(voice, voice)
+
+
+def models_dir() -> Path:
+    """Where Piper ``.onnx`` models live (override with ``VOICE_MODELS_DIR``)."""
+    env = os.environ.get("VOICE_MODELS_DIR")
+    if env:
+        return Path(env)
+    return Path(__file__).resolve().parent.parent / "claude-voice-connector-stdio" / "models"
+
+
+def is_available(key: str) -> bool:
+    """True when ``key`` can actually be synthesized on this host (#81).
+
+    Piper voices need their ``.onnx`` file on disk; XTTS voices need the
+    optional ``TTS`` package.  The static catalog advertises more voices than
+    a given install ships, so listings/validation use this instead."""
+    entry = VOICE_CATALOG.get(canonicalize(key))
+    if entry is None:
+        return False
+    if entry["engine"] == "piper":
+        return (models_dir() / f"{entry['piper_voice']}.onnx").exists()
+    return importlib.util.find_spec("TTS") is not None
+
+
+def available_catalog() -> dict[str, VoiceEntry]:
+    """The subset of :data:`VOICE_CATALOG` that is installed."""
+    return {k: v for k, v in VOICE_CATALOG.items() if is_available(k)}

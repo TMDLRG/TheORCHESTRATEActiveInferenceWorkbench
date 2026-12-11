@@ -67,15 +67,26 @@ defmodule WorkbenchWeb.Qwen.PageContext do
           episode: map() | nil,
           instance: map() | nil,
           nav: nav(),
+          owner_id: String.t() | nil,
           seed: String.t() | nil,
           budgets: %{excerpt: pos_integer(), glossary: pos_integer()}
         }
 
   @empty_nav %{prev: nil, next: nil, related: []}
 
-  @doc "Assemble a packet from request params."
+  @doc "Assemble a packet from request params (no owner: no live snapshots)."
   @spec build(map()) :: packet()
-  def build(params) when is_map(params) do
+  def build(params), do: build(params, [])
+
+  @doc """
+  Assemble a packet from request params for a viewer.
+
+  Options: `:owner_id` -- the browser's session owner id. Live episode and
+  agent snapshots are only included for runs/agents that owner created
+  (issue #88); without an owner they are omitted.
+  """
+  @spec build(map(), keyword()) :: packet()
+  def build(params, opts) when is_map(params) and is_list(opts) do
     path = to_string(Map.get(params, "path", "real"))
     page_type = resolve_page_type(params)
     page_key = Map.get(params, "page_key")
@@ -99,7 +110,8 @@ defmodule WorkbenchWeb.Qwen.PageContext do
       episode: nil,
       instance: nil,
       nav: @empty_nav,
-      seed: empty_to_nil(Map.get(params, "seed", "")),
+      owner_id: Keyword.get(opts, :owner_id),
+      seed: seed_param(Map.get(params, "seed", "")),
       budgets: %{excerpt: @excerpt_budget_chars, glossary: @glossary_budget_chars}
     }
 
@@ -243,8 +255,14 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   defp build_specific(:studio_run, params, base) do
     session_id = to_string(Map.get(params, "page_key") || Map.get(params, "session_id") || "")
-    episode = episode_snapshot(session_id)
-    instance = instance_lookup(episode && episode.agent_id)
+
+    # Issue #88: a live snapshot (agent id, steps, last action, policy) is only
+    # for the run's owner.
+    episode =
+      if WorkbenchWeb.RunOwners.owner?(session_id, base.owner_id),
+        do: episode_snapshot(session_id)
+
+    instance = instance_lookup(episode && episode.agent_id, base.owner_id)
 
     related =
       []
@@ -252,7 +270,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
         if instance do
           [
             %{
-              url: "/studio/agents/#{instance.agent_id}",
+              url: "/studio/agents/#{seg(instance.agent_id)}",
               label: "Agent panel · #{instance.agent_id}",
               kind: :studio_agent
             }
@@ -266,7 +284,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
         if episode && episode.agent_id do
           [
             %{
-              url: "/glass/agent/#{episode.agent_id}",
+              url: "/glass/agent/#{seg(episode.agent_id)}",
               label: "Glass trace",
               kind: :glass
             }
@@ -285,11 +303,11 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   defp build_specific(:studio_agent, params, base) do
     agent_id = to_string(Map.get(params, "page_key") || "")
-    instance = instance_lookup(agent_id)
+    instance = instance_lookup(agent_id, base.owner_id)
 
     related = [
-      %{url: "/glass/agent/#{agent_id}", label: "Glass trace", kind: :glass},
-      %{url: "/studio/new?agent=#{agent_id}", label: "Attach to a world", kind: :studio_new}
+      %{url: "/glass/agent/#{seg(agent_id)}", label: "Glass trace", kind: :glass},
+      %{url: "/studio/new?agent=#{seg(agent_id)}", label: "Attach to a world", kind: :studio_new}
     ]
 
     base
@@ -427,10 +445,10 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   defp build_specific(:glass_agent, params, base) do
     agent_id = to_string(Map.get(params, "page_key") || "")
-    instance = instance_lookup(agent_id)
+    instance = instance_lookup(agent_id, base.owner_id)
 
     related = [
-      link("/studio/agents/#{agent_id}", "Studio panel", :studio_agent),
+      link("/studio/agents/#{seg(agent_id)}", "Studio panel", :studio_agent),
       link("/glass", "All agents", :glass)
     ]
 
@@ -517,15 +535,20 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     if a in @known_types, do: a, else: :unknown
   end
 
-  defp atomize_topic(nil), do: nil
+  # Issue #100: resolved from a static table, never from "does the atom happen
+  # to be loaded yet", so the answer is the same on the first and later requests.
+  @guide_topics ~w(blocks cookbook studio labs learning jido orchestrate level_up features voice chat creator credits)a
+  @guide_topic_map Map.new(@guide_topics, &{Atom.to_string(&1), &1})
 
-  defp atomize_topic(s) when is_binary(s) do
-    s
-    |> String.replace("-", "_")
-    |> WorkbenchWeb.SafeAtom.existing()
-  end
+  @doc "Guide topic atom for a page key (`\"level-up\"` -> `:level_up`), or nil."
+  @spec guide_topic(term()) :: atom() | nil
+  def guide_topic(s) when is_binary(s),
+    do: Map.get(@guide_topic_map, String.replace(s, "-", "_"))
 
-  defp atomize_topic(a) when is_atom(a), do: a
+  def guide_topic(a) when is_atom(a), do: if(a in @guide_topics, do: a)
+  def guide_topic(_), do: nil
+
+  defp atomize_topic(v), do: guide_topic(v)
 
   # ----- helpers ----------------------------------------------------------
 
@@ -696,21 +719,29 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     end
   end
 
-  defp instance_lookup(nil), do: nil
-  defp instance_lookup(""), do: nil
-
-  defp instance_lookup(agent_id) when is_binary(agent_id) do
-    try do
-      case AgentPlane.Instances.get(agent_id) do
-        {:ok, inst} -> inst
+  # Issue #88: instance metadata (name, spec, state) only for its owner.
+  defp instance_lookup(agent_id, owner_id) when is_binary(agent_id) and agent_id != "" do
+    if WorkbenchWeb.RunOwners.agent_owner?(agent_id, owner_id) do
+      try do
+        case AgentPlane.Instances.get(agent_id) do
+          {:ok, inst} -> inst
+          _ -> nil
+        end
+      rescue
         _ -> nil
       end
-    rescue
-      _ -> nil
     end
   end
 
-  defp instance_lookup(_), do: nil
+  defp instance_lookup(_agent_id, _owner_id), do: nil
+
+  # Issue #89: ids interpolated into nav URLs are percent-encoded so a newline
+  # or bracket in a client-supplied page key cannot break out of the link line.
+  defp seg(id), do: id |> to_string() |> URI.encode(&URI.char_unreserved?/1)
+
+  # Issue #89: the tutor seed is untrusted; only binaries are accepted.
+  defp seed_param(seed) when is_binary(seed), do: empty_to_nil(seed)
+  defp seed_param(_), do: nil
 
   defp link(url, label, kind), do: %{url: url, label: label, kind: kind}
 
@@ -727,7 +758,6 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   defp parse_int(_), do: nil
 
   defp empty_to_nil(""), do: nil
-  defp empty_to_nil(nil), do: nil
   defp empty_to_nil(s) when is_binary(s), do: s
 
   @doc "Render glossary concepts with tier-aware definitions, respecting a char budget."

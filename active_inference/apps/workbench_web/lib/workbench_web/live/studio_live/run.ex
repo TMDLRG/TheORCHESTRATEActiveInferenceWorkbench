@@ -36,6 +36,10 @@ defmodule WorkbenchWeb.StudioLive.Run do
           {Episode.inspect_state(session_id), true}
         rescue
           ArgumentError -> {nil, false}
+        catch
+          # Issue #45: a call that races an Episode stopping (or a very long
+          # step) must not crash the mount.
+          :exit, _ -> {nil, false}
         end
       else
         {nil, false}

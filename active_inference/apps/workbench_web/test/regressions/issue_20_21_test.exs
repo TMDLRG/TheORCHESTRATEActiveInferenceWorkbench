@@ -62,6 +62,7 @@ defmodule WorkbenchWeb.Regressions.Issue20And21Test do
     test "oversized messages are refused", %{conn: conn} do
       conn =
         conn
+        |> Plug.Test.init_test_session(%{"owner_id" => "owner-0123456789abcdef"})
         |> put_req_header("content-type", "application/json")
         |> post("/api/uber-help", Jason.encode!(%{user_msg: String.duplicate("a", 20_000)}))
 
