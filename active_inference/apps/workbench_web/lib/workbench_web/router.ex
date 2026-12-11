@@ -126,7 +126,8 @@ defmodule WorkbenchWeb.Router do
     # Direct one-shot run endpoint used by the cookbook "Run in Studio"
     # button (bypasses the LV picker so the cookbook gives a true
     # single-click "run this recipe against this world" experience).
-    get "/studio/run_recipe", StudioController, :run_recipe
+    get "/studio/run_recipe", StudioController, :confirm_recipe
+    post "/studio/run_recipe", StudioController, :run_recipe
   end
 
   # API pipeline (no CSRF; POST w/ JSON from fetch()).
