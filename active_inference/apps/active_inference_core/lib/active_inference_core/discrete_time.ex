@@ -178,6 +178,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
     M.softmax(v_new)
   end
 
+  # Convergence tolerance shared by Perceive and Plan (issue #10): iterate until
+  # no belief moves by more than this, capped by the caller's n_iters.
+  @inference_tol 1.0e-6
+
+  @doc "Convergence tolerance used by both Perceive and Plan inference (issue #10)."
+  @spec inference_tol() :: float()
+  def inference_tol, do: @inference_tol
+
   @doc """
   Run `n_iters` sweeps of eq. 4.13 across all (policy, time) pairs.
 
@@ -234,15 +242,31 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
     cache = %{log_a_t: log_a_t, log_b: log_b_per_action, log_b_t: log_b_t_per_action}
 
-    Enum.reduce(1..n_iters, beliefs, fn _, acc ->
-      policies
-      |> Enum.with_index()
-      |> Enum.reduce(acc, fn {policy, pi}, acc2 ->
-        chain = Map.fetch!(acc2, pi)
-        new_chain = sweep_one_policy(chain, policy, b_per_action, a, obs_history, d, cache)
-        Map.put(acc2, pi, new_chain)
-      end)
+    # Issue #10: `:tol` stops early once a full pass changes no belief by more
+    # than `tol`, so Perceive and Plan (each given an iteration *cap*) land on
+    # the same fixed point instead of an arbitrary iteration count. Without
+    # `:tol` exactly `n_iters` passes run (back-compatible). `//1` keeps
+    # n_iters = 0 from becoming the descending range [1, 0] (issue #28 item 4).
+    tol = Keyword.get(opts, :tol)
+
+    Enum.reduce_while(1..n_iters//1, beliefs, fn _, acc ->
+      next =
+        policies
+        |> Enum.with_index()
+        |> Enum.reduce(acc, fn {policy, pi}, acc2 ->
+          chain = Map.fetch!(acc2, pi)
+          new_chain = sweep_one_policy(chain, policy, b_per_action, a, obs_history, d, cache)
+          Map.put(acc2, pi, new_chain)
+        end)
+
+      if tol && max_belief_change(acc, next) <= tol, do: {:halt, next}, else: {:cont, next}
     end)
+  end
+
+  defp max_belief_change(before, after_) do
+    for {pi, chain} <- after_, {s_new, s_old} <- Enum.zip(chain, Map.fetch!(before, pi)), {x, y} <- Enum.zip(s_new, s_old), reduce: 0.0 do
+      acc -> max(acc, abs(x - y))
+    end
   end
 
   defp sweep_one_policy(chain, policy, b_per_action, a, obs_history, d, cache) do
@@ -288,22 +312,22 @@ defmodule ActiveInferenceCore.DiscreteTime do
             else: M.transpose(M.log_eps_mat(Map.get(b_per_action, action)))
         end
 
-      cond do
-        tau == 0 and s_prev == nil and obs == nil ->
-          d
+      # Issue #4: at tau = 0 the prior message is ln D (the same term the VFE
+      # uses at tau = 0), not zero. Dropping it made D inert and the sweep
+      # disagree with the reported free energy.
+      ln_prior = if tau == 0, do: M.log_eps(d)
 
-        true ->
-          do_update_state_beliefs_cached(
-            s_prev,
-            s_curr,
-            s_next,
-            obs,
-            log_a_t,
-            log_b_curr,
-            log_b_t_next,
-            1.0
-          )
-      end
+      do_update_state_beliefs_cached(
+        s_prev,
+        s_curr,
+        s_next,
+        obs,
+        log_a_t,
+        log_b_curr,
+        log_b_t_next,
+        1.0,
+        ln_prior
+      )
     end
   end
 
@@ -317,7 +341,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
          log_a_t,
          log_b_curr,
          log_b_t_next,
-         step_size
+         step_size,
+         ln_prior
        ) do
     likelihood_msg =
       if is_nil(obs),
@@ -325,9 +350,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else: M.matvec(log_a_t, obs)
 
     past_msg =
-      if is_nil(s_prev) or is_nil(log_b_curr),
-        do: List.duplicate(0.0, length(s_curr)),
-        else: M.matvec(log_b_curr, s_prev)
+      cond do
+        not is_nil(ln_prior) -> ln_prior
+        is_nil(s_prev) or is_nil(log_b_curr) -> List.duplicate(0.0, length(s_curr))
+        true -> M.matvec(log_b_curr, s_prev)
+      end
 
     future_msg =
       if is_nil(s_next) or is_nil(log_b_t_next),
@@ -512,6 +539,19 @@ defmodule ActiveInferenceCore.DiscreteTime do
     gamma = Keyword.get(opts, :gamma, 1.0)
     temperature = Keyword.get(opts, :temperature, 1.0)
 
+    # A policy with habit prior E_i <= 0 is impossible: exclude it from the
+    # softmax instead of flooring ln E at -36.8, which a large enough -G could
+    # still overcome (issue #50). If *every* prior is zero, fall back to flat.
+    allowed =
+      case e_vec do
+        nil ->
+          List.duplicate(true, length(f_vec))
+
+        list ->
+          flags = Enum.map(list, &(&1 > 0.0))
+          if Enum.any?(flags), do: flags, else: List.duplicate(true, length(f_vec))
+      end
+
     log_e =
       case e_vec do
         nil -> List.duplicate(0.0, length(f_vec))
@@ -523,11 +563,22 @@ defmodule ActiveInferenceCore.DiscreteTime do
     neg_gamma_g = Enum.map(g_vec, &(-gamma * &1))
     t = max(temperature, 1.0e-6)
 
-    log_e
-    |> M.add(neg_f)
-    |> M.add(neg_gamma_g)
-    |> Enum.map(&(&1 / t))
-    |> M.softmax()
+    logits =
+      log_e
+      |> M.add(neg_f)
+      |> M.add(neg_gamma_g)
+      |> Enum.map(&(&1 / t))
+
+    kept = for {l, true} <- Enum.zip(logits, allowed), do: l
+    probs = M.softmax(kept)
+
+    {out, _} =
+      Enum.map_reduce(allowed, probs, fn
+        true, [p | rest] -> {p, rest}
+        false, rest -> {0.0, rest}
+      end)
+
+    out
   end
 
   # ---------------------------------------------------------------------------
@@ -594,9 +645,26 @@ defmodule ActiveInferenceCore.DiscreteTime do
     if Map.get(bundle, :learning_enabled, false) do
       case Map.get(bundle, :dirichlet_a_counts) do
         nil -> nil
-        counts -> M.dirichlet_expected_log(counts)
+        counts -> counts |> M.dirichlet_expected_log() |> precision_weight_log(Map.get(bundle, :gamma_a, 1.0))
       end
     end
+  end
+
+  # Precision-weight a log-likelihood matrix the way `Math.precision_weight/2`
+  # weights a probability matrix: column-wise `gamma * ln A`, renormalised in
+  # log space (issue #10 — the learned-A path used to ignore gamma_a).
+  defp precision_weight_log(ln_a, gamma) when gamma == 1.0, do: ln_a
+
+  defp precision_weight_log(ln_a, gamma) do
+    ln_a
+    |> M.transpose()
+    |> Enum.map(fn col ->
+      scaled = Enum.map(col, &(&1 * gamma))
+      m = Enum.max(scaled)
+      lse = m + :math.log(Enum.sum(Enum.map(scaled, &:math.exp(&1 - m))))
+      Enum.map(scaled, &(&1 - lse))
+    end)
+    |> M.transpose()
   end
 
   # ---------------------------------------------------------------------------
@@ -662,7 +730,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else: beliefs
 
     beliefs =
-      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, 3, ln_a: ln_a)
+      # Cap stays at the historical 3 (cost: n_iters x n_policies x horizon
+      # updates). With :tol it exits after one pass when Perceive already
+      # converged, so it is never slower than the old fixed 3 sweeps.
+      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, 3,
+        ln_a: ln_a,
+        tol: @inference_tol
+      )
 
     # Receding-horizon: chain[0] is "now" (swept with the latest obs),
     # chain[1..H] are pure predictions. EFE therefore scores everything

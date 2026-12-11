@@ -1,0 +1,110 @@
+# Harness for docs/PR3_RED_BENCHMARK.md. Copy to
+# active_inference/apps/workbench_web/test/zz_bench_test.exs and run with
+#   BENCH_ARM=FIXED BENCH_OUT=docs/benchmarks/pr3_FIXED.json mix test <that file>
+# (not committed as a .exs so it never runs in CI).
+defmodule ZzBenchTest do
+  use WorldModels.MnesiaCase, async: false
+  alias AgentPlane.BundleBuilder
+  alias SharedContracts.Blanket
+  alias WorkbenchWeb.Episode
+  alias WorldModels.EventLog.Setup
+  alias WorldPlane.Worlds
+
+  setup %{mnesia_dir: _} do
+    :ok = Setup.ensure_schema!()
+    start_supervised!({Phoenix.PubSub, name: WorldModels.Bus})
+    :ok
+  end
+
+  @max_steps 30
+
+  @tag timeout: :infinity
+  test "benchmark" do
+    arm = System.fetch_env!("BENCH_ARM")
+    out = System.fetch_env!("BENCH_OUT")
+
+    results =
+      for world <- Worlds.all(), depth <- [1, 2, 3], pref <- [2.0, 4.0] do
+        run(arm, world, depth, pref)
+      end
+
+    File.write!(out, Jason.encode!(results))
+    IO.puts("BENCH #{arm} wrote #{length(results)} runs to #{out}")
+  end
+
+  defp run(arm, world, depth, pref) do
+    blanket = Blanket.maze_default()
+
+    walls =
+      world.grid
+      |> Enum.filter(fn {_, t} -> t == :wall end)
+      |> Enum.map(fn {{c, r}, _} -> r * world.width + c end)
+
+    s = elem(world.start, 1) * world.width + elem(world.start, 0)
+    g = elem(world.goal, 1) * world.width + elem(world.goal, 0)
+    id = "bench-#{arm}-#{world.id}-#{depth}-#{pref}"
+
+    base = %{arm: arm, world: to_string(world.id), depth: depth, pref: pref}
+
+    try do
+      bundle =
+        BundleBuilder.for_maze(
+          width: world.width, height: world.height, start_idx: s, goal_idx: g, walls: walls,
+          blanket: blanket, horizon: depth, policy_depth: depth, preference_strength: pref,
+          action_selection: :argmax
+        )
+
+      {:ok, pid} =
+        Episode.start_link(
+          session_id: id, maze: world, blanket: blanket, bundle: bundle, agent_id: id,
+          max_steps: @max_steps, goal_idx: g, mode: :pure
+        )
+
+      ticks = loop(pid, world, 0, [])
+      st = Episode.inspect_state(pid)
+      reached = st.goal_reached?
+      steps = st.steps
+      safely(fn -> Episode.stop(pid) end)
+
+      hits = Enum.map(ticks, & &1.hit)
+      ptrue = Enum.map(ticks, & &1.p_true)
+
+      Map.merge(base, %{
+        ok: true, n_ticks: length(ticks), reached: reached, steps: steps,
+        loc: mean(hits), p_true: mean(ptrue)
+      })
+    rescue
+      e -> Map.merge(base, %{ok: false, error: Exception.message(e) |> String.slice(0, 200)})
+    catch
+      k, v -> Map.merge(base, %{ok: false, error: "#{k}: #{inspect(v) |> String.slice(0, 200)}"})
+    end
+  end
+
+  defp loop(pid, world, n, acc) when n >= @max_steps, do: Enum.reverse(acc)
+
+  defp loop(pid, world, n, acc) do
+    {c, r} = Episode.inspect_state(pid).world.pos
+    truth = r * world.width + c
+
+    case Episode.step(pid) do
+      {:ok, _} ->
+        b = Episode.inspect_state(pid).agent.marginal_state_belief
+        tick = %{hit: if(argmax(b) == truth, do: 1.0, else: 0.0), p_true: Enum.at(b, truth, 0.0)}
+        loop(pid, world, n + 1, [tick | acc])
+
+      {:done, _} ->
+        # final tick counted from the last belief
+        b = Episode.inspect_state(pid).agent.marginal_state_belief
+        tick = %{hit: if(argmax(b) == truth, do: 1.0, else: 0.0), p_true: Enum.at(b, truth, 0.0)}
+        Enum.reverse([tick | acc])
+
+      other ->
+        raise "step returned #{inspect(other) |> String.slice(0, 120)}"
+    end
+  end
+
+  defp argmax(v), do: v |> Enum.with_index() |> Enum.max_by(&elem(&1, 0)) |> elem(1)
+  defp mean([]), do: nil
+  defp mean(l), do: Enum.sum(l) / length(l)
+  defp safely(f), do: (try do f rescue _ -> :ok catch _, _ -> :ok end)
+end

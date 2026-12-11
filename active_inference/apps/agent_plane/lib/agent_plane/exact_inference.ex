@@ -67,7 +67,7 @@ defmodule AgentPlane.ExactInference do
   must contain a single action whose key the caller specifies via
   `:default_action` opt.
   """
-  @spec log_evidence(hmm_bundle(), [M.vec()], [atom()], keyword()) :: float()
+  @spec log_evidence(hmm_bundle(), [M.vec()], [atom()], keyword()) :: float() | :neg_infinity
   def log_evidence(%{a: a, b: b, d: d}, obs_seq, actions, opts \\ [])
       when is_list(obs_seq) and is_list(actions) do
     if length(obs_seq) - 1 != length(actions) do
@@ -76,43 +76,64 @@ defmodule AgentPlane.ExactInference do
               "(got #{length(obs_seq)} obs, #{length(actions)} actions)"
     end
 
-    # forward[t][x] = p(y_{1..t}, x_t = x) (unnormalised)
+    _ = opts
     [first_obs | rest_obs] = obs_seq
 
-    # alpha_0[x] = D[x] · P(y_0 | x)
+    # Scaled forward algorithm (issue #51). Each step's unnormalised alpha is
+    # divided by its sum c_t and ln c_t is accumulated, so
+    #     ln p(y_{1:T}) = Σ_t ln c_t
+    # never underflows however long the sequence is. A step whose sum is 0
+    # means the sequence is impossible under the model: `:neg_infinity`
+    # (no finite floor that a long valid sequence could be confused with).
     alpha0 =
       d
       |> Enum.with_index()
-      |> Enum.map(fn {dx, x} ->
-        # P(y_0 | x_0 = x) = Σ_o A[o, x] · y_0[o]
-        likelihood = obs_likelihood(a, x, first_obs)
-        dx * likelihood
-      end)
+      |> Enum.map(fn {dx, x} -> dx * obs_likelihood(a, x, first_obs) end)
 
-    {alpha_T, _} =
+    with {:ok, alpha, log_c0} <- scale_step(alpha0) do
       Enum.zip(rest_obs, actions)
-      |> Enum.reduce({alpha0, 0}, fn {y_t, action}, {alpha_prev, _} ->
+      |> Enum.reduce_while({alpha, log_c0}, fn {y_t, action}, {alpha_prev, acc} ->
         b_a =
           Map.get(b, action) || raise "log_evidence: bundle.b missing action #{inspect(action)}"
 
         # alpha_t[x] = (Σ_x' alpha_{t-1}[x'] · B[a][x, x']) · P(y_t | x)
         alpha_t =
           for x <- 0..(length(alpha_prev) - 1) do
-            row = Enum.at(b_a, x)
-
             transit =
-              Enum.zip(row, alpha_prev)
-              |> Enum.reduce(0.0, fn {p, a_prev}, acc -> acc + p * a_prev end)
+              b_a
+              |> Enum.at(x)
+              |> Enum.zip(alpha_prev)
+              |> Enum.reduce(0.0, fn {p, a_prev}, s -> s + p * a_prev end)
 
             transit * obs_likelihood(a, x, y_t)
           end
 
-        {alpha_t, action}
+        case scale_step(alpha_t) do
+          {:ok, scaled, log_c} -> {:cont, {scaled, acc + log_c}}
+          :zero -> {:halt, :neg_infinity}
+        end
       end)
+      |> case do
+        :neg_infinity -> :neg_infinity
+        {_alpha, total} -> total
+      end
+    else
+      :zero -> :neg_infinity
+    end
+  end
 
-    _ = opts
-    sum = Enum.sum(alpha_T)
-    :math.log(max(sum, 1.0e-300))
+  # Normalise an alpha vector; returns the scaled vector and ln of its sum.
+  # The max is factored out first so the sum itself cannot underflow/overflow.
+  defp scale_step(alpha) do
+    mx = Enum.max(alpha)
+
+    if mx <= 0.0 do
+      :zero
+    else
+      shifted = Enum.map(alpha, &(&1 / mx))
+      s = Enum.sum(shifted)
+      {:ok, Enum.map(shifted, &(&1 / s)), :math.log(mx) + :math.log(s)}
+    end
   end
 
   @doc """
@@ -135,7 +156,10 @@ defmodule AgentPlane.ExactInference do
       d
       |> Enum.with_index()
       |> Enum.map(fn {dx, x} -> dx * obs_likelihood(a, x, first_obs) end)
+      |> M.normalise()
 
+    # Per-step normalisation (issue #51): alpha/beta are only needed up to a
+    # constant per time step because the posterior is normalised anyway.
     forwards =
       Enum.zip(rest_obs, actions)
       |> Enum.reduce([alpha0], fn {y_t, action}, acc ->
@@ -151,6 +175,7 @@ defmodule AgentPlane.ExactInference do
 
             transit * obs_likelihood(a, x, y_t)
           end
+          |> M.normalise()
 
         [alpha | acc]
       end)
@@ -176,6 +201,7 @@ defmodule AgentPlane.ExactInference do
               acc_xp + p_trans * p_em * Enum.at(next_beta, xp)
             end)
           end
+          |> M.normalise()
 
         [beta_t | acc]
       end)
