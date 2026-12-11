@@ -23,7 +23,11 @@ defmodule WorkbenchWeb.EquationsLive.Index do
 
   @impl true
   def handle_event("filter", %{"type" => type}, socket) do
-    {:noreply, assign(socket, filter_type: String.to_existing_atom(type))}
+    # Issue #97: only the offered filter types; anything else is ignored.
+    case WorkbenchWeb.SafeAtom.pick(type, [:all, :discrete, :continuous, :hybrid, :general]) do
+      nil -> {:noreply, socket}
+      atom -> {:noreply, assign(socket, filter_type: atom)}
+    end
   end
 
   def handle_event("filter_family", %{"family" => ""}, socket),
@@ -31,6 +35,8 @@ defmodule WorkbenchWeb.EquationsLive.Index do
 
   def handle_event("filter_family", %{"family" => family}, socket),
     do: {:noreply, assign(socket, filter_family: family)}
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do

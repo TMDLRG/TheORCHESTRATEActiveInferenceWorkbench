@@ -247,7 +247,7 @@ class AudioPlayer:
                     logger.warning(f"Device '{device}' not found, using default")
                     device = None
 
-            self._stream = sd.OutputStream(
+            stream = sd.OutputStream(
                 samplerate=self.sample_rate,
                 channels=self.channels,
                 dtype=np.int16,
@@ -256,7 +256,17 @@ class AudioPlayer:
                 latency=0.2,    # 200ms latency for smooth local playback
                 blocksize=2048,  # Large blocks for highest quality
             )
-            self._stream.start()
+            try:
+                stream.start()
+            except Exception:
+                # Do not leave a dead stream installed: a later start() would
+                # see ``_stream is not None`` and report success (#128).
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+                raise
+            self._stream = stream
             self.state = PlayerState.PLAYING
             logger.info("Audio stream started")
 

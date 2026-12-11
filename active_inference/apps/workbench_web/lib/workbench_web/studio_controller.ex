@@ -22,7 +22,7 @@ defmodule WorkbenchWeb.StudioController do
 
   @doc "GET: confirmation page only. Starts nothing."
   def confirm_recipe(conn, %{"recipe" => slug} = params) when is_binary(slug) do
-    with spec_id when is_binary(spec_id) <- Loader.spec_id_for(slug),
+    with spec_id when is_binary(spec_id) <- Loader.known_spec_id_for(slug),
          {:ok, world_id} <- resolve_world(params["world"]) do
       esc = fn v ->
         v |> to_string() |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
@@ -69,7 +69,7 @@ defmodule WorkbenchWeb.StudioController do
     world_result = resolve_world(params["world"])
 
     with {:ok, world_id} <- world_result,
-         spec_id when is_binary(spec_id) <- Loader.spec_id_for(slug),
+         spec_id when is_binary(spec_id) <- Loader.known_spec_id_for(slug),
          {:ok, spec} <- AgentRegistry.fetch_spec(spec_id),
          %Maze{} = maze <- Worlds.fetch(world_id),
          blanket = SharedContracts.Blanket.maze_default(),
@@ -92,9 +92,11 @@ defmodule WorkbenchWeb.StudioController do
          :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, conn.assigns[:owner_id]),
          {:ok, _ep_pid, session_id} <-
            Episode.attach(
-             agent_id: agent_id,
-             world_id: world_id,
-             max_steps: 36
+             [
+               agent_id: agent_id,
+               world_id: world_id,
+               max_steps: 36
+             ] ++ Episode.planner_opts(spec_id, maze)
            ) do
       :ok = WorkbenchWeb.RunOwners.claim(session_id, conn.assigns[:owner_id])
       redirect(conn, to: ~p"/studio/run/#{session_id}")

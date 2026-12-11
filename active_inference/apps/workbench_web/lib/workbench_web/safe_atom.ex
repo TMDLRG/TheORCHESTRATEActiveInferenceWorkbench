@@ -12,6 +12,15 @@ defmodule WorkbenchWeb.SafeAtom do
   def path(v) when is_binary(v) and v in @paths, do: String.to_existing_atom(v)
   def path(_), do: :real
 
+  @doc """
+  The member of `allowed` whose string form equals `s`, or `nil` (issue #97).
+  Compares strings, so it never creates an atom, raises, or accepts an atom
+  that merely happens to exist.
+  """
+  @spec pick(term(), [atom()]) :: atom() | nil
+  def pick(s, allowed) when is_binary(s), do: Enum.find(allowed, &(Atom.to_string(&1) == s))
+  def pick(_s, _allowed), do: nil
+
   @doc "Existing atom for `s`, or `nil` when no such atom exists. Never creates one."
   @spec existing(term()) :: atom() | nil
   def existing(s) when is_binary(s) do

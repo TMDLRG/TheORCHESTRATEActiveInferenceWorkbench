@@ -54,9 +54,16 @@ class MCPServer:
         self.transcript_store: TranscriptStore | None = None
         self.ui_server: TranscriptUIServer | None = None
         self._ready = False
+        self._tasks: set[asyncio.Task] = set()
+        self._out_lock = asyncio.Lock()
+        self._init_lock = asyncio.Lock()
 
     async def _ensure_ready(self) -> None:
         """Initialize orchestrator if needed."""
+        async with self._init_lock:
+            await self._ensure_ready_locked()
+
+    async def _ensure_ready_locked(self) -> None:
         if not self._ready:
             self.orchestrator = await VoiceOrchestrator.create()
 
@@ -209,6 +216,11 @@ class MCPServer:
             if event["type"] == "complete":
                 result["success"] = True
                 result["played_ms"] = event.get("played_ms", 0)
+            elif event["type"] == "stopped":
+                # Cancelled/superseded utterance: not a success (#128).
+                result["success"] = False
+                result["stopped"] = True
+                result["played_ms"] = event.get("played_ms", 0)
             elif event["type"] == "error":
                 result["error"] = event.get("message", "Unknown error")
 
@@ -224,6 +236,17 @@ class MCPServer:
         """Handle list_voices tool."""
         voices = await self.orchestrator.voices()
         return {"voices": voices}
+
+    async def _serve(self, request: dict) -> None:
+        """Handle one request and write its response (serialised on stdout)."""
+        try:
+            response = await self.handle(request)
+            if response is not None:
+                async with self._out_lock:
+                    sys.stdout.write(json.dumps(response) + "\n")
+                    sys.stdout.flush()
+        except Exception as e:
+            logger.exception(f"Request error: {e}")
 
     async def run(self) -> None:
         """Run the MCP server on stdio."""
@@ -271,17 +294,19 @@ class MCPServer:
                     continue
 
                 request = json.loads(text)
-                response = await self.handle(request)
-
-                if response is not None:
-                    sys.stdout.write(json.dumps(response) + "\n")
-                    sys.stdout.flush()
+                # Serve each request in its own task: a long-running ``speak``
+                # must not block a following ``stop_speaking`` (#46).
+                task = asyncio.create_task(self._serve(request))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
 
             except json.JSONDecodeError as e:
                 logger.error(f"Invalid JSON: {e}")
             except Exception as e:
                 logger.exception(f"Loop error: {e}")
 
+        if self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
         logger.info("MCP Server shutdown")
         if self.ui_server:
             self.ui_server.stop()

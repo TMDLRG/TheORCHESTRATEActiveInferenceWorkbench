@@ -81,6 +81,32 @@ jobs:
           node --version
           node --test active_inference/apps/workbench_web/test/js/qwen_markdown.test.mjs
 
+
+  voice-python:
+    name: Voice service (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2
+          pip install fastapi httpx pydantic "mcp>=1.9,<2" numpy pyyaml pytest pytest-asyncio sounddevice uvicorn
+
+      - name: HTTP + MCP service tests
+        working-directory: ClaudeSpeak/claude-voice-connector-http
+        run: python -m pytest tests -q
+
+      - name: STDIO connector hardening tests
+        working-directory: ClaudeSpeak/claude-voice-connector-stdio
+        run: PYTHONPATH=src python -m pytest tests/test_voice_hardening.py -q
+
   dependency-audit:
     name: Hex dependency audit
     runs-on: ubuntu-latest

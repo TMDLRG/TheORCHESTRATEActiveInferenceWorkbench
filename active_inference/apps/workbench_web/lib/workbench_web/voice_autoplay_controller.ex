@@ -16,7 +16,7 @@ defmodule WorkbenchWeb.VoiceAutoplayController do
   use WorkbenchWeb, :controller
 
   def index(conn, _params) do
-    js_url = absolute_origin_for_assets(conn) <> "/assets/voice-autoplay.js"
+    js_url = WorkbenchWeb.Origin.trusted_asset_origin(conn) <> "/assets/voice-autoplay.js"
 
     bookmarklet =
       "javascript:(function(){fetch(" <>
@@ -79,18 +79,5 @@ defmodule WorkbenchWeb.VoiceAutoplayController do
     conn
     |> put_resp_content_type("text/html")
     |> send_resp(200, body)
-  end
-
-  defp absolute_origin_for_assets(conn) do
-    case Application.get_env(:workbench_web, :public_origin) do
-      origin when is_binary(origin) and origin != "" ->
-        origin
-
-      _ ->
-        port = conn.port
-        port_str = if port in [80, 443], do: "", else: ":#{port}"
-        scheme = conn.scheme |> Atom.to_string()
-        "#{scheme}://#{conn.host}#{port_str}"
-    end
   end
 end

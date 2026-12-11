@@ -6,7 +6,7 @@ piper-tts>=1.2
 onnxruntime>=1.17
 pyyaml>=6.0
 numpy>=1.24,<2
-mcp>=1.9
+mcp>=1.9,<2
 sounddevice>=0.4
 # coqui-tts provides XTTS-v2.  Large install (~2.5 GB incl. torch), but gives
 # us the higher-quality voice engine the user addendum requested.
