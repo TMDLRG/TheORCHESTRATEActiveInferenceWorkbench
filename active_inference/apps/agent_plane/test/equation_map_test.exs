@@ -63,5 +63,35 @@ defmodule AgentPlane.EquationMapTest do
                "no equation mapping for DiscreteTime.#{fn_name}/#{arity}"
       end
     end
+
+    # Issue #24: derive the list from the module so a new public function
+    # cannot ship without an equation mapping (and its telemetry spans
+    # therefore always carry an equation_id).
+    test "every public DiscreteTime function name is mapped (derived, not hand-listed)" do
+      # Diagnostics that do not evaluate an equation.
+      non_equation = [:inference_path]
+
+      mapped_names =
+        EquationMap.all() |> Map.keys() |> Enum.map(fn {_m, f, _a} -> f end) |> MapSet.new()
+
+      public_names =
+        DiscreteTime.__info__(:functions)
+        |> Enum.map(&elem(&1, 0))
+        |> Enum.uniq()
+        |> Kernel.--(non_equation)
+
+      for name <- public_names do
+        assert MapSet.member?(mapped_names, name),
+               "DiscreteTime.#{name} has no EquationMap entry (telemetry would emit equation_id: nil)"
+      end
+    end
+
+    test "apply_precision/1 and inference_log_a/1 resolve to registry equations (issue #24)" do
+      for {f, a} <- [apply_precision: 1, inference_log_a: 1] do
+        id = EquationMap.lookup(DiscreteTime, f, a)
+        assert is_binary(id), "no mapping for #{f}/#{a}"
+        assert %ActiveInferenceCore.Equation{} = Equations.fetch(id)
+      end
+    end
   end
 end

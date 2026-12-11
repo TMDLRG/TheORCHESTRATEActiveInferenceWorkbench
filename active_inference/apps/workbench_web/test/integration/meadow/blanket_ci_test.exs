@@ -1,4 +1,4 @@
-defmodule AgentPlane.Meadow.BlanketCITest do
+defmodule WorkbenchWeb.Meadow.BlanketCITest do
   @moduledoc """
   AUDIT ANCHOR: inter-agent Markov blanket as CI (conditional
   independence) partition.

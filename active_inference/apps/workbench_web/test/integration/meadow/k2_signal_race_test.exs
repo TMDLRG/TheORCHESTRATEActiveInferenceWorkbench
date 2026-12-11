@@ -1,4 +1,4 @@
-defmodule AgentPlane.Meadow.K2SignalRaceTest do
+defmodule WorkbenchWeb.Meadow.K2SignalRaceTest do
   @moduledoc """
   AUDIT REGRESSION (external review K2, v1+v2): the receding-horizon
   `prior_d` race in `Plan` under the signal-routed path.

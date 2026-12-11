@@ -7,7 +7,15 @@ defmodule WorldPlane.Worlds.BirdMeadowTest do
   setup do
     {:ok, pid} = BirdMeadow.start_link(width: 4, height: 4)
     blanket = Blanket.meadow_default()
-    on_exit(fn -> if Process.alive?(pid), do: GenServer.stop(pid) end)
+    on_exit(fn ->
+      # The world is linked to the test process and may already be gone when
+      # on_exit runs; an alive?/stop check is racy, so tolerate the exit.
+      try do
+        GenServer.stop(pid)
+      catch
+        :exit, _ -> :ok
+      end
+    end)
     %{pid: pid, blanket: blanket}
   end
 

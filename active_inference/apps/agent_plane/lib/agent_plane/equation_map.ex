@@ -26,7 +26,11 @@ defmodule AgentPlane.EquationMap do
     {DiscreteTime, :choose_action, 4} => "eq_4_14_policy_posterior",
     {DiscreteTime, :marginal_over_policies, 3} => "eq_4_14_policy_posterior",
     {DiscreteTime, :fresh_beliefs, 1} => "eq_4_6_pomdp_prior_over_states",
-    {DiscreteTime, :rollout_forward, 4} => "eq_4_6_pomdp_prior_over_states"
+    {DiscreteTime, :rollout_forward, 4} => "eq_4_6_pomdp_prior_over_states",
+    # Precision (gamma_a / gamma_b) reshapes the likelihood A before inference.
+    {DiscreteTime, :apply_precision, 1} => "eq_4_5_pomdp_likelihood",
+    # E[ln A] from Dirichlet counts feeds the accuracy term of the VFE.
+    {DiscreteTime, :inference_log_a, 1} => "eq_4_11_vfe_linear_algebra"
   }
 
   @spec lookup(module(), atom(), non_neg_integer()) :: String.t() | nil
