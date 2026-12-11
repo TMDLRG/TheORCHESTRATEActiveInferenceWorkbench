@@ -12,6 +12,8 @@ defmodule WorkbenchWeb.Application do
       {Registry, keys: :unique, name: WorkbenchWeb.Episode.Registry},
       # session_id -> owner_id; gates /studio/run/:id (issue #43).
       WorkbenchWeb.RunOwners,
+      # Per-owner rate + concurrency limits for /api/uber-help and /speech/*.
+      WorkbenchWeb.RateLimit,
       # Keeps LibreChat ACL grants in sync with the seeded workshop catalogue
       # so every user (including freshly-registered ones) sees every agent +
       # prompt group without a manual re-seed.  Set

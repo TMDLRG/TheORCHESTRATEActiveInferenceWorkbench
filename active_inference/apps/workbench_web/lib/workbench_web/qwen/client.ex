@@ -23,10 +23,22 @@ defmodule WorkbenchWeb.Qwen.Client do
           {:ok, reply()}
           | {:error, :offline}
           | {:error, :unreachable | :malformed | {:upstream, pos_integer(), String.t()}}
-  def chat(sys_prompt, user_msg) when is_binary(sys_prompt) and is_binary(user_msg) do
+  def chat(sys_prompt, user_msg), do: chat(sys_prompt, user_msg, [])
+
+  @doc """
+  Like `chat/2` with options. `:timeout` (ms, default #{180_000}) bounds the
+  upstream request; the public `/api/uber-help` endpoint passes a short one
+  (issue #163).
+  """
+  @spec chat(String.t(), String.t(), keyword()) ::
+          {:ok, reply()}
+          | {:error, :offline}
+          | {:error, :unreachable | :malformed | {:upstream, pos_integer(), String.t()}}
+  def chat(sys_prompt, user_msg, opts)
+      when is_binary(sys_prompt) and is_binary(user_msg) and is_list(opts) do
     case port() do
       nil -> {:error, :offline}
-      port -> call(port, sys_prompt, user_msg)
+      port -> call(port, sys_prompt, user_msg, Keyword.get(opts, :timeout, @timeout_ms))
     end
   end
 
@@ -99,7 +111,7 @@ defmodule WorkbenchWeb.Qwen.Client do
 
   # --- private -------------------------------------------------------------
 
-  defp call(port, sys_prompt, user_msg) do
+  defp call(port, sys_prompt, user_msg, timeout_ms) do
     Application.ensure_all_started(:inets)
     Application.ensure_all_started(:ssl)
 
@@ -119,7 +131,7 @@ defmodule WorkbenchWeb.Qwen.Client do
 
     headers = [{~c"content-type", ~c"application/json"}]
     request = {String.to_charlist(url), headers, ~c"application/json", body}
-    opts = [timeout: @timeout_ms, connect_timeout: @connect_timeout_ms]
+    opts = [timeout: timeout_ms, connect_timeout: @connect_timeout_ms]
     t0 = System.monotonic_time(:millisecond)
 
     case :httpc.request(:post, request, opts, body_format: :binary) do

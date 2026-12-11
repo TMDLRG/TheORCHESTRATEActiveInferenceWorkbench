@@ -23,6 +23,14 @@ defmodule WorkbenchWeb.Router do
     plug :fetch_session
   end
 
+  # Cost-bearing JSON endpoints (model / TTS): exact JSON content-type,
+  # own-origin `Origin`, and a session cookie (issues #88 #93 #100 #163).
+  pipeline :guarded_api do
+    plug :accepts, ["json", "wav", "mp3"]
+    plug :fetch_session
+    plug WorkbenchWeb.Plugs.ApiGuard
+  end
+
   pipeline :proxy do
     plug :fetch_session
   end
@@ -132,7 +140,7 @@ defmodule WorkbenchWeb.Router do
 
   # API pipeline (no CSRF; POST w/ JSON from fetch()).
   scope "/", WorkbenchWeb do
-    pipe_through :api
+    pipe_through :guarded_api
 
     post "/api/uber-help", UberHelpController, :ask
   end
@@ -143,8 +151,15 @@ defmodule WorkbenchWeb.Router do
 
     get "/healthz", SpeechController, :healthz
     get "/voices", SpeechController, :voices
+  end
+
+  # Speech synthesis does real work: JSON POST only, guarded like uber-help
+  # (issue #93; narrate used to be a side-effecting GET).
+  scope "/speech", WorkbenchWeb do
+    pipe_through :guarded_api
+
     post "/speak", SpeechController, :speak
-    get "/narrate/chapter/:num", SpeechController, :narrate_chapter
+    post "/narrate/chapter/:num", SpeechController, :narrate_chapter
   end
 
   # LibreChat reverse-proxy (all subpaths, any method).

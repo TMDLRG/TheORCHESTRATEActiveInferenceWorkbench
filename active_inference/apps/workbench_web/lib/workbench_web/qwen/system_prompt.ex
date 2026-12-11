@@ -100,14 +100,38 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
   # never start a new line that reads like a system instruction.
   @max_meta_chars 200
 
-  defp meta(v) do
+  defp meta(v), do: meta(v, @max_meta_chars)
+
+  defp meta(v, cap) do
     v
     |> to_string()
     |> String.replace(~r/[\p{C}\p{Z}]+/u, " ")
     |> String.trim()
-    |> String.slice(0, @max_meta_chars)
+    |> String.slice(0, cap)
     |> Jason.encode!(escape: :html_safe)
   end
+
+  # Issue #89: NAVIGATION link text/URLs can embed client-supplied ids. Labels
+  # are collapsed to one capped line without link punctuation, URLs are limited
+  # to URL-safe characters, so nothing can start a new prompt line or break out
+  # of the `[label](url)` syntax.
+  defp nav_label(v) do
+    v
+    |> to_string()
+    |> String.replace(~r/[\p{C}\p{Z}]+/u, " ")
+    |> String.replace(~r/[\[\]()<>`]/u, "")
+    |> String.trim()
+    |> String.slice(0, 80)
+  end
+
+  defp nav_url(v),
+    do:
+      v
+      |> to_string()
+      |> String.replace(~r/[^A-Za-z0-9\/_\-.:?=&%#~+]/, "")
+      |> String.slice(0, 200)
+
+  defp nav_link(%{label: label, url: url}), do: "[#{nav_label(label)}](#{nav_url(url)})"
 
   @app_routes [
     {"/learn", "Learning hub"},
@@ -151,16 +175,16 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     lines =
       []
       |> then(fn acc ->
-        if nav.prev, do: ["- Prev: [#{nav.prev.label}](#{nav.prev.url})" | acc], else: acc
+        if nav.prev, do: ["- Prev: #{nav_link(nav.prev)}" | acc], else: acc
       end)
       |> then(fn acc ->
-        if nav.next, do: ["- Next: [#{nav.next.label}](#{nav.next.url})" | acc], else: acc
+        if nav.next, do: ["- Next: #{nav_link(nav.next)}" | acc], else: acc
       end)
 
     related =
       nav.related
       |> Enum.take(8)
-      |> Enum.map(fn r -> "- #{kind_prefix(r.kind)}: [#{r.label}](#{r.url})" end)
+      |> Enum.map(fn r -> "- #{kind_prefix(r.kind)}: #{nav_link(r)}" end)
 
     all = Enum.reverse(lines) ++ related
 
@@ -404,7 +428,8 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
   defp seed_section(%{seed: ""}), do: ""
 
   defp seed_section(%{seed: seed}) do
-    "SESSION TUTOR SEED\n#{seed}"
+    # Issue #89: single-line, capped, JSON-quoted -- same treatment as page metadata.
+    "SESSION TUTOR SEED\n#{meta(seed, 500)}"
   end
 
   defp scoping_section(%{path: path}) do
