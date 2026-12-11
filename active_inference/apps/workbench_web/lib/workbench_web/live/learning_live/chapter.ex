@@ -169,7 +169,7 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
   end
 
   defp path_preview(session, path) when is_binary(path),
-    do: path_preview(session, String.to_atom(path))
+    do: path_preview(session, WorkbenchWeb.SafeAtom.path(path))
 
   defp path_preview(session, path) when is_atom(path) do
     Map.get(session.path_text, path) || session.path_text.real || ""

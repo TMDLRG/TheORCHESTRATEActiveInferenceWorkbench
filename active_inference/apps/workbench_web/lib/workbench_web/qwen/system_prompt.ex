@@ -170,7 +170,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
 
   defp session_section(%{session: s, path: path, path_tier: tier}) do
     narration =
-      Map.get(s.path_text || %{}, String.to_atom(path)) || Map.get(s.path_text || %{}, :real) ||
+      Map.get(s.path_text || %{}, WorkbenchWeb.SafeAtom.path(path)) || Map.get(s.path_text || %{}, :real) ||
         ""
 
     lab_labels =

@@ -365,7 +365,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
     """
   end
 
-  defp path_narration(s, path) when is_binary(path), do: path_narration(s, String.to_atom(path))
+  defp path_narration(s, path) when is_binary(path), do: path_narration(s, WorkbenchWeb.SafeAtom.path(path))
 
   defp path_narration(s, path) do
     Map.get(s.path_text, path) || s.path_text.real

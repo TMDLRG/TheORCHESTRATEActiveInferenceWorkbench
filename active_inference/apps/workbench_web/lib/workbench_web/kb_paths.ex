@@ -45,4 +45,27 @@ defmodule WorkbenchWeb.KbPaths do
     ]
     |> Enum.uniq()
   end
+
+  @doc """
+  Resolve a user-supplied knowledgebase topic to a `.md` file path that is
+  guaranteed to sit inside `knowledgebase_dir/0` (issue #20).
+
+  Returns `{:ok, path}` or `:error` for anything that is not a plain file
+  name (`../`, separators, NUL, leading dot, empty, over-long).
+  """
+  @spec safe_md_path(term()) :: {:ok, Path.t()} | :error
+  def safe_md_path(slug) when is_binary(slug) do
+    root = Path.expand(knowledgebase_dir())
+
+    with true <- Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9._-]{0,100}\z/, slug),
+         false <- String.contains?(slug, ".."),
+         path = Path.expand(Path.join(root, slug <> ".md")),
+         true <- String.starts_with?(path, root <> "/") do
+      {:ok, path}
+    else
+      _ -> :error
+    end
+  end
+
+  def safe_md_path(_), do: :error
 end
