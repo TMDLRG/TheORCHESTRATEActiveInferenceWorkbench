@@ -539,6 +539,19 @@ defmodule ActiveInferenceCore.DiscreteTime do
     gamma = Keyword.get(opts, :gamma, 1.0)
     temperature = Keyword.get(opts, :temperature, 1.0)
 
+    # A policy with habit prior E_i <= 0 is impossible: exclude it from the
+    # softmax instead of flooring ln E at -36.8, which a large enough -G could
+    # still overcome (issue #50). If *every* prior is zero, fall back to flat.
+    allowed =
+      case e_vec do
+        nil ->
+          List.duplicate(true, length(f_vec))
+
+        list ->
+          flags = Enum.map(list, &(&1 > 0.0))
+          if Enum.any?(flags), do: flags, else: List.duplicate(true, length(f_vec))
+      end
+
     log_e =
       case e_vec do
         nil -> List.duplicate(0.0, length(f_vec))
@@ -550,11 +563,22 @@ defmodule ActiveInferenceCore.DiscreteTime do
     neg_gamma_g = Enum.map(g_vec, &(-gamma * &1))
     t = max(temperature, 1.0e-6)
 
-    log_e
-    |> M.add(neg_f)
-    |> M.add(neg_gamma_g)
-    |> Enum.map(&(&1 / t))
-    |> M.softmax()
+    logits =
+      log_e
+      |> M.add(neg_f)
+      |> M.add(neg_gamma_g)
+      |> Enum.map(&(&1 / t))
+
+    kept = for {l, true} <- Enum.zip(logits, allowed), do: l
+    probs = M.softmax(kept)
+
+    {out, _} =
+      Enum.map_reduce(allowed, probs, fn
+        true, [p | rest] -> {p, rest}
+        false, rest -> {0.0, rest}
+      end)
+
+    out
   end
 
   # ---------------------------------------------------------------------------

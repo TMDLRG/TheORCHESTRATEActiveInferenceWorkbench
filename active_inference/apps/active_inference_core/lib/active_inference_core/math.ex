@@ -84,8 +84,16 @@ defmodule ActiveInferenceCore.Math do
   def normalise([]), do: []
 
   def normalise(v) do
-    s = sum(v)
-    if s <= 0.0, do: Enum.map(v, fn _ -> 1.0 / length(v) end), else: scale(v, 1.0 / s)
+    # Scale by the max first so neither `sum` nor `1/sum` can overflow or
+    # underflow (subnormal / ~1e308 inputs; issue #50).
+    mx = Enum.max(v)
+
+    if mx <= 0.0 do
+      Enum.map(v, fn _ -> 1.0 / length(v) end)
+    else
+      scaled = Enum.map(v, &(&1 / mx))
+      scale(scaled, 1.0 / sum(scaled))
+    end
   end
 
   @doc """
@@ -108,6 +116,27 @@ defmodule ActiveInferenceCore.Math do
   @doc "KL divergence D_KL[q || p]."
   @spec kl(vec(), vec()) :: float()
   def kl(q, p), do: dot(q, sub(log_eps(q), log_eps(p)))
+
+  @doc """
+  Exact KL[q ‖ p]: `:infinity` when `q` puts mass where `p` has none, otherwise
+  the analytic value (terms with `q_i = 0` contribute 0).
+
+  `kl/2` floors both sides at `1.0e-16`, so disjoint support reads as ≈ 36.8
+  instead of +∞ (BEAM floats cannot hold ∞). Use this when the distinction
+  matters (issue #50).
+  """
+  @spec kl_checked(vec(), vec()) :: float() | :infinity
+  def kl_checked(q, p) do
+    if Enum.zip(q, p) |> Enum.any?(fn {qi, pi} -> qi > 0.0 and pi <= 0.0 end) do
+      :infinity
+    else
+      Enum.zip(q, p)
+      |> Enum.reduce(0.0, fn
+        {qi, _}, acc when qi <= 0.0 -> acc
+        {qi, pi}, acc -> acc + qi * :math.log(qi / pi)
+      end)
+    end
+  end
 
   @doc """
   Per-state ambiguity vector used in expected free energy:
@@ -149,12 +178,23 @@ defmodule ActiveInferenceCore.Math do
   def precision_weight(m, gamma) do
     g = max(gamma, @eps)
 
+    # Log-space with a max shift: x^g / Σ x^g == softmax(g·ln x). Cannot
+    # overflow for large gamma or underflow the whole column for small x
+    # (issue #50). Exact zeros stay zero.
     m
     |> transpose()
     |> Enum.map(fn col ->
-      powered = Enum.map(col, fn x -> :math.pow(x, g) end)
-      z = sum(powered)
-      if z <= 0.0, do: col, else: scale(powered, 1.0 / z)
+      logs = Enum.map(col, fn x -> if x > 0.0, do: g * :math.log(x), else: nil end)
+
+      case Enum.reject(logs, &is_nil/1) do
+        [] ->
+          col
+
+        present ->
+          mx = Enum.max(present)
+          powered = Enum.map(logs, fn l -> if l, do: :math.exp(l - mx), else: 0.0 end)
+          scale(powered, 1.0 / sum(powered))
+      end
     end)
     |> transpose()
   end
@@ -222,11 +262,14 @@ defmodule ActiveInferenceCore.Math do
 
   @doc "One-hot vector of dimension `n` with a 1 at 0-based index `i`."
   @spec one_hot(non_neg_integer(), non_neg_integer()) :: vec()
+  def one_hot(n, _i) when n <= 0, do: []
+
   def one_hot(n, i) do
     for k <- 0..(n - 1), do: if(k == i, do: 1.0, else: 0.0)
   end
 
   @doc "Uniform probability vector of dimension `n`."
   @spec uniform(non_neg_integer()) :: vec()
+  def uniform(n) when n <= 0, do: []
   def uniform(n), do: List.duplicate(1.0 / n, n)
 end
