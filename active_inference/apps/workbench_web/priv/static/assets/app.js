@@ -397,10 +397,7 @@
     },
 
     escape(s) {
-      return String(s || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+      return window.QwenMarkdown.escape(s);
     },
 
     open() {
@@ -430,19 +427,10 @@
       return el;
     },
 
-    // Minimal markdown: [label](url), **bold**, `code`, and paragraph breaks.
-    // Prevents HTML injection by escaping first, then applying patterns.
+    // Markdown rendering lives in qwen_markdown.js (escapes attributes and
+    // allow-lists link targets; issue #44).
     renderMarkdown(s) {
-      if (!s) return "";
-      let out = this.escape(s);
-      out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
-      out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label, href) => {
-        const isExternal = /^https?:\/\//.test(href);
-        const target = isExternal ? ' target="_blank" rel="noopener noreferrer"' : "";
-        return `<a href="${href}"${target}>${label}</a>`;
-      });
-      return out.replace(/\n\n/g, "<br><br>").replace(/\n/g, "<br>");
+      return window.QwenMarkdown.render(s);
     },
 
     async send(text) {

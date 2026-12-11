@@ -81,6 +81,7 @@ defmodule WorkbenchWeb.Layouts do
         <link rel="stylesheet"
               href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css" />
         <script src={~p"/assets/composition_canvas.js"}></script>
+        <script src={~p"/assets/qwen_markdown.js"}></script>
         <script src={~p"/assets/app.js"}></script>
         <!-- Suite-wide cookie bridge: learners switch path on the hub; the
              cookie propagates to /learninglabs/*.html so the Shell respects

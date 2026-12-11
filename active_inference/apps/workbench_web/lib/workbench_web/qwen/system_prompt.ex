@@ -80,10 +80,10 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
   defp page_context_section(packet) do
     parts =
       [
-        "- Page type: #{packet.page_type}",
-        packet.page_title && "- Title: #{packet.page_title}",
-        packet.route != "" && "- Route: #{packet.route}",
-        packet.page_key && "- Key: #{packet.page_key}"
+        "- Page type: #{meta(packet.page_type)}",
+        packet.page_title && "- Title: #{meta(packet.page_title)}",
+        packet.route != "" && "- Route: #{meta(packet.route)}",
+        packet.page_key && "- Key: #{meta(packet.page_key)}"
       ]
       |> Enum.reject(&is_nil/1)
       |> Enum.reject(&(&1 == false))
@@ -93,6 +93,22 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     else
       "PAGE CONTEXT\n" <> Enum.join(parts, "\n")
     end
+  end
+
+  # Issue #44: URL-derived metadata (title/route/key) is untrusted. Render it as
+  # a JSON-quoted, length-capped, single-line string so a `%0A` in a path can
+  # never start a new line that reads like a system instruction.
+  @max_meta_chars 200
+
+  @doc false
+  @spec meta(term()) :: String.t()
+  def meta(v) do
+    v
+    |> to_string()
+    |> String.replace(~r/[\p{C}\p{Z}]+/u, " ")
+    |> String.trim()
+    |> String.slice(0, @max_meta_chars)
+    |> Jason.encode!(escape: :html_safe)
   end
 
   @app_routes [
