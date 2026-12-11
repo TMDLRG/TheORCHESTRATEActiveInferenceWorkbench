@@ -67,18 +67,26 @@ defmodule WorkbenchWeb.ChatBridgeController do
   #   3. Path-default tutor (currently always :real -> aif-tutor-real).
   defp pick_agent_slug(params, _ch, s) do
     case Map.get(params, "agent") do
+      # Issue #19: only a plain agent slug is accepted; anything else
+      # (markup, quotes, ...) is ignored and the default selection applies.
       slug when is_binary(slug) and slug != "" ->
-        slug
+        if Regex.match?(~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/, slug),
+          do: slug,
+          else: default_agent_slug(s)
 
       _ ->
-        cond do
-          is_map(s) and is_list(s.labs) and length(s.labs) == 1 ->
-            [%{slug: lab}] = s.labs
-            LibreChatAgents.agent_for_lab(lab) || LibreChatAgents.default_for_path(:real)
+        default_agent_slug(s)
+    end
+  end
 
-          true ->
-            LibreChatAgents.default_for_path(:real)
-        end
+  defp default_agent_slug(s) do
+    cond do
+      is_map(s) and is_list(s.labs) and length(s.labs) == 1 ->
+        [%{slug: lab}] = s.labs
+        LibreChatAgents.agent_for_lab(lab) || LibreChatAgents.default_for_path(:real)
+
+      true ->
+        LibreChatAgents.default_for_path(:real)
     end
   end
 
@@ -204,13 +212,16 @@ defmodule WorkbenchWeb.ChatBridgeController do
     "Chapter #{ch.num} · #{ch.title} → Session #{s.ordinal} · #{s.title} (#{s.minutes} min)."
   end
 
+  # Everything interpolated into the HTML is escaped (issue #19).
+  defp h(v), do: v |> to_string() |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+
   defp agent_badge(slug, nil) when is_binary(slug),
     do:
-      "<br/><span style=\"color:#fbbf24;\">⚠ agent <code>#{slug}</code> not yet seeded — chat opens with prompt only.</span>"
+      "<br/><span style=\"color:#fbbf24;\">⚠ agent <code>#{h(slug)}</code> not yet seeded — chat opens with prompt only.</span>"
 
   defp agent_badge(slug, _id) when is_binary(slug),
     do:
-      "<br/><span style=\"color:#86efac;\">🎓 agent <code>#{slug}</code> pre-armed (voice tool + RAG attached)</span>"
+      "<br/><span style=\"color:#86efac;\">🎓 agent <code>#{h(slug)}</code> pre-armed (voice tool + RAG attached)</span>"
 
   defp agent_badge(_, _), do: ""
 

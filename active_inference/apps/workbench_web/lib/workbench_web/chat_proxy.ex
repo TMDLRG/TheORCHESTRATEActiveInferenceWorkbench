@@ -21,11 +21,17 @@ defmodule WorkbenchWeb.ChatProxy do
 
   @impl true
   def call(conn, _opts) do
+    # Issue #19: never splice the raw query string into HTML/JS. Re-encode it
+    # (decode -> encode_query), then escape per context below.
     qs =
-      case conn.query_string do
+      case safe_query(conn.query_string) do
         "" -> ""
         s -> "?" <> s
       end
+
+    lib_url = "#{@librechat_url}/#{qs}"
+    js_url = Jason.encode!(lib_url, escape: :html_safe)
+    href = lib_url |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
 
     html = """
     <!DOCTYPE html>
@@ -43,7 +49,7 @@ defmodule WorkbenchWeb.ChatProxy do
       <script>
         // Pop LibreChat in a new tab; bounce this tab to /learn so we never
         // lose the learner's spot in the workshop.
-        const lib = "#{@librechat_url}/#{qs}";
+        const lib = #{js_url};
         try { window.open(lib, '_blank', 'noopener,noreferrer'); } catch (_) {}
         setTimeout(function(){ window.location.replace('/learn'); }, 800);
       </script>
@@ -51,7 +57,7 @@ defmodule WorkbenchWeb.ChatProxy do
       <h1>💬 Opening LibreChat in a new tab…</h1>
       <p>This tab returns to the Learn hub so you don't lose your place. If LibreChat didn't open, click below:</p>
       <p>
-        <a class="btn" href="#{@librechat_url}/#{qs}" target="_blank" rel="noopener noreferrer">Open LibreChat</a>
+        <a class="btn" href="#{href}" target="_blank" rel="noopener noreferrer">Open LibreChat</a>
         <a class="btn sec" href="/learn">Back to Learn hub</a>
       </p>
     </body></html>
@@ -61,5 +67,13 @@ defmodule WorkbenchWeb.ChatProxy do
     |> put_resp_content_type("text/html")
     |> put_resp_header("cache-control", "no-store")
     |> send_resp(200, html)
+  end
+
+  defp safe_query(""), do: ""
+
+  defp safe_query(qs) do
+    qs |> URI.decode_query() |> URI.encode_query()
+  rescue
+    _ -> ""
   end
 end
