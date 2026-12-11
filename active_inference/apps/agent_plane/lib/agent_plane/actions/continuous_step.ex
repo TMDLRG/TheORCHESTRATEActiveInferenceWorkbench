@@ -23,6 +23,7 @@ defmodule AgentPlane.Actions.ContinuousStep do
       # from the previous tick, falling back to 0.0 only on the very first tick.
       x: [type: {:or, [:float, nil]}, default: nil],
       v: [type: {:or, [:float, nil]}, default: nil],
+      dy: [type: {:or, [:float, nil]}, default: nil, doc: "observed derivative y' (optional)"],
       pi_s: [type: :float, default: 10.0],
       pi_f: [type: :float, default: 1.0],
       kappa: [type: :float, default: 0.5]
@@ -41,11 +42,11 @@ defmodule AgentPlane.Actions.ContinuousStep do
           pi_s: pi_s,
           pi_f: pi_f,
           kappa: kappa
-        },
+        } = params,
         ctx
       ) do
     if dt > 0.0 do
-      step(ctx, y, t, dt, x, v, pi_s, pi_f, kappa)
+      step(ctx, Map.get(params, :dy), y, t, dt, x, v, pi_s, pi_f, kappa)
     else
       # Issue #106: dt <= 0 used to be accepted (time ran backwards).
       {:error,
@@ -53,7 +54,7 @@ defmodule AgentPlane.Actions.ContinuousStep do
     end
   end
 
-  defp step(ctx, y, t, dt, x, v, pi_s, pi_f, kappa) do
+  defp step(ctx, dy, y, t, dt, x, v, pi_s, pi_f, kappa) do
     carried = Map.get(ctx, :state) || %{}
     x = x || Map.get(carried, :x) || 0.0
     v = v || Map.get(carried, :v) || 0.0
@@ -68,6 +69,7 @@ defmodule AgentPlane.Actions.ContinuousStep do
           pi_f: pi_f,
           kappa: kappa,
           dt: dt,
+          dy: dy,
           f_prior: 0.0
         },
         %{}
