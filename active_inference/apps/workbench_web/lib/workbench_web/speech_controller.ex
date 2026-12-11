@@ -7,8 +7,12 @@ defmodule WorkbenchWeb.SpeechController do
   Also exposes:
     * `GET /speech/voices`    → list of voices (JSON),
     * `GET /speech/healthz`   → upstream liveness,
-    * `GET /speech/narrate/chapter/:num` → narrate a whole chapter (convenience;
+    * `POST /speech/narrate/chapter/:num` → narrate a whole chapter (convenience;
       reads the chunked chapter TXT, truncates to 12 000 chars, returns WAV).
+
+  `speak` and `narrate` are JSON-only POSTs behind `WorkbenchWeb.Plugs.ApiGuard`
+  (own origin + session cookie), rate limited per owner, with a 30 s upstream
+  timeout (issue #93).
 
   If the upstream is unreachable, the browser's `Narrator` JS hook falls
   back to `SpeechSynthesisUtterance` silently.
@@ -19,7 +23,10 @@ defmodule WorkbenchWeb.SpeechController do
 
   @upstream_host Application.compile_env(:workbench_web, :voice_http_host, "127.0.0.1")
   @upstream_port Application.compile_env(:workbench_web, :voice_http_port, 7712)
-  @timeout_ms 60_000
+  @timeout_ms 30_000
+  # Issue #93: a page of narration, not a book. The JS already slices to 5000.
+  @max_text_bytes 20_000
+  @max_narrate_chars 12_000
 
   def healthz(conn, _params) do
     url = "http://#{@upstream_host}:#{@upstream_port}/healthz"
@@ -36,17 +43,45 @@ defmodule WorkbenchWeb.SpeechController do
     voice = Map.get(params, "voice")
     rate = Map.get(params, "rate")
 
-    if is_binary(text) and byte_size(text) > 0 do
-      body =
-        %{text: text}
-        |> maybe_put(:voice, voice)
-        |> maybe_put(:rate, rate)
-        |> Jason.encode!()
+    cond do
+      not (is_binary(text) and byte_size(text) > 0) ->
+        conn |> put_status(400) |> json(%{error: "text required"})
 
-      url = "http://#{@upstream_host}:#{@upstream_port}/speak"
-      forward_audio(conn, :post, url, body)
-    else
-      conn |> put_status(400) |> json(%{error: "text required"})
+      byte_size(text) > @max_text_bytes ->
+        conn |> put_status(413) |> json(%{error: "text too long"})
+
+      not (is_nil(voice) or is_binary(voice)) or not (is_nil(rate) or is_binary(rate)) ->
+        conn |> put_status(400) |> json(%{error: "voice and rate must be strings"})
+
+      true ->
+        body =
+          %{text: text}
+          |> maybe_put(:voice, voice)
+          |> maybe_put(:rate, rate)
+          |> Jason.encode!()
+
+        url = "http://#{@upstream_host}:#{@upstream_port}/speak"
+        limited(conn, fn -> forward_audio(conn, :post, url, body) end)
+    end
+  end
+
+  defp limited(conn, fun) do
+    case WorkbenchWeb.RateLimit.acquire(:speech, conn.assigns[:owner_id],
+           per_minute: 30,
+           max_concurrent: 2
+         ) do
+      {:ok, ref} ->
+        try do
+          fun.()
+        after
+          WorkbenchWeb.RateLimit.release(ref)
+        end
+
+      {:error, {reason, retry}} ->
+        conn
+        |> put_resp_header("retry-after", Integer.to_string(retry))
+        |> put_status(429)
+        |> json(%{error: "too many requests (#{reason})", retry_after: retry})
     end
   end
 
@@ -65,10 +100,10 @@ defmodule WorkbenchWeb.SpeechController do
 
         case File.read(path) do
           {:ok, text} ->
-            truncated = String.slice(text, 0, 12_000)
+            truncated = String.slice(text, 0, @max_narrate_chars)
             body = Jason.encode!(%{text: truncated})
             url = "http://#{@upstream_host}:#{@upstream_port}/speak"
-            forward_audio(conn, :post, url, body)
+            limited(conn, fn -> forward_audio(conn, :post, url, body) end)
 
           {:error, _} ->
             conn |> put_status(500) |> json(%{error: "chapter text not chunked yet"})

@@ -48,11 +48,11 @@ defmodule AgentPlane.Runtime do
 
     case JidoInstance.start_agent(agent, start_opts) do
       {:ok, pid} ->
-        maybe_attach_live(agent_id, bundle)
+        maybe_attach_live(agent_id, bundle, pid)
         {:ok, agent_id, pid}
 
       {:ok, pid, _info} ->
-        maybe_attach_live(agent_id, bundle)
+        maybe_attach_live(agent_id, bundle, pid)
         {:ok, agent_id, pid}
 
       {:error, _} = err ->
@@ -65,14 +65,14 @@ defmodule AgentPlane.Runtime do
   # best-effort: a bundle without a spec_id (legacy callers, pure-mode
   # tests) just skips the attach; a Mnesia-not-running environment also
   # degrades quietly rather than taking the start path down.
-  defp maybe_attach_live(agent_id, bundle) do
+  defp maybe_attach_live(agent_id, bundle, pid) do
     case Map.get(bundle, :spec_id) do
       nil ->
         :ok
 
       spec_id when is_binary(spec_id) ->
         safe_registry(fn ->
-          case AgentRegistry.attach_live(agent_id, spec_id) do
+          case AgentRegistry.attach_live(agent_id, spec_id, pid) do
             :ok -> :ok
             {:error, :unknown_spec} -> :ok
           end
@@ -94,6 +94,10 @@ defmodule AgentPlane.Runtime do
   """
   @spec stop_agent(String.t() | pid()) :: :ok
   def stop_agent(ref) do
+    # Issue #40: only report `agent.stopped` when something was actually
+    # running; a second stop (or a stop of an unknown id) is a silent no-op.
+    running? = running?(ref)
+
     provenance =
       case current_state(ref) do
         {:ok, %{agent: %{state: s}}} ->
@@ -117,12 +121,24 @@ defmodule AgentPlane.Runtime do
       agent_id -> safe_registry(fn -> AgentRegistry.detach_live(agent_id) end)
     end
 
-    if Bus.running?() do
+    if running? and Bus.running?() do
       event = Event.new(%{type: "agent.stopped", provenance: provenance, data: %{}})
       :ok = EventLog.append(event)
     end
 
     :ok
+  end
+
+  defp running?(pid) when is_pid(pid), do: Process.alive?(pid)
+  defp running?(id) when is_binary(id), do: is_pid(whereis(id))
+
+  @doc "Pid of the running `Jido.AgentServer` for `agent_id`, or nil."
+  @spec whereis(String.t()) :: pid() | nil
+  def whereis(agent_id) when is_binary(agent_id) do
+    case Jido.whereis(JidoInstance, agent_id) do
+      pid when is_pid(pid) -> pid
+      _ -> nil
+    end
   end
 
   @doc "Fetch the underlying `%Jido.AgentServer.State{}` for inspection."
@@ -170,6 +186,14 @@ defmodule AgentPlane.Runtime do
   @doc "Send `Plan` as a JIDO signal."
   @spec plan(String.t() | pid()) :: {:ok, struct()} | {:error, term()}
   def plan(ref), do: call_signal(ref, "active_inference.plan", %{})
+
+  @doc """
+  Send `SophisticatedPlan` as a JIDO signal (issue #153). `params` are the
+  spec's planner params (`horizon`, `tree_policy`, `beam_width`, `discount`).
+  """
+  @spec sophisticated_plan(String.t() | pid(), map()) :: {:ok, struct()} | {:error, term()}
+  def sophisticated_plan(ref, params) when is_map(params),
+    do: call_signal(ref, "active_inference.sophisticated_plan", params)
 
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid()) :: {:ok, struct(), atom()} | {:error, term()}
@@ -245,13 +269,15 @@ defmodule AgentPlane.Runtime do
   """
   @spec stop_tracked(String.t()) :: {:ok, Instance.t()} | {:error, term()}
   def stop_tracked(agent_id) when is_binary(agent_id) do
-    _ = stop_agent(agent_id)
+    locked(agent_id, fn ->
+      _ = stop_agent(agent_id)
 
-    case Instances.get(agent_id) do
-      {:ok, %Instance{state: :stopped} = i} -> {:ok, i}
-      {:ok, _} -> Instances.transition(agent_id, :stopped, pid: nil)
-      :error -> {:error, :not_found}
-    end
+      case Instances.get(agent_id) do
+        {:ok, %Instance{state: :stopped} = i} -> {:ok, i}
+        {:ok, _} -> Instances.transition(agent_id, :stopped, pid: nil)
+        :error -> {:error, :not_found}
+      end
+    end)
   end
 
   @doc """
@@ -260,24 +286,26 @@ defmodule AgentPlane.Runtime do
   """
   @spec archive(String.t()) :: {:ok, Instance.t()} | {:error, term()}
   def archive(agent_id) when is_binary(agent_id) do
-    case Instances.get(agent_id) do
-      {:ok, %Instance{state: :live}} ->
-        _ = stop_agent(agent_id)
-        Instances.transition(agent_id, :stopped, pid: nil)
-        Instances.transition(agent_id, :archived, pid: nil)
+    locked(agent_id, fn ->
+      case Instances.get(agent_id) do
+        {:ok, %Instance{state: :live}} ->
+          _ = stop_agent(agent_id)
+          Instances.transition(agent_id, :stopped, pid: nil)
+          Instances.transition(agent_id, :archived, pid: nil)
 
-      {:ok, %Instance{state: :stopped}} ->
-        Instances.transition(agent_id, :archived, pid: nil)
+        {:ok, %Instance{state: :stopped}} ->
+          Instances.transition(agent_id, :archived, pid: nil)
 
-      {:ok, %Instance{state: :archived} = i} ->
-        {:ok, i}
+        {:ok, %Instance{state: :archived} = i} ->
+          {:ok, i}
 
-      {:ok, %Instance{state: :trashed}} ->
-        Instances.transition(agent_id, :archived, pid: nil)
+        {:ok, %Instance{state: :trashed}} ->
+          Instances.transition(agent_id, :archived, pid: nil)
 
-      :error ->
-        {:error, :not_found}
-    end
+        :error ->
+          {:error, :not_found}
+      end
+    end)
   end
 
   @doc """
@@ -286,24 +314,26 @@ defmodule AgentPlane.Runtime do
   """
   @spec trash(String.t()) :: {:ok, Instance.t()} | {:error, term()}
   def trash(agent_id) when is_binary(agent_id) do
-    case Instances.get(agent_id) do
-      {:ok, %Instance{state: :live}} ->
-        _ = stop_agent(agent_id)
-        Instances.transition(agent_id, :stopped, pid: nil)
-        Instances.transition(agent_id, :trashed, pid: nil)
+    locked(agent_id, fn ->
+      case Instances.get(agent_id) do
+        {:ok, %Instance{state: :live}} ->
+          _ = stop_agent(agent_id)
+          Instances.transition(agent_id, :stopped, pid: nil)
+          Instances.transition(agent_id, :trashed, pid: nil)
 
-      {:ok, %Instance{state: :stopped}} ->
-        Instances.transition(agent_id, :trashed, pid: nil)
+        {:ok, %Instance{state: :stopped}} ->
+          Instances.transition(agent_id, :trashed, pid: nil)
 
-      {:ok, %Instance{state: :archived}} ->
-        Instances.transition(agent_id, :trashed, pid: nil)
+        {:ok, %Instance{state: :archived}} ->
+          Instances.transition(agent_id, :trashed, pid: nil)
 
-      {:ok, %Instance{state: :trashed} = i} ->
-        {:ok, i}
+        {:ok, %Instance{state: :trashed} = i} ->
+          {:ok, i}
 
-      :error ->
-        {:error, :not_found}
-    end
+        :error ->
+          {:error, :not_found}
+      end
+    end)
   end
 
   @doc """
@@ -313,13 +343,15 @@ defmodule AgentPlane.Runtime do
   """
   @spec restore(String.t()) :: {:ok, Instance.t()} | {:error, term()}
   def restore(agent_id) when is_binary(agent_id) do
-    case Instances.get(agent_id) do
-      {:ok, %Instance{state: :trashed}} -> Instances.transition(agent_id, :stopped)
-      {:ok, %Instance{state: :archived}} -> Instances.transition(agent_id, :stopped)
-      {:ok, %Instance{state: :stopped} = i} -> {:ok, i}
-      {:ok, _} -> {:error, :invalid_transition}
-      :error -> {:error, :not_found}
-    end
+    locked(agent_id, fn ->
+      case Instances.get(agent_id) do
+        {:ok, %Instance{state: :trashed}} -> Instances.transition(agent_id, :stopped)
+        {:ok, %Instance{state: :archived}} -> Instances.transition(agent_id, :stopped)
+        {:ok, %Instance{state: :stopped} = i} -> {:ok, i}
+        {:ok, _} -> {:error, :invalid_transition}
+        :error -> {:error, :not_found}
+      end
+    end)
   end
 
   @doc """
@@ -337,6 +369,10 @@ defmodule AgentPlane.Runtime do
   """
   @spec restart_tracked(String.t(), keyword()) :: {:ok, Instance.t(), pid()} | {:error, term()}
   def restart_tracked(agent_id, opts \\ []) when is_binary(agent_id) do
+    locked(agent_id, fn -> do_restart(agent_id, opts) end)
+  end
+
+  defp do_restart(agent_id, opts) do
     bundle = Keyword.get(opts, :bundle)
     blanket = Keyword.get(opts, :blanket, SharedContracts.Blanket.maze_default())
 
@@ -352,13 +388,31 @@ defmodule AgentPlane.Runtime do
              blanket: blanket,
              goal_idx: goal_idx
            }) do
-      {:ok, updated} = Instances.transition(agent_id, :live, pid: pid)
-      {:ok, updated, pid}
+      case Instances.transition(agent_id, :live, pid: pid) do
+        {:ok, updated} ->
+          {:ok, updated, pid}
+
+        {:error, _} = e ->
+          # The row moved on (should not happen under the lock): don't leave
+          # an untracked live server behind.
+          _ = stop_agent(agent_id)
+          e
+      end
     else
       {:ok, %Instance{state: s}} -> {:error, {:invalid_state, s}}
       :error -> {:error, :unknown_spec}
       {:error, _} = e -> e
       other -> {:error, other}
+    end
+  end
+
+  # Issue #40: lifecycle changes for one agent are serialised (restart vs
+  # archive, stop vs trash ...). A second caller waits briefly, then gets an
+  # explicit `{:error, :busy}` instead of interleaving.
+  defp locked(agent_id, fun) do
+    case :global.trans({{__MODULE__, agent_id}, self()}, fun, [node()], 20) do
+      :aborted -> {:error, :busy}
+      result -> result
     end
   end
 

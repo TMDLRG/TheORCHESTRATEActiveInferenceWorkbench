@@ -51,6 +51,9 @@ defmodule AgentPlane.ActiveInferenceAgent do
       policy_posterior: [type: {:list, :float}, default: []],
       last_action: [type: :atom, default: nil],
       last_policy_best_idx: [type: :integer, default: 0],
+      # The policy list `last_policy_best_idx` / `policy_posterior` refer to
+      # when SophisticatedPlan re-enumerated it (nil: use `bundle.policies`).
+      last_policies: [type: :any, default: nil],
       last_f: [type: {:list, :float}, default: []],
       last_g: [type: {:list, :float}, default: []],
       marginal_state_belief: [type: {:list, :float}, default: []],
@@ -139,6 +142,7 @@ defmodule AgentPlane.ActiveInferenceAgent do
     [
       {"active_inference.perceive", AgentPlane.Actions.Perceive},
       {"active_inference.plan", AgentPlane.Actions.Plan},
+      {"active_inference.sophisticated_plan", AgentPlane.Actions.SophisticatedPlan},
       {"active_inference.act", AgentPlane.Actions.Act},
       {"active_inference.step", AgentPlane.Actions.Step}
     ]

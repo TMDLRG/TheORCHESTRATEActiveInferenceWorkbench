@@ -42,7 +42,8 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
   end
 
   @impl true
-  def handle_event("load_demo", %{"motif" => motif}, socket) do
+  def handle_event("load_demo", %{"motif" => motif}, socket)
+      when motif in ["a", "b", "c", "d"] do
     motif_atom = String.to_existing_atom(motif)
     wav = Synth.demo_call_wav(motif_atom)
     {:ok, opts} = BirdsongCallResponse.from_wav(wav)
@@ -83,7 +84,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
          {:ok, targets} <- parse_motifs(target_text),
          :ok <- same_length(heard, targets),
          {repetitions, ""} <- Integer.parse(reps_text),
-         true <- repetitions > 0 do
+         true <- repetitions > 0 and repetitions <= 100 do
       counts =
         BirdsongSongbook.learn_pairs(socket.assigns.songbook_counts, heard, targets,
           repetitions: repetitions,
@@ -107,10 +108,12 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
         {:noreply, assign(socket, :message, msg)}
 
       false ->
-        {:noreply, assign(socket, :message, "Training repetitions must be a positive integer.")}
+        {:noreply,
+         assign(socket, :message, "Training repetitions must be an integer from 1 to 100.")}
 
       :error ->
-        {:noreply, assign(socket, :message, "Training repetitions must be a positive integer.")}
+        {:noreply,
+         assign(socket, :message, "Training repetitions must be an integer from 1 to 100.")}
 
       _ ->
         {:noreply, assign(socket, :message, "Could not train songbook from those examples.")}
@@ -190,6 +193,8 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
   end
 
   def handle_event("noop", _params, socket), do: {:noreply, socket}
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def terminate(_reason, socket) do

@@ -20,20 +20,25 @@ defmodule WorkbenchWeb.UberHelpController do
   use WorkbenchWeb, :controller
 
   alias WorkbenchWeb.Qwen.{PageContext, SystemPrompt, Client}
+  alias WorkbenchWeb.RateLimit
 
-  # Issue #21: this route sits in the :api pipeline (no CSRF token), so only
-  # accept JSON. A cross-site HTML form can only send form encodings; a
-  # cross-origin fetch with application/json needs a CORS preflight we never
-  # grant. Also cap the message so one request cannot be arbitrarily large.
+  # Issues #21/#88/#100/#163: the route sits outside the CSRF pipeline, so
+  # `WorkbenchWeb.Plugs.ApiGuard` (router) enforces an exact JSON content-type,
+  # an own-origin `Origin` and a session cookie (401 otherwise). Here we bound
+  # the request: every client string is length-capped and type-checked, the
+  # caller is rate limited per owner, concurrency is capped globally, and the
+  # model call gets a short timeout.
   @max_user_msg_bytes 8_000
+  @max_field_bytes 2_000
+  @string_fields ~w(page_type page_key route page_title path seed session_id recipe)
+  @int_or_string_fields ~w(chapter session)
+  @per_minute 12
+  @max_concurrent 2
 
   def ask(conn, params) do
     user_msg = Map.get(params, "user_msg", "")
 
     cond do
-      not json_request?(conn) ->
-        conn |> put_status(415) |> json(%{error: "content-type must be application/json"})
-
       not is_binary(user_msg) or byte_size(user_msg) == 0 ->
         conn |> put_status(400) |> json(%{error: "user_msg required"})
 
@@ -41,21 +46,66 @@ defmodule WorkbenchWeb.UberHelpController do
         conn |> put_status(413) |> json(%{error: "user_msg too long"})
 
       true ->
-        do_ask(conn, params, user_msg)
+        case validate_fields(params) do
+          :ok -> rate_limited(conn, params, user_msg)
+          {:error, status, msg} -> conn |> put_status(status) |> json(%{error: msg})
+        end
     end
   end
 
-  defp json_request?(conn) do
-    conn
-    |> get_req_header("content-type")
-    |> Enum.any?(&String.starts_with?(String.downcase(&1), "application/json"))
+  defp validate_fields(params) do
+    Enum.find_value(@string_fields ++ @int_or_string_fields, :ok, fn key ->
+      case Map.get(params, key) do
+        nil ->
+          nil
+
+        v when is_binary(v) and byte_size(v) > @max_field_bytes ->
+          {:error, 413, "#{key} too long"}
+
+        v when is_binary(v) ->
+          nil
+
+        v when is_integer(v) and key in @int_or_string_fields ->
+          nil
+
+        _ ->
+          {:error, 400, "#{key} must be a string"}
+      end
+    end)
+  end
+
+  defp rate_limited(conn, params, user_msg) do
+    owner = conn.assigns[:owner_id]
+
+    case RateLimit.acquire(:uber_help, owner,
+           per_minute: @per_minute,
+           max_concurrent: @max_concurrent
+         ) do
+      {:ok, ref} ->
+        try do
+          do_ask(conn, params, user_msg)
+        after
+          RateLimit.release(ref)
+        end
+
+      {:error, {reason, retry}} ->
+        conn
+        |> put_resp_header("retry-after", Integer.to_string(retry))
+        |> put_status(429)
+        |> json(%{error: "too many requests (#{reason})", retry_after: retry})
+    end
   end
 
   defp do_ask(conn, params, user_msg) do
-    packet = PageContext.build(params)
+    # Live snapshots (episode, agent instance) are only built for what this
+    # browser owns (issue #88): the owner id comes from the signed session,
+    # never from the request body.
+    packet = PageContext.build(params, owner_id: conn.assigns[:owner_id])
     sys_prompt = SystemPrompt.render(packet)
 
-    case Client.chat(sys_prompt, user_msg) do
+    timeout = Application.get_env(:workbench_web, :uber_help_timeout_ms, 45_000)
+
+    case Client.chat(sys_prompt, user_msg, timeout: timeout) do
       {:ok, reply} ->
         json(conn, reply)
 

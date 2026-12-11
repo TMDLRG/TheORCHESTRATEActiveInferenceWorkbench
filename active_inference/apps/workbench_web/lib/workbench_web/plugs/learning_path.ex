@@ -31,11 +31,45 @@ defmodule WorkbenchWeb.Plugs.LearningPath do
     progress_raw =
       conn.req_cookies
       |> Map.get("suite_progress", "")
-      |> URI.decode()
+      |> compact_progress()
 
     conn
     |> Plug.Conn.put_session(:suite_path, path)
     |> Plug.Conn.put_session(:suite_progress, progress_raw)
     |> Plug.Conn.assign(:learning_path, path)
   end
+
+  # Issue #109: the whole session lives in ONE signed cookie capped at 4096
+  # bytes, so the (client-controlled, up to ~4 KB) `suite_progress` cookie must
+  # never be copied into it verbatim. Keep only what the progress page can use:
+  # `{"<chapter>": [<done session ordinals>]}` for known chapters/sessions --
+  # a few hundred bytes at most, whatever the client sent.
+  @max_raw_progress 32_768
+
+  defp compact_progress(raw) when is_binary(raw) and byte_size(raw) <= @max_raw_progress do
+    with {:ok, map} when is_map(map) <- raw |> URI.decode() |> Jason.decode() do
+      compact =
+        for ch <- WorkbenchWeb.Book.Chapters.all(),
+            sessions = Map.get(map, to_string(ch.num)),
+            is_map(sessions),
+            done =
+              for(
+                s <- WorkbenchWeb.Book.Sessions.for_chapter(ch.num),
+                match?(%{"done" => true}, Map.get(sessions, s.slug)),
+                do: s.ordinal
+              ),
+            done != [],
+            into: %{} do
+          {to_string(ch.num), done}
+        end
+
+      Jason.encode!(compact)
+    else
+      _ -> ""
+    end
+  rescue
+    _ -> ""
+  end
+
+  defp compact_progress(_), do: ""
 end

@@ -152,23 +152,38 @@ defmodule AgentPlane.Instances do
   @spec transition(String.t(), Instance.state(), keyword()) ::
           {:ok, Instance.t()} | {:error, :not_found | :invalid_transition | term()}
   def transition(agent_id, next_state, opts \\ []) when is_binary(agent_id) do
-    case get(agent_id) do
-      {:ok, %Instance{} = instance} ->
-        if Instance.valid_transition?(instance.state, next_state) do
-          updated = %Instance{
-            instance
-            | state: next_state,
-              pid: Keyword.get(opts, :pid, maybe_clear_pid(instance.pid, next_state)),
-              updated_at_usec: now_usec()
-          }
+    ensure_table!()
 
-          persist(updated)
-        else
-          {:error, :invalid_transition}
+    # Issue #40: read, validate and write in ONE transaction (write lock), so a
+    # concurrent transition/purge can never be overwritten by a stale read.
+    result =
+      :mnesia.sync_transaction(fn ->
+        case :mnesia.read(@table, agent_id, :write) do
+          [row] ->
+            instance = instance_from(row)
+
+            if Instance.valid_transition?(instance.state, next_state) do
+              updated = %Instance{
+                instance
+                | state: next_state,
+                  pid: Keyword.get(opts, :pid, maybe_clear_pid(instance.pid, next_state)),
+                  updated_at_usec: now_usec()
+              }
+
+              :ok = :mnesia.write(record_from(updated))
+              {:ok, updated}
+            else
+              {:error, :invalid_transition}
+            end
+
+          [] ->
+            {:error, :not_found}
         end
+      end)
 
-      :error ->
-        {:error, :not_found}
+    case result do
+      {:atomic, reply} -> reply
+      {:aborted, reason} -> {:error, reason}
     end
   end
 
@@ -211,18 +226,28 @@ defmodule AgentPlane.Instances do
   """
   @spec purge(String.t()) :: :ok | {:error, :not_trashed | :not_found}
   def purge(agent_id) when is_binary(agent_id) do
-    case get(agent_id) do
-      {:ok, %Instance{state: :trashed}} ->
-        case :mnesia.sync_transaction(fn -> :mnesia.delete({@table, agent_id}) end) do
-          {:atomic, :ok} -> :ok
-          {:aborted, reason} -> {:error, reason}
+    ensure_table!()
+
+    # Issue #40: the :trashed check and the delete share one transaction, so a
+    # concurrent restore is never undone by a purge.
+    result =
+      :mnesia.sync_transaction(fn ->
+        case :mnesia.read(@table, agent_id, :write) do
+          [row] ->
+            case instance_from(row) do
+              %Instance{state: :trashed} -> :mnesia.delete({@table, agent_id})
+              _ -> {:error, :not_trashed}
+            end
+
+          [] ->
+            {:error, :not_found}
         end
+      end)
 
-      {:ok, _} ->
-        {:error, :not_trashed}
-
-      :error ->
-        {:error, :not_found}
+    case result do
+      {:atomic, :ok} -> :ok
+      {:atomic, {:error, _} = err} -> err
+      {:aborted, reason} -> {:error, reason}
     end
   end
 
