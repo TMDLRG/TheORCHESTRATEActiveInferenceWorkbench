@@ -207,6 +207,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
         bundle: bundle,
         dims: bundle.dims,
         planner: Keyword.get(agent_opts, :planner, :naive),
+        planner_params: Keyword.get(agent_opts, :planner_params, %{}),
         extra_actions: Keyword.get(agent_opts, :extra_actions, [])
       }
 
@@ -244,6 +245,12 @@ defmodule WorkbenchWeb.LabsLive.Run do
         _ -> {:naive, []}
       end
 
+    planner_params =
+      case socket.assigns.compile_preview do
+        %{planner_params: pp} -> pp
+        _ -> %{}
+      end
+
     session_id = "labs-session-" <> short_id()
     agent_id = "agent-labs-" <> short_id()
     mode = Application.get_env(:workbench_web, :labs_mode, :pure)
@@ -262,6 +269,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
         goal_idx: goal_idx,
         mode: mode,
         planner_mode: planner_mode,
+        planner_params: planner_params,
         extra_actions: extra_actions
       )
 

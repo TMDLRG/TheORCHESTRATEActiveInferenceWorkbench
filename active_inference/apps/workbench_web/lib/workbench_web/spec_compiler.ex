@@ -70,7 +70,7 @@ defmodule WorkbenchWeb.SpecCompiler do
     base = base_bundle(spec, maze, opts)
     planner = planner_for_topology(spec.topology)
 
-    {:ok, base, [planner: planner]}
+    {:ok, base, [planner: planner, planner_params: planner_params_for_topology(spec.topology)]}
   end
 
   defp compile_for(%Archetypes{id: "dirichlet_pomdp"}, spec, maze, opts) do
@@ -86,6 +86,7 @@ defmodule WorkbenchWeb.SpecCompiler do
     {:ok, base,
      [
        planner: planner,
+       planner_params: planner_params_for_topology(spec.topology),
        extra_actions: [AgentPlane.Actions.DirichletUpdateA, AgentPlane.Actions.DirichletUpdateB]
      ]}
   end
@@ -151,6 +152,49 @@ defmodule WorkbenchWeb.SpecCompiler do
   end
 
   defp planner_for_topology(_), do: :naive
+
+  # Issue #9: the `sophisticated_planner` node's horizon / tree_policy /
+  # beam_width / discount used to be dropped, so a Builder beam node ran with the
+  # action's schema defaults. Extract them (typed) for Episode to pass through.
+  defp planner_params_for_topology(%{nodes: nodes}) do
+    case Enum.find(nodes, &(&1.type == "sophisticated_planner")) do
+      nil ->
+        %{}
+
+      %{params: params} ->
+        params = params || %{}
+
+        %{}
+        |> put_int(params, "horizon", :horizon)
+        |> put_int(params, "beam_width", :beam_width)
+        |> put_float(params, "discount", :discount)
+        |> put_string(params, "tree_policy", :tree_policy)
+    end
+  end
+
+  defp planner_params_for_topology(_), do: %{}
+
+  defp put_int(acc, params, key, name) do
+    case Map.get(params, key) do
+      n when is_integer(n) -> Map.put(acc, name, n)
+      f when is_float(f) -> Map.put(acc, name, round(f))
+      _ -> acc
+    end
+  end
+
+  defp put_float(acc, params, key, name) do
+    case Map.get(params, key) do
+      n when is_number(n) -> Map.put(acc, name, n * 1.0)
+      _ -> acc
+    end
+  end
+
+  defp put_string(acc, params, key, name) do
+    case Map.get(params, key) do
+      s when is_binary(s) -> Map.put(acc, name, s)
+      _ -> acc
+    end
+  end
 
   defp apply_topology_overrides(bundle, nil), do: {:ok, bundle}
 
