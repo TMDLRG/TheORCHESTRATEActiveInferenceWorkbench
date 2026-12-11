@@ -1,4 +1,4 @@
-defmodule AgentPlane.Meadow.ExperimentOneTest do
+defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
   @moduledoc """
   EXPERIMENT 1 — Similar-prior spatial convergence.
 

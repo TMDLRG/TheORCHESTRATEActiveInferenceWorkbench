@@ -1,4 +1,4 @@
-defmodule AgentPlane.Meadow.ExperimentTwoTest do
+defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
   @moduledoc """
   EXPERIMENT 2 — Singing co-occurrence in mutually-audible birds.
 

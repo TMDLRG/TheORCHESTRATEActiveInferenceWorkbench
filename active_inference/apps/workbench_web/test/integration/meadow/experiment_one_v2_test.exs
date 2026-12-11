@@ -1,4 +1,4 @@
-defmodule AgentPlane.Meadow.ExperimentOneV2Test do
+defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
   @moduledoc """
   EXPERIMENT 1 v2 — three-arm falsifiability isolation (audit anchor GW1, v1.3).
 
