@@ -83,7 +83,6 @@ defmodule WorkbenchWeb.StudioLive.Agent do
     else
       {:error, reason} -> {:noreply, assign(socket, error: humanise(reason))}
       :error -> {:noreply, assign(socket, error: "Spec not found; cannot restart.")}
-      other -> {:noreply, assign(socket, error: "Unexpected: #{inspect(other)}")}
     end
   end
 

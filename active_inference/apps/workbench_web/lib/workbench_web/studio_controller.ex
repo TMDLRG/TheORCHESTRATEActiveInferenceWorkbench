@@ -24,7 +24,9 @@ defmodule WorkbenchWeb.StudioController do
   def confirm_recipe(conn, %{"recipe" => slug} = params) when is_binary(slug) do
     with spec_id when is_binary(spec_id) <- Loader.spec_id_for(slug),
          {:ok, world_id} <- resolve_world(params["world"]) do
-      esc = fn v -> v |> to_string() |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string() end
+      esc = fn v ->
+        v |> to_string() |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+      end
 
       html = """
       <!DOCTYPE html>

@@ -110,7 +110,7 @@ defmodule AgentPlane.BundleValidator do
   defp dims_reasons(b, {:ok, n_obs, n_states}) do
     case Map.get(b, :dims) do
       %{n_obs: o, n_states: s} when is_integer(o) and is_integer(s) ->
-        (if o == n_obs, do: [], else: ["dims.n_obs=#{o} but A has #{n_obs} rows"]) ++
+        if(o == n_obs, do: [], else: ["dims.n_obs=#{o} but A has #{n_obs} rows"]) ++
           if s == n_states, do: [], else: ["dims.n_states=#{s} but A has #{n_states} columns"]
 
       _ ->
@@ -220,7 +220,9 @@ defmodule AgentPlane.BundleValidator do
     missing =
       pol |> List.flatten() |> Enum.uniq() |> Enum.reject(&Map.has_key?(bmap, &1))
 
-    if missing == [], do: [], else: ["policies use actions without a B matrix: #{inspect(missing)}"]
+    if missing == [],
+      do: [],
+      else: ["policies use actions without a B matrix: #{inspect(missing)}"]
   end
 
   defp unknown_actions(_, _), do: []
@@ -228,8 +230,11 @@ defmodule AgentPlane.BundleValidator do
   defp adapter_reasons(b, {:ok, n_obs, _}) do
     case Map.get(b, :obs_adapter) do
       mod when is_atom(mod) and not is_nil(mod) ->
-        if Code.ensure_loaded?(mod) and function_exported?(mod, :n_obs, 0) and mod.n_obs() != n_obs do
-          ["obs_adapter #{inspect(mod)} emits #{mod.n_obs()} observations but A has #{n_obs} rows"]
+        if Code.ensure_loaded?(mod) and function_exported?(mod, :n_obs, 0) and
+             mod.n_obs() != n_obs do
+          [
+            "obs_adapter #{inspect(mod)} emits #{mod.n_obs()} observations but A has #{n_obs} rows"
+          ]
         else
           []
         end
