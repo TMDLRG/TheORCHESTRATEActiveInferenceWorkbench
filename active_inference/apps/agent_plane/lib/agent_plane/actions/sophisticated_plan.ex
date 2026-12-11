@@ -133,6 +133,7 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
        last_f: result.f,
        last_g: result.g,
        last_policy_best_idx: result.telemetry.best_policy_index,
+       last_policies: policies,
        marginal_state_belief: result.marginal_state_belief,
        best_policy_chain: result.best_policy_chain,
        last_action: result.action

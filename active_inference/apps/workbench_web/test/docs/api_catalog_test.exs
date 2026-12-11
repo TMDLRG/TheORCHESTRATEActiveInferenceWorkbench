@@ -27,6 +27,7 @@ defmodule WorkbenchWeb.Docs.ApiCatalogTest do
     action
     api
     media
+    guarded_api
     proxy
     __info__
     __struct__

@@ -13,6 +13,7 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
     test "rejects missing user_msg with 400", %{conn: conn} do
       conn =
         conn
+        |> Plug.Test.init_test_session(%{"owner_id" => "owner-0123456789abcdef"})
         |> put_req_header("content-type", "application/json")
         |> post("/api/uber-help", Jason.encode!(%{user_msg: ""}))
 

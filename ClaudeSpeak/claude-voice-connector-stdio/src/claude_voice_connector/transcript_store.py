@@ -10,6 +10,7 @@ across MCP server restarts.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 import time
@@ -25,6 +26,17 @@ logger = get_logger("transcript_store")
 # Storage under user home so it persists across MCP restarts
 DEFAULT_DATA_DIR = Path.home() / ".claude-voice-connector"
 
+#: Keep at most this many transcripts (oldest pruned first); 0 disables the cap.
+DEFAULT_MAX_ENTRIES = int(os.environ.get("VOICE_TRANSCRIPT_MAX_ENTRIES", "1000"))
+
+
+def _private(path: Path, mode: int) -> None:
+    """Best-effort ``chmod`` so other local users cannot read transcripts."""
+    try:
+        os.chmod(path, mode)
+    except OSError:  # pragma: no cover - e.g. FAT volumes / Windows ACLs
+        pass
+
 
 class TranscriptStore:
     """Persistent store for spoken-transcript history.
@@ -34,14 +46,20 @@ class TranscriptStore:
     which is fine because TTS throughput is bounded by audio playback anyway.
     """
 
-    def __init__(self, data_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self, data_dir: Optional[Path] = None, max_entries: Optional[int] = None
+    ) -> None:
         self.data_dir = Path(data_dir) if data_dir else DEFAULT_DATA_DIR
         self.audio_dir = self.data_dir / "audio"
+        self.max_entries = DEFAULT_MAX_ENTRIES if max_entries is None else max_entries
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.audio_dir.mkdir(parents=True, exist_ok=True)
+        _private(self.data_dir, 0o700)
+        _private(self.audio_dir, 0o700)
         self.db_path = self.data_dir / "transcripts.db"
         self._lock = threading.Lock()
         self._init_db()
+        _private(self.db_path, 0o600)
         logger.info(f"TranscriptStore ready at {self.data_dir}")
 
     def _init_db(self) -> None:
@@ -99,6 +117,7 @@ class TranscriptStore:
 
                 audio_path = self.audio_dir / f"{entry_id}.wav"
                 self._write_wav(audio_path, audio_pcm, sample_rate)
+                _private(audio_path, 0o600)
 
                 conn.execute(
                     "UPDATE transcripts SET audio_path = ? WHERE id = ?",
@@ -109,7 +128,52 @@ class TranscriptStore:
                 conn.close()
 
         logger.info(f"Transcript #{entry_id} saved ({duration_ms}ms)")
+        if self.max_entries > 0:
+            self.prune(self.max_entries)
         return entry_id
+
+    def delete_entry(self, entry_id: int) -> bool:
+        """Delete one transcript row and its WAV. Returns False if unknown."""
+        with self._lock:
+            conn = sqlite3.connect(str(self.db_path))
+            try:
+                row = conn.execute(
+                    "SELECT audio_path FROM transcripts WHERE id = ?", (entry_id,)
+                ).fetchone()
+                if row is None:
+                    return False
+                conn.execute("DELETE FROM transcripts WHERE id = ?", (entry_id,))
+                conn.commit()
+            finally:
+                conn.close()
+        self._unlink(row[0])
+        return True
+
+    def prune(self, keep: int) -> int:
+        """Keep only the newest ``keep`` entries; returns how many were removed."""
+        with self._lock:
+            conn = sqlite3.connect(str(self.db_path))
+            try:
+                rows = conn.execute(
+                    "SELECT id, audio_path FROM transcripts ORDER BY id DESC LIMIT -1 OFFSET ?",
+                    (max(keep, 0),),
+                ).fetchall()
+                if rows:
+                    conn.executemany("DELETE FROM transcripts WHERE id = ?", [(r[0],) for r in rows])
+                    conn.commit()
+            finally:
+                conn.close()
+        for _id, audio_path in rows:
+            self._unlink(audio_path)
+        return len(rows)
+
+    @staticmethod
+    def _unlink(audio_path: Optional[str]) -> None:
+        if audio_path:
+            try:
+                Path(audio_path).unlink()
+            except OSError:
+                pass
 
     @staticmethod
     def _write_wav(path: Path, pcm: bytes, sample_rate: int) -> None:

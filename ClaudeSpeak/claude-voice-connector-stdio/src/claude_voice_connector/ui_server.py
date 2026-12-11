@@ -12,7 +12,9 @@ colliding.
 
 from __future__ import annotations
 
+import hmac
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +25,39 @@ from .logging_setup import get_logger
 from .transcript_store import TranscriptStore
 
 logger = get_logger("ui_server")
+
+
+def allowed_hosts(port: int) -> set[str]:
+    """Host header values accepted by the transcript UI.
+
+    Anything else (``Host: attacker.example`` after DNS rebinding) is refused
+    with 403 so a web page cannot read transcripts through the browser (#129).
+    Extra names may be added via ``VOICE_UI_ALLOWED_HOSTS`` (comma separated)."""
+    names = {"localhost", "127.0.0.1", "[::1]"}
+    extra = os.environ.get("VOICE_UI_ALLOWED_HOSTS", "")
+    names |= {h.strip().lower() for h in extra.split(",") if h.strip()}
+    return {n for n in names} | {f"{n}:{port}" for n in names}
+
+
+def request_allowed(headers, port: int) -> bool:
+    """Host must be allow-listed; a present Origin must be same-origin."""
+    host = (headers.get("Host") or "").strip().lower()
+    if host not in allowed_hosts(port):
+        return False
+    origin = headers.get("Origin")
+    if origin:
+        origin_host = origin.split("://", 1)[-1].strip().lower()
+        if origin_host not in allowed_hosts(port):
+            return False
+    token = os.environ.get("VOICE_UI_TOKEN", "").strip()
+    if token:
+        presented = (headers.get("X-Voice-Token") or "").strip()
+        auth = headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            presented = auth[7:].strip()
+        if not hmac.compare_digest(presented.encode(), token.encode()):
+            return False
+    return True
 
 
 INDEX_HTML = """<!DOCTYPE html>
@@ -290,8 +325,29 @@ class TranscriptUIServer:
             def log_message(self, format, *args):  # noqa: A002
                 return
 
+            def _guard(self) -> bool:
+                if request_allowed(self.headers, self.server.server_port):
+                    return True
+                self.send_error(403, "Forbidden")
+                return False
+
+            def do_DELETE(self):
+                if not self._guard():
+                    return
+                path = unquote(self.path.split("?", 1)[0])
+                parts = path.split("/")
+                if len(parts) == 4 and parts[1:3] == ["api", "transcripts"] and parts[3].isdigit():
+                    if store_ref.delete_entry(int(parts[3])):
+                        self._send_json({"deleted": int(parts[3])})
+                    else:
+                        self.send_error(404, "Not Found")
+                else:
+                    self.send_error(404, "Not Found")
+
             # --- routes ---
             def do_GET(self):
+                if not self._guard():
+                    return
                 try:
                     path = unquote(self.path.split("?", 1)[0])
                     if path in ("/", "/index.html"):

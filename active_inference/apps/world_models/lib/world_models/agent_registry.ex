@@ -59,17 +59,38 @@ defmodule WorldModels.AgentRegistry do
   # -- Live-agent directory -------------------------------------------------
 
   @spec attach_live(String.t(), String.t()) :: :ok | {:error, :unknown_spec}
-  def attach_live(agent_id, spec_id) when is_binary(agent_id) and is_binary(spec_id) do
+  def attach_live(agent_id, spec_id), do: attach_live(agent_id, spec_id, self())
+
+  @doc """
+  Register a live agent under the pid of the process that actually runs it
+  (the `Jido.AgentServer`), not the caller (issue #41).
+  """
+  @spec attach_live(String.t(), String.t(), pid()) :: :ok | {:error, :unknown_spec}
+  def attach_live(agent_id, spec_id, pid)
+      when is_binary(agent_id) and is_binary(spec_id) and is_pid(pid) do
     case fetch_spec(spec_id) do
       :error ->
         {:error, :unknown_spec}
 
       {:ok, _} ->
-        pid = self()
         started = System.system_time(:microsecond)
         record = {@live, agent_id, spec_id, pid, started}
         :mnesia.dirty_write(record)
         :ok
+    end
+  end
+
+  @doc """
+  Drop live-directory rows whose pid is no longer alive (boot reconciliation,
+  issue #41). Returns the agent ids removed.
+  """
+  @spec reconcile_live() :: [String.t()]
+  def reconcile_live do
+    for {@live, agent_id, _spec, pid, _started} <-
+          :mnesia.dirty_match_object({@live, :_, :_, :_, :_}),
+        not (is_pid(pid) and node(pid) == node() and Process.alive?(pid)) do
+      :mnesia.dirty_delete(@live, agent_id)
+      agent_id
     end
   end
 

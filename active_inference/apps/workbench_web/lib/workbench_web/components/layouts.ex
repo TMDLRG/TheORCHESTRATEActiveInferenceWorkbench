@@ -75,11 +75,12 @@ defmodule WorkbenchWeb.Layouts do
              plus our authored composition-canvas hook. The CDN dependency
              keeps the MVP single-file-deployable; a bundler (Phase 10) can
              replace these with local vendored files. -->
-        <script src="https://cdn.jsdelivr.net/npm/phoenix@1.7.14/priv/static/phoenix.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/phoenix_live_view@0.20.17/priv/static/phoenix_live_view.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/build/litegraph.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/phoenix@1.7.14/priv/static/phoenix.min.js" integrity="sha384-Komz5yfwf0lY/mnbF8KNumv7pAookCyyPNCn5KwiKgIk7n73F4nWB3/ZEk2bQPaW" crossorigin="anonymous"></script>
+        <script src="https://cdn.jsdelivr.net/npm/phoenix_live_view@0.20.17/priv/static/phoenix_live_view.min.js" integrity="sha384-BnlSngx48fB40UQyTdzAxVLOLso4uBLZdumLRRchAYi60Y15E3rp/67lpoeUP9Gg" crossorigin="anonymous"></script>
+        <script src="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/build/litegraph.min.js" integrity="sha384-Pg2SV/pFdj8oD8RacpuHpjyUp+ka17XvUpNzP0L6PE8LooPBTQIjV9lTmQ6GIRGA" crossorigin="anonymous"></script>
         <link rel="stylesheet"
-              href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css" />
+              href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css"
+              integrity="sha384-ARYiVAOBpxtGcCrhM11G/uIFH+5NFY0+/uPTFEEtBReBMHd7R3PVxHrgTrNUeONU" crossorigin="anonymous" />
         <script src={~p"/assets/composition_canvas.js"}></script>
         <script src={~p"/assets/qwen_markdown.js"}></script>
         <script src={~p"/assets/app.js"}></script>

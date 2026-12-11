@@ -35,6 +35,8 @@ defmodule WorkbenchWeb.LearningLive.Progress do
      |> assign(progress: %{}, done: 0)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -112,17 +114,23 @@ defmodule WorkbenchWeb.LearningLive.Progress do
   defp parse_progress(m) when is_map(m), do: sanitize(m)
   defp parse_progress(_), do: %{}
 
+  # Accepts the compact session form `{"<chapter>": [ordinals]}` written by
+  # `Plugs.LearningPath` (issue #109) and the raw cookie form
+  # `{"<chapter>": {"<slug>": {"done": true}}}`.
   defp sanitize(raw) do
     for ch <- Chapters.all(),
         sessions = Map.get(raw, to_string(ch.num)),
-        is_map(sessions),
-        known = for(s <- Sessions.for_chapter(ch.num), do: s.slug),
-        done = for(slug <- known, match?(%{"done" => true}, Map.get(sessions, slug)), do: slug),
+        is_map(sessions) or is_list(sessions),
+        known = Sessions.for_chapter(ch.num),
+        done = for(s <- known, done?(sessions, s), do: s.slug),
         done != [],
         into: %{} do
       {to_string(ch.num), Map.new(done, &{&1, %{"done" => true}})}
     end
   end
+
+  defp done?(sessions, s) when is_list(sessions), do: s.ordinal in sessions
+  defp done?(sessions, s), do: match?(%{"done" => true}, Map.get(sessions, s.slug))
 
   defp count_done(progress) do
     progress

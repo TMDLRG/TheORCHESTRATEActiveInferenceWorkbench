@@ -39,7 +39,7 @@ STDIO_SRC = HERE.parent / "claude-voice-connector-stdio" / "src"
 if str(STDIO_SRC) not in sys.path:
     sys.path.insert(0, str(STDIO_SRC))
 
-from fastapi import FastAPI, HTTPException  # noqa: E402
+from fastapi import Depends, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import Response, JSONResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
@@ -48,17 +48,19 @@ from claude_voice_connector.config import ConnectorConfig  # noqa: E402
 from claude_voice_connector.piper_tts import PiperTTS  # noqa: E402
 from claude_voice_connector.piper_tts import VOICE_CATALOG as PIPER_CATALOG  # noqa: E402
 from jobs import JOBS, audio_url, estimate_ms  # noqa: E402
-from voice_catalog import VOICE_CATALOG, canonicalize  # noqa: E402
+import security  # noqa: E402
+from voice_catalog import VOICE_CATALOG, available_catalog, canonicalize  # noqa: E402
 
 app = FastAPI(title="ClaudeSpeak HTTP", version="0.1.0")
 
-# CORS permissive locally — the Phoenix reverse proxy at /speech/* means the
-# browser request is same-origin, but in case someone hits the port directly.
+# CORS is an allow-list (VOICE_ALLOWED_ORIGINS), never "*": the Phoenix reverse
+# proxy at /speech/* makes the Narrator request same-origin, so only LibreChat
+# (and an explicitly configured origin) needs cross-origin access (#46).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=security.allowed_origins(),
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "X-Voice-Token"],
     expose_headers=[
         "X-Duration-Ms",
         "X-Voice",
@@ -70,6 +72,14 @@ app.add_middleware(
 _tts: Optional[PiperTTS] = None
 
 
+def require_token(request: Request) -> None:
+    """FastAPI dependency: enforce ``VOICE_API_TOKEN`` when one is configured."""
+    if not security.token_valid(security.extract_token(request.headers)):
+        raise HTTPException(
+            status_code=401, detail="unauthorized", headers={"WWW-Authenticate": "Bearer"}
+        )
+
+
 def tts() -> PiperTTS:
     global _tts
     if _tts is None:
@@ -79,7 +89,7 @@ def tts() -> PiperTTS:
 
 
 class SpeakRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=16000)
+    text: str = Field(..., min_length=1, max_length=security.MAX_TEXT_CHARS)
     voice: Optional[str] = Field(None, description="Voice short_name (e.g. en_GB-jenny_dioco-medium)")
     rate: Optional[str] = Field(None, description="Rate like '+10%' / '-5%'")
 
@@ -113,10 +123,7 @@ async def autoplay_shim():
             return Response(
                 content=p.read_bytes(),
                 media_type="application/javascript; charset=utf-8",
-                headers={
-                    "Cache-Control": "no-store",
-                    "Access-Control-Allow-Origin": "*",
-                },
+                headers={"Cache-Control": "no-store"},
             )
     raise HTTPException(status_code=404, detail="voice-autoplay.js not in image")
 
@@ -126,14 +133,14 @@ async def list_voices():
     return JSONResponse(
         [
             {"short_name": k, **{kk: vv for kk, vv in v.items() if kk != "piper_voice"}}
-            for k, v in VOICE_CATALOG.items()
+            for k, v in available_catalog().items()
         ]
     )
 
 
 @app.get("/healthz")
 async def healthz():
-    return {"ok": True, "voices": list(VOICE_CATALOG.keys())}
+    return {"ok": True, "voices": list(available_catalog().keys())}
 
 
 @app.get("/voice/play/{job_id}.wav")
@@ -148,8 +155,10 @@ async def voice_play(job_id: str):
     if job is None:
         raise HTTPException(status_code=404, detail="unknown job_id")
     if job.status == "error":
-        raise HTTPException(status_code=500, detail=job.error or "synthesis failed")
-    if job.status != "done":
+        raise HTTPException(status_code=500, detail="synthesis failed")
+    if job.status == "stopped":
+        raise HTTPException(status_code=410, detail="job was stopped")
+    if job.status != "done" or not job.wav:
         raise HTTPException(status_code=425, detail=f"job not done: {job.status}")
     return Response(
         content=job.wav,
@@ -174,18 +183,20 @@ async def voice_status(job_id: str):
             "status": job.status,
             "duration_ms": job.duration_ms,
             "voice": job.voice,
-            "audio_url": audio_url(job.id),
+            "audio_url": audio_url(job.id) if job.status == "done" else None,
             "error": job.error,
         }
     )
 
 
 @app.get("/voice/queue")
-async def voice_queue():
-    return JSONResponse({"jobs": JOBS.list_queue()})
+async def voice_queue(request: Request):
+    # Job ids and narration text are only disclosed to an authenticated caller.
+    private = security.is_authenticated(request.headers)
+    return JSONResponse({"jobs": JOBS.list_queue(include_private=private)})
 
 
-@app.post("/voice/submit")
+@app.post("/voice/submit", dependencies=[Depends(require_token)])
 async def voice_submit(req: SpeakRequest):
     """Enqueue a job via HTTP (parity with the MCP `speak` tool).
 
@@ -215,46 +226,18 @@ async def voice_submit(req: SpeakRequest):
     )
 
 
-@app.post("/speak")
+@app.post("/speak", dependencies=[Depends(require_token)])
 async def speak(req: SpeakRequest):
     """Synchronous `speak` — kept for Phoenix Narrator's blob playback path.
 
-    For Piper voices this renders inline (2-3s typical) and streams the WAV
-    back to the browser.  XTTS voices go through the job queue and this
-    endpoint polls until done — the browser can show its own spinner.
-    """
+    Every engine goes through the shared job queue, so the global
+    MAX_INFLIGHT + MAX_QUEUED limit applies and synthesis runs on a worker
+    thread instead of the HTTP event loop (#22).  The handler polls until the
+    job is done and streams the WAV back."""
     requested = req.voice or "piper_jenny"
     voice = canonicalize(requested)
     if voice not in VOICE_CATALOG:
-        raise HTTPException(status_code=400, detail=f"unknown voice: {requested}")
-    entry = VOICE_CATALOG[voice]
-
-    if entry["engine"] == "piper":
-        piper_voice = entry["piper_voice"]
-        # PIPER_CATALOG only lists the 3 voices that ship with the stdio
-        # package; the Dockerfile downloads more (ryan, lessac).  We rely on
-        # PiperVoice.load() to FileNotFoundError if the .onnx is missing.
-        try:
-            result = await tts().synthesize_all(req.text, voice=piper_voice, rate=req.rate)
-        except Exception as exc:  # noqa: BLE001
-            raise HTTPException(status_code=500, detail=f"synth failed: {exc}") from exc
-        pcm = result if not isinstance(result, tuple) else result[0]
-        sr = tts().get_sample_rate(piper_voice)
-        duration_ms = int(1000 * (len(pcm) / 2) / max(sr, 1)) if pcm else 0
-        wav = pcm16_to_wav_bytes(pcm, sr)
-        return Response(
-            content=wav,
-            media_type="audio/wav",
-            headers={
-                "Cache-Control": "no-store",
-                "X-Duration-Ms": str(duration_ms),
-                "X-Voice": voice,
-                "X-Engine": "piper",
-                "X-Sample-Rate": str(sr),
-            },
-        )
-
-    # XTTS path — submit through the queue, wait for completion, stream WAV.
+        raise HTTPException(status_code=400, detail="unknown voice")
     try:
         submission = JOBS.submit(req.text, voice, req.rate)
     except ValueError as e:
@@ -262,14 +245,14 @@ async def speak(req: SpeakRequest):
     if submission is None:
         raise HTTPException(status_code=429, detail="queue_full")
     job, _ = submission
-    # Poll for completion (XTTS on CPU can take 20-40s per sentence).
-    import asyncio as _asyncio
-    for _ in range(300):
+    for _ in range(600):
         s = JOBS.status(job.id)
         if s is None:
             raise HTTPException(status_code=500, detail="job vanished")
         if s.status == "error":
-            raise HTTPException(status_code=500, detail=s.error or "xtts error")
+            raise HTTPException(status_code=500, detail="synthesis failed")
+        if s.status == "stopped":
+            raise HTTPException(status_code=410, detail="job was stopped")
         if s.status == "done":
             return Response(
                 content=s.wav,
@@ -278,19 +261,20 @@ async def speak(req: SpeakRequest):
                     "Cache-Control": "no-store",
                     "X-Duration-Ms": str(s.duration_ms),
                     "X-Voice": voice,
-                    "X-Engine": "xtts",
+                    "X-Engine": s.engine,
                     "X-Sample-Rate": str(s.sample_rate),
                 },
             )
-        await _asyncio.sleep(0.5)
-    raise HTTPException(status_code=504, detail="xtts synth timed out")
+        await asyncio.sleep(0.25 if s.engine == "piper" else 0.5)
+    JOBS.stop(job.id)
+    raise HTTPException(status_code=504, detail="synthesis timed out")
 
 
 def main():
     import uvicorn
 
     port = int(os.environ.get("CLAUDE_SPEAK_PORT", "7712"))
-    host = os.environ.get("CLAUDE_SPEAK_HOST", "127.0.0.1")
+    host = security.bind_host("CLAUDE_SPEAK_HOST")
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 

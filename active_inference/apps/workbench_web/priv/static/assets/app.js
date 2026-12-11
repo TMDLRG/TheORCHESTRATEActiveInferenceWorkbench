@@ -239,7 +239,11 @@
       chapterNarrationAudio = null;
     }
     try {
-      const res = await fetch(`/speech/narrate/chapter/${num}`);
+      const res = await fetch(`/speech/narrate/chapter/${num}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       if (!res.ok) throw new Error("non-200");
       const blob = await res.blob();
       chapterNarrationAudio = new Audio(URL.createObjectURL(blob));
