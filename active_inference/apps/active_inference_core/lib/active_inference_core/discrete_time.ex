@@ -186,6 +186,15 @@ defmodule ActiveInferenceCore.DiscreteTime do
   @spec inference_tol() :: float()
   def inference_tol, do: @inference_tol
 
+  # One shared iteration CAP for every inference path (Perceive and Plan /
+  # SophisticatedPlan), issue #146. With the Gauss-Seidel sweep and `:tol` the
+  # cap is almost never reached; it only bounds pathological models.
+  @inference_max_iters 8
+
+  @doc "Shared cap on state-sweep passes used by Perceive and Plan (issue #146)."
+  @spec inference_max_iters() :: pos_integer()
+  def inference_max_iters, do: @inference_max_iters
+
   @doc """
   Run `n_iters` sweeps of eq. 4.13 across all (policy, time) pairs.
 
@@ -284,10 +293,15 @@ defmodule ActiveInferenceCore.DiscreteTime do
     last_obs = List.last(obs_history)
     obs_window = [last_obs | List.duplicate(nil, len - 1)]
 
-    for tau <- 0..(len - 1) do
-      s_prev = if tau == 0, do: nil, else: Enum.at(chain, tau - 1)
-      s_curr = Enum.at(chain, tau)
-      s_next = if tau == len - 1, do: nil, else: Enum.at(chain, tau + 1)
+    # Issue #147: Gauss-Seidel. Each slot is updated from the NEWEST neighbours
+    # (the already-updated s_{τ-1} of this pass, the previous pass's s_{τ+1}), which
+    # makes the sweep an exact coordinate-ascent step on the VFE: F never rises
+    # and a fixed point is reached. The old comprehension read every neighbour from
+    # the pre-sweep chain (Jacobi), which 2-cycles or diverges.
+    Enum.reduce(0..(len - 1), chain, fn tau, cur ->
+      s_prev = if tau == 0, do: nil, else: Enum.at(cur, tau - 1)
+      s_curr = Enum.at(cur, tau)
+      s_next = if tau == len - 1, do: nil, else: Enum.at(cur, tau + 1)
       obs = Enum.at(obs_window, tau)
 
       log_b_curr =
@@ -317,18 +331,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
       # disagree with the reported free energy.
       ln_prior = if tau == 0, do: M.log_eps(d)
 
-      do_update_state_beliefs_cached(
-        s_prev,
-        s_curr,
-        s_next,
-        obs,
-        log_a_t,
-        log_b_curr,
-        log_b_t_next,
-        1.0,
-        ln_prior
-      )
-    end
+      new_slot =
+        do_update_state_beliefs_cached(
+          s_prev,
+          s_curr,
+          s_next,
+          obs,
+          log_a_t,
+          log_b_curr,
+          log_b_t_next,
+          1.0,
+          ln_prior
+        )
+
+      List.replace_at(cur, tau, new_slot)
+    end)
   end
 
   # Cached variant of do_update_state_beliefs — takes already-log'd A
@@ -730,10 +747,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else: beliefs
 
     beliefs =
-      # Cap stays at the historical 3 (cost: n_iters x n_policies x horizon
-      # updates). With :tol it exits after one pass when Perceive already
-      # converged, so it is never slower than the old fixed 3 sweeps.
-      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, 3,
+      # Issue #146: the SAME cap as Perceive (inference_max_iters/0). With :tol it
+      # exits after one pass when Perceive already converged, so it costs no
+      # more than the old fixed 3 sweeps in the common case.
+      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, @inference_max_iters,
         ln_a: ln_a,
         tol: @inference_tol
       )
