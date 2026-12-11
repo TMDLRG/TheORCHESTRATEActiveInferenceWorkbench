@@ -288,22 +288,22 @@ defmodule ActiveInferenceCore.DiscreteTime do
             else: M.transpose(M.log_eps_mat(Map.get(b_per_action, action)))
         end
 
-      cond do
-        tau == 0 and s_prev == nil and obs == nil ->
-          d
+      # Issue #4: at tau = 0 the prior message is ln D (the same term the VFE
+      # uses at tau = 0), not zero. Dropping it made D inert and the sweep
+      # disagree with the reported free energy.
+      ln_prior = if tau == 0, do: M.log_eps(d)
 
-        true ->
-          do_update_state_beliefs_cached(
-            s_prev,
-            s_curr,
-            s_next,
-            obs,
-            log_a_t,
-            log_b_curr,
-            log_b_t_next,
-            1.0
-          )
-      end
+      do_update_state_beliefs_cached(
+        s_prev,
+        s_curr,
+        s_next,
+        obs,
+        log_a_t,
+        log_b_curr,
+        log_b_t_next,
+        1.0,
+        ln_prior
+      )
     end
   end
 
@@ -317,7 +317,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
          log_a_t,
          log_b_curr,
          log_b_t_next,
-         step_size
+         step_size,
+         ln_prior \\ nil
        ) do
     likelihood_msg =
       if is_nil(obs),
@@ -325,9 +326,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else: M.matvec(log_a_t, obs)
 
     past_msg =
-      if is_nil(s_prev) or is_nil(log_b_curr),
-        do: List.duplicate(0.0, length(s_curr)),
-        else: M.matvec(log_b_curr, s_prev)
+      cond do
+        not is_nil(ln_prior) -> ln_prior
+        is_nil(s_prev) or is_nil(log_b_curr) -> List.duplicate(0.0, length(s_curr))
+        true -> M.matvec(log_b_curr, s_prev)
+      end
 
     future_msg =
       if is_nil(s_next) or is_nil(log_b_t_next),
