@@ -33,10 +33,7 @@ defmodule WorkbenchWeb.Qwen.Presets do
 
   defp normalize(p), do: p
 
-  defp atomize_topic(s) when is_binary(s),
-    do: s |> String.replace("-", "_") |> WorkbenchWeb.SafeAtom.existing()
-
-  defp atomize_topic(a) when is_atom(a), do: a
+  defp atomize_topic(v), do: WorkbenchWeb.Qwen.PageContext.guide_topic(v)
 
   # ---- per-page-type chips -----------------------------------------------
 
