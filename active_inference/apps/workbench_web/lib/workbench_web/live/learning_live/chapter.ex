@@ -155,7 +155,8 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
 
   @impl true
   def handle_event("narrate_chapter", %{"num" => num}, socket) do
-    {:noreply, push_event(socket, "narrate_chapter", %{num: String.to_integer(num)})}
+    {:noreply,
+     push_event(socket, "narrate_chapter", %{num: WorkbenchWeb.Params.clamp_int(num, 0, 0, 99)})}
   end
 
   @impl true
@@ -167,6 +168,9 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
      |> push_event("suite_chip_update", %{label: WorkbenchWeb.LearningCatalog.path_label(path)})
      |> assign(learning_path: path)}
   end
+
+  # Malformed/unknown client events must never crash the view (issue #55).
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp path_preview(session, path) when is_binary(path),
     do: path_preview(session, WorkbenchWeb.SafeAtom.path(path))

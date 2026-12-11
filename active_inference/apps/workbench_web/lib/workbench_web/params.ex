@@ -16,6 +16,18 @@ defmodule WorkbenchWeb.Params do
     |> min(max)
   end
 
+  @doc """
+  Parse `v` as an integer and require it to lie within `min..max`.
+  Unlike `clamp_int/4`, out-of-range or unparseable input is *rejected*.
+  """
+  @spec int_in_range(term(), integer(), integer()) :: {:ok, integer()} | :error
+  def int_in_range(v, min, max) do
+    case parse_int(v, :error) do
+      n when is_integer(n) and n >= min and n <= max -> {:ok, n}
+      _ -> :error
+    end
+  end
+
   defp parse_int(n, _) when is_integer(n), do: n
 
   defp parse_int(s, default) when is_binary(s) do

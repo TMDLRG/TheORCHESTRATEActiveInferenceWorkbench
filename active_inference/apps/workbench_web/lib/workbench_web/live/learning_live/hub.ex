@@ -53,6 +53,9 @@ defmodule WorkbenchWeb.LearningLive.Hub do
      |> assign(learning_path: path)}
   end
 
+  # Malformed/unknown client events must never crash the view (issue #55).
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
   def render(assigns) do
     ~H"""

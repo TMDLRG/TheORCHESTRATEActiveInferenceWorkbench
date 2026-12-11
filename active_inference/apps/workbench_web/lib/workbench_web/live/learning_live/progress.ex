@@ -97,17 +97,32 @@ defmodule WorkbenchWeb.LearningLive.Progress do
     """
   end
 
+  # The cookie is client-controlled (unsigned JSON). Never trust its shape or
+  # keys (issue #55): keep only known chapter numbers / session slugs, and only
+  # an explicit boolean `done`. Anything else is dropped.
   defp parse_progress(nil), do: %{}
 
   defp parse_progress(s) when is_binary(s) do
     case Jason.decode(s) do
-      {:ok, m} when is_map(m) -> m
+      {:ok, m} when is_map(m) -> sanitize(m)
       _ -> %{}
     end
   end
 
-  defp parse_progress(m) when is_map(m), do: m
+  defp parse_progress(m) when is_map(m), do: sanitize(m)
   defp parse_progress(_), do: %{}
+
+  defp sanitize(raw) do
+    for ch <- Chapters.all(),
+        sessions = Map.get(raw, to_string(ch.num)),
+        is_map(sessions),
+        known = for(s <- Sessions.for_chapter(ch.num), do: s.slug),
+        done = for(slug <- known, match?(%{"done" => true}, Map.get(sessions, slug)), do: slug),
+        done != [],
+        into: %{} do
+      {to_string(ch.num), Map.new(done, &{&1, %{"done" => true}})}
+    end
+  end
 
   defp count_done(progress) do
     progress
