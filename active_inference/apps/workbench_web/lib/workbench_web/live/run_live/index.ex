@@ -495,6 +495,4 @@ defmodule WorkbenchWeb.RunLive.Index do
 
   defp parse_float(x, _default) when is_number(x), do: x * 1.0
   defp parse_float(_x, default), do: default
-
-  defp guard_float(x) when is_float(x), do: x
 end
