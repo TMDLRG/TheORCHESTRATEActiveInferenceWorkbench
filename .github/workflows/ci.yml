@@ -80,3 +80,39 @@ jobs:
         run: |
           node --version
           node --test active_inference/apps/workbench_web/test/js/qwen_markdown.test.mjs
+
+  dependency-audit:
+    name: Hex dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Advisory until the known advisories (#104) are upgraded away; remove
+    # `continue-on-error` once `mix_audit` is clean.
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.4"
+
+      - name: Install deps
+        working-directory: ./active_inference
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+
+      - name: Retired packages
+        working-directory: ./active_inference
+        run: mix hex.audit
+
+      - name: Known advisories (mix_audit)
+        working-directory: ./active_inference
+        run: |
+          mix escript.install hex mix_audit --force
+          ~/.mix/escripts/mix_audit
+
