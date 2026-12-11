@@ -100,9 +100,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
   # never start a new line that reads like a system instruction.
   @max_meta_chars 200
 
-  @doc false
-  @spec meta(term()) :: String.t()
-  def meta(v) do
+  defp meta(v) do
     v
     |> to_string()
     |> String.replace(~r/[\p{C}\p{Z}]+/u, " ")
