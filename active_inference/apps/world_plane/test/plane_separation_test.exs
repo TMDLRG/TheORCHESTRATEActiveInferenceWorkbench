@@ -6,6 +6,9 @@ defmodule WorldPlane.PlaneSeparationTest do
   test "T3 — no source file under world_plane/lib imports :agent_plane symbols" do
     files = Path.wildcard(Path.join(@world_plane_dir, "**/*.ex"))
 
+    # An empty/moved directory would make the offender scan vacuously green (#116).
+    assert files != [], "expected source files under world_plane/lib"
+
     offenders =
       for f <- files,
           contents = File.read!(f),
