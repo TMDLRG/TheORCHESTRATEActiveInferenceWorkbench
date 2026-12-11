@@ -25,9 +25,9 @@ defmodule WorkbenchWeb.SpecCompiler do
     * Any spec whose topology contains a `sophisticated_planner` node
       overrides the planner choice (Plan → SophisticatedPlan).
     * Any spec whose topology contains an `epistemic_preference` block
-      with `pragmatic_weight == 0.0` zeroes the pragmatic term in C.
+      with `pragmatic_weight == 0.0` flattens C to a uniform log-preference.
     * Matrix blocks with `init: "custom"` and a non-empty `cells` list
-      replace the corresponding slot in the derived bundle verbatim.
+      replace the corresponding slot after shape validation (A is n_obs x n_states; one custom B matrix is applied to every action); a bad shape is `{:error, {:invalid_matrix, slot}}`.
 
   Disabled archetypes return `{:error, :archetype_disabled}`; unknown
   archetypes return `{:error, :unknown_archetype}`. Callers (`/labs`,
@@ -44,15 +44,21 @@ defmodule WorkbenchWeb.SpecCompiler do
   @spec compile(Spec.t(), Maze.t(), keyword()) :: compile_ok() | compile_err()
   def compile(%Spec{} = spec, %Maze{} = maze, opts \\ []) do
     with {:ok, archetype} <- fetch_archetype(spec),
-         :ok <- ensure_enabled(archetype) do
-      {:ok, bundle, agent_opts} = compile_for(archetype, spec, maze, opts)
-
-      bundle =
-        bundle
-        |> Map.put(:spec_id, spec.id)
-        |> apply_topology_overrides(spec.topology)
-
+         :ok <- ensure_enabled(archetype),
+         {:ok, bundle, agent_opts} <- compile_for(archetype, spec, maze, opts),
+         bundle = Map.put(bundle, :spec_id, spec.id),
+         {:ok, bundle} <- apply_topology_overrides(bundle, spec.topology),
+         # Issue #18/#28: a custom matrix or any other override that leaves the
+         # bundle structurally invalid is a compile error, not a late crash.
+         :ok <- validate_bundle(bundle) do
       {:ok, bundle, agent_opts}
+    end
+  end
+
+  defp validate_bundle(bundle) do
+    case AgentPlane.BundleValidator.validate(bundle) do
+      :ok -> :ok
+      {:error, e} -> {:error, {:invalid_bundle, e.details.reasons}}
     end
   end
 
@@ -124,7 +130,8 @@ defmodule WorkbenchWeb.SpecCompiler do
       start_idx: sr * width + sc,
       goal_idx: gr * width + gc,
       walls: walls,
-      blanket: Keyword.fetch!(opts, :blanket),
+      # The documented 2-arg form must work: default to the maze blanket.
+      blanket: Keyword.get_lazy(opts, :blanket, &SharedContracts.Blanket.maze_default/0),
       horizon: Keyword.get(opts, :horizon, Map.get(params, :horizon, 3)),
       policy_depth: Keyword.get(opts, :policy_depth, Map.get(params, :policy_depth, 3)),
       preference_strength:
@@ -145,16 +152,21 @@ defmodule WorkbenchWeb.SpecCompiler do
 
   defp planner_for_topology(_), do: :naive
 
-  defp apply_topology_overrides(bundle, nil), do: bundle
+  defp apply_topology_overrides(bundle, nil), do: {:ok, bundle}
 
   defp apply_topology_overrides(bundle, %{nodes: nodes}) do
-    bundle
-    |> maybe_zero_pragmatic(nodes)
-    |> maybe_apply_custom_matrices(nodes)
+    with {:ok, bundle} <- maybe_apply_custom_matrices(bundle, nodes) do
+      {:ok, maybe_zero_pragmatic(bundle, nodes)}
+    end
   end
 
-  defp apply_topology_overrides(bundle, _), do: bundle
+  defp apply_topology_overrides(bundle, _), do: {:ok, bundle}
 
+  # `pragmatic_weight == 0` means "no goal preference": a UNIFORM log-preference
+  # over observations. (It used to hard-code index 2 from a stale 4-observation
+  # layout, which on the 64-wide model made one goal observation the *least*
+  # preferred and all others equal, issue #18.) -ln n keeps C a normalised log
+  # distribution, so the EFE risk term is not shifted by logsumexp(C).
   defp maybe_zero_pragmatic(bundle, nodes) do
     epistemic =
       Enum.find(nodes, fn n ->
@@ -163,27 +175,22 @@ defmodule WorkbenchWeb.SpecCompiler do
       end)
 
     if epistemic do
-      # C in the 4-obs layout: [not_goal_clear, not_goal_hit, goal_clear, goal_hit].
-      # Zeroing pragmatic preference flattens the first three entries.
-      c_log = bundle.c
-
-      flat =
-        c_log
-        |> Enum.with_index()
-        |> Enum.map(fn {_, i} -> if i == 2, do: Enum.max(c_log), else: 0.0 end)
-
-      %{bundle | c: flat}
+      n = length(bundle.c)
+      %{bundle | c: List.duplicate(-:math.log(n), n)}
     else
       bundle
     end
   end
 
   defp maybe_apply_custom_matrices(bundle, nodes) do
-    bundle
-    |> apply_custom(nodes, "likelihood_matrix", :a)
-    |> apply_custom(nodes, "transition_matrix", :b)
+    with {:ok, bundle} <- apply_custom(bundle, nodes, "likelihood_matrix", :a) do
+      apply_custom(bundle, nodes, "transition_matrix", :b)
+    end
   end
 
+  # Custom cells must be a rectangular numeric matrix of the right shape for the
+  # slot: A is n_obs x n_states; B (one matrix, applied to every action) is
+  # n_states x n_states. Anything else is {:error, {:invalid_matrix, slot}}.
   defp apply_custom(bundle, nodes, node_type, slot) do
     node =
       Enum.find(nodes, fn n ->
@@ -192,17 +199,35 @@ defmodule WorkbenchWeb.SpecCompiler do
 
     case node do
       nil ->
-        bundle
+        {:ok, bundle}
 
       %{params: params} ->
         cells = Map.get(params, "cells")
 
-        if is_list(cells) and cells != [] do
-          Map.put(bundle, slot, cells)
-        else
-          bundle
+        cond do
+          cells in [nil, []] ->
+            {:ok, bundle}
+
+          not shaped?(cells, expected_shape(bundle, slot)) ->
+            {:error, {:invalid_matrix, slot}}
+
+          slot == :a ->
+            {:ok, Map.put(bundle, :a, cells)}
+
+          slot == :b ->
+            {:ok, Map.put(bundle, :b, Map.new(bundle.b, fn {action, _} -> {action, cells} end))}
         end
     end
+  end
+
+  defp expected_shape(bundle, :a), do: {bundle.dims.n_obs, bundle.dims.n_states}
+  defp expected_shape(bundle, :b), do: {bundle.dims.n_states, bundle.dims.n_states}
+
+  defp shaped?(cells, {rows, cols}) do
+    is_list(cells) and length(cells) == rows and
+      Enum.all?(cells, fn r ->
+        is_list(r) and length(r) == cols and Enum.all?(r, &is_number/1)
+      end)
   end
 
   # ----------------------------------------------------------------------------
