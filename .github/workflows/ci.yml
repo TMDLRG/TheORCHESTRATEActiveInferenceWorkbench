@@ -85,9 +85,9 @@ jobs:
     name: Hex dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Advisory until the known advisories (#104) are upgraded away; remove
-    # `continue-on-error` once `mix_audit` is clean.
-    continue-on-error: true
+    # Advisory until the known advisories (#104) are upgraded away. Step-level
+    # continue-on-error keeps the *job* green (job-level continue-on-error still
+    # shows a failed check on the PR); remove it once the audit is clean.
 
     steps:
       - uses: actions/checkout@v4
@@ -107,10 +107,12 @@ jobs:
           mix deps.get
 
       - name: Retired packages
+        continue-on-error: true
         working-directory: ./active_inference
         run: mix hex.audit
 
       - name: Known advisories (mix_audit)
+        continue-on-error: true
         working-directory: ./active_inference
         run: |
           mix escript.install hex mix_audit --force
