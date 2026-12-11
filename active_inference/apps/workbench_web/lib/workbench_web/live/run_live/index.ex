@@ -84,8 +84,8 @@ defmodule WorkbenchWeb.RunLive.Index do
       ) do
     {:noreply,
      assign(socket,
-       horizon: String.to_integer(h),
-       policy_depth: String.to_integer(d),
+       horizon: WorkbenchWeb.Params.clamp_int(h, 5, 1, 10),
+       policy_depth: WorkbenchWeb.Params.clamp_int(d, 5, 1, 7),
        preference_strength: String.to_float(p) |> guard_float()
      )}
   end

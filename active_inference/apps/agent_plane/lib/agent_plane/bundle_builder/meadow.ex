@@ -618,6 +618,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   """
   @spec enumerate_policies([atom], pos_integer()) :: [[atom]]
   def enumerate_policies(actions, depth) when is_list(actions) and depth >= 1 do
+    :ok = AgentPlane.BundleBuilder.check_policy_space!(actions, depth)
+
     Enum.reduce(1..depth, [[]], fn _, acc ->
       for prefix <- acc, a <- actions, do: prefix ++ [a]
     end)
