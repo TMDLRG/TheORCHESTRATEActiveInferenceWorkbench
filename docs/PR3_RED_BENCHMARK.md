@@ -45,4 +45,18 @@ localization and goal-reaching compared with the pre-PR-3 math?
 Raw per-run JSON: `docs/benchmarks/pr3_<ARM>.json`; harness: `docs/benchmarks/pr3_benchmark_test.exs.txt`.
 
 ## Verdict
-_(to be filled in after the run)_
+**PASS** (all four gates; neither FALSIFIES condition). 36 configs per arm (6 worlds × depth {1,2,3} × preference {2.0, 4.0}), 0 failed runs. Receipt: commit f2310ef (FIXED), c4b3973 math (OLD), 036c84b (BROKEN); raw runs in `docs/benchmarks/pr3_{OLD,BROKEN,FIXED}.json`; harness `docs/benchmarks/pr3_benchmark_test.exs.txt`.
+
+| Arm | L (localization) | mean p(true state) | R (goal reached) | steps to goal (reached runs) |
+|---|---|---|---|---|
+| OLD | 0.641 | 0.599 | 0.278 | 8.2 |
+| BROKEN | 0.357 | 0.357 | 0.389 | 12.7 |
+| FIXED | **0.885** | **0.871** | 0.250 | 12.3 |
+
+Paired per config, FIXED vs OLD: localization **32 wins / 0 ties / 4 losses**; goal reached 1 win / 33 ties / 2 losses. FIXED vs BROKEN: localization 33 / 0 / 3; goal 2 / 27 / 7. BROKEN vs OLD localization 6 / 1 / 29, i.e. the pre-review #4 fix was a large regression (as the lab-team review found) and the predictive prior removes it and goes beyond OLD.
+
+**Caveats (not spun):**
+- Gate 2 passes narrowly (0.250 vs a 0.228 floor). The reach difference (1 win / 2 losses over 36 pairs) is not distinguishable from noise, but it is not an improvement either.
+- Goal reaching is poor in **every** arm (25-39% within 30 steps; 0% on forked_paths, deceptive_dead_end and hierarchical_maze in all three). This change fixes *where the agent believes it is*; it does not make the planner a good navigator.
+- `frog_pond` reached the goal in 2 of 6 configs under OLD and 0 of 6 under FIXED (L still rose 0.56 → 0.87). Worth a separate look; this benchmark cannot say why.
+- `action_selection: :argmax` makes each run deterministic, so the units are configs (N = 36), not seeds. Localization is lag-corrected to the position at observation time; cells with identical wall signatures are inherently ambiguous in every arm.
