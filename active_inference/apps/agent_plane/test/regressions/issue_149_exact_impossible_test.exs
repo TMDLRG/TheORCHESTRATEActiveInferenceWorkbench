@@ -13,7 +13,8 @@ defmodule AgentPlane.Regressions.Issue149Test do
 
   @moduletag issue: [149]
 
-  defp bundle, do: %{a: [[1.0, 0.0], [0.0, 1.0]], b: %{stay: [[1.0, 0.0], [0.0, 1.0]]}, d: [1.0, 0.0]}
+  defp bundle,
+    do: %{a: [[1.0, 0.0], [0.0, 1.0]], b: %{stay: [[1.0, 0.0], [0.0, 1.0]]}, d: [1.0, 0.0]}
 
   test "impossible observation: evidence -inf, posterior all-zero, free energy infinite" do
     obs = [[0.0, 1.0]]

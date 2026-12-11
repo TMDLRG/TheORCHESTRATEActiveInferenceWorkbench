@@ -22,7 +22,8 @@ defmodule AgentPlane.Regressions.Issue150Test do
 
   defp hmm do
     %{
-      a: [[0.6, 0.4], [0.4, 0.6]],  # weak evidence per tick
+      # weak evidence per tick
+      a: [[0.6, 0.4], [0.4, 0.6]],
       b: %{stay: [[0.95, 0.05], [0.05, 0.95]]},
       c: [0.0, 0.0],
       d: [0.5, 0.5],

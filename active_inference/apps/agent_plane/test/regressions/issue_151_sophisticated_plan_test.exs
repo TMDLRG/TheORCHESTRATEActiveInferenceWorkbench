@@ -63,7 +63,8 @@ defmodule AgentPlane.Regressions.Issue151Test do
     )
   end
 
-  defp max_diff(b1, b2), do: b1 |> Enum.zip(b2) |> Enum.map(fn {x, y} -> abs(x - y) end) |> Enum.max()
+  defp max_diff(b1, b2),
+    do: b1 |> Enum.zip(b2) |> Enum.map(fn {x, y} -> abs(x - y) end) |> Enum.max()
 
   test "SophisticatedPlan == Plan on the same state when the policy set is identical" do
     :rand.seed(:exsss, {7, 8, 9})
@@ -81,8 +82,17 @@ defmodule AgentPlane.Regressions.Issue151Test do
 
           # Run Perceive's posterior forward first so state.beliefs is non-trivial.
           st = state(bundle)
-          pre = DT.sweep_state_beliefs(st.beliefs, bundle.policies, bundle.b, bundle.a, st.obs_history,
-                    AgentPlane.Prior.predictive(st), 8, tol: DT.inference_tol())
+
+          pre =
+            DT.sweep_state_beliefs(
+              st.beliefs,
+              bundle.policies,
+              bundle.b,
+              bundle.a,
+              st.obs_history,
+              AgentPlane.Prior.predictive(st),
+              8, tol: DT.inference_tol())
+
           st = %{st | beliefs: pre}
 
           {:ok, p} = Plan.run(%{}, %{state: st})
@@ -93,9 +103,10 @@ defmodule AgentPlane.Regressions.Issue151Test do
               %{state: st}
             )
 
-          if p.last_action == s.last_action and max_diff(p.marginal_state_belief, s.marginal_state_belief) < 1.0e-4,
-            do: acc,
-            else: [{i, p.last_action, s.last_action} | acc]
+          if p.last_action == s.last_action and
+               max_diff(p.marginal_state_belief, s.marginal_state_belief) < 1.0e-4,
+             do: acc,
+             else: [{i, p.last_action, s.last_action} | acc]
       end
 
     assert mismatches == []
@@ -121,8 +132,21 @@ defmodule AgentPlane.Regressions.Issue151Test do
     # Reference: exhaustive search under the same (precision-weighted) model picks
     # the best policy by choose_action; a width-1 beam must keep a prefix scored
     # under that same model, so scoring must see gamma. We assert the scorer API.
-    scored = SophisticatedPlan.score_prefixes(st, params, [[:swap, :swap], [:swap, :stay], [:stay, :swap], [:stay, :stay]])
-    raw = SophisticatedPlan.score_prefixes(put_in(st.bundle.gamma_a, 1.0) |> then(&put_in(&1.bundle.gamma_b, 1.0)), params, [[:swap, :swap], [:swap, :stay], [:stay, :swap], [:stay, :stay]])
+    scored =
+      SophisticatedPlan.score_prefixes(st, params, [
+        [:swap, :swap],
+        [:swap, :stay],
+        [:stay, :swap],
+        [:stay, :stay]
+      ])
+
+    raw =
+      SophisticatedPlan.score_prefixes(
+        put_in(st.bundle.gamma_a, 1.0) |> then(&put_in(&1.bundle.gamma_b, 1.0)),
+        params,
+        [[:swap, :swap], [:swap, :stay], [:stay, :swap], [:stay, :stay]]
+      )
+
     assert scored != raw
     assert r.last_action in [:swap, :stay]
   end

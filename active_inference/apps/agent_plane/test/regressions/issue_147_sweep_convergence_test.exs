@@ -140,7 +140,14 @@ defmodule AgentPlane.Regressions.Issue147Test do
       action_selection: :argmax
     }
 
-    state = %{bundle: b, beliefs: DT.fresh_beliefs(b), obs_history: [], marginal_state_belief: [], t: 0}
+    state = %{
+      bundle: b,
+      beliefs: DT.fresh_beliefs(b),
+      obs_history: [],
+      marginal_state_belief: [],
+      t: 0
+    }
+
     {:ok, params} = Perceive.validate_params(%{observation: %{obs: [1.0, 0.0]}})
     {:ok, p} = Perceive.run(params, %{state: state})
     {:ok, pl} = Plan.run(%{}, %{state: Map.merge(state, p)})

@@ -754,11 +754,18 @@ defmodule ActiveInferenceCore.DiscreteTime do
         do: fresh_beliefs(bundle),
         else: beliefs
 
+    # Issue #146: the SAME cap as Perceive (inference_max_iters/0). With :tol it
+    # exits after one pass when Perceive already converged, so it costs no
+    # more than the old fixed 3 sweeps in the common case.
     beliefs =
-      # Issue #146: the SAME cap as Perceive (inference_max_iters/0). With :tol it
-      # exits after one pass when Perceive already converged, so it costs no
-      # more than the old fixed 3 sweeps in the common case.
-      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, @inference_max_iters,
+      sweep_state_beliefs(
+        beliefs,
+        policies,
+        b_per_action,
+        a,
+        obs_history,
+        d,
+        @inference_max_iters,
         ln_a: ln_a,
         tol: @inference_tol
       )
