@@ -63,6 +63,7 @@ defmodule AgentPlane.BundleBuilder.CueTask do
       policies: enumerate_policies(@actions, depth),
       horizon: horizon,
       dims: %{n_states: @n_states, n_obs: @n_obs},
+      obs_adapter: AgentPlane.CueTaskObsAdapter,
       action_selection: Keyword.get(opts, :action_selection, :argmax),
       softmax_temperature: Keyword.get(opts, :softmax_temperature, 1.0),
       efe_ambiguity: Keyword.get(opts, :efe_ambiguity, true),
