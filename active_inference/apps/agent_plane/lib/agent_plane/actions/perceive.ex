@@ -53,7 +53,8 @@ defmodule AgentPlane.Actions.Perceive do
           model.b,
           model.a,
           new_history,
-          model.d,
+          # Same predictive prior Plan uses (not the original point-mass D).
+          AgentPlane.Prior.predictive(state),
           n_iters,
           ln_a: ln_a,
           tol: DiscreteTime.inference_tol()

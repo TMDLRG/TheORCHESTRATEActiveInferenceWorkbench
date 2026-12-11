@@ -26,11 +26,10 @@ defmodule AgentPlane.Actions.Plan do
     # D (point mass at start) and the belief would never sharpen
     # beyond a single-step likelihood update. On step 0
     # marginal_state_belief is still the bundle's D.
-    prior_d =
-      case state.marginal_state_belief do
-        [] -> state.bundle.d
-        [_ | _] = prev -> prev
-      end
+    #
+    # The prior is the *predictive* one, B[a_{t-1}] q_{t-1} (AgentPlane.Prior),
+    # not the raw previous belief: see the PR-3 review of #4.
+    prior_d = AgentPlane.Prior.predictive(state)
 
     bundle_with_prior = %{state.bundle | d: prior_d}
 

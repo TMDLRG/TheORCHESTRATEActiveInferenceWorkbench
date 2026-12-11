@@ -39,11 +39,7 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     policies = plan_policies(state.bundle, params)
 
     # Temporal integration — reuse the previous step's marginal as D.
-    prior_d =
-      case state.marginal_state_belief do
-        [] -> state.bundle.d
-        [_ | _] = prev -> prev
-      end
+    prior_d = AgentPlane.Prior.predictive(state)
 
     bundle_override = %{state.bundle | policies: policies, d: prior_d}
 
