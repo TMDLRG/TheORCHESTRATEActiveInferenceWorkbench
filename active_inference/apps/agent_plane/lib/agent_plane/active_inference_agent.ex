@@ -54,6 +54,9 @@ defmodule AgentPlane.ActiveInferenceAgent do
       last_f: [type: {:list, :float}, default: []],
       last_g: [type: {:list, :float}, default: []],
       marginal_state_belief: [type: {:list, :float}, default: []],
+      # Issue #150: tau = 0 prior Perceive used this tick (and the t it is for).
+      prior_state_belief: [type: {:list, :float}, default: []],
+      prior_for_t: [type: :integer, default: -1],
       # Phase L — belief chain of the winning policy, for the trajectory overlay.
       best_policy_chain: [type: {:list, :any}, default: []],
       goal_idx: [type: :integer, default: 0],

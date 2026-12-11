@@ -29,7 +29,7 @@ defmodule AgentPlane.Actions.Plan do
     #
     # The prior is the *predictive* one, B[a_{t-1}] q_{t-1} (AgentPlane.Prior),
     # not the raw previous belief: see the PR-3 review of #4.
-    prior_d = AgentPlane.Prior.predictive(state)
+    prior_d = AgentPlane.Prior.for_planning(state)
 
     bundle_with_prior = %{state.bundle | d: prior_d}
 

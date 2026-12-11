@@ -41,11 +41,11 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     horizon = max(params.horizon, 1)
     params = %{params | horizon: horizon}
     # Temporal integration — the predictive prior B[a]q (AgentPlane.Prior).
-    prior_d = AgentPlane.Prior.predictive(state)
+    prior_d = AgentPlane.Prior.for_planning(state)
 
-    # Beam pruning scores prefixes from the *current* belief, not the original D.
-    scoring_bundle = Map.merge(state.bundle, %{d: prior_d, planner_discount: params.discount})
-    policies = plan_policies(scoring_bundle, params)
+    # Issue #152: beam pruning scores prefixes under the SAME model choose_action
+    # scores under: the predictive prior and the precision-weighted A/B.
+    policies = plan_policies(scoring_model(state, params), params)
 
     # Issue #9: the override must carry the REQUESTED depth. Leaving
     # `bundle.horizon` unchanged built belief chains at the old horizon, so a
@@ -68,20 +68,20 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
 
     # `choose_action` calls `sweep_state_beliefs`, which does
     # `Map.fetch!(beliefs, pi)` for every policy index in `policies`.
-    # When we re-enumerate policies here the existing state.beliefs
-    # map is keyed by the bundle's original policy indices, so we must
-    # initialise a fresh per-policy belief map that matches the new
-    # `policies` list.
-    fresh =
+    # Issue #151: when the policy list is unchanged, reuse Perceive's posterior
+    # (exactly what `Plan` does). When it was re-enumerated the old map is keyed
+    # by the wrong indices, so warm-start the new chains from Perceive's tau = 0
+    # posterior (not the start D) rolled forward under each new policy.
+    start_beliefs =
       Context.with_agent_context(state, fn ->
-        DiscreteTime.fresh_beliefs(bundle_override)
+        warm_start(state, bundle_override, policies)
       end)
 
     result =
       Context.with_agent_context(state, fn ->
         DiscreteTime.choose_action(
           bundle_override,
-          fresh,
+          start_beliefs,
           state.obs_history,
           state.t
         )
@@ -98,6 +98,57 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
        best_policy_chain: result.best_policy_chain,
        last_action: result.action
      }}
+  end
+
+  defp warm_start(state, bundle_override, policies) do
+    prev = Map.get(state, :beliefs) || %{}
+
+    cond do
+      map_size(prev) > 0 and policies == state.bundle.policies ->
+        prev
+
+      map_size(prev) > 0 and
+          Enum.all?(prev, fn {_, chain} -> is_list(chain) and match?([_ | _], chain) end) ->
+        # Perceive's tau = 0 slot is the posterior over the current state for every
+        # policy; their average is the policy-independent current belief.
+        current =
+          prev
+          |> Map.values()
+          |> Enum.map(&hd/1)
+          |> Enum.reduce(&Math.add/2)
+          |> Math.normalise()
+
+        model = DiscreteTime.apply_precision(bundle_override)
+
+        policies
+        |> Enum.with_index()
+        |> Map.new(fn {policy, pi} ->
+          {pi, DiscreteTime.rollout_forward(current, policy, model.b, bundle_override.horizon)}
+        end)
+
+      true ->
+        DiscreteTime.fresh_beliefs(DiscreteTime.apply_precision(bundle_override))
+    end
+  end
+
+  # The model beam pruning scores prefixes under: predictive prior as D and the
+  # precision-weighted A/B (the one `choose_action` applies), so pruning and
+  # action scoring cannot drift (issue #152).
+  defp scoring_model(state, params) do
+    state.bundle
+    |> Map.merge(%{d: AgentPlane.Prior.for_planning(state), planner_discount: params.discount})
+    |> DiscreteTime.apply_precision()
+  end
+
+  @doc """
+  Score each action `prefix` under the beam's scoring model (predictive prior,
+  precision-weighted A/B; lower is better). Exposed so tests can pin the model
+  pruning uses (issues #151 / #152).
+  """
+  @spec score_prefixes(map(), map(), [[atom()]]) :: [float()]
+  def score_prefixes(state, params, prefixes) do
+    bundle = scoring_model(state, params)
+    Enum.map(prefixes, &score_prefix(bundle, &1))
   end
 
   defp plan_policies(bundle, %{horizon: horizon, tree_policy: tree_policy, beam_width: beam_width}) do
