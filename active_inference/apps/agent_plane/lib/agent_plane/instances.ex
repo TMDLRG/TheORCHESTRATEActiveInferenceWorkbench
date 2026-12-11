@@ -231,15 +231,33 @@ defmodule AgentPlane.Instances do
   deleted agent_ids.  Called by the Empty-trash UI confirm flow.
   """
   @spec empty_trash() :: {:ok, [String.t()]}
-  def empty_trash do
-    trashed = list(states: [:trashed])
-    ids = Enum.map(trashed, & &1.agent_id)
+  def empty_trash, do: empty_trash(Enum.map(list(states: [:trashed]), & &1.agent_id))
 
-    :mnesia.sync_transaction(fn ->
-      Enum.each(ids, fn id -> :mnesia.delete({@table, id}) end)
-    end)
+  @doc """
+  Permanently delete only the given `agent_ids`, and only those that are
+  still `:trashed` when the delete runs (the check and the delete share one
+  transaction, so a concurrent `restore` is never overwritten).  Returns the
+  ids actually deleted.  Used by `/studio/trash` so one browser's "Empty
+  trash" cannot touch another's agents (issue #86).
+  """
+  @spec empty_trash([String.t()]) :: {:ok, [String.t()]}
+  def empty_trash(agent_ids) when is_list(agent_ids) do
+    ensure_table!()
 
-    {:ok, ids}
+    result =
+      :mnesia.sync_transaction(fn ->
+        for id <- agent_ids,
+            [row] <- [:mnesia.read(@table, id, :write)],
+            match?(%Instance{state: :trashed}, instance_from(row)) do
+          :ok = :mnesia.delete({@table, id})
+          id
+        end
+      end)
+
+    case result do
+      {:atomic, ids} -> {:ok, ids}
+      {:aborted, _} -> {:ok, []}
+    end
   end
 
   # -- Boot reconciliation --------------------------------------------------

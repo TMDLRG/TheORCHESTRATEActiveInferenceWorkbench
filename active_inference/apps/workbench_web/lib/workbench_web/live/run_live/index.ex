@@ -471,5 +471,4 @@ defmodule WorkbenchWeb.RunLive.Index do
   defp min_fmt([]), do: "—"
   defp min_fmt(l), do: l |> Enum.min() |> fmt()
   defp guard_float(x) when is_float(x), do: x
-  defp guard_float(x) when is_integer(x), do: x * 1.0
 end

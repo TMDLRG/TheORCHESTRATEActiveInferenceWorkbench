@@ -452,6 +452,19 @@ defmodule WorkbenchWeb.Episode do
     {:reply, summary(state), state}
   end
 
+  # Terse view for the nav chip (issue #92): five scalars, no world history,
+  # policy posteriors or step history (the full summary is megabytes).
+  def handle_call(:brief, _from, state) do
+    brief = %{
+      agent_id: state.agent.state.agent_id,
+      steps: state.steps,
+      max_steps: state.max_steps,
+      terminal?: state.steps >= state.max_steps or Engine.peek(state.world_pid).terminal?
+    }
+
+    {:reply, brief, state}
+  end
+
   def handle_call(:reset, _from, state) do
     _ = Engine.reset(state.world_pid)
 
@@ -540,7 +553,6 @@ defmodule WorkbenchWeb.Episode do
     Enum.reduce(modules, agent, fn mod, a ->
       case ActiveInferenceAgent.cmd(a, mod) do
         {next_agent, _dirs} -> next_agent
-        _ -> a
       end
     end)
   end

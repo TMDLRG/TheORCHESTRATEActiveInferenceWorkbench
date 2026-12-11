@@ -51,17 +51,28 @@ defmodule WorkbenchWeb.ActiveRuns do
   """
   @spec list_for(String.t() | nil) :: [summary()]
   def list_for(owner_id) do
-    for r <- list(), WorkbenchWeb.RunOwners.owner?(r.session_id, owner_id), do: r
+    # Issue #92: filter by owner BEFORE asking any Episode for anything, so a
+    # viewer never pays for (or is stalled by) other browsers' runs, and ask
+    # each owned Episode for the terse `:brief` instead of the full summary.
+    live = MapSet.new(session_ids())
+
+    for sid <- WorkbenchWeb.RunOwners.session_ids_for(owner_id),
+        MapSet.member?(live, sid),
+        summary = safe_summary(sid),
+        not is_nil(summary) do
+      summary
+    end
+    |> Enum.sort_by(& &1.session_id)
   end
 
   defp safe_summary(session_id) do
     try do
       # Short timeout so a compute-heavy planner doesn't lock the chip.
-      s = GenServer.call(via(session_id), :inspect_state, 1_000)
+      s = GenServer.call(via(session_id), :brief, 1_000)
 
       %{
         session_id: session_id,
-        agent_id: get_in(s, [:agent, :agent_id]),
+        agent_id: Map.get(s, :agent_id),
         steps: Map.get(s, :steps, 0),
         max_steps: Map.get(s, :max_steps, 0),
         terminal?: Map.get(s, :terminal?, false)

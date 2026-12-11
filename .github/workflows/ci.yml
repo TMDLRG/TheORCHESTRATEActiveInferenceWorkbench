@@ -43,6 +43,10 @@ jobs:
           mix local.rebar --force
           mix deps.get
 
+      - name: Check formatting
+        working-directory: ./active_inference
+        run: mix format --check-formatted
+
       - name: Compile (warnings as errors)
         working-directory: ./active_inference
         run: mix compile --warnings-as-errors
@@ -51,17 +55,32 @@ jobs:
         working-directory: ./active_inference
         run: mix test --exclude slow_experiment --exclude qwen_live --exclude flaky
 
+      # `mix test <missing path>` only warns and exits 0, so a moved/renamed
+      # anchor would silently drop out of CI (#102). Fail loudly instead.
       - name: Audit anchor verification
         working-directory: ./active_inference
         run: |
-          mix test \
-            apps/agent_plane/test/meadow/vfe_bound_test.exs \
-            apps/agent_plane/test/meadow/elbo_bound_test.exs \
-            apps/agent_plane/test/meadow/q_vs_p_naming_test.exs \
-            apps/agent_plane/test/meadow/no_thermo_overclaim_test.exs \
-            apps/agent_plane/test/meadow/blanket_ci_test.exs \
-            apps/agent_plane/test/actions/dirichlet_update_a_test.exs \
+          ANCHORS="
+            apps/agent_plane/test/meadow/vfe_bound_test.exs
+            apps/agent_plane/test/meadow/elbo_bound_test.exs
+            apps/agent_plane/test/meadow/q_vs_p_naming_test.exs
+            apps/agent_plane/test/meadow/no_thermo_overclaim_test.exs
+            apps/workbench_web/test/integration/meadow/blanket_ci_test.exs
+            apps/agent_plane/test/actions/dirichlet_update_a_test.exs
             apps/agent_plane/test/actions/dirichlet_update_b_test.exs
+          "
+          for f in $ANCHORS; do
+            test -f "$f" || { echo "::error::audit anchor missing: $f"; exit 1; }
+          done
+          mix test $ANCHORS
+
+      # issue_44_test.exs skips its Node markdown test when `node` is absent
+      # (#102); make the JS security regression a hard requirement in CI.
+      - name: Markdown renderer JS tests (Node required)
+        run: |
+          node --version
+          node --test active_inference/apps/workbench_web/test/js/qwen_markdown.test.mjs
+
 
   repo-scripts:
     name: Setup scripts, Docker context, release gate
@@ -83,4 +102,3 @@ jobs:
 
       - name: Script + Docker-context tests
         run: python -m pytest scripts/tests -q
-

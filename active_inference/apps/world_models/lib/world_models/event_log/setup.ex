@@ -7,8 +7,6 @@ defmodule WorldModels.EventLog.Setup do
   after `WorldModels.MnesiaCase` provides an isolated dir.
   """
 
-  require Logger
-
   @table :world_models_events
   # Record layout: {table, key, agent_id, type, spec_id, world_run_id, event}
   # Primary key = {ts_usec, id} (ordered_set for monotonic scan).

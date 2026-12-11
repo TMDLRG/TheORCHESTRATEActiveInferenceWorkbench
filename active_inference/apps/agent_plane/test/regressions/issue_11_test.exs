@@ -14,7 +14,13 @@ defmodule AgentPlane.Regressions.Issue11Test do
   defp skill(a, s, c, we \\ 1.0, wp \\ 1.0) do
     {:ok, r} =
       ExpectedFreeEnergy.run(
-        %{predicted_states: s, a_matrix: a, preference_c: c, epistemic_weight: we, pragmatic_weight: wp},
+        %{
+          predicted_states: s,
+          a_matrix: a,
+          preference_c: c,
+          epistemic_weight: we,
+          pragmatic_weight: wp
+        },
         %{}
       )
 
