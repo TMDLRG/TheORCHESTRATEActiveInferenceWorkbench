@@ -34,7 +34,7 @@ defmodule WorkbenchWeb.Layouts do
             <.link navigate={~p"/labs/meadow"}>Meadow</.link>
             <.link navigate={~p"/studio"}>Studio</.link>
             <.link navigate={~p"/glass"}>Glass</.link>
-            <.running_chip />
+            <.running_chip owner_id={assigns[:owner_id]} />
             <span class="persona-chip-nav" id="persona-chip-nav" title="Current learning path">
               <%= WorkbenchWeb.LearningCatalog.path_label(assigns[:learning_path] || "real") %>
             </span>
@@ -116,7 +116,7 @@ defmodule WorkbenchWeb.Layouts do
   dropdown; the browser handles open/close.
   """
   def running_chip(assigns) do
-    runs = WorkbenchWeb.ActiveRuns.list()
+    runs = WorkbenchWeb.ActiveRuns.list_for(assigns[:owner_id])
     assigns = assign(assigns, runs: runs, count: length(runs))
 
     ~H"""

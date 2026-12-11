@@ -45,6 +45,15 @@ defmodule WorkbenchWeb.ActiveRuns do
     |> Enum.sort_by(& &1.session_id)
   end
 
+  @doc """
+  Like `list/0`, but only the runs owned by `owner_id` (issue #43). Session ids
+  and agent ids of other browsers' runs are never exposed.
+  """
+  @spec list_for(String.t() | nil) :: [summary()]
+  def list_for(owner_id) do
+    for r <- list(), WorkbenchWeb.RunOwners.owner?(r.session_id, owner_id), do: r
+  end
+
   defp safe_summary(session_id) do
     try do
       # Short timeout so a compute-heavy planner doesn't lock the chip.

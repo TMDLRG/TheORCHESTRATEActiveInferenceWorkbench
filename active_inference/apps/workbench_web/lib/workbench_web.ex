@@ -35,6 +35,7 @@ defmodule WorkbenchWeb do
       # Keep the Qwen drawer page-aware on every route. See
       # WorkbenchWeb.Qwen.Hook for the event + assigns contract.
       on_mount WorkbenchWeb.Qwen.Hook
+      on_mount WorkbenchWeb.OwnerHook
 
       unquote(html_helpers())
     end

@@ -51,6 +51,7 @@ defmodule WorkbenchWeb.StudioController do
              world_id: world_id,
              max_steps: 36
            ) do
+      :ok = WorkbenchWeb.RunOwners.claim(session_id, conn.assigns[:owner_id])
       redirect(conn, to: ~p"/studio/run/#{session_id}")
     else
       {:error, reason} ->

@@ -156,6 +156,7 @@ defmodule WorkbenchWeb.StudioLive.New do
         try do
           case Episode.attach(agent_id: aid, world_id: wid, max_steps: 36) do
             {:ok, _pid, session_id} ->
+              :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
               {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}
 
             {:error, reason} ->
@@ -250,6 +251,7 @@ defmodule WorkbenchWeb.StudioLive.New do
                    world_id: maze.id,
                    max_steps: max_steps(maze)
                  ) do
+            :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
             {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}
           else
             {:error, reason} ->

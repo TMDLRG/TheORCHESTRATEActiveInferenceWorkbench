@@ -27,11 +27,18 @@ defmodule WorkbenchWeb.StudioLive.Run do
 
   @impl true
   def mount(%{"session_id" => session_id}, _session, socket) do
+    # Issue #43: only the browser that started this run may see or drive it.
+    authorized? = WorkbenchWeb.RunOwners.owner?(session_id, socket.assigns[:owner_id])
+
     {summary, episode_alive?} =
-      try do
-        {Episode.inspect_state(session_id), true}
-      rescue
-        ArgumentError -> {nil, false}
+      if authorized? do
+        try do
+          {Episode.inspect_state(session_id), true}
+        rescue
+          ArgumentError -> {nil, false}
+        end
+      else
+        {nil, false}
       end
 
     agent_id =
@@ -53,6 +60,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
     {:ok,
      assign(socket,
        page_title: "Studio run",
+       authorized?: authorized?,
        session_id: session_id,
        episode_alive?: episode_alive?,
        summary: summary,
@@ -71,6 +79,10 @@ defmodule WorkbenchWeb.StudioLive.Run do
   # -- Events ---------------------------------------------------------------
 
   @impl true
+  # Unauthorised viewers can never trigger any lifecycle/step event.
+  def handle_event(_event, _params, %{assigns: %{authorized?: false}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("step", _params, socket) do
     {:noreply, elem(do_step(socket), 0)}
   end
