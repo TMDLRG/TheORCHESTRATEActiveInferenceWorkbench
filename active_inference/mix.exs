@@ -81,13 +81,16 @@ defmodule ActiveInferenceWorkbench.MixProject do
     [
       setup: ["deps.get", "cmd mix setup"],
       test: ["test"],
-      # Plan §16 — umbrella quality gate.
-      # Phase 9 ships this pipeline; a later phase may add credo + dialyzer.
-      # `test --warnings-as-errors` compiles in :test env with the flag, so
-      # we don't need a separate `compile` step (which would run in the
-      # caller's env and cause env mismatches).
+      # Plan §16 — umbrella quality gate (format + compile + test; there is no
+      # credo/dialyzer dependency, so none is claimed).
+      # `mix test --warnings-as-errors` only fails on warnings raised while
+      # *loading the test files*; application warnings still exit 0 (#78), so
+      # `compile --warnings-as-errors` is an explicit step. `cli/0` below pins
+      # these aliases to MIX_ENV=test so the compile and test steps share a
+      # build.
       quality: [
         "format --check-formatted",
+        "compile --warnings-as-errors",
         "test --warnings-as-errors"
       ],
       q: ["quality"]

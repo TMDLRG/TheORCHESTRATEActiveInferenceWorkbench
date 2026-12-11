@@ -307,7 +307,10 @@ defmodule Mix.Tasks.Cookbook.Validate do
   defp check_runnable(errs, _), do: errs
 
   defp check_math(errs, %{"math" => %{"latex" => l}}) when is_binary(l) and l != "", do: errs
-  defp check_math(errs, %{"math" => _}), do: ["math must be a map with a non-empty latex string" | errs]
+
+  defp check_math(errs, %{"math" => _}),
+    do: ["math must be a map with a non-empty latex string" | errs]
+
   defp check_math(errs, _), do: errs
 
   # Dry-run: build the recipe's bundle the way the runtime would. A recipe that
@@ -328,10 +331,15 @@ defmodule Mix.Tasks.Cookbook.Validate do
 
       try do
         AgentPlane.BundleBuilder.for_maze(
-          width: maze.width, height: maze.height,
-          start_idx: sr * maze.width + sc, goal_idx: gr * maze.width + gc,
-          walls: walls, blanket: SharedContracts.Blanket.maze_default(),
-          horizon: h, policy_depth: d, preference_strength: p * 1.0
+          width: maze.width,
+          height: maze.height,
+          start_idx: sr * maze.width + sc,
+          goal_idx: gr * maze.width + gc,
+          walls: walls,
+          blanket: SharedContracts.Blanket.maze_default(),
+          horizon: h,
+          policy_depth: d,
+          preference_strength: p * 1.0
         )
         |> AgentPlane.BundleValidator.validate!()
 

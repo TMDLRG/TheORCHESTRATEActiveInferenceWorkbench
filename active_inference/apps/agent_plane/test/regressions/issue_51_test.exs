@@ -29,7 +29,8 @@ defmodule AgentPlane.Regressions.Issue51Test do
 
   defp seq(t), do: {List.duplicate([1.0, 0.0], t), List.duplicate(:stay, t - 1)}
 
-  defp truth(t), do: :math.log(0.5) + t * :math.log(@a00) + :math.log(1 + :math.pow(@a01 / @a00, t))
+  defp truth(t),
+    do: :math.log(0.5) + t * :math.log(@a00) + :math.log(1 + :math.pow(@a01 / @a00, t))
 
   test "short sequences are unchanged (regression guard)" do
     {obs, acts} = seq(5)
