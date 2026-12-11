@@ -69,6 +69,17 @@ defmodule AgentPlane.BundleBuilder do
 
     n_states = width * height
 
+    # Issues #90/#91: bound the whole model BEFORE any A/B allocation (B alone is
+    # n_states^2 per action, and a vocabulary that grows with UI toggles used to
+    # reach the guard only after hundreds of MB were built).
+    :ok =
+      check_model_budget!(
+        blanket.action_vocabulary,
+        Keyword.get(opts, :policy_depth, horizon),
+        horizon,
+        n_states
+      )
+
     # Issue #28 §6: reject inputs that used to produce a silently wrong model
     # (a uniform D for start_idx 99, P(goal)=9e-4 with a +4 logit C for
     # goal_idx 999) or crash later in choose_action.
@@ -250,7 +261,8 @@ defmodule AgentPlane.BundleBuilder do
   end
 
   @max_policy_depth 10
-  @max_policies 100_000
+  @max_policies 50_000
+  @max_belief_entries 5_000_000
 
   @doc """
   Guard the exponential policy space `|actions|^depth` (issue #42).
@@ -278,6 +290,37 @@ defmodule AgentPlane.BundleBuilder do
       true ->
         :ok
     end
+  end
+
+  @doc """
+  Bound the whole planning workload, not just `|actions|^depth` (issue #91).
+
+  Runs `check_policy_space!/2`, then rejects any configuration whose belief
+  tables `policies * (horizon + 1) * n_states` would exceed #{@max_belief_entries}
+  entries (about 100 MB of floats) — the number `fresh_beliefs/1` and each sweep
+  allocate and traverse. Raises `ArgumentError`; returns `:ok` otherwise.
+  """
+  @spec check_model_budget!([atom], integer(), integer(), integer()) :: :ok
+  def check_model_budget!(actions, depth, horizon, n_states)
+      when is_list(actions) and is_integer(depth) and is_integer(horizon) and
+             is_integer(n_states) do
+    :ok = check_policy_space!(actions, depth)
+
+    if horizon < 1 do
+      raise ArgumentError, "horizon must be >= 1, got #{horizon}"
+    end
+
+    n_policies = Integer.pow(max(length(actions), 1), depth)
+    entries = n_policies * (horizon + 1) * n_states
+
+    if entries > @max_belief_entries do
+      raise ArgumentError,
+            "planning workload #{n_policies} policies x (horizon #{horizon} + 1) x " <>
+              "#{n_states} states = #{entries} belief entries exceeds the maximum of " <>
+              "#{@max_belief_entries}"
+    end
+
+    :ok
   end
 
   @doc """

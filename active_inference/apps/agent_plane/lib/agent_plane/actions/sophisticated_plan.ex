@@ -40,6 +40,39 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     # empty policy set).
     horizon = max(params.horizon, 1)
     params = %{params | horizon: horizon}
+
+    # Issue #91: the same workload guard the builders use (depth and
+    # policies * (horizon + 1) * n_states), applied to the REQUESTED horizon
+    # before any enumeration. A beam search is bounded by its width instead.
+    case guard(state, params) do
+      :ok -> do_run(params, state, horizon)
+      {:error, _} = err -> err
+    end
+  end
+
+  defp guard(state, params) do
+    n_states = length(state.bundle.d)
+    actions = state.bundle.actions
+
+    try do
+      if params.tree_policy == "beam" do
+        # A beam keeps at most `beam_width` policies; model them as that many
+        # single-action "policies" (the budget is policies x (horizon+1) x states).
+        AgentPlane.BundleBuilder.check_model_budget!(
+          [:beam],
+          1,
+          params.horizon,
+          n_states * max(params.beam_width, 1)
+        )      else
+        AgentPlane.BundleBuilder.check_model_budget!(actions, params.horizon, params.horizon, n_states)
+      end
+    rescue
+      e in ArgumentError ->
+        {:error, Jido.Error.validation_error(Exception.message(e), kind: :config)}
+    end
+  end
+
+  defp do_run(params, state, horizon) do
     # Temporal integration — the predictive prior B[a]q (AgentPlane.Prior).
     prior_d = AgentPlane.Prior.for_planning(state)
 
