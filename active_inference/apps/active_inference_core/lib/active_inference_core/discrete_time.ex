@@ -342,7 +342,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
          log_b_curr,
          log_b_t_next,
          step_size,
-         ln_prior \\ nil
+         ln_prior
        ) do
     likelihood_msg =
       if is_nil(obs),
