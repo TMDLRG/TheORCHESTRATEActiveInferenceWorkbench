@@ -54,18 +54,50 @@ defmodule WorkbenchWeb.KbPaths do
   name (`../`, separators, NUL, leading dot, empty, over-long).
   """
   @spec safe_md_path(term()) :: {:ok, Path.t()} | :error
-  def safe_md_path(slug) when is_binary(slug) do
-    root = Path.expand(knowledgebase_dir())
+  def safe_md_path(slug), do: safe_md_path(slug, knowledgebase_dir())
+
+  @windows_devices ~w(con prn aux nul com1 com2 com3 com4 com5 com6 com7 com8 com9
+                      lpt1 lpt2 lpt3 lpt4 lpt5 lpt6 lpt7 lpt8 lpt9)
+
+  @doc """
+  Like `safe_md_path/1` against an explicit `root` directory.
+
+  Besides the lexical checks, the file itself must not be a symlink (issue
+  #100: a link inside the knowledgebase could otherwise point anywhere and
+  `File.read` would follow it) and the name must not be a Windows device name
+  (`CON`, `NUL`, ...). `Path.expand/1` always uses `/`, so the prefix check is
+  the same on Windows and POSIX.
+  """
+  @spec safe_md_path(term(), Path.t()) :: {:ok, Path.t()} | :error
+  def safe_md_path(slug, root) when is_binary(slug) do
+    root = Path.expand(root)
 
     with true <- Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9._-]{0,100}\z/, slug),
          false <- String.contains?(slug, ".."),
+         false <- device_name?(slug),
          path = Path.expand(Path.join(root, slug <> ".md")),
-         true <- String.starts_with?(path, root <> "/") do
+         true <- String.starts_with?(path, root <> "/"),
+         false <- symlink?(path) do
       {:ok, path}
     else
       _ -> :error
     end
   end
 
-  def safe_md_path(_), do: :error
+  def safe_md_path(_, _), do: :error
+
+  defp device_name?(slug) do
+    slug
+    |> String.split(".", parts: 2)
+    |> hd()
+    |> String.downcase()
+    |> then(&(&1 in @windows_devices))
+  end
+
+  defp symlink?(path) do
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :symlink}} -> true
+      _ -> false
+    end
+  end
 end

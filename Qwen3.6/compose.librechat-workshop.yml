@@ -40,10 +40,15 @@ services:
       context: ../ClaudeSpeak
       dockerfile: claude-voice-connector-http/Dockerfile
     image: workshop-voice:0.1.0
+    # Publish on loopback only (#22): the voice API has no per-user auth, so it
+    # must not be reachable from the LAN. LibreChat reaches it over the compose
+    # network as http://voice:7711/sse. Set VOICE_API_TOKEN (and send it from
+    # LibreChat's mcpServers.voice.headers) to require a bearer token.
     ports:
-      - "7711:7711"
-      - "7712:7712"
+      - "127.0.0.1:7711:7711"
+      - "127.0.0.1:7712:7712"
     environment:
       - SPEECH_MCP_PORT=7711
       - CLAUDE_SPEAK_PORT=7712
+      - VOICE_API_TOKEN=${VOICE_API_TOKEN:-}
     restart: unless-stopped

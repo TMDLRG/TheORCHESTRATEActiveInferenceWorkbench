@@ -60,7 +60,20 @@ RUN mkdir -p "$COQUI_TTS_HOME" "$TORCH_HOME" \
 COPY claude-voice-connector-stdio /app/claude-voice-connector-stdio
 COPY claude-voice-connector-http  /app/claude-voice-connector-http
 
-ENV PYTHONPATH=/app/claude-voice-connector-stdio/src
+ENV PYTHONPATH=/app/claude-voice-connector-stdio/src \
+    # A container port can only be published from 0.0.0.0 inside the container;
+    # the host-side exposure is controlled by compose, which maps loopback only.
+    # Set VOICE_API_TOKEN to require a bearer token on /speak and the MCP SSE.
+    VOICE_BIND_HOST=0.0.0.0 \
+    CLAUDE_SPEAK_HOST=0.0.0.0 \
+    SPEECH_MCP_HOST=0.0.0.0
+
+# Run unprivileged (#22): the service only needs read access to the models and
+# a writable HOME / model cache.
+RUN groupadd --system --gid 1000 voice \
+ && useradd --system --uid 1000 --gid voice --home-dir /home/voice --create-home voice \
+ && chown -R voice:voice /app /opt/tts-cache /opt/torch-cache /home/voice
+USER voice
 
 EXPOSE 7711 7712
 

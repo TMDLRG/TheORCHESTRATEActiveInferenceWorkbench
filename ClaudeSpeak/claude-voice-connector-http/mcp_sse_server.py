@@ -35,7 +35,8 @@ STDIO_SRC = HERE.parent / "claude-voice-connector-stdio" / "src"
 if STDIO_SRC.exists() and str(STDIO_SRC) not in sys.path:
     sys.path.insert(0, str(STDIO_SRC))
 
-from voice_catalog import VOICE_CATALOG, canonicalize  # noqa: E402
+import security  # noqa: E402
+from voice_catalog import VOICE_CATALOG, available_catalog, canonicalize  # noqa: E402
 
 from mcp.server import Server  # type: ignore  # noqa: E402
 from mcp.server.sse import SseServerTransport  # type: ignore  # noqa: E402
@@ -70,7 +71,12 @@ async def list_tools() -> list[types.Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "text": {"type": "string", "description": "Text to synthesize."},
+                    "text": {
+                        "type": "string",
+                        "description": "Text to synthesize.",
+                        "minLength": 1,
+                        "maxLength": security.MAX_TEXT_CHARS,
+                    },
                     "voice": {
                         "type": "string",
                         "description": (
@@ -83,9 +89,11 @@ async def list_tools() -> list[types.Tool]:
                     "rate": {
                         "type": "string",
                         "description": "Relative rate like '+10%' / '-5%' (optional).",
+                        "pattern": r"^[+-]?\d{1,3}%$",
                     },
                 },
                 "required": ["text"],
+                "additionalProperties": False,
             },
         ),
         types.Tool(
@@ -97,8 +105,9 @@ async def list_tools() -> list[types.Tool]:
             ),
             inputSchema={
                 "type": "object",
-                "properties": {"job_id": {"type": "string"}},
+                "properties": {"job_id": {"type": "string", "maxLength": 64}},
                 "required": ["job_id"],
+                "additionalProperties": False,
             },
         ),
         types.Tool(
@@ -110,8 +119,10 @@ async def list_tools() -> list[types.Tool]:
                     "job_id": {
                         "type": "string",
                         "description": "Optional job id.  Omit to stop every queued + in-flight job.",
+                        "maxLength": 64,
                     }
                 },
+                "additionalProperties": False,
             },
         ),
         types.Tool(
@@ -127,22 +138,61 @@ async def list_tools() -> list[types.Tool]:
     ]
 
 
+# ------- Argument validation (#81, #119) -------
+
+import re  # noqa: E402
+
+_RATE_RE = re.compile(r"^[+-]?\d{1,3}%$")
+
+
+def _validate_args(name: str, args: Any) -> str | None:
+    """Enforce the declared inputSchema; return an error message or ``None``.
+
+    The MCP SDK does not validate arguments for low-level servers, so a
+    ``{"text": 123}`` call used to surface a raw Python exception."""
+    if not isinstance(args, dict):
+        return "arguments must be an object"
+    if name == "speak":
+        extra = set(args) - {"text", "voice", "rate"}
+        if extra:
+            return f"unexpected argument(s): {', '.join(sorted(map(str, extra)))}"
+        err = security.validate_text(args.get("text"))
+        if err:
+            return err
+        voice = args.get("voice")
+        if voice is not None and not isinstance(voice, str):
+            return "voice must be a string"
+        rate = args.get("rate")
+        if rate is not None and (not isinstance(rate, str) or not _RATE_RE.match(rate)):
+            return "rate must look like '+10%' or '-5%'"
+    elif name == "speak_status":
+        jid = args.get("job_id")
+        if not isinstance(jid, str) or not jid or len(jid) > 64:
+            return "job_id must be a non-empty string (max 64 chars)"
+    elif name == "stop_speaking":
+        jid = args.get("job_id")
+        if jid is not None and (not isinstance(jid, str) or len(jid) > 64):
+            return "job_id must be a string (max 64 chars)"
+    return None
+
+
 # ------- Tool invocation -------
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextContent]:
-    args = arguments or {}
+    args = arguments if arguments is not None else {}
+    invalid = _validate_args(name, args)
+    if invalid:
+        return [_json({"error": "invalid_arguments", "detail": invalid})]
 
     if name == "speak":
-        text = args.get("text") or ""
+        text = args["text"]
         voice = args.get("voice") or "piper_jenny"
         rate = args.get("rate")
-        if not text:
-            return [_json({"error": "text required"})]
         try:
             submission = JOBS.submit(text, voice, rate)
         except ValueError as e:
-            return [_json({"error": str(e), "known_voices": list(VOICE_CATALOG.keys())})]
+            return [_json({"error": str(e), "known_voices": list(available_catalog().keys())})]
         if submission is None:
             return [
                 _json(
@@ -205,7 +255,12 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
         return [_json({"stopped": stopped, "count": len(stopped)})]
 
     if name == "list_queue":
-        return [_json({"jobs": JOBS.list_queue()})]
+        jobs = JOBS.list_queue(include_private=True)  # ids let the agent stop/poll
+        if security.configured_token() is None:
+            # Open (loopback-only dev) mode: never echo narration text.
+            for entry in jobs:
+                entry.pop("text_head", None)
+        return [_json({"jobs": jobs})]
 
     if name == "list_voices":
         return [
@@ -213,7 +268,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
                 {
                     "voices": [
                         {"short_name": k, **{kk: vv for kk, vv in v.items() if kk != "piper_voice"}}
-                        for k, v in VOICE_CATALOG.items()
+                        for k, v in available_catalog().items()
                     ]
                 }
             )
@@ -258,11 +313,14 @@ async def mcp_sse_app(scope, receive, send):
     await send({"type": "http.response.body", "body": body})
 
 
-app = mcp_sse_app
+# Token gate wraps the whole transport: /sse and /messages/ both need the token
+# when VOICE_API_TOKEN is set (#22).  /healthz is not served here, so the only
+# open path is none.
+app = security.TokenGate(mcp_sse_app, open_paths=())
 
 
 def main() -> None:
-    host = os.environ.get("SPEECH_MCP_HOST", "0.0.0.0")
+    host = security.bind_host("SPEECH_MCP_HOST")
     port = int(os.environ.get("SPEECH_MCP_PORT", "7711"))
     uvicorn.run(app, host=host, port=port, log_level="info")
 

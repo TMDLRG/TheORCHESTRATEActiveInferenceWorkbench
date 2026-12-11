@@ -76,7 +76,7 @@ defmodule WorkbenchWeb.StudioLive.New do
        selected_agent_id: default_agent,
        selected_spec_id:
          cond do
-           default_recipe -> Loader.spec_id_for(default_recipe)
+           default_recipe -> Loader.known_spec_id_for(default_recipe)
            true -> (List.first(specs) || %{id: nil}).id
          end,
        selected_recipe: default_recipe,
@@ -121,7 +121,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
     spec_id =
       if is_binary(slug) do
-        Loader.spec_id_for(slug)
+        Loader.known_spec_id_for(slug)
       else
         socket.assigns.selected_spec_id
       end
@@ -169,7 +169,14 @@ defmodule WorkbenchWeb.StudioLive.New do
 
       true ->
         try do
-          case Episode.attach(agent_id: aid, world_id: wid, max_steps: 36) do
+          planner_opts =
+            with {:ok, %Instance{spec_id: sid}} <- Instances.get(aid) do
+              Episode.planner_opts(sid, Worlds.fetch(wid))
+            else
+              _ -> []
+            end
+
+          case Episode.attach([agent_id: aid, world_id: wid, max_steps: 36] ++ planner_opts) do
             {:ok, _pid, session_id} ->
               :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
               {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}
@@ -203,7 +210,7 @@ defmodule WorkbenchWeb.StudioLive.New do
         {:noreply, assign(socket, error: "Pick a recipe.")}
 
       true ->
-        spec_id = Loader.spec_id_for(slug)
+        spec_id = Loader.known_spec_id_for(slug)
 
         socket
         |> assign(selected_spec_id: spec_id)
@@ -263,9 +270,11 @@ defmodule WorkbenchWeb.StudioLive.New do
                :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id]),
                {:ok, _ep_pid, session_id} <-
                  Episode.attach(
-                   agent_id: agent_id,
-                   world_id: maze.id,
-                   max_steps: max_steps(maze)
+                   [
+                     agent_id: agent_id,
+                     world_id: maze.id,
+                     max_steps: max_steps(maze)
+                   ] ++ Episode.planner_opts(spec.id, maze)
                  ) do
             :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
             {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}

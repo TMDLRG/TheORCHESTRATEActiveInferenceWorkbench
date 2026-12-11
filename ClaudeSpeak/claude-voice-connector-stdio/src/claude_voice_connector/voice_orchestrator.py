@@ -105,7 +105,8 @@ class VoiceOrchestrator:
                 self._current.cancelled = True
                 self.player.stop()
 
-            self._current = PlaybackState(request_id=request_id)
+            state = PlaybackState(request_id=request_id)
+            self._current = state
 
         try:
             # Start audio stream
@@ -116,14 +117,32 @@ class VoiceOrchestrator:
             captured_pcm = bytearray()
 
             # Synthesize and stream to player
+            # ``state`` is this request's own record. ``self._current`` may by
+            # now belong to a newer request, so it must not be consulted or
+            # written from here (#128).
             async for chunk in self.tts.synthesize(text, voice, rate):
-                if self._current.cancelled:
+                if state.cancelled:
                     break
 
                 if chunk.data:
                     await self.player.write(chunk.data)
+                    # Re-check: the write may have awaited while a newer
+                    # request cancelled us.
+                    if state.cancelled:
+                        break
                     captured_pcm.extend(chunk.data)
-                    self._current.total_played_ms += chunk.duration_ms
+                    state.total_played_ms += chunk.duration_ms
+
+            if state.cancelled:
+                # Superseded or stopped: the player now belongs to the
+                # request that cancelled us (or was already stopped). Do not
+                # drain or close its stream.
+                yield {
+                    "type": "stopped",
+                    "request_id": request_id,
+                    "played_ms": state.total_played_ms,
+                }
+                return
 
             # Wait for playback to complete
             await self.player.drain()
@@ -133,7 +152,7 @@ class VoiceOrchestrator:
             if (
                 self.transcript_store is not None
                 and captured_pcm
-                and not self._current.cancelled
+                and not state.cancelled
             ):
                 try:
                     self.transcript_store.add_entry(
@@ -142,7 +161,7 @@ class VoiceOrchestrator:
                         rate=rate,
                         audio_pcm=bytes(captured_pcm),
                         sample_rate=self.config.sample_rate_hz,
-                        duration_ms=self._current.total_played_ms,
+                        duration_ms=state.total_played_ms,
                     )
                 except Exception as store_err:
                     logger.warning(
@@ -153,13 +172,18 @@ class VoiceOrchestrator:
             yield {
                 "type": "complete",
                 "request_id": request_id,
-                "played_ms": self._current.total_played_ms,
+                "played_ms": state.total_played_ms,
             }
 
-            logger.info(f"[{request_id}] Complete: {self._current.total_played_ms}ms")
+            logger.info(f"[{request_id}] Complete: {state.total_played_ms}ms")
 
         except Exception as e:
             logger.error(f"[{request_id}] Error: {e}")
+            # Release the device if this request still owns it; a failed
+            # synthesis must not leave the stream open (#128).
+            async with self._lock:
+                if self._current is state:
+                    self.player.stop()
             yield {
                 "type": "error",
                 "request_id": request_id,
@@ -168,7 +192,7 @@ class VoiceOrchestrator:
 
         finally:
             async with self._lock:
-                if self._current and self._current.request_id == request_id:
+                if self._current is state:
                     self._current = None
 
 
