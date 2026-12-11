@@ -173,6 +173,31 @@ defmodule WorkbenchWeb.Episode do
   end
 
   @doc """
+  Planner options (`:planner_mode`, `:planner_params`) for attaching the
+  agent built from `spec_id` to `maze` (issue #153): what `SpecCompiler`
+  decided for that spec's topology, so Studio runs the planner the UI tag
+  advertises. `[]` when the spec cannot be compiled (attach then uses the
+  naive planner, as before).
+  """
+  @spec planner_opts(String.t() | nil, term()) :: keyword()
+  def planner_opts(spec_id, maze) when is_binary(spec_id) and not is_nil(maze) do
+    with {:ok, spec} <- WorldModels.AgentRegistry.fetch_spec(spec_id),
+         {:ok, _bundle, agent_opts} <-
+           WorkbenchWeb.SpecCompiler.compile(spec, maze,
+             blanket: SharedContracts.Blanket.maze_default()
+           ) do
+      [
+        planner_mode: Keyword.get(agent_opts, :planner, :naive),
+        planner_params: Keyword.get(agent_opts, :planner_params, %{})
+      ]
+    else
+      _ -> []
+    end
+  end
+
+  def planner_opts(_spec_id, _maze), do: []
+
+  @doc """
   Studio S3 -- compatibility preflight.  Refuses to attach a mismatched
   {agent, world} pair.  Returns `:ok` or a structured error suitable
   for UI display.
@@ -240,10 +265,10 @@ defmodule WorkbenchWeb.Episode do
   def step(ref), do: GenServer.call(ref_to_pid(ref), :step, @step_timeout_ms)
 
   @spec inspect_state(pid() | String.t()) :: map()
-  def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state)
+  def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state, @step_timeout_ms)
 
   @spec reset(pid() | String.t()) :: :ok
-  def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset)
+  def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset, @step_timeout_ms)
 
   @doc """
   Reset the world to its starting state but **keep the agent's
@@ -252,7 +277,7 @@ defmodule WorkbenchWeb.Episode do
   should benefit from everything it has already learned.
   """
   @spec reset_world(pid() | String.t()) :: :ok
-  def reset_world(ref), do: GenServer.call(ref_to_pid(ref), :reset_world)
+  def reset_world(ref), do: GenServer.call(ref_to_pid(ref), :reset_world, @step_timeout_ms)
 
   @spec stop(pid() | String.t()) :: :ok
   def stop(ref) do
@@ -625,6 +650,22 @@ defmodule WorkbenchWeb.Episode do
     ActiveInferenceAgent.cmd(agent1, Plan)
   end
 
+  # Issue #153: supervised/attached episodes honour the spec's planner too (they
+  # used to always send the naive `active_inference.plan` signal).
+  defp do_plan(%{mode: mode, planner_mode: :sophisticated} = state, _agent1)
+       when mode in [:supervised, :attached] do
+    runtime!(fn ->
+      Runtime.sophisticated_plan(state.agent_id, Map.get(state, :planner_params, %{}))
+    end)
+
+    {agent_struct!(state.agent_id), nil}
+  end
+
+  defp do_plan(%{mode: mode, planner_mode: :none} = state, _agent1)
+       when mode in [:supervised, :attached] do
+    {agent_struct!(state.agent_id), []}
+  end
+
   defp do_plan(%{mode: mode} = state, _agent1) when mode in [:supervised, :attached] do
     runtime!(fn -> Runtime.plan(state.agent_id) end)
     {agent_struct!(state.agent_id), nil}
@@ -731,7 +772,7 @@ defmodule WorkbenchWeb.Episode do
         agent_id: state.agent.state.agent_id,
         t: state.agent.state.t,
         policy_posterior: state.agent.state.policy_posterior,
-        policies: state.agent.state.bundle[:policies] || [],
+        policies: effective_policies(state.agent.state),
         marginal_state_belief: state.agent.state.marginal_state_belief,
         best_policy_chain: Map.get(state.agent.state, :best_policy_chain, []),
         best_policy_actions: best_policy_actions(state.agent.state),
@@ -760,10 +801,19 @@ defmodule WorkbenchWeb.Episode do
   # Action sequence of the agent's winning policy, from
   # `state.bundle.policies[last_policy_best_idx]`. Returns [] when
   # the agent hasn't planned yet or the index is out of range.
+  # Issue #154: after SophisticatedPlan re-enumerated the policies, the
+  # posterior and best index refer to ITS list, not the bundle's.
+  defp effective_policies(agent_state) do
+    case Map.get(agent_state, :last_policies) do
+      list when is_list(list) and list != [] -> list
+      _ -> agent_state.bundle[:policies] || []
+    end
+  end
+
   defp best_policy_actions(agent_state) do
     idx = Map.get(agent_state, :last_policy_best_idx, 0)
 
-    case agent_state.bundle[:policies] do
+    case effective_policies(agent_state) do
       list when is_list(list) and list != [] ->
         Enum.at(list, idx, []) || []
 

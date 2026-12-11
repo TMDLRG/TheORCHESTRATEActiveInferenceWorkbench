@@ -187,6 +187,14 @@ defmodule AgentPlane.Runtime do
   @spec plan(String.t() | pid()) :: {:ok, struct()} | {:error, term()}
   def plan(ref), do: call_signal(ref, "active_inference.plan", %{})
 
+  @doc """
+  Send `SophisticatedPlan` as a JIDO signal (issue #153). `params` are the
+  spec's planner params (`horizon`, `tree_policy`, `beam_width`, `discount`).
+  """
+  @spec sophisticated_plan(String.t() | pid(), map()) :: {:ok, struct()} | {:error, term()}
+  def sophisticated_plan(ref, params) when is_map(params),
+    do: call_signal(ref, "active_inference.sophisticated_plan", params)
+
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref) do
