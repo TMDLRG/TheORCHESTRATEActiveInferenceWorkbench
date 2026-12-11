@@ -24,6 +24,11 @@ defmodule AgentPlane.Actions.SwapContext do
     state = context.state
     new_bundle = Map.put(state.bundle, :c, new_c)
 
-    {:ok, %{bundle: new_bundle}}
+    # Issue #28 §3/§14: a wrong-length C used to be accepted and the EFE risk
+    # term silently truncated. Check the swapped bundle like any other.
+    case AgentPlane.BundleValidator.validate(new_bundle) do
+      :ok -> {:ok, %{bundle: new_bundle}}
+      {:error, error} -> {:error, error}
+    end
   end
 end

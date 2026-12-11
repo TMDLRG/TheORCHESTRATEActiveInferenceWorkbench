@@ -41,8 +41,10 @@ defmodule AgentPlane.BundleBuilder do
     * `:preference_strength` — scalar for the log-preference on the goal tile (default 4.0).
     * `:habit_prior` — optional vector `E` over policies; nil ⇒ uniform.
     * `:precision_vector` — optional list of per-observation precision
-      multipliers (length `n_obs`).  Cookbook recipes that want to stretch or
-      collapse the A columns without re-specifying A pass this.
+      multipliers (length `n_obs`). **Reserved:** it is validated and stored on
+      the bundle but no inference code reads it yet (issue #28 §6). The
+      working precision knobs are `:gamma_a` / `:gamma_b` (see
+      `ActiveInferenceCore.DiscreteTime.apply_precision/1`).
     * `:c_preference_override` — optional list of per-observation log-preferences
       (length `n_obs`).  If given, replaces the default goal/hit C entirely.
       Cookbook preference/pragmatic recipes (G6) use this to reshape C.
@@ -66,6 +68,19 @@ defmodule AgentPlane.BundleBuilder do
     wall_hit_penalty = Keyword.get(opts, :wall_hit_penalty, pref_strength)
 
     n_states = width * height
+
+    # Issue #28 §6: reject inputs that used to produce a silently wrong model
+    # (a uniform D for start_idx 99, P(goal)=9e-4 with a +4 logit C for
+    # goal_idx 999) or crash later in choose_action.
+    for {name, idx} <- [start_idx: start_idx, goal_idx: goal_idx] do
+      unless is_integer(idx) and idx >= 0 and idx < n_states do
+        raise ArgumentError, "#{name} must be in 0..#{n_states - 1}, got #{inspect(idx)}"
+      end
+    end
+
+    if blanket.action_vocabulary == [] do
+      raise ArgumentError, "blanket.action_vocabulary must not be empty (no policies can be formed)"
+    end
 
     # The agent observes a 64-way combined modality:
     #
@@ -179,6 +194,14 @@ defmodule AgentPlane.BundleBuilder do
 
     policies = enumerate_policies(actions, Keyword.get(opts, :policy_depth, horizon))
 
+    habit_prior = Keyword.get(opts, :habit_prior, nil)
+
+    if is_list(habit_prior) and length(habit_prior) != length(policies) do
+      raise ArgumentError,
+            "habit_prior must have one entry per policy (#{length(policies)}), " <>
+              "got #{length(habit_prior)}"
+    end
+
     pomdp = Models.fetch(@pomdp_family_name)
 
     # G6 cookbook option: optional per-observation precision vector.
@@ -200,7 +223,7 @@ defmodule AgentPlane.BundleBuilder do
       b: b,
       c: c_log,
       d: d,
-      e: Keyword.get(opts, :habit_prior, nil),
+      e: habit_prior,
       actions: actions,
       policies: policies,
       horizon: horizon,
