@@ -114,7 +114,7 @@ defmodule AgentPlane.Hierarchical do
   # softmax+log normalization so the downstream actions see C in the same
   # space they expect.
   defp update_bundle_c(bundle, logits) do
-    require ActiveInferenceCore.Math, as: M
+    alias ActiveInferenceCore.Math, as: M
     c_vec = M.softmax(logits)
     c_log = Enum.map(c_vec, &:math.log(max(&1, 1.0e-16)))
     %{bundle | c: c_log}

@@ -1,52 +1,255 @@
 defmodule WorkbenchWeb.RunOwners do
   @moduledoc """
-  Maps an Episode `session_id` to the browser `owner_id` that created it
-  (issue #43). Only the owner may mount `/studio/run/:id` or stop / reset /
-  archive / trash it, and only the owner sees it in the "Running" chip.
+  Maps Studio/Labs resources to the browser `owner_id` that created them
+  (issues #43, #86, #87, #92, #145).
 
-  Runs with no recorded owner are treated as owned by nobody (deny by default).
-  Entries for runs that no longer exist are pruned on every `claim/2`.
+  Two kinds of resource are owned:
+
+    * **runs** -- an Episode `session_id`; only the owner may mount
+      `/studio/run/:id`, drive it, or see it in the "Running" chip.
+    * **agents** -- a tracked `agent_id` (an `AgentPlane.Instance`); only the
+      owner may see it in `/studio`, open its lifecycle panel, attach a new run
+      to it, or stop / archive / trash / restore / delete it.
+
+  Anything with no recorded owner is owned by nobody (deny by default).
+
+  ## Storage
+
+  Claims are held in a public ETS table (fast reads for the nav chip) and
+  written through to a Mnesia table (`:workbench_owners`) so they survive a
+  restart of this process or of the node. If Mnesia is unavailable the ETS
+  copy still works for the life of the node; a missing ETS table is treated as
+  "not the owner" instead of raising.
+
+  Stale claims (runs whose Episode is gone, agents whose Instance row is gone)
+  are removed by a periodic sweep, not on every `claim/2`.
   """
   use GenServer
 
   @table __MODULE__
+  @mnesia_table :workbench_owners
   @registry WorkbenchWeb.Episode.Registry
+  @sweep_ms :timer.minutes(10)
+  # How long an ownerless-looking claim is kept after its resource vanished,
+  # so a finished run page can still be revisited by its owner.
+  @grace_us :timer.hours(24) * 1000
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(_opts \\ []), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
-  @doc "Record `owner_id` as the owner of `session_id`."
+  # -- Runs -------------------------------------------------------------------
+
+  @doc "Record `owner_id` as the owner of run `session_id`."
   @spec claim(String.t(), String.t() | nil) :: :ok
-  def claim(session_id, owner_id) when is_binary(session_id) and is_binary(owner_id) do
-    prune()
-    true = :ets.insert(@table, {session_id, owner_id})
-    :ok
-  end
+  def claim(session_id, owner_id), do: put({:run, session_id}, owner_id)
 
-  def claim(_session_id, _owner_id), do: :ok
-
-  @doc "True only when `owner_id` is the recorded owner of `session_id`."
+  @doc "True only when `owner_id` is the recorded owner of run `session_id`."
   @spec owner?(String.t(), String.t() | nil) :: boolean()
-  def owner?(session_id, owner_id) when is_binary(session_id) and is_binary(owner_id) do
-    case :ets.lookup(@table, session_id) do
-      [{^session_id, ^owner_id}] -> true
-      _ -> false
+  def owner?(session_id, owner_id), do: owned?({:run, session_id}, owner_id)
+
+  @doc "Drop the claim on run `session_id` (the run was stopped or deleted)."
+  @spec release(String.t()) :: :ok
+  def release(session_id), do: drop({:run, session_id})
+
+  @doc "Session ids of the runs owned by `owner_id`."
+  @spec session_ids_for(String.t() | nil) :: [String.t()]
+  def session_ids_for(owner_id), do: ids_for(:run, owner_id)
+
+  # -- Agents -----------------------------------------------------------------
+
+  @doc "Record `owner_id` as the owner of tracked agent `agent_id`."
+  @spec claim_agent(String.t(), String.t() | nil) :: :ok
+  def claim_agent(agent_id, owner_id), do: put({:agent, agent_id}, owner_id)
+
+  @doc "True only when `owner_id` is the recorded owner of agent `agent_id`."
+  @spec agent_owner?(String.t() | nil, String.t() | nil) :: boolean()
+  def agent_owner?(agent_id, owner_id), do: owned?({:agent, agent_id}, owner_id)
+
+  @doc "Drop the claim on agent `agent_id` (the agent was permanently deleted)."
+  @spec release_agent(String.t()) :: :ok
+  def release_agent(agent_id), do: drop({:agent, agent_id})
+
+  @doc "Agent ids owned by `owner_id`."
+  @spec agent_ids_for(String.t() | nil) :: [String.t()]
+  def agent_ids_for(owner_id), do: ids_for(:agent, owner_id)
+
+  # -- Core -------------------------------------------------------------------
+
+  defp put({kind, id} = key, owner_id)
+       when kind in [:run, :agent] and is_binary(id) and is_binary(owner_id) do
+    at = System.system_time(:microsecond)
+
+    try do
+      :ets.insert(@table, {key, owner_id, at})
+    rescue
+      ArgumentError -> :ok
+    end
+
+    mnesia_write(key, owner_id, at)
+    :ok
+  end
+
+  defp put(_key, _owner_id), do: :ok
+
+  defp owned?({_kind, id} = key, owner_id) when is_binary(id) and is_binary(owner_id) do
+    lookup(key) == owner_id
+  end
+
+  defp owned?(_key, _owner_id), do: false
+
+  defp lookup(key) do
+    case ets_lookup(key) do
+      {:ok, owner} ->
+        owner
+
+      :miss ->
+        case mnesia_read(key) do
+          {owner, at} ->
+            _ = ets_insert(key, owner, at)
+            owner
+
+          nil ->
+            nil
+        end
     end
   end
 
-  def owner?(_session_id, _owner_id), do: false
+  defp ets_lookup(key) do
+    case :ets.lookup(@table, key) do
+      [{^key, owner, _at}] -> {:ok, owner}
+      _ -> :miss
+    end
+  rescue
+    ArgumentError -> :miss
+  end
 
-  defp prune do
-    for {sid, _} <- :ets.tab2list(@table), Registry.lookup(@registry, sid) == [] do
-      :ets.delete(@table, sid)
+  defp ets_insert(key, owner, at) do
+    :ets.insert(@table, {key, owner, at})
+  rescue
+    ArgumentError -> false
+  end
+
+  defp drop({_kind, id} = key) when is_binary(id) do
+    try do
+      :ets.delete(@table, key)
+    rescue
+      ArgumentError -> :ok
+    end
+
+    mnesia_delete(key)
+    :ok
+  end
+
+  defp drop(_key), do: :ok
+
+  defp ids_for(kind, owner_id) when is_binary(owner_id) do
+    :ets.select(@table, [{{{kind, :"$1"}, owner_id, :_}, [], [:"$1"]}])
+  rescue
+    ArgumentError -> []
+  end
+
+  defp ids_for(_kind, _owner_id), do: []
+
+  # -- Mnesia write-through ----------------------------------------------------
+
+  defp ensure_mnesia_table do
+    storage = if node() == :nonode@nohost, do: :ram_copies, else: :disc_copies
+
+    case :mnesia.create_table(@mnesia_table, [
+           {:attributes, [:key, :owner_id, :at]},
+           {storage, [node()]},
+           {:type, :set},
+           {:index, [:owner_id]}
+         ]) do
+      {:atomic, :ok} ->
+        _ = :mnesia.wait_for_tables([@mnesia_table], 5_000)
+        :ok
+
+      {:aborted, {:already_exists, @mnesia_table}} ->
+        :ok
+
+      {:aborted, _} ->
+        :error
+    end
+  catch
+    _, _ -> :error
+  end
+
+  defp mnesia_write({kind, id}, owner_id, at) do
+    with :ok <- ensure_mnesia_table() do
+      :mnesia.dirty_write({@mnesia_table, {kind, id}, owner_id, at})
     end
 
     :ok
+  catch
+    _, _ -> :ok
   end
+
+  defp mnesia_read(key) do
+    case :mnesia.dirty_read(@mnesia_table, key) do
+      [{@mnesia_table, ^key, owner, at}] -> {owner, at}
+      _ -> nil
+    end
+  catch
+    _, _ -> nil
+  end
+
+  defp mnesia_delete(key) do
+    :mnesia.dirty_delete(@mnesia_table, key)
+    :ok
+  catch
+    _, _ -> :ok
+  end
+
+  defp mnesia_all do
+    for k <- :mnesia.dirty_all_keys(@mnesia_table),
+        [{@mnesia_table, ^k, owner, at}] <- [:mnesia.dirty_read(@mnesia_table, k)],
+        do: {k, owner, at}
+  catch
+    _, _ -> []
+  end
+
+  # -- GenServer ---------------------------------------------------------------
 
   @impl true
   def init(_) do
     :ets.new(@table, [:named_table, :public, read_concurrency: true])
+
+    # Warm the cache from the durable copy (a restart must not lock owners out).
+    if ensure_mnesia_table() == :ok do
+      for {key, owner, at} <- mnesia_all(), do: :ets.insert(@table, {key, owner, at})
+    end
+
+    Process.send_after(self(), :sweep, @sweep_ms)
     {:ok, %{}}
   end
+
+  @impl true
+  def handle_info(:sweep, state) do
+    sweep()
+    Process.send_after(self(), :sweep, @sweep_ms)
+    {:noreply, state}
+  end
+
+  def handle_info(_other, state), do: {:noreply, state}
+
+  @doc """
+  Remove claims whose run/agent no longer exists and is older than the grace
+  period. Runs periodically; exposed for tests.
+  """
+  @spec sweep() :: :ok
+  def sweep do
+    cutoff = System.system_time(:microsecond) - @grace_us
+
+    for {{kind, id} = key, _owner, at} <- :ets.tab2list(@table), at < cutoff, gone?(kind, id) do
+      drop(key)
+    end
+
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
+
+  defp gone?(:run, id), do: Registry.lookup(@registry, id) == []
+  defp gone?(:agent, id), do: AgentPlane.Instances.get(id) == :error
 end

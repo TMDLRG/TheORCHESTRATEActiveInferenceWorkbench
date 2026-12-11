@@ -46,7 +46,9 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
   end
 
   test "documented 2-arg compile/2 works (default blanket)" do
-    assert {:ok, bundle, _} = SpecCompiler.compile(spec!("example-l1-hello-pomdp"), Worlds.tiny_open_goal())
+    assert {:ok, bundle, _} =
+             SpecCompiler.compile(spec!("example-l1-hello-pomdp"), Worlds.tiny_open_goal())
+
     assert bundle.dims.n_states == 9
   end
 
@@ -59,10 +61,16 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
       maze = Worlds.tiny_open_goal()
 
       assert {:error, {:invalid_matrix, :a}} =
-               SpecCompiler.compile(with_node(spec, custom("likelihood_matrix", ["not-a-matrix"])), maze)
+               SpecCompiler.compile(
+                 with_node(spec, custom("likelihood_matrix", ["not-a-matrix"])),
+                 maze
+               )
 
       assert {:error, {:invalid_matrix, :b}} =
-               SpecCompiler.compile(with_node(spec, custom("transition_matrix", [[1.0, 0.0]])), maze)
+               SpecCompiler.compile(
+                 with_node(spec, custom("transition_matrix", [[1.0, 0.0]])),
+                 maze
+               )
 
       # right rows, wrong width
       assert {:error, {:invalid_matrix, :a}} =
@@ -80,7 +88,9 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
 
       assert {:ok, bundle, _} =
                SpecCompiler.compile(
-                 spec |> with_node(custom("likelihood_matrix", a)) |> with_node(custom("transition_matrix", b)),
+                 spec
+                 |> with_node(custom("likelihood_matrix", a))
+                 |> with_node(custom("transition_matrix", b)),
                  maze
                )
 

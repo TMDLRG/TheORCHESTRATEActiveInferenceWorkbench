@@ -55,9 +55,18 @@ defmodule AgentPlane.Regressions.Issue15ValidationTest do
       }
 
       packet = %SharedContracts.ObservationPacket{
-        t: 0, channels: %{wall_north: :wall, wall_east: :open, wall_south: :wall, wall_west: :wall,
-                          goal_cue: :east, tile: :start, wall_hit: :clear},
-        world_run_id: "w", terminal?: false
+        t: 0,
+        channels: %{
+          wall_north: :wall,
+          wall_east: :open,
+          wall_south: :wall,
+          wall_west: :wall,
+          goal_cue: :east,
+          tile: :start,
+          wall_hit: :clear
+        },
+        world_run_id: "w",
+        terminal?: false
       }
 
       assert_raise ArgumentError, ~r/does not match its model/, fn ->
@@ -70,7 +79,11 @@ defmodule AgentPlane.Regressions.Issue15ValidationTest do
     test "for_maze / birdsong / cue_task / meadow tiers" do
       maze =
         BundleBuilder.for_maze(
-          width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
+          width: 3,
+          height: 3,
+          start_idx: 0,
+          goal_idx: 8,
+          walls: [],
           blanket: %{action_vocabulary: [:move_north, :move_south, :move_east, :move_west]}
         )
 
@@ -114,7 +127,8 @@ defmodule AgentPlane.Regressions.Issue15ValidationTest do
     end
 
     test "E of the wrong length (#28 §3, §6)" do
-      assert reasons(%{base() | e: [1.0, 0.0, 0.0]}) =~ "E (habit prior) has 3 entries but there are 2 policies"
+      assert reasons(%{base() | e: [1.0, 0.0, 0.0]}) =~
+               "E (habit prior) has 3 entries but there are 2 policies"
     end
 
     test "empty action vocabulary => no policies (#28 §6)" do
@@ -130,20 +144,27 @@ defmodule AgentPlane.Regressions.Issue15ValidationTest do
     end
 
     test "non-square B" do
-      assert reasons(%{base() | b: %{go: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], stay: base().b.stay}}) =~ "B[:go] must be 2x2"
+      assert reasons(%{
+               base()
+               | b: %{go: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], stay: base().b.stay}
+             }) =~ "B[:go] must be 2x2"
     end
 
     test "garbage matrix cells (#18: the \"not-a-matrix\" case)" do
-      assert reasons(%{base() | b: %{go: ["not-a-matrix"], stay: base().b.stay}}) =~ "B[:go] must be a rectangular numeric matrix"
+      assert reasons(%{base() | b: %{go: ["not-a-matrix"], stay: base().b.stay}}) =~
+               "B[:go] must be a rectangular numeric matrix"
+
       assert reasons(%{base() | a: ["x"]}) =~ "A must be a non-empty rectangular"
     end
 
     test "dims disagree with A" do
-      assert reasons(%{base() | dims: %{n_states: 2, n_obs: 5}}) =~ "dims.n_obs=5 but A has 2 rows"
+      assert reasons(%{base() | dims: %{n_states: 2, n_obs: 5}}) =~
+               "dims.n_obs=5 but A has 2 rows"
     end
 
     test "adapter width disagrees with A" do
-      assert reasons(Map.put(base(), :obs_adapter, AgentPlane.ObsAdapter)) =~ "emits 64 observations but A has 2 rows"
+      assert reasons(Map.put(base(), :obs_adapter, AgentPlane.ObsAdapter)) =~
+               "emits 64 observations but A has 2 rows"
     end
 
     test "ActiveInferenceAgent.fresh/4 refuses an invalid bundle with a clear error" do

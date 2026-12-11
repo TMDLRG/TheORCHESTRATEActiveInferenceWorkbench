@@ -21,40 +21,30 @@ defmodule WorkbenchWeb.StudioLive.Trash do
      |> assign_list()}
   end
 
+  # Issue #86: the trash only lists, restores and deletes the viewer's own agents.
+  defp mine?(socket, id),
+    do: WorkbenchWeb.RunOwners.agent_owner?(id, socket.assigns[:owner_id])
+
+  defp my_trash(socket) do
+    Enum.filter(Instances.list(states: [:trashed]), &mine?(socket, &1.agent_id))
+  end
+
   defp assign_list(socket) do
     assign(socket,
       page_title: "Trash",
-      trashed: Instances.list(states: [:trashed]),
+      trashed: my_trash(socket),
       pending_confirm: nil,
       flash_msg: nil
     )
   end
 
   @impl true
-  def handle_event("restore", %{"agent_id" => id}, socket) do
-    case Runtime.restore(id) do
-      {:ok, _} ->
-        {:noreply, assign_list(socket) |> put_flash(:info, "Restored #{id} to :stopped.")}
-
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, inspect(reason))}
-    end
-  end
-
-  def handle_event("confirm_delete", %{"agent_id" => id}, socket) do
-    {:noreply, assign(socket, pending_confirm: {:delete, id})}
-  end
-
-  def handle_event("delete", %{"agent_id" => id}, socket) do
-    case socket.assigns.pending_confirm do
-      {:delete, ^id} ->
-        case Instances.purge(id) do
-          :ok -> {:noreply, assign_list(socket) |> put_flash(:info, "Permanently deleted #{id}.")}
-          {:error, reason} -> {:noreply, put_flash(socket, :error, inspect(reason))}
-        end
-
-      _ ->
-        {:noreply, assign(socket, pending_confirm: {:delete, id})}
+  def handle_event(event, %{"agent_id" => id}, socket)
+      when event in ["restore", "confirm_delete", "delete"] and is_binary(id) do
+    if mine?(socket, id) do
+      agent_event(event, id, socket)
+    else
+      {:noreply, put_flash(socket, :error, "Agent not found.")}
     end
   end
 
@@ -69,7 +59,8 @@ defmodule WorkbenchWeb.StudioLive.Trash do
   def handle_event("empty_trash", _, socket) do
     case socket.assigns.pending_confirm do
       :empty ->
-        {:ok, ids} = Instances.empty_trash()
+        {:ok, ids} = Instances.empty_trash(Enum.map(my_trash(socket), & &1.agent_id))
+        Enum.each(ids, &WorkbenchWeb.RunOwners.release_agent/1)
 
         {:noreply,
          assign_list(socket)
@@ -77,6 +68,39 @@ defmodule WorkbenchWeb.StudioLive.Trash do
 
       _ ->
         {:noreply, assign(socket, pending_confirm: :empty)}
+    end
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp agent_event("restore", id, socket) do
+    case Runtime.restore(id) do
+      {:ok, _} ->
+        {:noreply, assign_list(socket) |> put_flash(:info, "Restored #{id} to :stopped.")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, inspect(reason))}
+    end
+  end
+
+  defp agent_event("confirm_delete", id, socket) do
+    {:noreply, assign(socket, pending_confirm: {:delete, id})}
+  end
+
+  defp agent_event("delete", id, socket) do
+    case socket.assigns.pending_confirm do
+      {:delete, ^id} ->
+        case Instances.purge(id) do
+          :ok ->
+            WorkbenchWeb.RunOwners.release_agent(id)
+            {:noreply, assign_list(socket) |> put_flash(:info, "Permanently deleted #{id}.")}
+
+          {:error, reason} ->
+            {:noreply, put_flash(socket, :error, inspect(reason))}
+        end
+
+      _ ->
+        {:noreply, assign(socket, pending_confirm: {:delete, id})}
     end
   end
 
