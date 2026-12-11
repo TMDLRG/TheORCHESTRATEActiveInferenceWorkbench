@@ -25,7 +25,11 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisodeTest do
            end)
 
     BirdsongEpisode.stop(ep)
-    if Process.alive?(world), do: GenServer.stop(world)
+    try do
+      GenServer.stop(world)
+    catch
+      :exit, _ -> :ok
+    end
   end
 
   @tag timeout: 180_000
