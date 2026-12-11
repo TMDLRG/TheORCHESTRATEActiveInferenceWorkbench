@@ -91,7 +91,9 @@ defmodule AgentPlane.Regressions.Issue151Test do
               bundle.a,
               st.obs_history,
               AgentPlane.Prior.predictive(st),
-              8, tol: DT.inference_tol())
+              8,
+              tol: DT.inference_tol()
+            )
 
           st = %{st | beliefs: pre}
 
