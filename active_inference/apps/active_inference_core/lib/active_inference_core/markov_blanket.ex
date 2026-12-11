@@ -33,11 +33,18 @@ defmodule ActiveInferenceCore.MarkovBlanket do
   means the blanket "leaks": internal and external states remain coupled even
   after conditioning on it. Blanket states carrying no probability mass are
   skipped (the conditional is undefined there) and contribute `0`.
+
+  The joint is validated first (issue #60): a rectangular list of
+  slices (the empty joint is vacuously independent, residual 0) whose entries are finite, non-negative numbers with total mass 1
+  (within `1.0e-6`). Anything else raises `ArgumentError` instead of being
+  certified "independent".
   """
   @spec conditional_independence_residual(joint()) :: float()
   def conditional_independence_residual([]), do: 0.0
 
   def conditional_independence_residual(joint) do
+    validate!(joint)
+
     joint
     |> Enum.map(&slice_residual/1)
     |> Enum.max()
@@ -64,6 +71,49 @@ defmodule ActiveInferenceCore.MarkovBlanket do
     |> M.outer(p_eta_given_b)
     |> Enum.map(fn row -> M.scale(row, p_b) end)
   end
+
+  defp validate!([_ | _] = joint) do
+    rows = joint |> hd() |> length()
+    cols = joint |> hd() |> hd_len()
+
+    entries =
+      for slice <- joint do
+        unless is_list(slice) and length(slice) == rows and rows > 0 do
+          raise ArgumentError, "markov blanket joint: slices must be non-empty and the same shape"
+        end
+
+        for row <- slice do
+          unless is_list(row) and length(row) == cols and cols > 0 do
+            raise ArgumentError, "markov blanket joint is ragged (rows differ in length)"
+          end
+
+          row
+        end
+        |> List.flatten()
+      end
+      |> List.flatten()
+
+    unless Enum.all?(entries, &(is_number(&1) and &1 == &1 and abs(&1) < 1.0e300)) do
+      raise ArgumentError, "markov blanket joint must contain finite numbers"
+    end
+
+    if Enum.any?(entries, &(&1 < 0)) do
+      raise ArgumentError, "markov blanket joint must be non-negative"
+    end
+
+    total = Enum.sum(entries)
+
+    if abs(total - 1.0) > 1.0e-6 do
+      raise ArgumentError, "markov blanket joint must sum to 1 (got #{total})"
+    end
+
+    :ok
+  end
+
+  defp validate!(_), do: raise(ArgumentError, "markov blanket joint must be a non-empty list of slices")
+
+  defp hd_len([row | _]) when is_list(row), do: length(row)
+  defp hd_len(_), do: 0
 
   # max_{μ,η} | p(μ,η|b) − p(μ|b) p(η|b) | for one blanket slice.
   defp slice_residual(slice) do
