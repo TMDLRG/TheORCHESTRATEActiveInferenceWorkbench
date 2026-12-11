@@ -33,7 +33,9 @@ defmodule WorkbenchWeb.Regressions.Issue44Test do
   end
 
   test "metadata is length-capped" do
-    packet = PageContext.build(%{"user_msg" => "hi", "page_title" => String.duplicate("a", 5_000)})
+    packet =
+      PageContext.build(%{"user_msg" => "hi", "page_title" => String.duplicate("a", 5_000)})
+
     prompt = SystemPrompt.render(packet)
     refute prompt =~ String.duplicate("a", 300)
   end

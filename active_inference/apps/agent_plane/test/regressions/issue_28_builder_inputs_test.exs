@@ -15,9 +15,14 @@ defmodule AgentPlane.Regressions.Issue28BuilderInputsTest do
   defp opts(over \\ []) do
     Keyword.merge(
       [
-        width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
+        width: 3,
+        height: 3,
+        start_idx: 0,
+        goal_idx: 8,
+        walls: [],
         blanket: %{action_vocabulary: [:move_north, :move_south, :move_east, :move_west]},
-        horizon: 1, policy_depth: 1
+        horizon: 1,
+        policy_depth: 1
       ],
       over
     )
@@ -33,7 +38,9 @@ defmodule AgentPlane.Regressions.Issue28BuilderInputsTest do
         BundleBuilder.for_maze(opts(goal_idx: 999))
       end
 
-      assert_raise ArgumentError, ~r/start_idx/, fn -> BundleBuilder.for_maze(opts(start_idx: -1)) end
+      assert_raise ArgumentError, ~r/start_idx/, fn ->
+        BundleBuilder.for_maze(opts(start_idx: -1))
+      end
     end
 
     test "empty action vocabulary" do
@@ -44,9 +51,11 @@ defmodule AgentPlane.Regressions.Issue28BuilderInputsTest do
 
     test "habit_prior must have one entry per policy" do
       # 4 actions, depth 1 => 4 policies
-      assert_raise ArgumentError, ~r/habit_prior must have one entry per policy \(4\), got 2/, fn ->
-        BundleBuilder.for_maze(opts(habit_prior: [0.5, 0.5]))
-      end
+      assert_raise ArgumentError,
+                   ~r/habit_prior must have one entry per policy \(4\), got 2/,
+                   fn ->
+                     BundleBuilder.for_maze(opts(habit_prior: [0.5, 0.5]))
+                   end
 
       b = BundleBuilder.for_maze(opts(habit_prior: [0.25, 0.25, 0.25, 0.25]))
       assert b.e == [0.25, 0.25, 0.25, 0.25]
@@ -66,7 +75,9 @@ defmodule AgentPlane.Regressions.Issue28BuilderInputsTest do
                SwapContext.run(%{c: [0.0, 1.0]}, %{state: %{bundle: bundle}})
 
       good = List.duplicate(-:math.log(n), n)
-      assert {:ok, %{bundle: %{c: ^good}}} = SwapContext.run(%{c: good}, %{state: %{bundle: bundle}})
+
+      assert {:ok, %{bundle: %{c: ^good}}} =
+               SwapContext.run(%{c: good}, %{state: %{bundle: bundle}})
     end
   end
 

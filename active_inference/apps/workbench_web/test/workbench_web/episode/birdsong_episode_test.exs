@@ -25,6 +25,7 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisodeTest do
            end)
 
     BirdsongEpisode.stop(ep)
+
     try do
       GenServer.stop(world)
     catch

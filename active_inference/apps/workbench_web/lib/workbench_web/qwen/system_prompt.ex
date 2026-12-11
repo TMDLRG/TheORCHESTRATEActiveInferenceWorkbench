@@ -487,5 +487,4 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
   defp kind_prefix(_), do: "Related"
 
   defp safe(map, key) when is_map(map), do: Map.get(map, key, "")
-  defp safe(_, _), do: ""
 end

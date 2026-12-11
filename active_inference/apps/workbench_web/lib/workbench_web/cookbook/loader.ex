@@ -146,7 +146,9 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   defp pos_int(nil, default, _), do: {:ok, default}
   defp pos_int(n, _, _) when is_integer(n) and n >= 1, do: {:ok, n}
   defp pos_int(f, _, _) when is_float(f) and f >= 1.0 and f == trunc(f), do: {:ok, trunc(f)}
-  defp pos_int(bad, _, name), do: {:error, "#{name} must be a positive integer, got #{inspect(bad)}"}
+
+  defp pos_int(bad, _, name),
+    do: {:error, "#{name} must be a positive integer, got #{inspect(bad)}"}
 
   defp number(nil, default, _), do: {:ok, default}
   defp number(n, _, _) when is_number(n), do: {:ok, n * 1.0}

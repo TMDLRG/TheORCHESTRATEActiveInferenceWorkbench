@@ -553,7 +553,6 @@ defmodule WorkbenchWeb.Episode do
     Enum.reduce(modules, agent, fn mod, a ->
       case ActiveInferenceAgent.cmd(a, mod) do
         {next_agent, _dirs} -> next_agent
-        _ -> a
       end
     end)
   end
