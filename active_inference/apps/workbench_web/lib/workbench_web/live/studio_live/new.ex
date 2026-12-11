@@ -76,7 +76,7 @@ defmodule WorkbenchWeb.StudioLive.New do
        selected_agent_id: default_agent,
        selected_spec_id:
          cond do
-           default_recipe -> Loader.spec_id_for(default_recipe)
+           default_recipe -> Loader.known_spec_id_for(default_recipe)
            true -> (List.first(specs) || %{id: nil}).id
          end,
        selected_recipe: default_recipe,
@@ -121,7 +121,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
     spec_id =
       if is_binary(slug) do
-        Loader.spec_id_for(slug)
+        Loader.known_spec_id_for(slug)
       else
         socket.assigns.selected_spec_id
       end
@@ -203,7 +203,7 @@ defmodule WorkbenchWeb.StudioLive.New do
         {:noreply, assign(socket, error: "Pick a recipe.")}
 
       true ->
-        spec_id = Loader.spec_id_for(slug)
+        spec_id = Loader.known_spec_id_for(slug)
 
         socket
         |> assign(selected_spec_id: spec_id)

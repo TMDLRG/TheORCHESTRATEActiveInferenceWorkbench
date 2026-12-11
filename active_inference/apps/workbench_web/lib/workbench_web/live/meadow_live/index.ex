@@ -50,21 +50,43 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
   @impl true
   def handle_event("select_meadow", %{"id" => id}, socket) do
-    {:noreply, assign(socket, :meadow_id, String.to_existing_atom(id))}
+    # Issue #69: switching to a smaller meadow drops birds that no longer fit
+    # (Start used to crash the LiveView on `{:out_of_bounds, pos}`).
+    case Enum.find(Meadows.all(), &(Atom.to_string(&1.id) == id)) do
+      nil ->
+        {:noreply, socket}
+
+      spec ->
+        placed =
+          Enum.filter(socket.assigns.placed, fn %{position: {c, r}} ->
+            c in 0..(spec.width - 1)//1 and r in 0..(spec.height - 1)//1
+          end)
+
+        {:noreply, socket |> assign(:meadow_id, spec.id) |> assign(:placed, placed)}
+    end
   end
 
   def handle_event("select_tier", %{"tier" => t}, socket) do
-    {:noreply, assign(socket, :tier, String.to_existing_atom(t))}
+    case WorkbenchWeb.SafeAtom.pick(t, [:convergent, :simple, :complex, :resonant]) do
+      nil -> {:noreply, socket}
+      tier -> {:noreply, assign(socket, :tier, tier)}
+    end
   end
 
   def handle_event("select_token", %{"token" => t}, socket) do
-    {:noreply, assign(socket, :preferred_token, String.to_existing_atom(t))}
+    case WorkbenchWeb.SafeAtom.pick(t, [:t1, :t2, :t3, :t4]) do
+      nil -> {:noreply, socket}
+      tok -> {:noreply, assign(socket, :preferred_token, tok)}
+    end
   end
 
   def handle_event("place_bird", %{"col" => c, "row" => r}, socket) do
-    pos = {String.to_integer(c), String.to_integer(r)}
+    pos = place_pos(c, r, spec_for(socket.assigns.meadow_id))
 
     cond do
+      is_nil(pos) ->
+        {:noreply, assign(socket, :flash_msg, "That cell is outside the meadow.")}
+
       socket.assigns.status != :idle ->
         {:noreply,
          assign(socket, :flash_msg, "Stop the running episode before placing more birds.")}
@@ -99,6 +121,12 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
   def handle_event("remove_bird", %{"id" => id}, socket) do
     {:noreply, update(socket, :placed, fn list -> Enum.reject(list, &(&1.agent_id == id)) end)}
+  end
+
+  # Issue #69: Start is idempotent -- a second click (or a replayed event) must
+  # not boot another meadow + episode that Stop could never reach.
+  def handle_event("start", _, %{assigns: %{episode_pid: ep}} = socket) when is_pid(ep) do
+    {:noreply, socket}
   end
 
   def handle_event("start", _, %{assigns: %{placed: []}} = socket) do
@@ -177,6 +205,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
      |> assign(:computing_at_ms, nil)
      |> assign(:computing_now_ms, nil)}
   end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def handle_info(:tick, %{assigns: %{auto_running?: true, episode_pid: ep}} = socket)
@@ -652,6 +682,17 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   end
 
   defp spec_for(id), do: Meadows.fetch(id)
+
+  # Parses `col`/`row` params and checks them against the meadow bounds.
+  defp place_pos(c, r, spec) do
+    with {col, ""} <- Integer.parse(to_string(c)),
+         {row, ""} <- Integer.parse(to_string(r)),
+         true <- col in 0..(spec.width - 1)//1 and row in 0..(spec.height - 1)//1 do
+      {col, row}
+    else
+      _ -> nil
+    end
+  end
 
   defp grid_style(spec) do
     "grid-template-columns: repeat(#{spec.width}, 56px); grid-template-rows: repeat(#{spec.height}, 56px);"

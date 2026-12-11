@@ -87,6 +87,17 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   end
 
   @doc """
+  Like `spec_id_for/1` but `nil` for a slug that is not a recipe (issue #95):
+  a typo or stale link must not silently run the default L1 spec.
+  """
+  @spec known_spec_id_for(term()) :: String.t() | nil
+  def known_spec_id_for(slug) when is_binary(slug) do
+    if get(slug), do: spec_id_for(slug)
+  end
+
+  def known_spec_id_for(_), do: nil
+
+  @doc """
   Return the runnable spec for a recipe: a keyword list suitable for
   `AgentPlane.BundleBuilder.for_maze/1` plus the world id.  Used by the
   "Run in Builder" and "Run in Labs" buttons (D5 / D6 / G8).
@@ -146,7 +157,9 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   defp pos_int(nil, default, _), do: {:ok, default}
   defp pos_int(n, _, _) when is_integer(n) and n >= 1, do: {:ok, n}
   defp pos_int(f, _, _) when is_float(f) and f >= 1.0 and f == trunc(f), do: {:ok, trunc(f)}
-  defp pos_int(bad, _, name), do: {:error, "#{name} must be a positive integer, got #{inspect(bad)}"}
+
+  defp pos_int(bad, _, name),
+    do: {:error, "#{name} must be a positive integer, got #{inspect(bad)}"}
 
   defp number(nil, default, _), do: {:ok, default}
   defp number(n, _, _) when is_number(n), do: {:ok, n * 1.0}

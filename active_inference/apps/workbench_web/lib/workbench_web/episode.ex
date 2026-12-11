@@ -240,10 +240,10 @@ defmodule WorkbenchWeb.Episode do
   def step(ref), do: GenServer.call(ref_to_pid(ref), :step, @step_timeout_ms)
 
   @spec inspect_state(pid() | String.t()) :: map()
-  def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state)
+  def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state, @step_timeout_ms)
 
   @spec reset(pid() | String.t()) :: :ok
-  def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset)
+  def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset, @step_timeout_ms)
 
   @doc """
   Reset the world to its starting state but **keep the agent's
@@ -252,7 +252,7 @@ defmodule WorkbenchWeb.Episode do
   should benefit from everything it has already learned.
   """
   @spec reset_world(pid() | String.t()) :: :ok
-  def reset_world(ref), do: GenServer.call(ref_to_pid(ref), :reset_world)
+  def reset_world(ref), do: GenServer.call(ref_to_pid(ref), :reset_world, @step_timeout_ms)
 
   @spec stop(pid() | String.t()) :: :ok
   def stop(ref) do

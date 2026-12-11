@@ -41,40 +41,27 @@ defmodule WorkbenchWeb.RunLive.Index do
   end
 
   @impl true
-  def handle_event("select_world", %{"world" => id}, socket) do
-    world_id = String.to_existing_atom(id)
-    world = Enum.find(socket.assigns.worlds, &(&1.id == world_id))
-    {:noreply, assign(socket, selected_world_id: world_id, selected_world: world)}
+  def handle_event("select_world", %{"world" => id}, socket) when is_binary(id) do
+    # Issue #97: look the world up by its string id; an unknown id is ignored
+    # (it used to raise ArgumentError or leave `selected_world` nil).
+    case Enum.find(socket.assigns.worlds, &(Atom.to_string(&1.id) == id)) do
+      nil -> {:noreply, socket}
+      world -> {:noreply, assign(socket, selected_world_id: world.id, selected_world: world)}
+    end
   end
 
-  def handle_event("toggle_channel", %{"channel" => ch}, socket) do
-    ch_atom = String.to_existing_atom(ch)
-    current = socket.assigns.selected_observation_channels
-
-    new =
-      if ch_atom in current do
-        List.delete(current, ch_atom)
-      else
-        current ++ [ch_atom]
-      end
-
-    blanket = Blanket.with_observation_channels(socket.assigns.blanket, new)
-    {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
+  def handle_event("toggle_channel", %{"channel" => ch}, socket) when is_binary(ch) do
+    case WorkbenchWeb.SafeAtom.pick(ch, default_observation_channels()) do
+      nil -> {:noreply, socket}
+      ch_atom -> toggle_channel(socket, ch_atom)
+    end
   end
 
-  def handle_event("toggle_action", %{"action" => act}, socket) do
-    act_atom = String.to_existing_atom(act)
-    current = socket.assigns.selected_action_vocabulary
-
-    new =
-      if act_atom in current do
-        List.delete(current, act_atom)
-      else
-        current ++ [act_atom]
-      end
-
-    blanket = Blanket.with_action_vocabulary(socket.assigns.blanket, new)
-    {:noreply, assign(socket, blanket: blanket, selected_action_vocabulary: new)}
+  def handle_event("toggle_action", %{"action" => act}, socket) when is_binary(act) do
+    case WorkbenchWeb.SafeAtom.pick(act, [:move_north, :move_south, :move_east, :move_west]) do
+      nil -> {:noreply, socket}
+      act_atom -> toggle_action(socket, act_atom)
+    end
   end
 
   def handle_event(
@@ -86,7 +73,7 @@ defmodule WorkbenchWeb.RunLive.Index do
      assign(socket,
        horizon: WorkbenchWeb.Params.clamp_int(h, 5, 1, 10),
        policy_depth: WorkbenchWeb.Params.clamp_int(d, 5, 1, 7),
-       preference_strength: String.to_float(p) |> guard_float()
+       preference_strength: parse_float(p, socket.assigns.preference_strength)
      )}
   end
 
@@ -178,6 +165,34 @@ defmodule WorkbenchWeb.RunLive.Index do
   end
 
   def handle_event(_, _, socket), do: {:noreply, socket}
+
+  defp toggle_channel(socket, ch_atom) do
+    current = socket.assigns.selected_observation_channels
+
+    new =
+      if ch_atom in current do
+        List.delete(current, ch_atom)
+      else
+        current ++ [ch_atom]
+      end
+
+    blanket = Blanket.with_observation_channels(socket.assigns.blanket, new)
+    {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
+  end
+
+  defp toggle_action(socket, act_atom) do
+    current = socket.assigns.selected_action_vocabulary
+
+    new =
+      if act_atom in current do
+        List.delete(current, act_atom)
+      else
+        current ++ [act_atom]
+      end
+
+    blanket = Blanket.with_action_vocabulary(socket.assigns.blanket, new)
+    {:noreply, assign(socket, blanket: blanket, selected_action_vocabulary: new)}
+  end
 
   @impl true
   def handle_info(:tick, %{assigns: %{auto_running?: false}} = socket), do: {:noreply, socket}
@@ -470,6 +485,17 @@ defmodule WorkbenchWeb.RunLive.Index do
   defp fmt(x), do: to_string(x)
   defp min_fmt([]), do: "—"
   defp min_fmt(l), do: l |> Enum.min() |> fmt()
+  # Issue #97: "5" (no decimal point) used to raise in String.to_float/1.
+  defp parse_float(s, default) when is_binary(s) do
+    case Float.parse(s) do
+      {f, ""} when f == f and f > -1.0e12 and f < 1.0e12 -> f
+      _ -> default
+    end
+  end
+
+  defp parse_float(x, _default) when is_number(x), do: x * 1.0
+  defp parse_float(_x, default), do: default
+
   defp guard_float(x) when is_float(x), do: x
   defp guard_float(x) when is_integer(x), do: x * 1.0
 end
