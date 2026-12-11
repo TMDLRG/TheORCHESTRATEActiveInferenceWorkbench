@@ -274,7 +274,7 @@ Once `mix phx.server` is running, open <http://localhost:4000>. Start here:
 ```bash
 cd active_inference
 mix test                 # 60+ tests across 7 apps
-mix q                    # format + compile-warnings-as-errors + credo + dialyzer
+mix q                    # format check + compile --warnings-as-errors + test --warnings-as-errors (no credo/dialyzer)
 mix cookbook.validate    # verify every cookbook recipe compiles against real actions
 mix docs                 # build API docs to ./doc/
 ```

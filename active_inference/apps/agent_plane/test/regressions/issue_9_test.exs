@@ -16,9 +16,15 @@ defmodule AgentPlane.Regressions.Issue9Test do
 
   defp maze_bundle(h, d) do
     BundleBuilder.for_maze(
-      width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
+      width: 3,
+      height: 3,
+      start_idx: 0,
+      goal_idx: 8,
+      walls: [],
       blanket: %{action_vocabulary: [:move_north, :move_south, :move_east, :move_west]},
-      horizon: h, policy_depth: d, action_selection: :argmax
+      horizon: h,
+      policy_depth: d,
+      action_selection: :argmax
     )
   end
 
@@ -39,7 +45,8 @@ defmodule AgentPlane.Regressions.Issue9Test do
     do: Map.merge(%{horizon: 2, tree_policy: "exhaustive", beam_width: 8, discount: 0.95}, over)
 
   test "a deeper request really plans at the requested depth (chain = horizon + 1)" do
-    {:ok, out} = SophisticatedPlan.run(params(%{horizon: 4}), %{state: state_for(maze_bundle(2, 2))})
+    {:ok, out} =
+      SophisticatedPlan.run(params(%{horizon: 4}), %{state: state_for(maze_bundle(2, 2))})
 
     assert length(out.last_g) == 4 ** 4
     assert length(out.best_policy_chain) == 4 + 1
@@ -47,7 +54,9 @@ defmodule AgentPlane.Regressions.Issue9Test do
   end
 
   test "a shallower request than the bundle's horizon no longer crashes" do
-    {:ok, out} = SophisticatedPlan.run(params(%{horizon: 2}), %{state: state_for(maze_bundle(4, 4))})
+    {:ok, out} =
+      SophisticatedPlan.run(params(%{horizon: 2}), %{state: state_for(maze_bundle(4, 4))})
+
     assert length(out.last_g) == 4 ** 2
     assert length(out.best_policy_chain) == 2 + 1
   end
@@ -55,9 +64,12 @@ defmodule AgentPlane.Regressions.Issue9Test do
   test "horizon 1 enumerates exactly one level, for exhaustive and for beam" do
     for tp <- ["exhaustive", "beam"] do
       {:ok, out} =
-        SophisticatedPlan.run(params(%{horizon: 1, tree_policy: tp}), %{state: state_for(maze_bundle(3, 3))})
+        SophisticatedPlan.run(params(%{horizon: 1, tree_policy: tp}), %{
+          state: state_for(maze_bundle(3, 3))
+        })
 
-      assert length(out.last_g) == 4, "#{tp}: expected 4 one-step policies, got #{length(out.last_g)}"
+      assert length(out.last_g) == 4,
+             "#{tp}: expected 4 one-step policies, got #{length(out.last_g)}"
     end
   end
 
@@ -92,7 +104,9 @@ defmodule AgentPlane.Regressions.Issue9Test do
     }
 
     {:ok, out} =
-      SophisticatedPlan.run(params(%{horizon: 1, tree_policy: "beam", beam_width: 1}), %{state: state})
+      SophisticatedPlan.run(params(%{horizon: 1, tree_policy: "beam", beam_width: 1}), %{
+        state: state
+      })
 
     assert length(out.last_g) == 1
     assert out.last_action == :go, "beam pruning discarded the goal-directed prefix"
@@ -100,8 +114,19 @@ defmodule AgentPlane.Regressions.Issue9Test do
 
   test "discount is honoured: a heavily discounted future cannot outvote the first step" do
     bundle = maze_bundle(2, 2)
-    {:ok, a} = SophisticatedPlan.run(params(%{horizon: 3, tree_policy: "beam", beam_width: 3, discount: 1.0}), %{state: state_for(bundle)})
-    {:ok, b} = SophisticatedPlan.run(params(%{horizon: 3, tree_policy: "beam", beam_width: 3, discount: 0.01}), %{state: state_for(bundle)})
+
+    {:ok, a} =
+      SophisticatedPlan.run(
+        params(%{horizon: 3, tree_policy: "beam", beam_width: 3, discount: 1.0}),
+        %{state: state_for(bundle)}
+      )
+
+    {:ok, b} =
+      SophisticatedPlan.run(
+        params(%{horizon: 3, tree_policy: "beam", beam_width: 3, discount: 0.01}),
+        %{state: state_for(bundle)}
+      )
+
     assert length(a.last_g) == 3 and length(b.last_g) == 3
   end
 end

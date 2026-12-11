@@ -749,10 +749,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
   defp cell_tooltip(_, _song, c, r), do: "Song heard at (#{c},#{r})"
 
-  defp compute_elapsed_str(nil, _), do: ""
-  defp compute_elapsed_str(_, nil), do: ""
-
-  defp compute_elapsed_str(start_ms, now_ms) when now_ms >= start_ms do
+  defp compute_elapsed_str(start_ms, now_ms)
+       when is_number(start_ms) and is_number(now_ms) and now_ms >= start_ms do
     "(#{Float.round((now_ms - start_ms) / 1000.0, 1)}s)"
   end
 
