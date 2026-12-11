@@ -365,11 +365,13 @@ defmodule ActiveInferenceCore.Equations do
         source_text_equation: """
         F = π · F
         F_π = Σ_τ F_{πτ}
-        F_{πτ} = s^π_τ · ( ln s^π_τ − ln A · o_τ − ln B^π_τ s^π_{τ−1} )
+        F_{πτ} = s^π_τ · ( ln s^π_τ − ln A · o_τ − ln B^π_τ s^π_{τ−1} )     (τ ≥ 1)
+        F_{π0} = s^π_0 · ( ln s^π_0 − ln A · o_0 − ln D )                    (τ = 0: ln D replaces the transition term)
         """,
         normalized_latex: """
         F = \\pi\\cdot F,\\quad F_\\pi = \\sum_\\tau F_{\\pi\\tau},\\quad
-        F_{\\pi\\tau} = s^\\pi_\\tau\\cdot(\\ln s^\\pi_\\tau - \\ln A\\cdot o_\\tau - \\ln B^\\pi_\\tau s^\\pi_{\\tau-1})
+        F_{\\pi\\tau} = s^\\pi_\\tau\\cdot(\\ln s^\\pi_\\tau - \\ln A\\cdot o_\\tau - \\ln B^\\pi_\\tau s^\\pi_{\\tau-1})\\ (\\tau\\ge 1),\\quad
+        F_{\\pi 0} = s^\\pi_0\\cdot(\\ln s^\\pi_0 - \\ln A\\cdot o_0 - \\ln D)
         """,
         symbols: [
           %{name: "F", meaning: "variational free energy over policies"},
@@ -413,12 +415,14 @@ defmodule ActiveInferenceCore.Equations do
         s^π_τ = σ(v^π_τ)
         v̇^π_τ = ε^π_τ ≜ −∇_s F_{πτ}
               = ln A·o_τ + ln B^π_τ s^π_{τ−1} + ln B^π_{τ+1} · s^π_{τ+1} − ln s^π_τ
+        (τ = 0: the past message ln B^π_τ s^π_{τ−1} is replaced by ln D)
         """,
         normalized_latex: """
         \\begin{aligned}
         s^\\pi_\\tau &= \\sigma(v^\\pi_\\tau),\\\\
         \\dot v^\\pi_\\tau &= \\varepsilon^\\pi_\\tau \\triangleq -\\nabla_s F_{\\pi\\tau} \\\\
-                           &= \\ln A\\cdot o_\\tau + \\ln B^\\pi_\\tau s^\\pi_{\\tau-1} + \\ln B^\\pi_{\\tau+1}\\cdot s^\\pi_{\\tau+1} - \\ln s^\\pi_\\tau
+                           &= \\ln A\\cdot o_\\tau + \\ln B^\\pi_\\tau s^\\pi_{\\tau-1} + \\ln B^\\pi_{\\tau+1}\\cdot s^\\pi_{\\tau+1} - \\ln s^\\pi_\\tau \\\\
+        &\\text{at } \\tau=0:\\ \\ln B^\\pi_\\tau s^\\pi_{\\tau-1}\\to\\ln D
         \\end{aligned}
         """,
         symbols: [
@@ -519,13 +523,13 @@ defmodule ActiveInferenceCore.Equations do
         section: "7.5 Learning and Novelty",
         equation_number: "7.10",
         source_text_equation: """
-        a = a + Σ_τ s_τ ⊗ o_τ
+        a = a + Σ_τ o_τ ⊗ s_τ        ([outcome][state] layout, A_ij = P(o=i | s=j))
         E_Q[A_{ij}] ≈ a_{ij} / a_{0j}
         E_Q[ln A_{ij}] = ψ(a_{ij}) − ψ(a_{0j})
         a_{0j} ≜ Σ_k a_{kj}
         """,
         normalized_latex: """
-        a = a + \\sum_\\tau s_\\tau \\otimes o_\\tau,\\quad
+        a = a + \\sum_\\tau o_\\tau \\otimes s_\\tau,\\quad
         \\mathbb{E}_Q[A_{ij}] \\approx a_{ij}/a_{0j},\\quad
         \\mathbb{E}_Q[\\ln A_{ij}] = \\psi(a_{ij}) - \\psi(a_{0j})
         """,
@@ -819,7 +823,10 @@ defmodule ActiveInferenceCore.Equations do
         μ̇_v^{(i)} − D μ̃_v^{(i)} = ∇_{μ̃_v} g̃ · Π̃^{(i-1)} ε̃^{(i-1)} + ∇_{μ̃_v} f̃ · Π̃^{(i)} ε̃^{(i)} + Π̃^{(i)} ε̃^{(i)}
         """,
         normalized_latex: """
-        \\dot{\\tilde\\mu}^{(i)}_x - D\\tilde\\mu^{(i)}_x = \\nabla g\\,\\tilde\\Pi^{(i-1)}\\tilde\\varepsilon^{(i-1)} - D\\tilde\\Pi^{(i)}\\tilde\\varepsilon^{(i)} + \\nabla f\\,\\tilde\\Pi^{(i)}\\tilde\\varepsilon^{(i)}
+        \\begin{aligned}
+        \\dot{\\tilde\\mu}^{(i)}_x - D\\tilde\\mu^{(i)}_x &= \\nabla_{\\tilde\\mu_x}\\tilde g\\,\\tilde\\Pi_x^{(i-1)}\\tilde\\varepsilon_x^{(i-1)} - D\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\nabla_{\\tilde\\mu_x}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} \\\\
+        \\dot{\\tilde\\mu}^{(i)}_v - D\\tilde\\mu^{(i)}_v &= \\nabla_{\\tilde\\mu_v}\\tilde g\\,\\tilde\\Pi_v^{(i-1)}\\tilde\\varepsilon_v^{(i-1)} + \\nabla_{\\tilde\\mu_v}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\tilde\\Pi_v^{(i)}\\tilde\\varepsilon_v^{(i)}
+        \\end{aligned}
         """,
         symbols: [],
         model_family: "Hierarchical Predictive Coding",
