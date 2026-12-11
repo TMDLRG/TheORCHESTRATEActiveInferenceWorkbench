@@ -706,7 +706,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else: beliefs
 
     beliefs =
-      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, 8,
+      # Cap stays at the historical 3 (cost: n_iters x n_policies x horizon
+      # updates). With :tol it exits after one pass when Perceive already
+      # converged, so it is never slower than the old fixed 3 sweeps.
+      sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, 3,
         ln_a: ln_a,
         tol: @inference_tol
       )
