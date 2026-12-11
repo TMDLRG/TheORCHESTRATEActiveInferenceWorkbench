@@ -2,14 +2,21 @@ defmodule AgentPlane.Skills.ExpectedFreeEnergy do
   @moduledoc """
   EFE decomposition (eq 2.6 / 4.10):
 
-      G(π) = epistemic(π) + pragmatic(π)
+      G(π) = E_q(s)[ H[P(o|s)] ] + KL[ q(o) ‖ C ]   (ambiguity + risk)
 
-    * **Epistemic** — expected information gain about hidden states under
-      the policy. A function of beliefs Q and likelihood A. Drives curiosity.
-    * **Pragmatic** — KL divergence between expected observations and
-      preferences C. Drives goal-directed behaviour.
+    * **Epistemic (`epistemic`)** — the *ambiguity* `E_q(s)[H(o|s)]`. G is a
+      cost that is minimised, so lowering ambiguity is what rewards
+      informative observations (curiosity). Reported as `ambiguity` too.
+    * **Pragmatic (`pragmatic`)** — the *risk* `KL[q(o) ‖ C]`. Drives
+      goal-directed behaviour.
+    * `information_gain` — `I(s;o) = H[q(o)] − E[H(o|s)] ≥ 0`, returned for
+      teaching. It is **not** added to G: adding it with a `+` sign would
+      penalise curiosity (issue #11), and `−I + KL` would count `H[q(o)]`
+      twice because `KL = −H[q(o)] − E[ln C]`.
 
-  L2 uses this skill to isolate the epistemic term by weighting the
+  Numerically identical to `ActiveInferenceCore.DiscreteTime.expected_free_energy/5`
+  (`total = ambiguity + risk`) for one belief slice; guarded by a cross-check
+  test. L2 uses this skill to isolate the epistemic term by weighting the
   pragmatic term to zero.
   """
 
@@ -43,7 +50,7 @@ defmodule AgentPlane.Skills.ExpectedFreeEnergy do
     # Pragmatic: KL[q(o) || C]
     pragmatic = KLDivergence.compute(q_o, c)
 
-    # Epistemic: H[q(o)] - E_q(s)[H[A|s]]
+    # Information gain I = H[q(o)] - E_q(s)[H[A|s]]; ambiguity = E_q(s)[H[A|s]]
     h_qo = ShannonEntropy.compute(q_o)
 
     expected_h_a =
@@ -55,13 +62,16 @@ defmodule AgentPlane.Skills.ExpectedFreeEnergy do
         acc + q_i * ShannonEntropy.compute(col)
       end)
 
-    epistemic = h_qo - expected_h_a
+    information_gain = h_qo - expected_h_a
+    ambiguity = expected_h_a
 
     {:ok,
      %{
-       epistemic: epistemic,
+       epistemic: ambiguity,
+       ambiguity: ambiguity,
+       information_gain: information_gain,
        pragmatic: pragmatic,
-       g: w_eps * epistemic + w_prag * pragmatic
+       g: w_eps * ambiguity + w_prag * pragmatic
      }}
   end
 
