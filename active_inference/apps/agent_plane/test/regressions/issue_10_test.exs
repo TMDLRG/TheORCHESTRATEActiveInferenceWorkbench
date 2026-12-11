@@ -85,7 +85,9 @@ defmodule AgentPlane.Regressions.Issue10Test do
     refute ln1 == ln4
 
     # Each column of exp(ln_a) is a distribution under gamma_a, and sharper.
-    for col <- M.transpose(ln4), do: assert_in_delta(Enum.sum(Enum.map(col, &:math.exp/1)), 1.0, 1.0e-9)
+    for col <- M.transpose(ln4),
+        do: assert_in_delta(Enum.sum(Enum.map(col, &:math.exp/1)), 1.0, 1.0e-9)
+
     assert :math.exp(hd(hd(ln4))) > :math.exp(hd(hd(ln1)))
   end
 
@@ -93,7 +95,15 @@ defmodule AgentPlane.Regressions.Issue10Test do
     bundle = bundle([])
     beliefs = DT.fresh_beliefs(bundle)
 
-    assert DT.sweep_state_beliefs(beliefs, bundle.policies, bundle.b, bundle.a, [[1.0, 0.0]], bundle.d, 0) ==
+    assert DT.sweep_state_beliefs(
+             beliefs,
+             bundle.policies,
+             bundle.b,
+             bundle.a,
+             [[1.0, 0.0]],
+             bundle.d,
+             0
+           ) ==
              beliefs
   end
 end
