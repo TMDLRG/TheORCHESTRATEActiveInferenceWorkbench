@@ -19,8 +19,10 @@ defmodule AgentPlane.Actions.ContinuousStep do
       y: [type: :float, required: true, doc: "observation sampled from the world"],
       t: [type: :float, required: true],
       dt: [type: :float, default: 0.05, doc: "integration step"],
-      x: [type: :float, default: 0.0],
-      v: [type: :float, default: 0.0],
+      # Issue #106: nil means "carry the filter state": use context.state's x / v
+      # from the previous tick, falling back to 0.0 only on the very first tick.
+      x: [type: {:or, [:float, nil]}, default: nil],
+      v: [type: {:or, [:float, nil]}, default: nil],
       pi_s: [type: :float, default: 10.0],
       pi_f: [type: :float, default: 1.0],
       kappa: [type: :float, default: 0.5]
@@ -40,8 +42,22 @@ defmodule AgentPlane.Actions.ContinuousStep do
           pi_f: pi_f,
           kappa: kappa
         },
-        _ctx
+        ctx
       ) do
+    if dt > 0.0 do
+      step(ctx, y, t, dt, x, v, pi_s, pi_f, kappa)
+    else
+      # Issue #106: dt <= 0 used to be accepted (time ran backwards).
+      {:error,
+       Jido.Error.validation_error("continuous_step: dt must be > 0, got #{dt}", kind: :config)}
+    end
+  end
+
+  defp step(ctx, y, t, dt, x, v, pi_s, pi_f, kappa) do
+    carried = Map.get(ctx, :state) || %{}
+    x = x || Map.get(carried, :x) || 0.0
+    v = v || Map.get(carried, :v) || 0.0
+
     {:ok, filter_result} =
       GeneralizedFilter.run(
         %{
