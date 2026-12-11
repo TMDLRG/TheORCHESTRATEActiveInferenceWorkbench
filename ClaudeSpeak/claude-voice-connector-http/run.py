@@ -11,14 +11,19 @@ import os
 
 import uvicorn
 
+import security
 from server import app as http_app
-from mcp_sse_server import mcp_sse_app
+from mcp_sse_server import app as mcp_sse_app
 
 
-def _cfg(app, port_env: str, default_port: int) -> uvicorn.Config:
+def _cfg(app, port_env: str, default_port: int, host_env: str) -> uvicorn.Config:
+    host = security.bind_host(host_env)
+    warning = security.exposure_warning(host)
+    if warning:
+        print(f"[voice] WARNING: {warning}", flush=True)
     return uvicorn.Config(
         app,
-        host="0.0.0.0",
+        host=host,
         port=int(os.environ.get(port_env, str(default_port))),
         log_level=os.environ.get("VOICE_LOG_LEVEL", "info"),
         access_log=False,
@@ -27,8 +32,8 @@ def _cfg(app, port_env: str, default_port: int) -> uvicorn.Config:
 
 async def main() -> None:
     servers = [
-        uvicorn.Server(_cfg(http_app, "CLAUDE_SPEAK_PORT", 7712)),
-        uvicorn.Server(_cfg(mcp_sse_app, "SPEECH_MCP_PORT", 7711)),
+        uvicorn.Server(_cfg(http_app, "CLAUDE_SPEAK_PORT", 7712, "CLAUDE_SPEAK_HOST")),
+        uvicorn.Server(_cfg(mcp_sse_app, "SPEECH_MCP_PORT", 7711, "SPEECH_MCP_HOST")),
     ]
     await asyncio.gather(*(s.serve() for s in servers))
 
