@@ -125,6 +125,7 @@ defmodule WorkbenchWeb.Episode do
           attached_world_pid: world_pid,
           max_steps: Keyword.fetch!(opts, :max_steps),
           planner_mode: Keyword.get(opts, :planner_mode, :naive),
+          planner_params: Keyword.get(opts, :planner_params, %{}),
           extra_actions: Keyword.get(opts, :extra_actions, [])
         ]
 
@@ -254,6 +255,7 @@ defmodule WorkbenchWeb.Episode do
     max_steps = Keyword.fetch!(opts, :max_steps)
     goal_idx = Keyword.fetch!(opts, :goal_idx)
     planner_mode = Keyword.get(opts, :planner_mode, :naive)
+    planner_params = Keyword.get(opts, :planner_params, %{})
     extra_actions = Keyword.get(opts, :extra_actions, [])
 
     # S3 -- in :attached mode, the caller has already booted the world and
@@ -307,6 +309,7 @@ defmodule WorkbenchWeb.Episode do
       agent_pid: agent_pid,
       mode: mode,
       planner_mode: planner_mode,
+      planner_params: planner_params,
       extra_actions: extra_actions,
       steps: 0,
       max_steps: max_steps,
@@ -487,15 +490,14 @@ defmodule WorkbenchWeb.Episode do
     {srv.agent, nil}
   end
 
-  defp do_plan(%{mode: :pure, planner_mode: :sophisticated}, agent1) do
+  defp do_plan(%{mode: :pure, planner_mode: :sophisticated} = st, agent1) do
     # Lego-uplift Phase Ω — honour the SpecCompiler's planner choice.
     # Deep-horizon / beam-pruned policy search replaces the naïve
     # one-step softmax when the spec topology wires a
-    # `sophisticated_planner` node. Params come from the action's
-    # schema defaults (tree_policy="exhaustive", horizon=5, …);
-    # topology params will flow through once the builder's Inspector
-    # pipes them into the runtime.
-    ActiveInferenceAgent.cmd(agent1, SophisticatedPlan)
+    # `sophisticated_planner` node. Its horizon / tree_policy / beam_width /
+    # discount come from the compiled spec (`planner_params`, issue #9); any
+    # that are absent fall back to the action's schema defaults.
+    ActiveInferenceAgent.cmd(agent1, {SophisticatedPlan, Map.get(st, :planner_params, %{})})
   end
 
   defp do_plan(%{mode: :pure, planner_mode: :none}, agent1) do

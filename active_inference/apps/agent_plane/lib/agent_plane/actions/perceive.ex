@@ -28,6 +28,9 @@ defmodule AgentPlane.Actions.Perceive do
     # every existing (maze-bundle) caller.
     adapter = Map.get(state.bundle, :obs_adapter, ObsAdapter)
     obs_vec = adapter.to_obs_vector(obs_packet)
+    # Issue #15: fail loudly instead of letting matvec/dot truncate a vector
+    # whose width does not match the bundle's A.
+    :ok = AgentPlane.BundleValidator.validate_obs_vector!(state.bundle, obs_vec)
 
     new_history = state.obs_history ++ [obs_vec]
     new_t = length(new_history) - 1

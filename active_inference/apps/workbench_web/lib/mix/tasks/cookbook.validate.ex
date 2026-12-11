@@ -91,6 +91,8 @@ defmodule Mix.Tasks.Cookbook.Validate do
       |> check_runtime_modules(data)
       |> check_world(data)
       |> check_credits(data)
+      |> check_types(data)
+      |> check_dry_run(data)
 
     case errs do
       [] -> :ok
@@ -250,6 +252,99 @@ defmodule Mix.Tasks.Cookbook.Validate do
   end
 
   defp check_world(errs, _), do: errs
+
+  # Issue #49: key *presence* is not enough; a recipe whose horizon is "banana"
+  # or whose `runnable` is an unrelated object used to validate green.
+  defp check_types(errs, data) do
+    rt = Map.get(data, "runtime")
+
+    errs
+    |> check_pos_int(rt, "horizon")
+    |> check_pos_int(rt, "policy_depth")
+    |> check_number(rt, "preference_strength")
+    |> check_string(rt, "bundle")
+    |> check_runnable(data)
+    |> check_math(data)
+  end
+
+  defp check_pos_int(errs, %{} = rt, key) do
+    case Map.fetch(rt, key) do
+      {:ok, n} when is_integer(n) and n >= 1 -> errs
+      {:ok, bad} -> ["runtime.#{key} must be a positive integer, got #{inspect(bad)}" | errs]
+      :error -> errs
+    end
+  end
+
+  defp check_pos_int(errs, _, _), do: errs
+
+  defp check_number(errs, %{} = rt, key) do
+    case Map.fetch(rt, key) do
+      {:ok, n} when is_number(n) and n >= 0 -> errs
+      {:ok, bad} -> ["runtime.#{key} must be a number >= 0, got #{inspect(bad)}" | errs]
+      :error -> errs
+    end
+  end
+
+  defp check_number(errs, _, _), do: errs
+
+  defp check_string(errs, %{} = rt, key) do
+    case Map.fetch(rt, key) do
+      {:ok, s} when is_binary(s) and s != "" -> errs
+      {:ok, bad} -> ["runtime.#{key} must be a non-empty string, got #{inspect(bad)}" | errs]
+      :error -> errs
+    end
+  end
+
+  defp check_string(errs, _, _), do: errs
+
+  defp check_runnable(errs, %{"runnable" => %{"builder_url" => b, "labs_url" => l}})
+       when is_binary(b) and is_binary(l),
+       do: errs
+
+  defp check_runnable(errs, %{"runnable" => _}),
+    do: ["runnable must be a map with string builder_url and labs_url" | errs]
+
+  defp check_runnable(errs, _), do: errs
+
+  defp check_math(errs, %{"math" => %{"latex" => l}}) when is_binary(l) and l != "", do: errs
+  defp check_math(errs, %{"math" => _}), do: ["math must be a map with a non-empty latex string" | errs]
+  defp check_math(errs, _), do: errs
+
+  # Dry-run: build the recipe's bundle the way the runtime would. A recipe that
+  # cannot even construct a bundle (policy space too large, bad override, ...)
+  # must not ship. Only maze worlds; continuous worlds have no bundle builder yet.
+  defp check_dry_run(errs, %{"runtime" => %{"world" => w} = rt}) when is_binary(w) do
+    with %{} = maze <- Enum.find(WorldPlane.Worlds.all(), &(Atom.to_string(&1.id) == w)),
+         h when is_integer(h) and h >= 1 <- rt["horizon"],
+         d when is_integer(d) and d >= 1 <- rt["policy_depth"],
+         p when is_number(p) <- rt["preference_strength"] do
+      walls =
+        maze.grid
+        |> Enum.filter(fn {_, t} -> t == :wall end)
+        |> Enum.map(fn {{c, r}, _} -> r * maze.width + c end)
+
+      {sc, sr} = maze.start
+      {gc, gr} = maze.goal
+
+      try do
+        AgentPlane.BundleBuilder.for_maze(
+          width: maze.width, height: maze.height,
+          start_idx: sr * maze.width + sc, goal_idx: gr * maze.width + gc,
+          walls: walls, blanket: SharedContracts.Blanket.maze_default(),
+          horizon: h, policy_depth: d, preference_strength: p * 1.0
+        )
+        |> AgentPlane.BundleValidator.validate!()
+
+        errs
+      rescue
+        e -> ["dry-run bundle build failed: #{Exception.message(e)}" | errs]
+      end
+    else
+      _ -> errs
+    end
+  end
+
+  defp check_dry_run(errs, _), do: errs
 
   defp cookbook_dir do
     Path.join([

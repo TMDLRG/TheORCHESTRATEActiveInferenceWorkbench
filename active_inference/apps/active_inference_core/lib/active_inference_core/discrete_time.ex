@@ -294,7 +294,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         if tau == 0 do
           nil
         else
-          action = Enum.at(policy, tau - 1)
+          action = policy_action(policy, tau - 1)
 
           if cache,
             do: Map.get(cache.log_b, action),
@@ -305,7 +305,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         if tau == len - 1 do
           nil
         else
-          action = Enum.at(policy, tau)
+          action = policy_action(policy, tau)
 
           if cache,
             do: Map.get(cache.log_b_t, action),
@@ -416,7 +416,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         if tau == 0 do
           M.log_eps(d)
         else
-          action = Enum.at(policy, tau - 1)
+          action = policy_action(policy, tau - 1)
           b = Map.fetch!(b_per_action, action)
           s_prev = Enum.at(chain, tau - 1)
           # UNI ruling (2026-05-25): the mean-field VFE transition term is the
@@ -941,10 +941,18 @@ defmodule ActiveInferenceCore.DiscreteTime do
     with_span(:rollout_forward, 4, fn -> do_rollout_forward(d, policy, b_per_action, horizon) end)
   end
 
+  # Issue #5: ONE rule for every place that indexes a policy by time step.
+  # A policy shorter than the horizon (policy_depth < horizon) repeats its LAST
+  # action; a longer one simply has unused tail actions. The sweep, the VFE and
+  # the rollout must agree, otherwise the chain is built with one model and
+  # scored with another (or raises KeyError on a nil action).
+  defp policy_action(policy, tau), do: Enum.at(policy, min(tau, length(policy) - 1))
+
   defp do_rollout_forward(d, policy, b_per_action, horizon) do
-    Enum.reduce(0..(horizon - 1), [d], fn tau, acc ->
+    # `//1`: horizon = 0 is an empty step range, not the descending [0, -1].
+    Enum.reduce(0..(horizon - 1)//1, [d], fn tau, acc ->
       latest = hd(acc)
-      action = Enum.at(policy, tau, List.first(policy))
+      action = policy_action(policy, tau)
       b = Map.fetch!(b_per_action, action)
       [M.matvec(b, latest) | acc]
     end)

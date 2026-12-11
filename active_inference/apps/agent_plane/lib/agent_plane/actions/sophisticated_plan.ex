@@ -36,12 +36,35 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   def run(params, context) do
     state = context.state
 
-    policies = plan_policies(state.bundle, params)
-
-    # Temporal integration — reuse the previous step's marginal as D.
+    # Horizon must be at least one step (a zero/negative request would build an
+    # empty policy set).
+    horizon = max(params.horizon, 1)
+    params = %{params | horizon: horizon}
+    # Temporal integration — the predictive prior B[a]q (AgentPlane.Prior).
     prior_d = AgentPlane.Prior.predictive(state)
 
-    bundle_override = %{state.bundle | policies: policies, d: prior_d}
+    # Beam pruning scores prefixes from the *current* belief, not the original D.
+    scoring_bundle = Map.merge(state.bundle, %{d: prior_d, planner_discount: params.discount})
+    policies = plan_policies(scoring_bundle, params)
+
+    # Issue #9: the override must carry the REQUESTED depth. Leaving
+    # `bundle.horizon` unchanged built belief chains at the old horizon, so a
+    # deeper request silently evaluated only the old depth. The habit prior E is
+    # keyed to the old policy list; drop it when the lengths no longer match.
+    e =
+      case state.bundle[:e] do
+        e when is_list(e) and length(e) == length(policies) -> e
+        _ -> nil
+      end
+
+    bundle_override =
+      Map.merge(state.bundle, %{
+        policies: policies,
+        d: prior_d,
+        horizon: horizon,
+        policy_depth: horizon,
+        e: e
+      })
 
     # `choose_action` calls `sweep_state_beliefs`, which does
     # `Map.fetch!(beliefs, pi)` for every policy index in `policies`.
@@ -87,41 +110,50 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   end
 
   defp enumerate_policies(actions, horizon) do
-    Enum.reduce(1..horizon, [[]], fn _, acc ->
-      for prefix <- acc, a <- actions, do: prefix ++ [a]
-    end)
+    AgentPlane.BundleBuilder.enumerate_policies(actions, horizon)
   end
 
-  # Greedy beam search — at each depth, score each prefix by cumulative
-  # ambiguity of the predicted state trajectory from D forward and keep
-  # only the top-`beam_width` (lowest ambiguity). Ambiguity is the
-  # expected entropy of the likelihood under the rolled-out belief,
-  # dot(ambiguity_vector(A), s_pred).
+  # Beam search — at each depth, score every prefix by the discounted cumulative
+  # per-step cost of its rolled-out belief and keep the best `beam_width`.
+  # The per-step cost is the EFE of that step: ambiguity (expected entropy of
+  # the likelihood) + risk KL[predicted outcomes || C]. Using ambiguity alone
+  # (as before) could discard exactly the goal-directed prefixes. Lower is better.
   defp beam_search_policies(bundle, actions, horizon, beam_width) do
-    initial_beam = Enum.map(actions, &[&1])
+    initial = Enum.map(actions, &[&1])
+    initial_beam = prune(bundle, initial, beam_width)
 
-    Enum.reduce(2..horizon, initial_beam, fn _depth, beam ->
+    # `//1`: horizon <= 1 is an empty range (the default 2..1 would run twice).
+    Enum.reduce(2..horizon//1, initial_beam, fn _depth, beam ->
       expanded = for prefix <- beam, a <- actions, do: prefix ++ [a]
-      scored = Enum.map(expanded, &{score_prefix(bundle, &1), &1})
-
-      scored
-      |> Enum.sort_by(fn {s, _} -> s end)
-      |> Enum.take(beam_width)
-      |> Enum.map(fn {_, p} -> p end)
+      prune(bundle, expanded, beam_width)
     end)
   end
 
-  # Score a prefix by the cumulative ambiguity of the rolled-out belief
-  # under the bundle's starting prior D. Lower is better.
-  defp score_prefix(%{b: b_per_action, a: a, d: d}, prefix) do
+  defp prune(bundle, prefixes, beam_width) do
+    prefixes
+    |> Enum.map(&{score_prefix(bundle, &1), &1})
+    |> Enum.sort_by(fn {s, _} -> s end)
+    |> Enum.take(beam_width)
+    |> Enum.map(fn {_, p} -> p end)
+  end
+
+  defp score_prefix(%{b: b_per_action, a: a, d: d, c: c} = bundle, prefix) do
     h = Math.ambiguity_vector(a)
+    discount = Map.get(bundle, :planner_discount, 0.95)
+    p_c = c |> first_c() |> Enum.map(&:math.exp/1)
 
     prefix
-    |> Enum.reduce({d, 0.0}, fn act, {s_curr, acc} ->
+    |> Enum.reduce({d, 0.0, 1.0}, fn act, {s_curr, acc, w} ->
       b = Map.fetch!(b_per_action, act)
       s_next = Math.matvec(b, s_curr)
-      {s_next, acc + Math.dot(h, s_next)}
+      q_o = Math.matvec(a, s_next)
+      step = Math.dot(h, s_next) + Math.kl(q_o, p_c)
+      {s_next, acc + w * step, w * discount}
     end)
     |> elem(1)
   end
+
+  # `c` is a log-preference vector, or a list of them (one per tau): use tau 0.
+  defp first_c([[_ | _] = first | _]), do: first
+  defp first_c(c), do: c
 end
