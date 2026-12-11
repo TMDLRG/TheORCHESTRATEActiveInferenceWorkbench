@@ -92,9 +92,11 @@ defmodule WorkbenchWeb.StudioController do
          :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, conn.assigns[:owner_id]),
          {:ok, _ep_pid, session_id} <-
            Episode.attach(
-             agent_id: agent_id,
-             world_id: world_id,
-             max_steps: 36
+             [
+               agent_id: agent_id,
+               world_id: world_id,
+               max_steps: 36
+             ] ++ Episode.planner_opts(spec_id, maze)
            ) do
       :ok = WorkbenchWeb.RunOwners.claim(session_id, conn.assigns[:owner_id])
       redirect(conn, to: ~p"/studio/run/#{session_id}")

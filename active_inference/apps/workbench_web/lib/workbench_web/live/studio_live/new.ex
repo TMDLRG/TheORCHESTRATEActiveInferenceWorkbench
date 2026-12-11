@@ -169,7 +169,14 @@ defmodule WorkbenchWeb.StudioLive.New do
 
       true ->
         try do
-          case Episode.attach(agent_id: aid, world_id: wid, max_steps: 36) do
+          planner_opts =
+            with {:ok, %Instance{spec_id: sid}} <- Instances.get(aid) do
+              Episode.planner_opts(sid, Worlds.fetch(wid))
+            else
+              _ -> []
+            end
+
+          case Episode.attach([agent_id: aid, world_id: wid, max_steps: 36] ++ planner_opts) do
             {:ok, _pid, session_id} ->
               :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
               {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}
@@ -263,9 +270,11 @@ defmodule WorkbenchWeb.StudioLive.New do
                :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id]),
                {:ok, _ep_pid, session_id} <-
                  Episode.attach(
-                   agent_id: agent_id,
-                   world_id: maze.id,
-                   max_steps: max_steps(maze)
+                   [
+                     agent_id: agent_id,
+                     world_id: maze.id,
+                     max_steps: max_steps(maze)
+                   ] ++ Episode.planner_opts(spec.id, maze)
                  ) do
             :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
             {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}
