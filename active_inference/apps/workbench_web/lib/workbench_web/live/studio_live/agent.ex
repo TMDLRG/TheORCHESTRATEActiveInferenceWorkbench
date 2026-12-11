@@ -16,6 +16,11 @@ defmodule WorkbenchWeb.StudioLive.Agent do
     {:ok, assign_instance(socket, agent_id)}
   end
 
+  # Issue #86: only the browser that created the agent may see or drive it.
+  # Foreign / unowned agents are indistinguishable from missing ones.
+  defp owner?(socket, agent_id),
+    do: WorkbenchWeb.RunOwners.agent_owner?(agent_id, socket.assigns[:owner_id])
+
   defp assign_instance(socket, agent_id) do
     qwen_common = [
       qwen_page_type: :studio_agent,
@@ -23,7 +28,7 @@ defmodule WorkbenchWeb.StudioLive.Agent do
       qwen_page_title: "Agent · " <> agent_id
     ]
 
-    case Instances.get(agent_id) do
+    case owner?(socket, agent_id) && Instances.get(agent_id) do
       {:ok, %Instance{} = instance} ->
         assign(
           socket,
@@ -35,7 +40,7 @@ defmodule WorkbenchWeb.StudioLive.Agent do
           ] ++ qwen_common
         )
 
-      :error ->
+      _ ->
         assign(
           socket,
           [
@@ -49,23 +54,37 @@ defmodule WorkbenchWeb.StudioLive.Agent do
   end
 
   @impl true
-  def handle_event("stop", _, socket) do
+  def handle_event(_event, _params, %{assigns: %{instance: nil}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event(event, _params, socket)
+      when event in ["stop", "archive", "trash", "restore", "restart"] do
+    if owner?(socket, socket.assigns.agent_id) do
+      lifecycle_event(event, socket)
+    else
+      {:noreply, assign_instance(socket, socket.assigns.agent_id)}
+    end
+  end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp lifecycle_event("stop", socket) do
     handle_lifecycle(socket, &Runtime.stop_tracked/1)
   end
 
-  def handle_event("archive", _, socket) do
+  defp lifecycle_event("archive", socket) do
     handle_lifecycle(socket, &Runtime.archive/1)
   end
 
-  def handle_event("trash", _, socket) do
+  defp lifecycle_event("trash", socket) do
     handle_lifecycle(socket, &Runtime.trash/1)
   end
 
-  def handle_event("restore", _, socket) do
+  defp lifecycle_event("restore", socket) do
     handle_lifecycle(socket, &Runtime.restore/1)
   end
 
-  def handle_event("restart", _, socket) do
+  defp lifecycle_event("restart", socket) do
     # Recompile the bundle via SpecCompiler against a default maze; keeps
     # agent_plane free of the workbench_web dep.  The actual world to run
     # against is chosen when the user attaches in Studio/New.
