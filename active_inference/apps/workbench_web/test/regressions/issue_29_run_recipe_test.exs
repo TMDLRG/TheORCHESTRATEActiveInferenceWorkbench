@@ -31,7 +31,12 @@ defmodule WorkbenchWeb.Regressions.Issue29RunRecipeTest do
   end
 
   test "an unknown world is a 404, not a 500", %{slug: slug} do
-    conn = get(build_conn(), "/studio/run_recipe", %{"recipe" => slug, "world" => "zzz_not_a_world_#{System.unique_integer([:positive])}"})
+    conn =
+      get(build_conn(), "/studio/run_recipe", %{
+        "recipe" => slug,
+        "world" => "zzz_not_a_world_#{System.unique_integer([:positive])}"
+      })
+
     assert conn.status == 404
   end
 

@@ -7,6 +7,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
 
   setup do
     {:ok, meadow} = BirdMeadow.start_link(width: 4, height: 4)
+
     on_exit(fn ->
       # The world is linked to the test process and may already be gone when
       # on_exit runs; an alive?/stop check is racy, so tolerate the exit.
@@ -16,6 +17,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
         :exit, _ -> :ok
       end
     end)
+
     %{meadow: meadow}
   end
 

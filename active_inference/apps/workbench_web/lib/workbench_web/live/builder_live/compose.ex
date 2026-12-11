@@ -292,6 +292,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
              name: spec.id
            ) do
         {:ok, _instance, _pid} ->
+          :ok = WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id])
+
           {:noreply,
            socket
            |> put_flash(

@@ -19,7 +19,11 @@ defmodule AgentPlane.Regressions.Issue5Test do
     BundleBuilder.for_maze(
       Keyword.merge(
         [
-          width: 3, height: 3, start_idx: 0, goal_idx: 8, walls: [],
+          width: 3,
+          height: 3,
+          start_idx: 0,
+          goal_idx: 8,
+          walls: [],
           blanket: %{action_vocabulary: [:move_north, :move_south, :move_east, :move_west]},
           action_selection: :argmax
         ],
@@ -39,7 +43,7 @@ defmodule AgentPlane.Regressions.Issue5Test do
   # still covers horizon > depth and depth > horizon without risking the timeout.
   for name <- [:maze, :birdsong, :cue_task, :meadow_simple],
       h <- 1..3,
-      d <- 1..(if name == :birdsong, do: 2, else: 3) do
+      d <- 1..if(name == :birdsong, do: 2, else: 3) do
     test "#{name}: horizon=#{h} policy_depth=#{d} plans without crashing, chain has horizon+1 states" do
       bundle = builder(unquote(name)).(horizon: unquote(h), policy_depth: unquote(d))
       beliefs = DT.fresh_beliefs(bundle)
@@ -72,10 +76,14 @@ defmodule AgentPlane.Regressions.Issue5Test do
     assert Enum.find_index(s1, &(&1 > 0.9)) == 1
     assert Enum.find_index(s2, &(&1 > 0.9)) == 2
     assert Enum.find_index(s3, &(&1 > 0.9)) == 2
-    for s <- [s1, s2, s3], do: assert(M.dot(s, s) > 0.8, "collapsed toward uniform: #{inspect(s)}")
+
+    for s <- [s1, s2, s3],
+        do: assert(M.dot(s, s) > 0.8, "collapsed toward uniform: #{inspect(s)}")
   end
 
   test "horizon 0 gives just the prior (no descending range, #28 item 4)" do
-    assert DT.rollout_forward([1.0, 0.0], [:go], %{go: [[1.0, 0.0], [0.0, 1.0]]}, 0) == [[1.0, 0.0]]
+    assert DT.rollout_forward([1.0, 0.0], [:go], %{go: [[1.0, 0.0], [0.0, 1.0]]}, 0) == [
+             [1.0, 0.0]
+           ]
   end
 end

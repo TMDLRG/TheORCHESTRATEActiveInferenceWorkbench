@@ -45,18 +45,34 @@ defmodule WorkbenchWeb.Regressions.Issue9PlumbingTest do
     g = elem(world.goal, 1) * world.width + elem(world.goal, 0)
 
     walls =
-      world.grid |> Enum.filter(fn {_, t} -> t == :wall end) |> Enum.map(fn {{c, r}, _} -> r * world.width + c end)
+      world.grid
+      |> Enum.filter(fn {_, t} -> t == :wall end)
+      |> Enum.map(fn {{c, r}, _} -> r * world.width + c end)
 
     bundle =
       BundleBuilder.for_maze(
-        width: world.width, height: world.height, start_idx: s, goal_idx: g, walls: walls,
-        blanket: blanket, horizon: 2, policy_depth: 2, action_selection: :argmax
+        width: world.width,
+        height: world.height,
+        start_idx: s,
+        goal_idx: g,
+        walls: walls,
+        blanket: blanket,
+        horizon: 2,
+        policy_depth: 2,
+        action_selection: :argmax
       )
 
     {:ok, pid} =
       Episode.start_link(
-        session_id: session, maze: world, blanket: blanket, bundle: bundle, agent_id: session,
-        max_steps: 4, goal_idx: g, mode: :pure, planner_mode: :sophisticated,
+        session_id: session,
+        maze: world,
+        blanket: blanket,
+        bundle: bundle,
+        agent_id: session,
+        max_steps: 4,
+        goal_idx: g,
+        mode: :pure,
+        planner_mode: :sophisticated,
         planner_params: planner_params
       )
 

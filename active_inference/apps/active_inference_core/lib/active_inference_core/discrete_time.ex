@@ -273,7 +273,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
   end
 
   defp max_belief_change(before, after_) do
-    for {pi, chain} <- after_, {s_new, s_old} <- Enum.zip(chain, Map.fetch!(before, pi)), {x, y} <- Enum.zip(s_new, s_old), reduce: 0.0 do
+    for {pi, chain} <- after_,
+        {s_new, s_old} <- Enum.zip(chain, Map.fetch!(before, pi)),
+        {x, y} <- Enum.zip(s_new, s_old),
+        reduce: 0.0 do
       acc -> max(acc, abs(x - y))
     end
   end
@@ -661,8 +664,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
   def inference_log_a(bundle) do
     if Map.get(bundle, :learning_enabled, false) do
       case Map.get(bundle, :dirichlet_a_counts) do
-        nil -> nil
-        counts -> counts |> M.dirichlet_expected_log() |> precision_weight_log(Map.get(bundle, :gamma_a, 1.0))
+        nil ->
+          nil
+
+        counts ->
+          counts
+          |> M.dirichlet_expected_log()
+          |> precision_weight_log(Map.get(bundle, :gamma_a, 1.0))
       end
     end
   end

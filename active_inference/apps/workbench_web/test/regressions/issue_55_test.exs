@@ -23,13 +23,17 @@ defmodule WorkbenchWeb.Regressions.Issue55Test do
     n = length(s.quiz)
 
     # Out-of-range question indices are ignored outright.
-    for i <- n..(n + 2_000), do: render_hook(view, "quiz_answer", %{"q" => "#{i}", "choice" => "0"})
+    for i <- n..(n + 2_000),
+        do: render_hook(view, "quiz_answer", %{"q" => "#{i}", "choice" => "0"})
+
     for i <- 1..50, do: render_hook(view, "quiz_answer", %{"q" => "0", "choice" => "#{1000 + i}"})
 
     assert map_size(assigns(view).quiz_state) == 0
 
     # Even a flood of in-range events can never exceed the quiz size.
-    for i <- 1..2_000, do: render_hook(view, "quiz_answer", %{"q" => "#{rem(i, n)}", "choice" => "0"})
+    for i <- 1..2_000,
+        do: render_hook(view, "quiz_answer", %{"q" => "#{rem(i, n)}", "choice" => "0"})
+
     assert map_size(assigns(view).quiz_state) <= n
 
     render_hook(view, "quiz_answer", %{"q" => "0", "choice" => "0"})

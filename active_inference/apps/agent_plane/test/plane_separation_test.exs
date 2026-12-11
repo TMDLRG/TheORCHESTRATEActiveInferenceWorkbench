@@ -6,6 +6,9 @@ defmodule AgentPlane.PlaneSeparationTest do
   test "T3 — no source file under agent_plane/lib imports :world_plane symbols" do
     files = Path.wildcard(Path.join(@agent_plane_dir, "**/*.ex"))
 
+    # An empty/moved directory would make the offender scan vacuously green (#116).
+    assert files != [], "expected source files under agent_plane/lib"
+
     # We detect real imports/aliases, not prose in docstrings. A real usage is
     # indicated by `WorldPlane.<Module>` or `alias WorldPlane`.
     offenders =

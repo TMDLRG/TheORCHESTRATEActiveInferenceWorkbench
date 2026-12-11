@@ -37,7 +37,7 @@ The cloned Jido repo lives at [jido/](jido/) (version `2.2.0`, matches hexdocs.p
 
 - `mix test` (default excludes `:flaky`)
 - `mix test --include flaky` (full suite)
-- `mix q` / `mix quality` (format, compile with warnings-as-errors, credo, dialyzer)
+- `mix q` / `mix quality` (format check, compile with warnings-as-errors, tests with warnings-as-errors; no credo or dialyzer dep exists)
 
 ## Knowledgebase Maintenance
 
