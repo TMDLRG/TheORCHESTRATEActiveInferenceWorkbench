@@ -126,7 +126,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
       _, _ -> :ok
     end
 
-    if is_binary(aid) do
+    if agent_owner?(socket) do
       _ = AgentPlane.Runtime.stop_tracked(aid)
     end
 
@@ -148,10 +148,17 @@ defmodule WorkbenchWeb.StudioLive.Run do
 
   def handle_event(_, _, socket), do: {:noreply, socket}
 
+  # Issue #145: Stop/Archive/Trash act on the AGENT, so owning the session is
+  # not enough -- the agent itself must belong to this browser.
+  defp agent_owner?(socket) do
+    is_binary(socket.assigns.agent_id) and
+      WorkbenchWeb.RunOwners.agent_owner?(socket.assigns.agent_id, socket.assigns[:owner_id])
+  end
+
   defp lifecycle(socket, fun) do
     aid = socket.assigns.agent_id
 
-    if is_binary(aid) do
+    if agent_owner?(socket) do
       try do
         Episode.stop_attached(socket.assigns.session_id)
       catch

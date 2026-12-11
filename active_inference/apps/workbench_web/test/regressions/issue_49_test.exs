@@ -45,7 +45,9 @@ defmodule WorkbenchWeb.Regressions.Issue49Test do
         assert Enum.any?(errs, &(&1 =~ msg)), "#{k}=#{inspect(v)}: #{inspect(errs)}"
       end
 
-      assert {:error, e1} = Validate.validate_recipe(%{r | "runnable" => %{"this_is" => "not the schema"}})
+      assert {:error, e1} =
+               Validate.validate_recipe(%{r | "runnable" => %{"this_is" => "not the schema"}})
+
       assert Enum.any?(e1, &(&1 =~ "runnable must be a map"))
       assert {:error, e2} = Validate.validate_recipe(%{r | "math" => 12345})
       assert Enum.any?(e2, &(&1 =~ "math must be a map"))
@@ -81,7 +83,13 @@ defmodule WorkbenchWeb.Regressions.Issue49Test do
 
   test "list/get are served from a cache keyed by file mtimes" do
     Loader.list()
-    {_t, :ok} = :timer.tc(fn -> for _ <- 1..200, do: Loader.list(); :ok end)
+
+    {_t, :ok} =
+      :timer.tc(fn ->
+        for _ <- 1..200, do: Loader.list()
+        :ok
+      end)
+
     {t_warm, _} = :timer.tc(fn -> for _ <- 1..200, do: Loader.list() end)
     # 200 warm calls (each used to decode 50 JSON files, ~6 ms) finish well under 1 s.
     assert t_warm < 1_000_000, "list/0 not cached: #{t_warm} us for 200 calls"

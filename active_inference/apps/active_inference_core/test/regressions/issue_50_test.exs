@@ -37,6 +37,7 @@ defmodule ActiveInferenceCore.Regressions.Issue50Test do
   describe "precision_weight/2" do
     test "a large gamma neither raises nor falls back to the unsharpened matrix" do
       m = [[0.6], [0.4]]
+
       for g <- [1400, 1.0e4, 1.0e6] do
         [[hi], [lo]] = M.precision_weight(m, g)
         assert_in_delta hi, 1.0, 1.0e-12, "gamma=#{g}"

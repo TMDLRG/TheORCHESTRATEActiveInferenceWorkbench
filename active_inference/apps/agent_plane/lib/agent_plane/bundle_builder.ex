@@ -89,7 +89,8 @@ defmodule AgentPlane.BundleBuilder do
     end
 
     if blanket.action_vocabulary == [] do
-      raise ArgumentError, "blanket.action_vocabulary must not be empty (no policies can be formed)"
+      raise ArgumentError,
+            "blanket.action_vocabulary must not be empty (no policies can be formed)"
     end
 
     # The agent observes a 64-way combined modality:

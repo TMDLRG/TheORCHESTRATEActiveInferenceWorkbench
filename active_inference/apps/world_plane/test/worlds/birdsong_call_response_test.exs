@@ -6,6 +6,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponseTest do
 
   setup do
     {:ok, world} = BirdsongCallResponse.start_link(motifs: [:a])
+
     on_exit(fn ->
       # The world is linked to the test process and may already be gone when
       # on_exit runs; an alive?/stop check is racy, so tolerate the exit.
@@ -15,6 +16,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponseTest do
         :exit, _ -> :ok
       end
     end)
+
     %{world: world, blanket: Blanket.birdsong_default()}
   end
 

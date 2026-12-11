@@ -12,7 +12,10 @@ defmodule WorkbenchWeb.Regressions.Issue27Test do
     saved = for k <- ["SECRET_KEY_BASE", "MNESIA_DIR"], into: %{}, do: {k, System.get_env(k)}
 
     System.put_env("MNESIA_DIR", dir)
-    if secret, do: System.put_env("SECRET_KEY_BASE", secret), else: System.delete_env("SECRET_KEY_BASE")
+
+    if secret,
+      do: System.put_env("SECRET_KEY_BASE", secret),
+      else: System.delete_env("SECRET_KEY_BASE")
 
     try do
       Config.Reader.read!(@runtime, env: :prod, target: :host)
@@ -23,7 +26,12 @@ defmodule WorkbenchWeb.Regressions.Issue27Test do
   end
 
   test ".env.example no longer ships a usable secret" do
-    line = @env_example |> File.read!() |> String.split(~r/\r?\n/) |> Enum.find(&String.starts_with?(&1, "SECRET_KEY_BASE="))
+    line =
+      @env_example
+      |> File.read!()
+      |> String.split(~r/\r?\n/)
+      |> Enum.find(&String.starts_with?(&1, "SECRET_KEY_BASE="))
+
     assert line == "SECRET_KEY_BASE="
   end
 

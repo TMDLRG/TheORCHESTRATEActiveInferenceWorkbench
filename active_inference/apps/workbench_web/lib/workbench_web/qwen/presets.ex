@@ -36,8 +36,6 @@ defmodule WorkbenchWeb.Qwen.Presets do
   defp atomize_topic(s) when is_binary(s),
     do: s |> String.replace("-", "_") |> WorkbenchWeb.SafeAtom.existing()
 
-  defp atomize_topic(a) when is_atom(a), do: a
-
   # ---- per-page-type chips -----------------------------------------------
 
   defp chips(:session, _),
