@@ -65,7 +65,7 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
         <div style="font-size:12px;color:#9cb0d6;margin-bottom:4px;">Listen to the full chapter</div>
         <%!-- One <audio> element cannot play several <source>s in sequence (they are
              format fallbacks), so the parts form a playlist: on `ended` the next
-             part is loaded and played (#35). --%>
+             part is loaded and played by app.js (#35). --%>
         <audio
           id={"chapter-player-#{@chapter.num}"}
           phx-update="ignore"
@@ -75,7 +75,6 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
           src={"/book/audio/" <> hd(@chapter.podcasts)}
           data-playlist={Jason.encode!(Enum.map(@chapter.podcasts, &("/book/audio/" <> &1)))}
           data-part="0"
-          onended="var l=JSON.parse(this.dataset.playlist),i=(+this.dataset.part||0)+1;if(i<l.length){this.dataset.part=i;this.src=l[i];this.play();var s=document.getElementById('part-label-'+this.id);if(s)s.textContent='Part '+(i+1)+' of '+l.length}"
         >
           Your browser does not support audio.
         </audio>

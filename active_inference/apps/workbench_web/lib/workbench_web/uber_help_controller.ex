@@ -79,6 +79,7 @@ defmodule WorkbenchWeb.UberHelpController do
 
     case RateLimit.acquire(:uber_help, owner,
            per_minute: @per_minute,
+           client: WorkbenchWeb.ClientIp.key(conn),
            max_concurrent: @max_concurrent
          ) do
       {:ok, ref} ->

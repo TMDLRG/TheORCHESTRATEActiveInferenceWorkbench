@@ -210,7 +210,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
               <img src={"/book/figures/fig_" <> String.replace(fig, ".", "_") <> ".png"}
                    alt={"Book figure #{fig}, from chapter #{@chapter.num}: #{@chapter.title}. The diagram itself has no text version."}
                    loading="lazy"
-                   onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+                   data-fallback />
               <div style="display:none;color:#9cb0d6;font-size:12px;padding:20px;text-align:center;">
                 Figure <%= fig %> — PDF extraction pending.
               </div>

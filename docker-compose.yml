@@ -25,6 +25,9 @@ services:
       # into a half-running app that crashes on the first request.
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?SECRET_KEY_BASE is required. Copy .env.example to .env and fill it in.}
       PHX_HOST: ${PHX_HOST:-localhost}
+      PHX_PUBLIC_ORIGIN: ${PHX_PUBLIC_ORIGIN:-}
+      PHX_FORCE_SSL: ${PHX_FORCE_SSL:-}
+      PHX_CLIENT_IP_HEADER: ${PHX_CLIENT_IP_HEADER:-}
       PORT: "4000"
       MNESIA_DIR: /data/mnesia
     volumes:

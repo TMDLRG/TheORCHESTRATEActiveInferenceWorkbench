@@ -8,6 +8,7 @@ defmodule WorkbenchWeb.Router do
     plug :put_root_layout, html: {WorkbenchWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug WorkbenchWeb.Plugs.PageCsp
     plug WorkbenchWeb.Plugs.LearningPath
     plug WorkbenchWeb.Plugs.OwnerId
   end
@@ -149,7 +150,6 @@ defmodule WorkbenchWeb.Router do
   scope "/speech", WorkbenchWeb do
     pipe_through :media
 
-    get "/healthz", SpeechController, :healthz
     get "/voices", SpeechController, :voices
   end
 

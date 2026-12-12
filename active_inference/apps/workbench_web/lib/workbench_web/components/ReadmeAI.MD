@@ -29,7 +29,7 @@ Phoenix function components and layouts used across every LiveView. All styling 
 
 - `phoenix.min.js` (CDN)
 - `phoenix_live_view.min.js` (CDN)
-- `litegraph.min.js` (CDN) — canvas library for Builder
+- `litegraph.core.min.js` (CDN) — canvas library for Builder
 - `/assets/composition_canvas.js` — Builder `CompositionCanvas` hook (litegraph integration)
 - `/assets/app.js` — generic app JS
 

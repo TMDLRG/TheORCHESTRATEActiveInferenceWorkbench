@@ -10,7 +10,13 @@ defmodule WorkbenchWeb.Origin do
     * the configured `:public_origin` (`PHX_PUBLIC_ORIGIN`), and any
       `config :workbench_web, :allowed_origins, [...]`;
     * the endpoint's own host and loopback names, over http/https, on the
-      port the endpoint listens on (and the configured URL port).
+      port the endpoint listens on. The configured `:url` port does not count: it
+      says where links point, and on port 80 of the same host may be somebody
+      else's page (issue #231).
+
+  Behind a TLS proxy the browser's origin is none of the latter, so
+  `PHX_PUBLIC_ORIGIN` is required there (issue #232); `warn_if_unreachable/0`
+  says so at boot.
 
   Everything else -- including the same host on a different port -- is denied.
   """
@@ -60,10 +66,9 @@ defmodule WorkbenchWeb.Origin do
 
     endpoint = Application.get_env(:workbench_web, WorkbenchWeb.Endpoint, [])
     url = Keyword.get(endpoint, :url, [])
-    listen = get_in(endpoint, [:http, :port])
+    ports = [get_in(endpoint, [:http, :port])] |> Enum.filter(&is_integer/1)
 
     hosts = Enum.uniq(@loopback ++ List.wrap(url[:host]))
-    ports = [listen, url[:port]] |> Enum.filter(&is_integer/1) |> Enum.uniq()
 
     derived =
       for scheme <- ["http", "https"], host <- hosts, is_binary(host), port <- ports do
@@ -71,6 +76,28 @@ defmodule WorkbenchWeb.Origin do
       end
 
     Enum.uniq(configured ++ derived)
+  end
+
+  @doc """
+  Log a warning when the app is configured for a public host but not told its
+  public origin: browsers behind the proxy would be refused on `/live`.
+  """
+  @spec warn_if_unreachable() :: :ok
+  def warn_if_unreachable do
+    host = get_in(Application.get_env(:workbench_web, WorkbenchWeb.Endpoint, []), [:url, :host])
+
+    if is_binary(host) and host not in @loopback and
+         Application.get_env(:workbench_web, :public_origin) in [nil, ""] do
+      require Logger
+
+      Logger.warning(
+        "PHX_HOST is #{host} but PHX_PUBLIC_ORIGIN is not set. Behind a TLS proxy, " <>
+          "live pages and the Qwen/voice endpoints refuse requests until it is, " <>
+          "for example PHX_PUBLIC_ORIGIN=https://#{host}"
+      )
+    end
+
+    :ok
   end
 
   @doc """
