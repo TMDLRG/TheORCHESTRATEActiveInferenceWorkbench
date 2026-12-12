@@ -24,6 +24,10 @@
 #   horizon:             integer
 #   policy_depth:        integer
 #   preference_strength: float
+#   d_prior:             optional "start_tile" (default; D is a point mass no observation can move)
+#                        or "uniform" (D uniform over tiles: the first observation reweights them)
+#   softmax_beta:        optional positive number; the policy softmax's inverse temperature beta
+#                        (the Plan block's temperature is 1/beta). Omitted: the engine default.
 #   expected_outcome:    string
 # }
 #

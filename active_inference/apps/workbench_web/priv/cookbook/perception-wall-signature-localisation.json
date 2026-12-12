@@ -14,6 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
+    "d_prior": "uniform",
     "expected_outcome": "Given the 4-bit wall signature observed at each tile, entropy of the posterior drops from log(N) toward ~0 within a few steps."
   },
   "runnable": {
@@ -40,7 +41,7 @@
   "orchestrate": {
     "objective": "Quantify how fast the posterior entropy collapses under wall-signature observations.",
     "role": "Perception + information-theory tutor.",
-    "context": "corridor_turns 5x5 maze; 1 observation per tile, no action."
+    "context": "corridor_turns 5x5; uniform prior over tiles (runtime d_prior = uniform); 1 observation per tile, no action."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4."

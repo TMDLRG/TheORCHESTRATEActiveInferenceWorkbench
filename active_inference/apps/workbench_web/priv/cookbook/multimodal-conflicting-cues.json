@@ -14,7 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "When channels disagree, the more precise channel dominates the posterior. Precision is the knob for multimodal binding."
+    "expected_outcome": "frog_pond's channels are all functions of the frog's position, so they agree and cannot genuinely conflict. The recipe shows how weights would trade channels off; a precision_vector weights observation CODES (64), not channels."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=multimodal-conflicting-cues",
@@ -29,8 +29,8 @@
   },
   "audiences": {
     "kid": "Your eyes say 'lily pad left' but your ears say 'right'. You trust whichever sense is clearer.",
-    "real": "Precision weights determine which channel wins under conflict. Raise visual precision -> vision wins; raise auditory -> hearing wins.",
-    "equation": "log q = log prior + sum_k pi_k * log P(o_k | s). Conflicting terms partially cancel; the larger pi_k wins.",
+    "real": "Precision weights set how much each piece of evidence counts. In this fixture the goal cue, tile and wall-hit channels agree by construction, so there is no real conflict to resolve; the maths shows what a conflict would look like.",
+    "equation": "log q = log prior + sum_k pi_k * log P(o_k | s). With conflicting terms the larger pi_k would win; frog_pond never produces conflicting terms.",
     "derivation": "Precision-weighted inference collapses to a weighted-sum of log-likelihoods, whose variational optimum is a weighted average of channel-specific posteriors (Beierholm et al. 2009)."
   },
   "equation_refs": ["eq-4-11"],
@@ -40,7 +40,7 @@
   "orchestrate": {
     "objective": "Demonstrate precision-weighted conflict resolution across two observation channels.",
     "role": "Multi-modal precision tutor.",
-    "context": "frog_pond; sculpt precision_vector so that goal_cue has high precision and tile has low (or vice versa)."
+    "context": "frog_pond; the channels agree by construction. Read this as the worked formula: the runtime precision_vector acts per observation code, not per channel."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 5.",

@@ -14,14 +14,14 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "With the precision_vector opt set, noisy observations produce softer posteriors; raising precision recovers sharp inference."
+    "expected_outcome": "With a precision_vector set, each observation code's accuracy message in the state sweep is scaled by its weight: a weight below 1 softens the update from that code and above 1 sharpens it. A and the expected free energy are unchanged."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=perception-noisy-sensor-robustness",
     "labs_url": "/labs?recipe=perception-noisy-sensor-robustness&world=tiny_open_goal"
   },
   "math": {
-    "latex": "P(o \\mid s) = \\sigma(\\text{precision} \\cdot \\log A[o, s])",
+    "latex": "\\ln q(s) = \\ln P(s) + \\pi_o \\ln A[o, s] + \\text{const}",
     "symbols": {
       "precision": "per-observation precision multiplier (G6 bundle option)",
       "A[o,s]": "observation-model column",
@@ -30,9 +30,9 @@
   },
   "audiences": {
     "kid": "If your eyes are blurry, you're less sure where you are. Sharper eyes means sharper answers.",
-    "real": "Precision-weighting the observation model sets how much the agent trusts noisy sensors. Cookbook uses the new :precision_vector bundle option (G6).",
-    "equation": "P(o|s) scales with exp(precision * log A). High precision -> sharp posterior; low precision -> soft posterior even on clean evidence.",
-    "derivation": "Precision acts as an inverse-variance on the observation likelihood. In variational terms, it rescales the accuracy term of F (Feldman & Friston 2010)."
+    "real": "precision_vector holds one weight per observation code. It scales that code's accuracy (log-likelihood) message in the perception sweep and in the variational free energy. It does not rewrite A and is not read by the expected free energy.",
+    "equation": "Posterior log-weight of state s after observing o: ln prior + pi_o * ln A[o, s]. High pi_o -> sharp update; low pi_o -> soft update.",
+    "derivation": "Precision acts as an inverse variance on the observation likelihood: scaling the log-likelihood by pi_o is equivalent to tempering it. In this runtime the weight is per observation code (64 of them), applied to the accuracy term only."
   },
   "equation_refs": ["eq-4-11"],
   "figure_refs": [],

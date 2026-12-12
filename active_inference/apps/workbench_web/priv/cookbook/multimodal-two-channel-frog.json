@@ -14,7 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "Observation combines goal_cue + tile + wall_hit channels into one obs index; posterior concentrates faster than any single channel alone."
+    "expected_outcome": "The agent's observation index carries the wall signature, a goal-here flag and the wall-hit bit. goal_cue direction and tile start/empty are collapsed by the adapter, and the three interior tiles look identical, so this fixture shows perceptual aliasing as much as fusion."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=multimodal-two-channel-frog",
@@ -29,7 +29,7 @@
   },
   "audiences": {
     "kid": "You see and hear at the same time. Both senses help you decide what's in front of you, faster than either alone.",
-    "real": "In the frog_pond world the bundle fuses three channels into one obs index via ObsAdapter. The joint posterior is tighter than any single-channel slice.",
+    "real": "In the frog_pond world the adapter fuses wall signature, goal-here and wall-hit into one obs index. The goal-cue bearing (always east off the goal) and the start/empty tile identity are discarded, so the three interior tiles cannot be told apart.",
     "equation": "P(o_1:K | s) factorises over channels; log posterior adds log-likelihoods across channels. Multi-modal is multiplicative.",
     "derivation": "Under conditional independence of channels given state, log posterior = log prior + sum_k log P(o_k | s). This is the factor-graph message-passing (Bishop 2006, Ch 8)."
   },

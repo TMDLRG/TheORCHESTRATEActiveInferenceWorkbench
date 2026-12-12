@@ -334,3 +334,22 @@ def test_superseded_request_in_drain_does_not_cut_the_new_playback():
     assert [e["type"] for e in b_events] == ["complete"]
     assert "stop" not in calls_after_b  # A must not stop the player after B finished/started
 
+
+
+# ------------------------------------------------------------------ #182
+
+
+def test_piper_voice_name_cannot_escape_the_models_dir(tmp_path):
+    from claude_voice_connector.config import ConnectorConfig
+    from claude_voice_connector.piper_tts import PiperTTS
+
+    models = tmp_path / "models"
+    models.mkdir()
+    (tmp_path / "evil.onnx").write_bytes(b"x")
+    (models / "en_US-amy-medium.onnx").write_bytes(b"x")
+    tts = PiperTTS(ConnectorConfig(), models_dir=models)
+
+    assert tts._get_model_path("en_US-amy-medium") == (models / "en_US-amy-medium.onnx").resolve()
+    for bad in ["../evil", "..\\evil", "/etc/passwd", "C:\\x\\evil", "a/b", "", "x" * 200, "..", None, 5]:
+        with pytest.raises(ValueError):
+            tts._get_model_path(bad)

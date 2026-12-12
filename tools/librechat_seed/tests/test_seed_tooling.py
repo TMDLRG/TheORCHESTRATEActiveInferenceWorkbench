@@ -379,6 +379,10 @@ class FakeLibreChat:
         self.prompts: dict[str, list[dict]] = {}
         self.posts = 0
 
+    def _p(self, text):
+        self.next_id = getattr(self, "next_id", 0) + 1
+        return {"_id": f"p{self.next_id}", "prompt": text}
+
     def __call__(self, method, path, **kw):
         import re
 
@@ -392,12 +396,17 @@ class FakeLibreChat:
             g = dict(kw["json"]["group"])
             g["_id"] = f"g{len(self.groups) + 1}"
             self.groups[g["_id"]] = g
-            self.prompts[g["_id"]] = [{"prompt": kw["json"]["prompt"]["prompt"]}]
+            self.prompts[g["_id"]] = [self._p(kw["json"]["prompt"]["prompt"])]
             return Resp(200, {"group": g})
         m = re.match(r"/api/prompts/groups/(\w+)/prompts", path)
         if method == "POST" and m:
             self.posts += 1
-            self.prompts[m.group(1)].append({"prompt": kw["json"]["prompt"]["prompt"]})
+            self.prompts[m.group(1)].append(self._p(kw["json"]["prompt"]["prompt"]))
+            return Resp(200, {})
+        m = re.match(r"/api/prompts/(\w+)$", path)
+        if method == "DELETE" and m:
+            gid = kw["params"]["groupId"]
+            self.prompts[gid] = [p for p in self.prompts[gid] if p["_id"] != m.group(1)]
             return Resp(200, {})
         if method == "PUT" and path.startswith("/api/permissions/promptGroup/"):
             return Resp(200, {})
@@ -421,3 +430,49 @@ def test_prompts_seeding_is_idempotent_and_publishes_every_command(monkeypatch, 
     assert prompts.main() == 0
     assert fake.posts == first, "rerun must create nothing"
     assert set(json.loads((tmp_path / "managed.json").read_text())) == {"G", "G / b"}
+
+
+def test_edited_prompt_replaces_the_old_text_instead_of_appending(monkeypatch, tmp_path):
+    fake = FakeLibreChat()
+    cat = tmp_path / "p.yaml"
+    monkeypatch.setattr(prompts, "PROMPTS_YAML", cat)
+    monkeypatch.setattr(prompts, "MANAGED_STATE", tmp_path / "managed.json")
+    monkeypatch.setattr(prompts, "lc_curl", fake)
+    monkeypatch.setattr(prompts, "load_admin", lambda: type("A", (), {"token": "t", "email": "e"})())
+
+    cat.write_text(yaml.safe_dump({"groups": [{"name": "G", "prompts": [{"prompt": "OLD TEXT"}, {"prompt": "keep"}]}]}))
+    assert prompts.main() == 0
+    cat.write_text(yaml.safe_dump({"groups": [{"name": "G", "prompts": [{"prompt": "NEW TEXT"}, {"prompt": "keep"}]}]}))
+    assert prompts.main() == 0
+    texts = sorted(p["prompt"] for ps in fake.prompts.values() for p in ps)
+    assert texts == ["NEW TEXT", "keep"]  # was ["NEW TEXT", "OLD TEXT", "keep"]
+
+
+def test_stale_prompt_ids_never_empties_a_group():
+    items = [{"_id": "1", "prompt": "a"}, {"_id": "2", "prompt": "b"}]
+    assert prompts.stale_prompt_ids(items, ["a"]) == ["2"]
+    assert prompts.stale_prompt_ids(items, ["zzz"]) == []
+
+
+def test_agents_removed_from_the_catalogue_are_pruned():
+    import agents
+
+    assert agents.stale_agents({"a": "1", "b": "2"}, {"a": "1"}) == [("b", "2")]
+    assert agents.stale_agents({}, {"a": "1"}) == []
+
+
+def test_admin_state_dir_is_private(tmp_path, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("POSIX permission bits")
+    d = tmp_path / "state"
+    monkeypatch.setattr(common, "STATE_DIR", d)
+    monkeypatch.setattr(common, "STATE_FILE", d / "admin.json")
+    common._write_state(common.AdminState("e", "p", "t", "u"))
+    assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
+
+
+def test_runbook_agent_count_matches_the_generated_catalogue():
+    root = Path(common.__file__).resolve().parent
+    n = len(yaml.safe_load((root / "agents.generated.yaml").read_text(encoding="utf-8"))["agents"])
+    runbook = (root.parent.parent / "scripts" / "RELEASE_RUNBOOK.md").read_text(encoding="utf-8")
+    assert f"| Agents | {n} " in runbook
