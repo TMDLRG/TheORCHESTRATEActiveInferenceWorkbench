@@ -96,7 +96,7 @@ defmodule WorkbenchWeb.Regressions.TransportHardeningTest do
       for needle <- [
             "phoenix.min.js",
             "phoenix_live_view.min.js",
-            "litegraph.min.js",
+            "litegraph.core.min.js",
             "litegraph.css"
           ] do
         [tag] = Regex.run(~r/<(?:script|link)[^>]*#{Regex.escape(needle)}[^>]*>/s, html)

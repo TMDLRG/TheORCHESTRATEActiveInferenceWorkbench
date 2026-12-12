@@ -138,7 +138,7 @@ defmodule WorkbenchWeb.Qwen.Client do
       {:ok, {{_, 200, _}, _h, resp}} ->
         with {:ok, decoded} <- Jason.decode(resp),
              %{"choices" => [first | _]} <- decoded,
-             %{"message" => %{"content" => content}} <- first do
+             %{"message" => %{"content" => content}} when is_binary(content) <- first do
           dt = System.monotonic_time(:millisecond) - t0
           {:ok, %{reply: content, latency_ms: dt, port: port}}
         else
@@ -146,7 +146,8 @@ defmodule WorkbenchWeb.Qwen.Client do
         end
 
       {:ok, {{_, status, _}, _h, resp}} ->
-        {:error, {:upstream, status, String.slice(resp, 0, 500)}}
+        # The body may be anything, also invalid UTF-8 that JSON cannot carry.
+        {:error, {:upstream, status, resp |> String.replace_invalid() |> String.slice(0, 500)}}
 
       {:error, _err} ->
         {:error, :unreachable}

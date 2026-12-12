@@ -10,8 +10,8 @@ defmodule WorkbenchWeb.Plugs.SecurityHeaders do
   served over HTTPS (`:public_origin` is `https://...`) --
   `Strict-Transport-Security`.
 
-  A full `script-src` policy needs the inline scripts in the root layout moved
-  to nonces first; that is tracked in the issue, not done here.
+  The app's own pages replace that CSP with a stricter one that also limits
+  scripts; see `WorkbenchWeb.Plugs.PageCsp`.
   """
   import Plug.Conn
 

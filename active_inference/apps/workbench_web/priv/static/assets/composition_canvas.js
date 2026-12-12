@@ -12,6 +12,14 @@
 //   5. re-renders when the server replaces data-topology (server
 //      validation produced a corrected topology).
 
+// Palette cards say what they are in data attributes.
+document.addEventListener("dragstart", (e) => {
+  const card = e.target.closest && e.target.closest("[data-node-type], [data-archetype-id]");
+  if (!card) return;
+  if (card.dataset.nodeType) e.dataTransfer.setData("application/x-node-type", card.dataset.nodeType);
+  if (card.dataset.archetypeId) e.dataTransfer.setData("application/x-archetype-id", card.dataset.archetypeId);
+});
+
 window.CompositionCanvas = {
   mounted() {
     this.graph = new LiteGraph.LGraph();

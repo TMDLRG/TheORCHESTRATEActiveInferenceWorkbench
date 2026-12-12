@@ -81,6 +81,31 @@ defmodule WorkbenchWeb.SpecCompilerTest do
     end
   end
 
+  describe "hmm archetype (perception-only branch, #75)" do
+    test "compiles to horizon 1 with no planner and no extra actions" do
+      spec =
+        Spec.new(%{
+          id: "spec-hmm-compile",
+          archetype_id: "hmm",
+          family_id: "Hidden Markov Model (HMM)",
+          primary_equation_ids: [],
+          bundle_params: %{},
+          blanket: %{},
+          topology: WorldModels.Archetypes.seed_topology(WorldModels.Archetypes.fetch("hmm"))
+        })
+
+      assert {:ok, bundle, agent_opts} =
+               SpecCompiler.compile(spec, Worlds.tiny_open_goal(),
+                 blanket: Blanket.maze_default()
+               )
+
+      assert bundle.hmm? == true
+      assert bundle.horizon == 1
+      assert Keyword.fetch!(agent_opts, :planner) == :none
+      assert Keyword.fetch!(agent_opts, :extra_actions) == []
+    end
+  end
+
   describe "topology-driven overrides" do
     test "sophisticated_planner node in topology picks the sophisticated planner" do
       {:ok, spec} = AgentRegistry.fetch_spec("example-l3-sophisticated-planner")

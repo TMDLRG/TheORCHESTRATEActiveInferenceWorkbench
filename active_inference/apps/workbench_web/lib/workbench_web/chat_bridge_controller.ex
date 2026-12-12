@@ -189,7 +189,7 @@ defmodule WorkbenchWeb.ChatBridgeController do
       </div>
     </div>
 
-    <script>
+    <script nonce="#{conn.assigns[:csp_nonce]}">
       const starter = document.getElementById('starter');
       const status = document.getElementById('status');
       document.getElementById('copy-only').addEventListener('click', async () => {

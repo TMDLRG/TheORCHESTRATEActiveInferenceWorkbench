@@ -359,6 +359,7 @@
       const el = this.el;
       if (p.page_type !== undefined) el.dataset.pageType = p.page_type || "unknown";
       if (p.page_key !== undefined) el.dataset.pageKey = p.page_key || "";
+      if (p.session_id !== undefined) el.dataset.sessionId = p.session_id || "";
       if (p.page_title !== undefined) el.dataset.pageTitle = p.page_title || "";
       if (p.route !== undefined) el.dataset.route = p.route || "";
       if (p.path !== undefined) el.dataset.path = p.path || "real";
@@ -463,6 +464,7 @@
         page_title: this.el.dataset.pageTitle || document.title,
         path: cookiePath || this.el.dataset.path || "real",
         seed: this.el.dataset.seed || "",
+        session_id: this.el.dataset.sessionId || null,
       };
       try {
         const res = await fetch("/api/uber-help", {
@@ -483,6 +485,42 @@
       }
     },
   };
+
+  // -------- Suite-wide cookie bridge: the path chosen on the hub also applies to
+  // /learninglabs/*.html, without a second picker. --------
+  window.addEventListener("phx:suite_set_cookie", function (e) {
+    if (!e || !e.detail || !e.detail.name) return;
+    document.cookie = e.detail.name + "=" + String(e.detail.value || "") +
+      "; path=/; max-age=" + 60 * 60 * 24 * 365 + "; samesite=lax";
+  });
+
+  // Media events do not bubble, so these listen in the capture phase. (Inline
+  // handlers are blocked by the page's script policy.)
+  // A playlist: when one part ends, load and play the next (#35).
+  document.addEventListener("ended", function (e) {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.playlist) return;
+    const parts = JSON.parse(el.dataset.playlist);
+    const next = (+el.dataset.part || 0) + 1;
+    if (next >= parts.length) return;
+    el.dataset.part = next;
+    el.src = parts[next];
+    el.play();
+    const track = el.querySelector("track");
+    const captions = JSON.parse(el.dataset.captions || "[]")[next];
+    if (track && captions) track.src = captions;
+    if (track) track.track.mode = captions ? "showing" : "disabled";
+    const label = document.getElementById("part-label-" + el.id);
+    if (label) label.textContent = "Part " + (next + 1) + " of " + parts.length;
+  }, true);
+
+  // A figure that is not there shows its placeholder.
+  document.addEventListener("error", function (e) {
+    const el = e.target;
+    if (!el.matches || !el.matches("img[data-fallback]")) return;
+    el.style.display = "none";
+    el.nextElementSibling.style.display = "block";
+  }, true);
 
   // -------- Math: typeset the element's LaTeX with KaTeX. The source text stays
   // when KaTeX is unavailable (offline) or cannot parse it. --------

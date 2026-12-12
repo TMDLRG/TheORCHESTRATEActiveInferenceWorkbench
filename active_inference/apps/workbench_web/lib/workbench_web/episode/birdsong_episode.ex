@@ -197,9 +197,20 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
        steps: state.steps,
        max_steps: state.max_steps,
        terminal?: BirdsongCallResponse.terminal?(state.world_pid),
-       agent: %{agent_id: state.agent_id}
+       agent: %{
+         agent_id: state.agent_id,
+         last_action: state.agent.state.last_action,
+         policy_posterior: state.agent.state.policy_posterior,
+         best_policy_actions: best_policy(state),
+         last_f: state.agent.state.last_f,
+         last_g: state.agent.state.last_g
+       }
      }, state}
   end
+
+  # For `WorkbenchWeb.ActiveRuns`: a lab episode ends with its page, so there is
+  # no run to return to and nothing for the "Running" chip.
+  def handle_call(:brief, _from, state), do: {:reply, nil, state}
 
   def handle_call(:reset, _from, state) do
     :ok = BirdsongCallResponse.reset(state.world_pid)
@@ -230,6 +241,12 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
 
   defp maybe_data_url(nil), do: nil
   defp maybe_data_url(wav), do: "data:audio/wav;base64," <> Base.encode64(wav)
+
+  defp best_policy(%{agent: %{state: %{last_policy_best_idx: i}}, bundle: bundle})
+       when is_integer(i),
+       do: Enum.at(bundle.policies, i)
+
+  defp best_policy(_), do: nil
 
   defp summary(state) do
     world = BirdsongCallResponse.peek(state.world_pid)

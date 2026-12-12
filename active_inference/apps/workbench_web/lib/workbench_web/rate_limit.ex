@@ -1,7 +1,11 @@
 defmodule WorkbenchWeb.RateLimit do
   @moduledoc """
-  Per-owner rate limit plus a global concurrency cap for the endpoints that
-  call the local model / TTS server (issues #93, #163).
+  Rate and concurrency limits for the endpoints that call the local model / TTS
+  server (issues #93, #163, #230).
+
+  An owner id is free: any visit without a cookie gets a new one. So next to the
+  per-owner limit there is one per client address, and one client can never hold
+  every slot.
 
   `acquire/3` returns `{:ok, ref}` when the caller may proceed (the slot is
   freed by `release/1`, or automatically if the caller process dies) and
@@ -18,8 +22,15 @@ defmodule WorkbenchWeb.RateLimit do
   @doc """
   Try to take a slot in `bucket` for `owner`.
 
-  Options: `:per_minute` (requests per owner per minute) and `:max_concurrent`
-  (in-flight requests across all owners). Fails closed with `{:error,
+  Options:
+
+    * `:per_minute` -- requests per owner per minute;
+    * `:max_concurrent` -- in-flight requests across all callers;
+    * `:client` -- the caller's `WorkbenchWeb.ClientIp.key/1`, with
+      `:client_per_minute` (default 4 x `:per_minute`) and `:client_concurrent`
+      (default one less than `:max_concurrent`, at least 1).
+
+  Fails closed with `{:error,
   {:busy, 1}}` if the limiter is not running.
   """
   @spec acquire(atom(), String.t(), keyword()) ::
@@ -35,36 +46,56 @@ defmodule WorkbenchWeb.RateLimit do
   def release(ref), do: GenServer.cast(__MODULE__, {:release, ref})
 
   @impl true
-  def init(_opts), do: {:ok, %{hits: %{}, inflight: %{}}}
+  def init(_opts) do
+    :timer.send_interval(@window_ms, :prune)
+    {:ok, %{hits: %{}, inflight: %{}}}
+  end
 
   @impl true
   def handle_call({:acquire, bucket, owner, pid, opts}, _from, state) do
     now = System.monotonic_time(:millisecond)
     per_minute = Keyword.get(opts, :per_minute, 10)
     max_concurrent = Keyword.get(opts, :max_concurrent, 2)
+    client = Keyword.get(opts, :client)
 
-    key = {bucket, owner}
-    recent = state.hits |> Map.get(key, []) |> Enum.filter(&(&1 > now - @window_ms))
-    running = Enum.count(state.inflight, fn {_ref, {b, _mon}} -> b == bucket end)
+    # {key in `hits`, limit}; the client's comes second.
+    limits =
+      [{{bucket, :owner, owner}, per_minute}] ++
+        if client,
+          do: [
+            {{bucket, :client, client}, Keyword.get(opts, :client_per_minute, 4 * per_minute)}
+          ],
+          else: []
+
+    running = for {_ref, {^bucket, c, _mon}} <- state.inflight, do: c
+    client_max = Keyword.get(opts, :client_concurrent, max(max_concurrent - 1, 1))
+
+    over =
+      Enum.find_value(limits, fn {key, limit} ->
+        recent = recent(state, key, now)
+        if length(recent) >= limit, do: List.last(recent)
+      end)
 
     cond do
-      length(recent) >= per_minute ->
-        retry = max(div(List.last(recent) + @window_ms - now, 1000), 1)
-        {:reply, {:error, {:rate_limited, retry}}, put_in(state.hits[key], recent)}
+      over ->
+        retry = max(div(over + @window_ms - now, 1000), 1)
+        {:reply, {:error, {:rate_limited, retry}}, state}
 
-      running >= max_concurrent ->
-        {:reply, {:error, {:busy, 2}}, put_in(state.hits[key], recent)}
+      length(running) >= max_concurrent or
+          (client != nil and Enum.count(running, &(&1 == client)) >= client_max) ->
+        {:reply, {:error, {:busy, 2}}, state}
 
       true ->
         mon = Process.monitor(pid)
         ref = make_ref()
 
-        state =
-          state
-          |> put_in([:hits, key], [now | recent])
-          |> put_in([:inflight, ref], {bucket, mon})
+        hits =
+          Enum.reduce(limits, state.hits, fn {key, _}, hits ->
+            Map.put(hits, key, [now | recent(state, key, now)])
+          end)
 
-        {:reply, {:ok, ref}, prune(state, now)}
+        {:reply, {:ok, ref},
+         %{state | hits: hits, inflight: Map.put(state.inflight, ref, {bucket, client, mon})}}
     end
   end
 
@@ -73,17 +104,32 @@ defmodule WorkbenchWeb.RateLimit do
 
   @impl true
   def handle_info({:DOWN, mon, :process, _pid, _reason}, state) do
-    case Enum.find(state.inflight, fn {_ref, {_b, m}} -> m == mon end) do
+    case Enum.find(state.inflight, fn {_ref, {_b, _c, m}} -> m == mon end) do
       {ref, _} -> {:noreply, drop(state, ref)}
       nil -> {:noreply, state}
     end
   end
 
+  # Keep the hit table from growing without bound.
+  def handle_info(:prune, state) do
+    now = System.monotonic_time(:millisecond)
+
+    hits =
+      for {key, _} <- state.hits, fresh = recent(state, key, now), fresh != [], into: %{} do
+        {key, fresh}
+      end
+
+    {:noreply, %{state | hits: hits}}
+  end
+
   def handle_info(_msg, state), do: {:noreply, state}
+
+  defp recent(state, key, now),
+    do: state.hits |> Map.get(key, []) |> Enum.filter(&(&1 > now - @window_ms))
 
   defp drop(state, ref) do
     case Map.pop(state.inflight, ref) do
-      {{_b, mon}, rest} ->
+      {{_b, _c, mon}, rest} ->
         Process.demonitor(mon, [:flush])
         %{state | inflight: rest}
 
@@ -91,19 +137,4 @@ defmodule WorkbenchWeb.RateLimit do
         state
     end
   end
-
-  # Keep the hit table from growing without bound.
-  defp prune(%{hits: hits} = state, now) when map_size(hits) > 5_000 do
-    kept =
-      for {k, ts} <- hits,
-          fresh = Enum.filter(ts, &(&1 > now - @window_ms)),
-          fresh != [],
-          into: %{} do
-        {k, fresh}
-      end
-
-    %{state | hits: kept}
-  end
-
-  defp prune(state, _now), do: state
 end
