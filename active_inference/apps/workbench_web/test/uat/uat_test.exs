@@ -9,10 +9,9 @@ defmodule WorkbenchWeb.UATTest do
   scrub, and full-loop provenance.
 
   Every UAT uses live infrastructure (Mnesia EventLog, Bus, AgentRegistry).
-  Which tests drive a real supervised `Jido.AgentServer` via
-  `AgentPlane.Runtime` (UAT-2, and UAT-6's live-directory leg) and which drive
-  an `Episode` in `:pure` mode (UAT-3..5: pure math, no AgentServer) is stated
-  in each test -- do not read "real Jido agent" into the pure-mode ones.
+  UAT-2 starts a real supervised `Jido.AgentServer` via `AgentPlane.Runtime`;
+  UAT-3..6 drive an `Episode` in `mode: :supervised`, i.e. a real AgentServer
+  too (issue #178) -- not the pure-math path.
   """
 
   use WorldModels.MnesiaCase, async: false
@@ -167,8 +166,6 @@ defmodule WorkbenchWeb.UATTest do
       agent_id = "agent-uat3"
 
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
-
       pid = start_episode(spec_id, agent_id)
 
       {:ok, _entry} = Episode.step(pid)
@@ -201,8 +198,6 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat4"
       agent_id = "agent-uat4"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
-
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
       :ok = Episode.stop(pid)
@@ -242,8 +237,6 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat5"
       agent_id = "agent-uat5"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
-
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
       :ok = Episode.stop(pid)
@@ -277,22 +270,21 @@ defmodule WorkbenchWeb.UATTest do
       agent_id = "agent-uat6"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
 
-      # A REAL supervised Jido.AgentServer, attached to the live directory by
-      # `Runtime.start_agent/1` under its own pid -- not `attach_live/2`, which
-      # would store the test process and make the backward trace read back a
-      # mapping this test wrote (issue #178). The Episode below runs in `:pure`
-      # mode and only produces the provenance-carrying events for this agent id.
-      {:ok, ^agent_id, live_pid} =
-        Runtime.start_agent(%{
-          agent_id: agent_id,
-          bundle: tiny_bundle_for(spec_id),
-          blanket: Blanket.maze_default(),
-          goal_idx: 5,
-          spec_id: spec_id
-        })
-
+      # `mode: :supervised` -- the Episode starts a REAL Jido.AgentServer through
+      # `Runtime.start_agent/1`, which registers it in the live directory under
+      # its own pid (issue #178: no `attach_live/2` storing the test process).
       pid = start_episode(spec_id, agent_id)
+      live_pid = Runtime.whereis(agent_id)
+      assert is_pid(live_pid)
       _ = drain(pid)
+
+      # Backward trace: spec_id → live_for_spec → agent_id → the running server.
+      assert agent_id in AgentRegistry.live_for_spec(spec_id)
+      assert {:ok, %{pid: ^live_pid}} = AgentRegistry.fetch_live(agent_id)
+      assert live_pid != self()
+      assert live_pid == Runtime.whereis(agent_id)
+      assert Process.alive?(live_pid)
+
       :ok = Episode.stop(pid)
 
       [event | _] = EventLog.query(agent_id: agent_id, type: "agent.action_emitted")
@@ -318,13 +310,6 @@ defmodule WorkbenchWeb.UATTest do
       assert is_binary(eq.normalized_latex)
       assert is_list(eq.symbols) and eq.symbols != []
 
-      # Backward trace: spec_id → live_for_spec → agent_id → the running server.
-      assert agent_id in AgentRegistry.live_for_spec(spec_id)
-      assert {:ok, %{pid: ^live_pid}} = AgentRegistry.fetch_live(agent_id)
-      assert live_pid != self()
-      assert live_pid == Runtime.whereis(agent_id)
-      assert Process.alive?(live_pid)
-
       # And from the Glass Signal page the full chain is visible.
       {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{event.id}")
       assert signal_html =~ spec_id
@@ -332,7 +317,7 @@ defmodule WorkbenchWeb.UATTest do
       assert signal_html =~ "eq_4_14_policy_posterior"
       assert signal_html =~ "POMDP"
 
-      :ok = Runtime.stop_agent(agent_id)
+      _ = Runtime.stop_agent(agent_id)
     end
   end
 
@@ -408,7 +393,7 @@ defmodule WorkbenchWeb.UATTest do
         agent_id: agent_id,
         max_steps: 8,
         goal_idx: goal_idx,
-        mode: :pure
+        mode: :supervised
       )
 
     pid

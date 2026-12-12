@@ -87,6 +87,7 @@ defmodule WorkbenchWeb.StudioController do
              },
              source: :cookbook,
              recipe_slug: slug,
+             world_id: world_id,
              name: "cookbook: #{slug}"
            ),
          :ok <- WorkbenchWeb.RunOwners.claim_agent(agent_id, conn.assigns[:owner_id]),

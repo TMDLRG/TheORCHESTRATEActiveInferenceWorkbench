@@ -40,7 +40,7 @@
   "session_refs": ["continuous-time/s1"],
   "labs": ["forge"],
   "orchestrate": {
-    "objective": "Run the generalized filter against a 1 Hz sinusoid and verify tracking.",
+    "objective": "Run the generalized filter against a sin(t) sinusoid (1 rad/s) and verify tracking.",
     "role": "Continuous-time tutor.",
     "context": "sinusoid_tracker fixture; 400 steps at dt=0.05s; pi_s=20, pi_f=1."
   },

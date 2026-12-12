@@ -152,37 +152,71 @@ defmodule WorkbenchWeb.RunOwners do
 
   defp drop(_key), do: :ok
 
+  # The cache may not hold everything: after a restart the durable table can
+  # still be loading (issue #220), so the owner index is always consulted too.
   defp ids_for(kind, owner_id) when is_binary(owner_id) do
+    Enum.uniq(cached_ids(kind, owner_id) ++ durable_ids(kind, owner_id))
+  end
+
+  defp ids_for(_kind, _owner_id), do: []
+
+  defp cached_ids(kind, owner_id) do
     :ets.select(@table, [{{{kind, :"$1"}, owner_id, :_}, [], [:"$1"]}])
   rescue
     ArgumentError -> []
   end
 
-  defp ids_for(_kind, _owner_id), do: []
+  defp durable_ids(kind, owner_id) do
+    for {@mnesia_table, {^kind, id}, _owner, _at} <-
+          :mnesia.dirty_index_read(@mnesia_table, owner_id, :owner_id),
+        do: id
+  catch
+    _, _ -> []
+  end
 
   # -- Mnesia write-through ----------------------------------------------------
 
   defp ensure_mnesia_table do
-    storage = if node() == :nonode@nohost, do: :ram_copies, else: :disc_copies
-
     case :mnesia.create_table(@mnesia_table, [
            {:attributes, [:key, :owner_id, :at]},
-           {storage, [node()]},
+           {storage(), [node()]},
            {:type, :set},
            {:index, [:owner_id]}
          ]) do
       {:atomic, :ok} ->
-        _ = :mnesia.wait_for_tables([@mnesia_table], 5_000)
-        :ok
+        loaded()
 
       {:aborted, {:already_exists, @mnesia_table}} ->
-        :ok
+        loaded()
 
       {:aborted, _} ->
         :error
     end
   catch
     _, _ -> :error
+  end
+
+  defp loaded do
+    with :ok <- :mnesia.wait_for_tables([@mnesia_table], 5_000) do
+      # A table created RAM-only by an earlier version becomes durable.
+      if storage() == :disc_copies and
+           :mnesia.table_info(@mnesia_table, :storage_type) == :ram_copies,
+         do: :mnesia.change_table_copy_type(@mnesia_table, node(), :disc_copies)
+
+      :ok
+    else
+      _ -> :error
+    end
+  end
+
+  # Durable whenever the Mnesia schema is, also on an unnamed node (`mix
+  # phx.server` runs as `nonode@nohost`). Claims used to be RAM-only there, so a
+  # restart orphaned every agent of every browser (issue #92).
+  defp storage do
+    case :mnesia.table_info(:schema, :storage_type) do
+      :disc_copies -> :disc_copies
+      _ -> :ram_copies
+    end
   end
 
   defp mnesia_write({kind, id}, owner_id, at) do
@@ -226,13 +260,19 @@ defmodule WorkbenchWeb.RunOwners do
     :ets.new(@table, [:named_table, :public, read_concurrency: true])
     WorkbenchWeb.PathPrefs.init_table()
 
-    # Warm the cache from the durable copy (a restart must not lock owners out).
-    if ensure_mnesia_table() == :ok do
-      for {key, owner, at} <- mnesia_all(), do: :ets.insert(@table, {key, owner, at})
-    end
-
     Process.send_after(self(), :sweep, @sweep_ms)
-    {:ok, %{}}
+    {:ok, %{}, {:continue, :warm}}
+  end
+
+  # Warm the cache from the durable copy (a restart must not lock owners out).
+  # A large table can take a while to load; keep trying without blocking boot.
+  @impl true
+  def handle_continue(:warm, state) do
+    if ensure_mnesia_table() == :ok,
+      do: for({key, owner, at} <- mnesia_all(), do: :ets.insert_new(@table, {key, owner, at})),
+      else: Process.send_after(self(), :warm, 5_000)
+
+    {:noreply, state}
   end
 
   @impl true
@@ -242,6 +282,7 @@ defmodule WorkbenchWeb.RunOwners do
     {:noreply, state}
   end
 
+  def handle_info(:warm, state), do: handle_continue(:warm, state)
   def handle_info(_other, state), do: {:noreply, state}
 
   @doc """

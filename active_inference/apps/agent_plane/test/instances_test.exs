@@ -154,17 +154,29 @@ defmodule AgentPlane.InstancesTest do
       assert {:ok, %Instance{state: :stopped, pid: nil}} = Instances.get("o1")
     end
 
-    test "leaves rows with live pids alone" do
-      parent = self()
-      live_pid = spawn_link(fn -> receive do: ({:stop, ^parent} -> :ok) end)
+    test "leaves the row of a running agent alone" do
+      blanket = SharedContracts.Blanket.maze_default()
 
+      bundle =
+        AgentPlane.BundleBuilder.for_maze(
+          width: 3,
+          height: 3,
+          start_idx: 0,
+          goal_idx: 8,
+          blanket: blanket,
+          horizon: 1,
+          policy_depth: 1
+        )
+
+      {:ok, "o2", live_pid} =
+        AgentPlane.Runtime.start_agent(%{agent_id: "o2", bundle: bundle, blanket: blanket})
+
+      on_exit(fn -> AgentPlane.Runtime.stop_agent("o2") end)
       {:ok, _} = Instances.create(agent_id: "o2", spec_id: "s", state: :live, pid: live_pid)
 
       {:ok, reconciled} = Instances.reconcile_orphans()
       refute "o2" in reconciled
       assert {:ok, %Instance{state: :live}} = Instances.get("o2")
-
-      send(live_pid, {:stop, parent})
     end
   end
 end
