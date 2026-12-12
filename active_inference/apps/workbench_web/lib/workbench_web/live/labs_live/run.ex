@@ -62,7 +62,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
           end
 
         is_binary(params["world_id"]) ->
-          String.to_existing_atom(params["world_id"])
+          case Enum.find(mazes, &(Atom.to_string(&1.id) == params["world_id"])) do
+            nil -> (List.first(mazes) || %{id: nil}).id
+            world -> world.id
+          end
 
         true ->
           (List.first(mazes) || %{id: nil}).id
@@ -112,10 +115,12 @@ defmodule WorkbenchWeb.LabsLive.Run do
     {:noreply, socket |> assign(selected_spec_id: id) |> refresh_preview()}
   end
 
-  def handle_event("select_world", %{"world_id" => id}, socket) do
-    world_id = String.to_existing_atom(id)
-
-    {:noreply, socket |> assign(selected_world_id: world_id) |> refresh_preview()}
+  def handle_event("select_world", %{"world_id" => id}, socket) when is_binary(id) do
+    # Issue #97: resolve against the catalogue by string, never by atom.
+    case Enum.find(Worlds.all(), &(Atom.to_string(&1.id) == id)) do
+      nil -> {:noreply, socket}
+      world -> {:noreply, socket |> assign(selected_world_id: world.id) |> refresh_preview()}
+    end
   end
 
   def handle_event("create_episode", _params, socket) do
