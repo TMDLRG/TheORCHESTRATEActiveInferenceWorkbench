@@ -7,6 +7,8 @@ defmodule WorldModels.EventLog.Setup do
   after `WorldModels.MnesiaCase` provides an isolated dir.
   """
 
+  require Logger
+
   @table :world_models_events
   # Record layout: {table, key, agent_id, type, spec_id, world_run_id, event}
   # Primary key = {ts_usec, id} (ordered_set for monotonic scan).
@@ -127,14 +129,63 @@ defmodule WorldModels.EventLog.Setup do
       index: [:state, :spec_id]
     )
 
-    :ok =
-      :mnesia.wait_for_tables(
-        [@table, @specs_table, @live_agents_table, @instances_table],
-        5_000
-      )
-
-    :ok
+    wait_for_tables!([@table, @specs_table, @live_agents_table, @instances_table])
   end
+
+  @doc """
+  Wait for Mnesia tables to finish loading (issue #72).
+
+  A large disc table can take far longer than a fixed 5 s to load cold (a
+  650k-row event log needs ~20 s), and a bare `MatchError` on the timeout made
+  the whole application boot-loop. This waits in `:timeout_ms` slices and keeps
+  retrying (logging each slice) until `:max_wait_ms` is exhausted, then raises a
+  descriptive error.
+
+  Options (all optional):
+
+    * `:timeout_ms` - slice length; app env `:world_models, :table_load_timeout_ms`
+      (default 30_000)
+    * `:max_wait_ms` - total budget; app env `:world_models, :table_load_max_wait_ms`
+      (default 600_000)
+    * `:waiter` - `(tables, timeout -> :ok | {:timeout, tables} | {:error, term})`,
+      defaults to `:mnesia.wait_for_tables/2` (injectable for tests)
+  """
+  @spec wait_for_tables!([atom()], keyword()) :: :ok
+  def wait_for_tables!(tables, opts \\ []) when is_list(tables) do
+    timeout = Keyword.get_lazy(opts, :timeout_ms, fn -> env(:table_load_timeout_ms, 30_000) end)
+
+    max_wait =
+      Keyword.get_lazy(opts, :max_wait_ms, fn -> env(:table_load_max_wait_ms, 600_000) end)
+
+    waiter = Keyword.get(opts, :waiter, &:mnesia.wait_for_tables/2)
+    do_wait(tables, timeout, max_wait, waiter, 0)
+  end
+
+  defp do_wait(tables, timeout, max_wait, waiter, waited) do
+    case waiter.(tables, timeout) do
+      :ok ->
+        :ok
+
+      {:timeout, pending} ->
+        waited = waited + timeout
+
+        if waited >= max_wait do
+          raise "Mnesia tables #{inspect(pending)} did not load within #{waited} ms " <>
+                  "(raise :world_models, :table_load_max_wait_ms for very large tables)"
+        else
+          Logger.warning(
+            "Mnesia tables #{inspect(pending)} still loading after #{waited} ms; waiting"
+          )
+
+          do_wait(tables, timeout, max_wait, waiter, waited)
+        end
+
+      {:error, reason} ->
+        raise "Mnesia wait_for_tables failed for #{inspect(tables)}: #{inspect(reason)}"
+    end
+  end
+
+  defp env(key, default), do: Application.get_env(:world_models, key, default)
 
   defp create_table!(name, opts) do
     case :mnesia.create_table(name, opts) do
