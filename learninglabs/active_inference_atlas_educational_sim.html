@@ -1088,6 +1088,10 @@ This keeps the per-level editor and the NA slider both meaningful.`;
     // so the default preset doesn't spuriously claim credit on load.
     if(target != null && C.F < target && hasInteracted){
       $('mission').innerHTML = `<div class="small">${presets[currentPreset].mission}<br><span class="pill">F target cleared</span>${best.posterior>0.55?' <span class="pill">Policy target cleared</span>':''}</div>`;
+    } else if(target != null){
+      // Cleared state is derived from the current F every render, so it
+      // leaves again when F rises above the target.
+      setMission(presets[currentPreset].mission, target);
     }
   }
 
