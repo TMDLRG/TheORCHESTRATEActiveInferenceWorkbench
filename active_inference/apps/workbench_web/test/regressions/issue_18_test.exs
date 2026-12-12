@@ -27,8 +27,15 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
     spec
   end
 
-  defp with_node(spec, node) do
-    %{spec | topology: Map.update!(spec.topology, :nodes, &(&1 ++ [node]))}
+  # Only blocks wired into the model count (issue #187), so reconfigure the
+  # spec's own A/B block instead of dropping an orphan one next to it.
+  defp with_node(spec, %{type: type, params: params}) do
+    nodes =
+      Enum.map(spec.topology.nodes, fn n ->
+        if n.type == type, do: %{n | params: params}, else: n
+      end)
+
+    put_in(spec.topology.nodes, nodes)
   end
 
   test "pragmatic_weight 0 gives a uniform C (not one least-preferred goal observation)" do
