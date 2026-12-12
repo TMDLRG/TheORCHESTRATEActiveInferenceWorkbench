@@ -39,7 +39,8 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
           })
         )
 
-      assert conn.status in [200, 502, 503]
+      # Live-only test: an unreachable Qwen (502/503) is a failure here, not a pass (#116).
+      assert conn.status == 200
     end
 
     @tag :qwen_live
@@ -57,7 +58,8 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
           })
         )
 
-      assert conn.status in [200, 502, 503]
+      # Live-only test: an unreachable Qwen (502/503) is a failure here, not a pass (#116).
+      assert conn.status == 200
     end
   end
 end

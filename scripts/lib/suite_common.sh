@@ -12,19 +12,23 @@ red()    { printf "\e[1;31m%s\e[0m\n" "$*"; }
 # whose stream is held open until --max-time fires, and the readiness probe
 # could never match 200).
 up_http() {
-  local url="$1" timeout_s="${2:-3}" code
-  code=$(curl -s --max-time "$timeout_s" -o /dev/null -w "%{http_code}" "$url" 2>/dev/null || true)
+  local url="$1" timeout_s="${2:-3}" token="${3:-}" code
+  local auth=()
+  # A token-gated endpoint (VOICE_API_TOKEN) answers 401 to an anonymous probe;
+  # send the token so a correctly secured server is reported healthy (#227).
+  [[ -n "$token" ]] && auth=(-H "Authorization: Bearer $token")
+  code=$(curl -s --max-time "$timeout_s" "${auth[@]}" -o /dev/null -w "%{http_code}" "$url" 2>/dev/null || true)
   echo "${code:-000}"
 }
 
-# wait_until_up NAME URL MAX_SECONDS [EXPECTED_CODE] [WATCH_PID]
+# wait_until_up NAME URL MAX_SECONDS [EXPECTED_CODE] [WATCH_PID] [BEARER_TOKEN]
 # Fails fast when WATCH_PID (the process we just started) has already exited.
 wait_until_up() {
-  local name="$1" url="$2" max_s="$3" check_code="${4:-200}" watch_pid="${5:-}"
+  local name="$1" url="$2" max_s="$3" check_code="${4:-200}" watch_pid="${5:-}" token="${6:-}"
   local step="${SUITE_POLL_SECONDS:-5}" t=0
   while (( t < max_s )); do
     local code
-    code=$(up_http "$url" "${SUITE_PROBE_TIMEOUT:-3}")
+    code=$(up_http "$url" "${SUITE_PROBE_TIMEOUT:-3}" "$token")
     if [[ "$code" == "$check_code" ]]; then
       green "  ✓ $name ready at $url ($(( t ))s)"
       return 0

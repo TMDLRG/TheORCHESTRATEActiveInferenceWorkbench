@@ -134,9 +134,10 @@ class FakeTTS:
 
 
 class FakePlayer:
-    def __init__(self, fail_start=False):
+    def __init__(self, fail_start=False, drain_gate=None):
         self.calls: list[str] = []
         self.fail_start = fail_start
+        self.drain_gate = drain_gate
 
     def start(self):
         self.calls.append("start")
@@ -149,8 +150,14 @@ class FakePlayer:
     async def write(self, data):
         self.calls.append("write")
 
-    async def drain(self, timeout=30.0):
+    async def drain(self, timeout=30.0, cancelled=None):
         self.calls.append("drain")
+        gate = self.drain_gate  # captured: tests may swap it for later requests
+        if gate is not None:
+            while not gate.is_set():
+                if cancelled is not None and cancelled():
+                    return False
+                await asyncio.sleep(0.01)
         return True
 
 
@@ -280,3 +287,50 @@ def test_pyproject_declares_the_piper_import():
     src = (ROOT / "src" / "claude_voice_connector" / "piper_tts.py").read_text(encoding="utf-8")
     assert "from piper" in src or "import piper" in src
     assert "piper-tts" in names, "piper_tts.py imports piper but pyproject does not declare piper-tts"
+
+
+# ------------------------------------------------------------------ #226
+
+
+def test_stop_during_drain_reports_stopped_and_does_not_stop_the_player():
+    async def scenario():
+        gate = asyncio.Event()  # never set: drain would block until cancelled
+        player = FakePlayer(drain_gate=gate)
+        o = _orch(FakeTTS(), player)
+        t = asyncio.create_task(_collect(o.speak("hello", "v")))
+        for _ in range(100):
+            if "drain" in player.calls:
+                break
+            await asyncio.sleep(0.01)
+        assert "drain" in player.calls
+        await o.stop()
+        events = await asyncio.wait_for(t, 3)
+        return events, player.calls
+
+    events, calls = asyncio.run(scenario())
+    assert [e["type"] for e in events] == ["stopped"]  # was ["complete"]
+    assert calls.count("stop") == 1  # only the explicit o.stop(); the request did not stop again
+
+
+def test_superseded_request_in_drain_does_not_cut_the_new_playback():
+    async def scenario():
+        gate = asyncio.Event()
+        player = FakePlayer(drain_gate=gate)
+        o = _orch(FakeTTS(), player)
+        a = asyncio.create_task(_collect(o.speak("first", "v")))
+        for _ in range(100):
+            if "drain" in player.calls:
+                break
+            await asyncio.sleep(0.01)
+        # B arrives while A drains; B's own drain completes immediately
+        player.drain_gate = None
+        b_events = await _collect(o.speak("second", "v"))
+        player.calls.clear()
+        a_events = await asyncio.wait_for(a, 3)
+        return a_events, b_events, player.calls
+
+    a_events, b_events, calls_after_b = asyncio.run(scenario())
+    assert [e["type"] for e in a_events] == ["stopped"]
+    assert [e["type"] for e in b_events] == ["complete"]
+    assert "stop" not in calls_after_b  # A must not stop the player after B finished/started
+
