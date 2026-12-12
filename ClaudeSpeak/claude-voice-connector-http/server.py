@@ -74,10 +74,10 @@ _tts: Optional[PiperTTS] = None
 
 def require_token(request: Request) -> None:
     """FastAPI dependency: enforce ``VOICE_API_TOKEN`` when one is configured."""
-    if not security.token_valid(security.extract_token(request.headers)):
-        raise HTTPException(
-            status_code=401, detail="unauthorized", headers={"WWW-Authenticate": "Bearer"}
-        )
+    failure = security.auth_failure(security.extract_token(request.headers))
+    if failure is not None:
+        status, message = failure
+        raise HTTPException(status_code=status, detail=message, headers={"WWW-Authenticate": "Bearer"})
 
 
 def tts() -> PiperTTS:

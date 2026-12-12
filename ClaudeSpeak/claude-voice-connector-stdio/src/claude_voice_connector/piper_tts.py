@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import AsyncIterator, Optional
@@ -91,6 +92,7 @@ class PiperTTS:
         """
         self.config = config
         self.models_dir = Path(models_dir) if models_dir else MODELS_DIR
+        self._load_lock = threading.Lock()
         self.default_voice = default_voice
         self._voice_cache: dict = {}
         
@@ -114,6 +116,13 @@ class PiperTTS:
 
     def _load_voice(self, voice: str):
         """Load a PiperVoice model with caching."""
+        if voice in self._voice_cache:
+            return self._voice_cache[voice]
+        with self._load_lock:
+            return self._load_voice_locked(voice)
+
+    def _load_voice_locked(self, voice: str):
+        # Worker threads (HTTP job queue) can ask for the same model at once; load once.
         if voice in self._voice_cache:
             return self._voice_cache[voice]
         
@@ -214,6 +223,23 @@ class PiperTTS:
         except Exception as e:
             logger.error(f"Synthesis error: {e}")
             raise
+
+    def iter_pcm_sync(self, text: str, voice: Optional[str] = None, rate: Optional[str] = None):
+        """Blocking generator of PCM int16 chunks, one per Piper sentence.
+
+        Meant for worker threads (the HTTP job queue): the caller can stop between
+        sentences, which is the finest cancellation granularity Piper offers
+        (#280). The async :meth:`synthesize` is the event-loop-friendly twin."""
+        voice = voice or self.default_voice
+        text = text.strip()
+        if not text:
+            return
+        piper_voice = self._load_voice(voice)
+        from piper.config import SynthesisConfig
+
+        syn_config = SynthesisConfig(length_scale=self._parse_rate(rate))
+        for audio_chunk in piper_voice.synthesize(text, syn_config):
+            yield audio_chunk.audio_int16_bytes
 
     async def synthesize_all(
         self,

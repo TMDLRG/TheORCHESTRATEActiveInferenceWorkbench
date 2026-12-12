@@ -34,6 +34,22 @@ $state = Join-Path $PSScriptRoot ".suite"
 $logs  = Join-Path $state "logs"
 New-Item -ItemType Directory -Force -Path $state, $logs | Out-Null
 
+# Secure by default (#22): the voice service refuses to run without VOICE_API_TOKEN.
+# Keep an exported token; otherwise create a random one once, store it in the
+# (gitignored) state dir readable only by this user, and expose it to docker compose
+# (voice + LibreChat) and to the Phoenix process started below.
+if (-not $env:VOICE_API_TOKEN) {
+  $tokenFile = Join-Path $state "voice.token"
+  if (-not (Test-Path $tokenFile) -or (Get-Item $tokenFile).Length -eq 0) {
+    $bytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $hex = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    Set-Content -Path $tokenFile -Value $hex -NoNewline -Encoding ascii
+    & icacls $tokenFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+  }
+  $env:VOICE_API_TOKEN = (Get-Content $tokenFile -Raw).Trim()
+}
+
 # docker-compose publishes `${PORT}:${PORT}` from librechat/.env — keep HTTP checks in sync when the default param was not overridden.
 $LibrechatHttpPort = $LibrechatPort
 if (-not $PSBoundParameters.ContainsKey('LibrechatPort')) {
@@ -70,12 +86,15 @@ function Write-LogTail([string]$path, [int]$lines = 25) {
   }
 }
 
-function Test-Http($url, [int]$timeout=3) {
+function Test-Http($url, [int]$timeout=3, [string]$token="") {
   # Invoke-WebRequest shows a "Reading web response" progress bar by default; it can linger in the host.
   $prev = $ProgressPreference
   $ProgressPreference = "SilentlyContinue"
   try {
-    $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec $timeout -ErrorAction Stop
+    # A token-gated endpoint (llama-server --api-key, VOICE_API_TOKEN) answers 401 to an anonymous probe (#281).
+    $hdr = @{}
+    if ($token) { $hdr["Authorization"] = "Bearer $token" }
+    $r = Invoke-WebRequest -Uri $url -Headers $hdr -UseBasicParsing -TimeoutSec $timeout -ErrorAction Stop
     return [int]$r.StatusCode
   } catch {
     # With -ErrorAction Stop, 4xx/5xx often throw; connection refused has no response. Preserve status when available.
@@ -96,11 +115,11 @@ function Test-HttpSuccess([string]$url, [int]$timeout=3) {
   return (($c -ge 200 -and $c -lt 300) -or ($c -eq 304))
 }
 
-function Wait-Up($name, $url, [int]$maxSec, [int]$ok=200, [switch]$HttpSuccess) {
+function Wait-Up($name, $url, [int]$maxSec, [int]$ok=200, [switch]$HttpSuccess, [string]$Token="") {
   $t = 0
   $last = 0
   while ($t -lt $maxSec) {
-    $code = Test-Http $url 3
+    $code = Test-Http $url 3 $Token
     $last = $code
     $ready = if ($HttpSuccess) {
       (($code -ge 200 -and $code -lt 300) -or ($code -eq 304))
@@ -122,8 +141,12 @@ function Wait-Up($name, $url, [int]$maxSec, [int]$ok=200, [switch]$HttpSuccess) 
 
 # [1/3] Qwen
 Write-Cyan ">> [1/4] Starting Qwen 3.6..."
-if ((Test-Http "http://127.0.0.1:$QwenPort/v1/models") -eq 200) {
+$qwenNow = Test-Http "http://127.0.0.1:$QwenPort/v1/models" 3 $env:QWEN_API_KEY
+if ($qwenNow -eq 200) {
   Write-Green "  + Qwen already running on :$QwenPort"
+} elseif ($qwenNow -eq 401 -or $qwenNow -eq 403) {
+  # A keyed llama-server is already there: never start a second one (#281).
+  Write-Red "  x Qwen on :$QwenPort answered HTTP ${qwenNow}: set QWEN_API_KEY to the key it was started with. Not starting a second server."
 } else {
   $qwenScript = Join-Path $root "Qwen3.6\scripts\start_qwen.ps1"
   if (Test-Path $qwenScript) {
@@ -137,7 +160,7 @@ if ((Test-Http "http://127.0.0.1:$QwenPort/v1/models") -eq 200) {
       exit 1
     }
     Write-Yellow "  ... loading 36 GB weights may take up to 2 minutes (detail: $qwenLog)"
-    if (-not (Wait-Up "Qwen" "http://127.0.0.1:$QwenPort/v1/models" 240)) {
+    if (-not (Wait-Up "Qwen" "http://127.0.0.1:$QwenPort/v1/models" 240 -Token $env:QWEN_API_KEY)) {
       Write-Red "  x Qwen startup timed out; suite continues but local LLM tab may be offline."
       Write-LogTail $qwenErr
       Write-LogTail $qwenLog
@@ -155,10 +178,10 @@ if ((Test-Http "http://127.0.0.1:$QwenPort/v1/models") -eq 200) {
 Write-Cyan ">> [2/4] Starting LibreChat Docker stack (includes voice service)..."
 if (Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") {
   Write-Green "  + LibreChat already running on :$LibrechatHttpPort"
-  if (-not (Wait-Up "Speech HTTP (voice)" "http://127.0.0.1:$SpeakPort/healthz" 30 -HttpSuccess)) {
+  if (-not (Wait-Up "Speech HTTP (voice)" "http://127.0.0.1:$SpeakPort/healthz" 30 -HttpSuccess -Token $env:VOICE_API_TOKEN)) {
     Write-Yellow "  ! voice HTTP slow — narrator may fall back to Web Speech until :$SpeakPort answers."
   }
-  if (-not (Wait-Up "Speech MCP  (voice)" "http://127.0.0.1:$SpeechMcpPort/sse" 30 -HttpSuccess)) {
+  if (-not (Wait-Up "Speech MCP  (voice)" "http://127.0.0.1:$SpeechMcpPort/sse" 30 -HttpSuccess -Token $env:VOICE_API_TOKEN)) {
     Write-Yellow "  ! voice MCP slow — LibreChat speak~voice tool may attach late."
   }
 } else {
@@ -192,10 +215,10 @@ if (Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") {
       Write-Red "  x LibreChat startup timed out; full chat tab may show an offline page. See $libreLog"
       Write-LogTail $libreLog
     }
-    if (-not (Wait-Up "Speech HTTP (voice)" "http://127.0.0.1:$SpeakPort/healthz" 30 -HttpSuccess)) {
+    if (-not (Wait-Up "Speech HTTP (voice)" "http://127.0.0.1:$SpeakPort/healthz" 30 -HttpSuccess -Token $env:VOICE_API_TOKEN)) {
       Write-Yellow "  ! voice HTTP slow — narrator may fall back to Web Speech until :$SpeakPort answers."
     }
-    if (-not (Wait-Up "Speech MCP  (voice)" "http://127.0.0.1:$SpeechMcpPort/sse" 30 -HttpSuccess)) {
+    if (-not (Wait-Up "Speech MCP  (voice)" "http://127.0.0.1:$SpeechMcpPort/sse" 30 -HttpSuccess -Token $env:VOICE_API_TOKEN)) {
       Write-Yellow "  ! voice MCP slow — LibreChat speak~voice tool may attach late."
     }
   } else {

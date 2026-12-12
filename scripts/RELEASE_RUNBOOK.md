@@ -23,6 +23,19 @@ docker compose up -d
 
 Wait for LibreChat on `:3080`, voice HTTP on `:7712`, MCP SSE on `:7711`.
 
+**Voice token (required, secure by default).** The voice service refuses to start without `VOICE_API_TOKEN` (and answers 503 if it is somehow run without one); `/speak`, `/voice/submit` and the MCP SSE need `Authorization: Bearer <token>`. `scripts/start_suite.sh|ps1` creates a random token once in `scripts/.suite/state/voice.token` (owner-only, gitignored), exports it to `docker compose` (voice + LibreChat containers) and to Phoenix, whose `/speech/*` proxy sends it. With plain `docker compose`, export `VOICE_API_TOKEN` yourself and add to `librechat.yaml`:
+
+```yaml
+mcpServers:
+  voice:
+    type: sse
+    url: http://voice:7711/sse
+    headers:
+      Authorization: "Bearer ${VOICE_API_TOKEN}"
+```
+
+`VOICE_ALLOW_INSECURE=1` disables the check for local development only.
+
 ## 4. Bootstrap and seed LibreChat (Mongo)
 
 The suite launcher runs these automatically after LibreChat is reachable:

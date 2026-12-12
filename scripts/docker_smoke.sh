@@ -31,7 +31,10 @@ check "root serves 200"                 'curl -sf "http://127.0.0.1:$PORT/" >/de
 check "runs unprivileged (uid != 0)"    '[[ "$("$CLI" exec "$NAME" id -u)" != "0" ]]'
 check "compose healthcheck command works" '"$CLI" exec "$NAME" sh -c "wget -q -O /dev/null http://127.0.0.1:4000/"'
 check "LICENSE, NOTICE, jido-LICENSE shipped" '"$CLI" exec "$NAME" sh -c "test -s /licenses/LICENSE && test -s /licenses/NOTICE && test -s /licenses/jido-LICENSE"'
-check "/guide/jido renders the knowledge base" 'curl -s "http://127.0.0.1:$PORT/guide/jido" | grep -q "00-philosophy" && ! curl -s "http://127.0.0.1:$PORT/guide/jido" | grep -q "not found"'
+# Capture the page first: `curl | grep -q` under pipefail fails whenever grep exits before
+# curl finished writing (SIGPIPE), which made this check flaky on fast runners.
+JIDO_HTML="$(curl -s "http://127.0.0.1:$PORT/guide/jido")"
+check "/guide/jido renders the knowledge base" 'grep -q "00-philosophy" <<<"$JIDO_HTML" && ! grep -q "not found" <<<"$JIDO_HTML"'
 check "all learning labs are served (15)" '[[ "$("$CLI" exec "$NAME" sh -c "ls /app/lib/workbench_web-*/priv/static/learninglabs/*.html | wc -l")" -ge 15 ]]'
 check "a CBT lab is reachable over HTTP" 'curl -sf "http://127.0.0.1:$PORT/learninglabs/cbt_module_01_surprise.html" >/dev/null'
 check "book attribution is served"      'curl -sf "http://127.0.0.1:$PORT/book/NOTICE.md" >/dev/null'
