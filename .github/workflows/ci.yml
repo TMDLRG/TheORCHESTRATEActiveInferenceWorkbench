@@ -120,10 +120,13 @@ jobs:
           python-version: "3.11"
 
       - name: Install test dependencies
-        run: pip install pytest pyyaml
+        run: pip install pytest pyyaml requests
 
       - name: Copyright release gate
         run: python scripts/release_gate.py
 
       - name: Script + Docker-context tests
         run: python -m pytest scripts/tests -q
+
+      - name: LibreChat seed tooling tests
+        run: python -m pytest tools/librechat_seed/tests -q

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -46,9 +48,57 @@ def _read_state() -> Optional[AdminState]:
         return None
 
 
+def atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
+    """Write ``text`` to ``path`` via tmp file + rename (never leaves a torn file)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:  # pragma: no cover - non-POSIX filesystems
+                pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _write_state(state: AdminState) -> None:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state.as_dict(), indent=2), encoding="utf-8")
+    """Persist admin credentials + JWT; owner-only (0600) because it holds a password."""
+    atomic_write_text(STATE_FILE, json.dumps(state.as_dict(), indent=2), mode=0o600)
+
+
+def generate_password() -> str:
+    """A random admin password; the suite no longer ships a well-known one (#46)."""
+    return secrets.token_urlsafe(18)
+
+
+def extract_groups(body) -> list[dict]:
+    """Normalise the several shapes of GET /api/prompts/groups.
+
+    ``{"promptGroups": []}`` is a valid *empty* result: the old
+    ``body.get("promptGroups") or body`` fell back to the dict itself and then
+    iterated its keys as strings (AttributeError) (#83, #127)."""
+    if isinstance(body, list):
+        groups = body
+    elif isinstance(body, dict):
+        if "promptGroups" in body:
+            groups = body["promptGroups"]
+        elif "data" in body:
+            groups = body["data"]
+        else:
+            groups = []
+        if isinstance(groups, dict):
+            groups = groups.get("items", [])
+    else:
+        groups = []
+    return [g for g in (groups or []) if isinstance(g, dict)]
 
 
 def _login(email: str, password: str) -> Optional[tuple[str, str]]:
@@ -80,21 +130,36 @@ def _token_valid(token: str) -> bool:
     return r.status_code == 200
 
 
-def load_admin(email: str = "admin@local.test", password: str = "NotASecret123!") -> AdminState:
-    """Return admin state, preferring the cached token when still valid.
+def load_admin(email: str | None = None, password: str | None = None) -> AdminState:
+    """Return admin state, preferring a still-valid cached JWT.
 
-    LibreChat rate-limits login to 7/5min, so we avoid re-auth when the
-    token in state is still good (GET /api/user returns 200)."""
+    Credential precedence: explicit args, then ``LC_ADMIN_EMAIL`` /
+    ``LC_ADMIN_PASSWORD`` (re-read on every call, so changing them takes effect
+    even when a state file exists), then the state file. There is no built-in
+    default password: run ``scripts/librechat_bootstrap.py`` first.
+
+    LibreChat rate-limits login to 7/5min, so the stored token is validated
+    (GET /api/user) before any login attempt."""
     global _CACHED
-    if _CACHED is not None and _token_valid(_CACHED.token):
+    email = email or os.environ.get("LC_ADMIN_EMAIL") or None
+    password = password or os.environ.get("LC_ADMIN_PASSWORD") or None
+    explicit = bool(email and password)
+
+    if _CACHED is not None and (not explicit or _CACHED.email == email) and _token_valid(_CACHED.token):
         return _CACHED
 
     existing = _read_state()
-    if existing is not None:
+    if existing is not None and (not explicit or existing.email == email) and _token_valid(existing.token):
+        _CACHED = existing
+        return existing
+
+    if not explicit:
+        if existing is None:
+            raise RuntimeError(
+                "No LibreChat admin credentials: run scripts/librechat_bootstrap.py "
+                "or set LC_ADMIN_EMAIL and LC_ADMIN_PASSWORD."
+            )
         email, password = existing.email, existing.password
-        if _token_valid(existing.token):
-            _CACHED = existing
-            return existing
 
     result = _login(email, password)
     if result is None:
