@@ -77,7 +77,7 @@ defmodule WorldModels.AgentRegistry do
   Register a live agent under the pid of the process that actually runs it
   (the `Jido.AgentServer`), not the caller (issue #41).
   """
-  @spec attach_live(String.t(), String.t(), pid()) :: :ok | {:error, :unknown_spec | term()}
+  @spec attach_live(String.t(), String.t(), pid()) :: :ok | {:error, :unknown_spec}
   def attach_live(agent_id, spec_id, pid)
       when is_binary(agent_id) and is_binary(spec_id) and is_pid(pid) do
     # Issue #73: existence check + write in one transaction holding a read lock
@@ -97,7 +97,9 @@ defmodule WorldModels.AgentRegistry do
     case result do
       {:atomic, :ok} -> :ok
       {:aborted, :unknown_spec} -> {:error, :unknown_spec}
-      {:aborted, reason} -> {:error, reason}
+      # Mnesia unavailable: exit like the previous dirty reads did, so callers'
+      # existing `catch :exit` degradation (AgentPlane.Runtime) keeps working.
+      {:aborted, reason} -> exit({:aborted, reason})
     end
   end
 
