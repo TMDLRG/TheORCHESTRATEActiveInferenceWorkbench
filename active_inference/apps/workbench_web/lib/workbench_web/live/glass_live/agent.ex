@@ -426,7 +426,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
         Newest <%= length(@visible_events) %> matching events of <%= @total %> recorded.
       </p>
       <div class="river-filters">
-        <form phx-change="filter_type">
+        <form id="glass-agent-filter-type" phx-change="filter_type">
           <label>type</label>
           <select name="type">
             <option value="">(all)</option>
@@ -435,7 +435,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
             <% end %>
           </select>
         </form>
-        <form phx-change="filter_equation">
+        <form id="glass-agent-filter-equation" phx-change="filter_equation">
           <label>equation</label>
           <select name="equation_id">
             <option value="">(all)</option>
@@ -482,7 +482,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
         <% nil -> %>
           <p style="color:#9cb0d6;">No events recorded; nothing to scrub.</p>
         <% {from_ts, to_ts} -> %>
-          <form phx-change="scrub">
+          <form id="glass-agent-scrub" phx-change="scrub">
             <label>
               ts (<%= from_ts %> → <%= to_ts %>)
               <%= if @scrub_ts do %>
