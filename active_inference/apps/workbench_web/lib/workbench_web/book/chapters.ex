@@ -40,6 +40,9 @@ defmodule WorkbenchWeb.Book.Chapters do
       slug: "preface",
       title: "Preface",
       part: :preface,
+      # Not measurable from the text: the preface is paginated with roman numerals
+      # (vii-xi) and the dump only carries arabic page markers, so this is a nominal
+      # label, not a citation range (#143). Chapters 1-10 are measured, see manifest.json.
       page_range: {1, 12},
       txt_lines: {71, 176},
       podcasts: ["preface/preface.mp3"],

@@ -65,6 +65,8 @@ defmodule AgentPlane.ActiveInferenceAgent do
       # Phase L — belief chain of the winning policy, for the trajectory overlay.
       best_policy_chain: [type: {:list, :any}, default: []],
       goal_idx: [type: :integer, default: 0],
+      # Issue #84: run id of the last observation (provenance for equation spans).
+      world_run_id: [type: {:or, [:string, nil]}, default: nil],
       telemetry: [type: {:list, :any}, default: []],
 
       # Plan §7.1 / §10.3 — provenance fields copied from the bundle at fresh/4.

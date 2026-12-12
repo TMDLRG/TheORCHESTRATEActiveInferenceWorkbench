@@ -14,9 +14,10 @@ defmodule WorkbenchWeb.Origin do
       says where links point, and on port 80 of the same host may be somebody
       else's page (issue #231).
 
-  Behind a TLS proxy the browser's origin is none of the latter, so
-  `PHX_PUBLIC_ORIGIN` is required there (issue #232); `warn_if_unreachable/0`
-  says so at boot.
+    * `https://PHX_HOST` on the default port, when that is not a loopback name
+      (issue #232). Any other address that a proxy presents to browsers needs
+      `PHX_PUBLIC_ORIGIN`, which also turns on Secure cookies and HSTS;
+      `warn_if_unset/0` says so at boot.
 
   Everything else -- including the same host on a different port -- is denied.
   """
@@ -75,15 +76,20 @@ defmodule WorkbenchWeb.Origin do
         scheme <> "://" <> host <> ":" <> Integer.to_string(port)
       end
 
-    Enum.uniq(configured ++ derived)
+    # The configured public host over TLS is ours too: a proxy in front of it has
+    # the default port. Not plain http on port 80, which anybody could serve there.
+    tls = for h <- List.wrap(url[:host]), is_binary(h), h not in @loopback, do: "https://#{h}:443"
+
+    Enum.uniq(configured ++ derived ++ tls)
   end
 
   @doc """
   Log a warning when the app is configured for a public host but not told its
-  public origin: browsers behind the proxy would be refused on `/live`.
+  public origin: cookies are then not `Secure`, there is no HSTS, and an address
+  other than `https://PHX_HOST` is refused.
   """
-  @spec warn_if_unreachable() :: :ok
-  def warn_if_unreachable do
+  @spec warn_if_unset() :: :ok
+  def warn_if_unset do
     host = get_in(Application.get_env(:workbench_web, WorkbenchWeb.Endpoint, []), [:url, :host])
 
     if is_binary(host) and host not in @loopback and
@@ -92,8 +98,8 @@ defmodule WorkbenchWeb.Origin do
 
       Logger.warning(
         "PHX_HOST is #{host} but PHX_PUBLIC_ORIGIN is not set. Behind a TLS proxy, " <>
-          "live pages and the Qwen/voice endpoints refuse requests until it is, " <>
-          "for example PHX_PUBLIC_ORIGIN=https://#{host}"
+          "cookies are not Secure, HSTS is off, and only https://#{host} on port 443 " <>
+          "is accepted as an origin until it is, for example PHX_PUBLIC_ORIGIN=https://#{host}"
       )
     end
 

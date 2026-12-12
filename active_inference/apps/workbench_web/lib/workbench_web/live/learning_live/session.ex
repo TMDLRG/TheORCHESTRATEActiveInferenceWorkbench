@@ -236,6 +236,13 @@ defmodule WorkbenchWeb.LearningLive.Session do
           data-end={if end_s == :end, do: "", else: end_s}
           controls preload="none" style="width:100%;">
           <source src={"/book/audio/" <> file} type="audio/mpeg" />
+          <track
+            :if={WorkbenchWeb.Book.Captions.track_url(file)}
+            kind="captions"
+            srclang="en"
+            label="English"
+            src={WorkbenchWeb.Book.Captions.track_url(file)}
+          />
         </audio>
       </div>
     <% end %>

@@ -35,8 +35,7 @@ The cloned Jido repo lives at [jido/](jido/) (version `2.2.0`, matches hexdocs.p
 
 ## QA Commands (when the Elixir app exists)
 
-- `mix test` (default excludes `:flaky`)
-- `mix test --include flaky` (full suite)
+- `mix test` (default excludes `:flaky`; no test carries that tag today, so `--include flaky` currently runs nothing extra — tag a test `@tag :flaky` when you quarantine one)
 - `mix q` / `mix quality` (format check, compile with warnings-as-errors, tests with warnings-as-errors; no credo or dialyzer dep exists)
 
 ## Knowledgebase Maintenance

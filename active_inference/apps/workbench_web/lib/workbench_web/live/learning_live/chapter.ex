@@ -74,8 +74,16 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
           style="width:100%;"
           src={"/book/audio/" <> hd(@chapter.podcasts)}
           data-playlist={Jason.encode!(Enum.map(@chapter.podcasts, &("/book/audio/" <> &1)))}
+          data-captions={Jason.encode!(Enum.map(@chapter.podcasts, &(WorkbenchWeb.Book.Captions.track_url(&1) || "")))}
           data-part="0"
         >
+          <track
+            :if={WorkbenchWeb.Book.Captions.track_url(hd(@chapter.podcasts))}
+            kind="captions"
+            srclang="en"
+            label="English"
+            src={WorkbenchWeb.Book.Captions.track_url(hd(@chapter.podcasts))}
+          />
           Your browser does not support audio.
         </audio>
         <div

@@ -506,6 +506,10 @@
     el.dataset.part = next;
     el.src = parts[next];
     el.play();
+    const track = el.querySelector("track");
+    const captions = JSON.parse(el.dataset.captions || "[]")[next];
+    if (track && captions) track.src = captions;
+    if (track) track.track.mode = captions ? "showing" : "disabled";
     const label = document.getElementById("part-label-" + el.id);
     if (label) label.textContent = "Part " + (next + 1) + " of " + parts.length;
   }, true);

@@ -168,13 +168,15 @@ defmodule WorkbenchWeb.Regressions.Issue94And230Test do
       refute allow.("http://localhost")
       refute allow.("http://workbench.example")
       assert allow.("http://workbench.example:#{port}")
+      assert allow.("https://workbench.example"), "a TLS proxy for our own host"
+      refute allow.("https://localhost")
     end
 
     test "a public host without its origin is reported at boot" do
       put_env(:public_origin, nil)
-      assert capture_log(&Origin.warn_if_unreachable/0) =~ "PHX_PUBLIC_ORIGIN"
+      assert capture_log(&Origin.warn_if_unset/0) =~ "PHX_PUBLIC_ORIGIN"
       put_env(:public_origin, "https://workbench.example")
-      assert capture_log(&Origin.warn_if_unreachable/0) == ""
+      assert capture_log(&Origin.warn_if_unset/0) == ""
       assert Origin.socket_origin_allowed?(URI.parse("https://workbench.example"))
     end
   end
