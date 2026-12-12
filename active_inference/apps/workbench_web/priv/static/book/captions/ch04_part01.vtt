@@ -1,0 +1,199 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.120
+Welcome to Chapter 4. The Generative Models of Active Influence. This is where the book shifts
+
+00:00:07.120 --> 00:00:12.080
+from motivating the framework, the low road and the high road we just covered.
+
+00:00:12.880 --> 00:00:16.720
+Into the formal machinery you would actually code up. I'm Alex.
+
+00:00:18.080 --> 00:00:23.920
+Maya here. The authors are up front. This chapter appeals to a little linear algebra,
+
+00:00:23.920 --> 00:00:27.520
+some differentiation, and the Taylor series expansion.
+
+00:00:28.400 --> 00:00:31.120
+If you don't want the math, they say you can skim,
+
+00:00:31.760 --> 00:00:35.600
+but they're careful to explain the conceptual consequence of every equation.
+
+00:00:36.800 --> 00:00:40.080
+Priya here, and I'll speak every equation out loud.
+
+00:00:40.640 --> 00:00:45.680
+Today we do the full variational derivation of free energy, where it actually comes from.
+
+00:00:46.880 --> 00:00:55.760
+Section 4.2 starts from Bayes theorem. Equation 4.1. Priya, read it.
+
+00:00:55.760 --> 00:01:04.160
+Bayes theorem in the form the authors write it, p of x times p of y given x equals p of x
+
+00:01:04.160 --> 00:01:10.480
+given y times p of y. And the second line of equation, 4.1, gives the marginal likelihood
+
+00:01:10.480 --> 00:01:17.520
+p of y as the sum over x of the joint p of y comma x. Equivalently, the sum over x of p of y
+
+00:01:17.520 --> 00:01:23.840
+given x. So prior and likelihood together, what the authors call the generative model,
+
+00:01:23.840 --> 00:01:28.720
+give you everything you need in principle to compute the posterior and the evidence.
+
+00:01:28.720 --> 00:01:33.200
+The problem is that the sum or integral in the second line is usually intractable.
+
+00:01:34.000 --> 00:01:38.400
+For continuous variables, the integral might not have a closed form.
+
+00:01:38.400 --> 00:01:43.840
+For complex discrete models, the sum explodes combinatorially.
+
+00:01:45.040 --> 00:01:50.000
+The move that makes active inference tractable is converting the integration problem
+
+00:01:50.000 --> 00:01:55.200
+into an optimization problem. The technical tool is Jensen's inequality.
+
+00:01:56.560 --> 00:02:03.040
+Jensen's inequality for our purposes says the log of an average is greater than or equal
+
+00:02:03.040 --> 00:02:10.400
+to the average of logs. Figure 4.1 in the book draws it. Because the log function is
+
+00:02:10.400 --> 00:02:15.120
+concave if you take two values, average them, then take the log of the average,
+
+00:02:15.120 --> 00:02:19.280
+you get a bigger number than if you took the log of each value first and then averaged.
+
+00:02:20.480 --> 00:02:25.440
+Equality only when all the values are the same, otherwise strictly greater.
+
+00:02:26.720 --> 00:02:34.480
+Now, the key move. Equation 4.20. Prior, go slow.
+
+00:02:35.680 --> 00:02:42.880
+Start with log p of, yeah you ate it as log of the sum over x of the joint p of y comma x.
+
+00:02:42.880 --> 00:02:49.760
+Now here's the trick. Multiply inside the sum by an arbitrary distribution q of x
+
+00:02:50.000 --> 00:02:56.000
+divided by q of x which is just multiplying by one, so the equality is preserved.
+
+00:02:56.960 --> 00:03:03.200
+You now have log of an expected value under q of the ratio p of y comma x over q of x.
+
+00:03:03.760 --> 00:03:07.600
+Apply Jensen's inequality to swap the log and the expectation.
+
+00:03:08.400 --> 00:03:13.120
+You get log p of y is greater than or equal to the expected value under q
+
+00:03:13.120 --> 00:03:19.360
+of the log of p of y comma x over q of x that right hand quantity is defined to be
+
+00:03:19.360 --> 00:03:26.160
+the negative variational free energy, negative f of q comma y, we.
+
+00:03:27.440 --> 00:03:31.600
+So log model evidence is greater than or equal to negative free energy.
+
+00:03:32.240 --> 00:03:38.480
+Equivalently surprise, negative log evidence is less than or equal to free energy.
+
+00:03:39.040 --> 00:03:44.240
+Free energy is an upper bound on surprise, which is exactly the result chapter 2,
+
+00:03:45.040 --> 00:03:49.360
+asserted, now derived from first principles via Jensen's inequality.
+
+00:03:50.560 --> 00:03:56.000
+And notice what just happened conceptually. We turned an intractable integration into
+
+00:03:56.000 --> 00:04:00.240
+a tractable optimization. Instead of computing the evidence directly,
+
+00:04:00.880 --> 00:04:07.600
+we search over distribution's q to minimize ff. The q that minimizes f is the best
+
+00:04:07.600 --> 00:04:12.960
+approximation to the true posterior. And f itself is the best approximation to
+
+00:04:12.960 --> 00:04:20.160
+negative log evidence. Equation 4-3 connects this to Bayes theorem more explicitly.
+
+00:04:20.800 --> 00:04:28.880
+Take the log of Bayes. Log p of x comma y equals log p of y plus log p of x given y.
+
+00:04:29.440 --> 00:04:35.840
+Take expectations under q on both sides. The log p of y term doesn't depend on x,
+
+00:04:35.840 --> 00:04:41.200
+so it passes through the expectation unchanged. After rearrangement you recover,
+
+00:04:41.280 --> 00:04:46.800
+the expected log joint under q equals negative free energy plus the expected log q.
+
+00:04:48.000 --> 00:04:55.120
+And equation 4-4 rearranges. Once more to express free energy as key l divergence
+
+00:04:55.120 --> 00:05:04.560
+from q to the true posterior p of x given y minus log p of y. The l divergence is defined in the
+
+00:05:04.560 --> 00:05:11.200
+second line. The expected difference of log q and log p of x given y under q.
+
+00:05:12.400 --> 00:05:16.080
+Which gives us once more the decomposition we've been using.
+
+00:05:16.880 --> 00:05:23.520
+Free energy equals divergence minus log evidence. Minimize a free energy and you minimize the
+
+00:05:23.520 --> 00:05:29.760
+divergence, making q close to the true posterior, while simultaneously pushing log evidence up,
+
+00:05:30.320 --> 00:05:36.400
+equivalent to driving surprise down. One nice aside in this section. You might ask
+
+00:05:36.960 --> 00:05:44.080
+why this particular key l divergence with q first and p second, why not the reverse key l
+
+00:05:44.080 --> 00:05:50.000
+or some other divergence from the broader family. The answer, which the authors give,
+
+00:05:50.720 --> 00:05:56.720
+is that Jensen's inequality forces this choice. If you start from self-evidencing,
+
+00:05:56.720 --> 00:06:04.000
+you want a tractable evidence maximization scheme. And you want to use a log bound. Jensen's inequality
+
+00:06:04.000 --> 00:06:09.920
+picks out exactly this key l divergence. There's no ambiguity once the starting point is self-evidencing.
+
+00:06:11.120 --> 00:06:16.560
+Which is elegant. You don't have to argue for a divergence measure on aesthetic grounds.
+
+00:06:16.560 --> 00:06:22.960
+The structure of the problem forces the choice. So now we have variational free energy derived.
+
+00:06:23.520 --> 00:06:30.000
+Next time, part two, we get concrete. What does a generative model actually look like?
+
+00:06:30.800 --> 00:06:36.000
+The authors introduce factor graphs, a graphical formalism for writing down the dependencies
+
+00:06:36.000 --> 00:06:41.840
+in a model, and then set up the two workhorse forms, discrete models of categorical events,
+
+00:06:42.640 --> 00:06:47.520
+and continuous time models driven by stochastic differential equations.
+
+00:06:47.520 --> 00:06:50.480
+See you next episode.

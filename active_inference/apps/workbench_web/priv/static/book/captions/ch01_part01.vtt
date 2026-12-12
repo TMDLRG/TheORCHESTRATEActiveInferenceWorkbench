@@ -1,0 +1,265 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.480
+Welcome to chapter one of Active Inference.
+
+00:00:03.480 --> 00:00:04.960
+This is the overview.
+
+00:00:04.960 --> 00:00:09.520
+The chapter the authors use to plant the central question, sketch their approach,
+
+00:00:09.520 --> 00:00:12.120
+and lay out the map of the rest of the book.
+
+00:00:12.120 --> 00:00:12.920
+I'm Alex.
+
+00:00:14.120 --> 00:00:15.360
+I'm Maya.
+
+00:00:15.360 --> 00:00:18.720
+The chapter opens with a Pasteur epigraph.
+
+00:00:18.720 --> 00:00:22.760
+Chance favors the prepared mind, which turns out to be a very
+
+00:00:22.760 --> 00:00:27.720
+on-point epigraph for a theory of agents that prepare themselves for the future.
+
+00:00:28.680 --> 00:00:30.120
+And I'm Priya.
+
+00:00:30.120 --> 00:00:35.480
+This is a shorter episode than chapter three, was chapter one is set up.
+
+00:00:35.480 --> 00:00:36.840
+Three parts today.
+
+00:00:36.840 --> 00:00:40.760
+The central question, the first principle stance, and the structure of the book.
+
+00:00:41.960 --> 00:00:45.160
+Section one point two is called,
+
+00:00:45.160 --> 00:00:49.240
+How do living organisms persist and act adaptively?
+
+00:00:49.240 --> 00:00:51.880
+That is the motivating question of the whole book.
+
+00:00:52.520 --> 00:00:54.440
+Maya, unpack it.
+
+00:00:55.400 --> 00:01:00.600
+Living organisms are always locked in a reciprocal loop with their environment.
+
+00:01:00.600 --> 00:01:04.280
+They emit actions that change the environment,
+
+00:01:04.280 --> 00:01:07.960
+and they receive sensory observations back from it.
+
+00:01:07.960 --> 00:01:12.520
+The authors call this the action perception cycle.
+
+00:01:12.520 --> 00:01:19.080
+And their figure one point one is literally just a loop with an arrow for action going out
+
+00:01:19.320 --> 00:01:23.960
+and an arrow for option going down and an arrow for observation coming in.
+
+00:01:25.080 --> 00:01:28.920
+And maintaining bodily integrity, staying alive,
+
+00:01:28.920 --> 00:01:31.400
+means actively controlling that loop.
+
+00:01:31.400 --> 00:01:34.680
+The organism is not just a passive receiver.
+
+00:01:35.480 --> 00:01:39.720
+It's acting to solicit observations that correspond either to desired outcomes,
+
+00:01:39.720 --> 00:01:44.360
+like nutrients and shelter, or to observations that help it make sense of the world,
+
+00:01:44.360 --> 00:01:45.960
+like informational observations.
+
+00:01:46.920 --> 00:01:50.920
+The authors flag that this is hard because the loop is recursive.
+
+00:01:51.560 --> 00:01:54.600
+Each observation was solicited by your previous action.
+
+00:01:55.480 --> 00:01:58.600
+And now it changes how you'll decide on the next action.
+
+00:01:59.320 --> 00:02:04.600
+The possibilities for control are enormous, but very few are actually useful.
+
+00:02:05.800 --> 00:02:11.160
+And yet over evolutionary time, living organisms have solved this.
+
+00:02:11.720 --> 00:02:14.280
+They've developed adaptive strategies,
+
+00:02:14.360 --> 00:02:18.040
+simple ones in bacteria that follow nutrient gradients,
+
+00:02:18.040 --> 00:02:21.160
+flexible ones in humans that plan for distal goals.
+
+00:02:22.040 --> 00:02:26.440
+The strategies operate at timescales ranging from evolutionary adaptation
+
+00:02:26.440 --> 00:02:29.720
+all the way down to the milliseconds of attention and memory.
+
+00:02:31.000 --> 00:02:34.680
+Section 13c sets the philosophical stance.
+
+00:02:34.680 --> 00:02:40.760
+First principles specifically whether you can even have a first principles theory of brain and mind.
+
+00:02:41.720 --> 00:02:44.520
+The authors invoke a classic distinction,
+
+00:02:44.520 --> 00:02:46.520
+Roger Shank's Needs and Scruffies.
+
+00:02:47.800 --> 00:02:53.320
+Right. Needs believe you can find unifying principles under the apparent mess of biology.
+
+00:02:53.880 --> 00:02:56.440
+Scruffies insist the mess is the phenomenon,
+
+00:02:56.440 --> 00:02:59.160
+and you need dedicated explanations for each piece.
+
+00:02:59.800 --> 00:03:04.040
+Needs build top-down, normative models starting from principles.
+
+00:03:04.920 --> 00:03:09.400
+Scruffies build bottom-up, data-driven models using whatever works for each piece.
+
+00:03:10.760 --> 00:03:12.680
+Book is openly on the neat side.
+
+00:03:13.240 --> 00:03:16.920
+It advances active inference as a normative approach
+
+00:03:16.920 --> 00:03:21.160
+that starts from first principles and tries to derive,
+
+00:03:21.160 --> 00:03:25.480
+or at least constrain, as much about brains and minds as possible.
+
+00:03:26.680 --> 00:03:31.080
+But, and this is important, the authors are honest about the limits.
+
+00:03:31.080 --> 00:03:35.960
+They quote themselves saying that first principles don't explain why you have two eyes,
+
+00:03:35.960 --> 00:03:37.480
+or why you speak French.
+
+00:03:38.360 --> 00:03:43.800
+Committing to evolution by natural selection tells you nothing about those specifics.
+
+00:03:45.080 --> 00:03:50.200
+So active inference is not supposed to replace detailed mechanistic explanations.
+
+00:03:50.760 --> 00:03:53.160
+It's supposed to scaffold the key questions.
+
+00:03:53.800 --> 00:03:56.360
+You still have to get into the specific mechanics.
+
+00:03:56.920 --> 00:03:58.920
+The principles tell you what to look for.
+
+00:04:00.120 --> 00:04:04.040
+And the single quantity that active inference says gets minimized
+
+00:04:04.520 --> 00:04:07.080
+across every kind of an adaptive system
+
+00:04:07.720 --> 00:04:10.920
+is the surprise of an organism's sensory observations.
+
+00:04:11.560 --> 00:04:15.400
+Surprise in a technical, information-theoretic sense.
+
+00:04:16.600 --> 00:04:17.960
+Which they define quickly.
+
+00:04:18.600 --> 00:04:23.160
+Surprise measures how much an organism's current sensory observations
+
+00:04:23.160 --> 00:04:25.720
+differ from its preferred sensory observations.
+
+00:04:26.440 --> 00:04:28.440
+The ones that preserve its integrity.
+
+00:04:29.000 --> 00:04:31.160
+A fish being in water is unsurprising.
+
+00:04:32.040 --> 00:04:34.920
+A fish being out of water is maximally surprising.
+
+00:04:35.480 --> 00:04:38.600
+Being maximally surprised for a fish means dying.
+
+00:04:39.640 --> 00:04:42.360
+The punchline the authors deliver in Chapter 1,
+
+00:04:42.360 --> 00:04:44.360
+which will unpack over the whole book,
+
+00:04:44.360 --> 00:04:47.160
+minimizing surprise directly is intractable.
+
+00:04:47.160 --> 00:04:49.640
+So living systems minimize a proxy.
+
+00:04:50.280 --> 00:04:53.240
+Variational free energy, which is tractable.
+
+00:04:54.040 --> 00:04:57.880
+That's the first principles motivation for the free energy principle
+
+00:04:57.880 --> 00:04:59.960
+due to Friston in 2009.
+
+00:05:01.240 --> 00:05:03.320
+Next episode, Part 2.
+
+00:05:03.320 --> 00:05:06.200
+We pick up with section 1.4 to R1,
+
+00:05:06.200 --> 00:05:08.600
+where the authors preview Part 1 of the book,
+
+00:05:08.600 --> 00:05:11.320
+The Theory Half, chapters 2 through 5.
+
+00:05:12.200 --> 00:05:14.920
+They introduce the two roads to active inference,
+
+00:05:15.560 --> 00:05:16.920
+high and low,
+
+00:05:16.920 --> 00:05:20.440
+and list the five features that make active inference distinctive.
+
+00:05:21.640 --> 00:05:25.400
+After that, Part 3 covers the applied Part 2 of the book
+
+00:05:25.400 --> 00:05:26.680
+and the chapter summary.
+
+00:05:27.800 --> 00:05:28.520
+See shortly.

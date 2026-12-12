@@ -1,0 +1,277 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.200
+Welcome to the third and final part of our walk through chapter 3. In part 1 we built the Markov
+
+00:00:07.200 --> 00:00:13.360
+Blanket. In part 2 we connected Surprise, Free Energy, and the Principle of Least Action.
+
+00:00:14.160 --> 00:00:18.320
+Today we close out the chapter by climbing up the ladder of cognitive complexity,
+
+00:00:18.880 --> 00:00:23.440
+from the simplest self-organizing systems all the way up to agents that can plan.
+
+00:00:23.440 --> 00:00:31.600
+Hi, and this is also the chapter where the authors show how active inference reconciles
+
+00:00:31.600 --> 00:00:38.480
+three theoretical traditions that usually sit in different rooms, in activism, cybernetics,
+
+00:00:38.480 --> 00:00:44.240
+and predictive processing. Which, as somebody with a cog-side background,
+
+00:00:44.240 --> 00:00:49.360
+I find genuinely exciting, because those three frameworks usually just talk past each other.
+
+00:00:50.320 --> 00:00:59.040
+Section 3.6 is called models, policies, and trajectories. Maya, pull together the strands
+
+00:00:59.040 --> 00:01:08.960
+from parts 1 and 2. Right, we have three pieces. From Section 3.2, active inference applies to
+
+00:01:08.960 --> 00:01:17.040
+systems with a Markov Blanket. From Section 3.3, the blanket persists only because, on average,
+
+00:01:17.120 --> 00:01:22.720
+the system minimizes Surprise on its sensory states. Put those together,
+
+00:01:22.720 --> 00:01:28.880
+and we get a strong structural claim. Behavior is determined by a steady state distribution
+
+00:01:29.520 --> 00:01:33.680
+that can itself be read as a generative model of how sensations are produced.
+
+00:01:34.800 --> 00:01:39.200
+And the punchline is that different generative models produce different kinds of behavior.
+
+00:01:39.920 --> 00:01:44.160
+If you want to explain a different cognitive creature, you specify a different generative
+
+00:01:44.160 --> 00:01:48.320
+model, which implicitly defines what that creature would find surprising.
+
+00:01:49.440 --> 00:01:55.440
+The authors then set up a ladder of model sophistication. At the bottom, very simple
+
+00:01:55.440 --> 00:02:01.680
+generative models like the one in Figure 3.3.3. These are shallow. They support inference at
+
+00:02:01.680 --> 00:02:06.240
+only one time scale, and they cannot entertain alternative futures.
+
+00:02:07.520 --> 00:02:12.240
+Step up from there and you get hierarchical generative models. Higher levels encode
+
+00:02:12.240 --> 00:02:17.440
+things that change slowly. The sentence you're reading. Lower levels encode things that change
+
+00:02:17.440 --> 00:02:23.840
+fast. The word you're reading right now. Slower context modulates. Faster content.
+
+00:02:24.400 --> 00:02:30.880
+That's the Keeble-style multi-time scale picture. And then the big jump. Generative models with
+
+00:02:30.880 --> 00:02:35.600
+temporal depth. These can represent the consequences of actions into the future.
+
+00:02:36.160 --> 00:02:41.200
+That's what we call a policy or plan. A specific trajectory across future states.
+
+00:02:42.480 --> 00:02:49.600
+The trick from Chapter 2 comes back. To pick between candidate policies, the model encodes
+
+00:02:49.600 --> 00:02:55.120
+a prior that says the plausible policies are the ones with the lowest expected free energy.
+
+00:02:56.000 --> 00:03:01.680
+That single choice, preferring low expected free energy futures, is what makes a system
+
+00:03:01.680 --> 00:03:09.520
+look like it's planning. Section 3.7 is the ambitious one. Active inference as a reconciliation
+
+00:03:09.520 --> 00:03:17.200
+of three traditions that usually fight. First. Inactivism. Think Maturana and Varela.
+
+00:03:17.200 --> 00:03:22.240
+Autopoesis. The core inactivists claim is that life is self-organizing.
+
+00:03:23.040 --> 00:03:27.520
+Living things maintain themselves by structural coupling with the environment.
+
+00:03:28.320 --> 00:03:33.840
+Active inference gives that a formal backbone. The Markov blanket is the precise statistical
+
+00:03:33.840 --> 00:03:38.240
+structure that separates organism from environment while allowing reciprocal exchange.
+
+00:03:39.600 --> 00:03:46.400
+Second. Cybernetics. The tradition of Wiener, Ashby, Powers. Behavior as
+
+00:03:46.400 --> 00:03:52.640
+purposive and teleological. A goal, a sensor, corrective action when the sensor drifts from
+
+00:03:52.640 --> 00:03:59.280
+the goal. Active inference says yes, that's right. And the specific quantity being minimized
+
+00:03:59.280 --> 00:04:04.320
+is variational free energy, which under certain conditions reduces to prediction error.
+
+00:04:04.320 --> 00:04:11.440
+And there's the good regulator theorem, Conan and Ashby, which says any controller must be or
+
+00:04:11.440 --> 00:04:16.480
+have a good model of the environment. Active inference inherits that claim and formalizes
+
+00:04:16.480 --> 00:04:23.120
+it in terms of a generative model. Third. Predictive processing and model-based control.
+
+00:04:23.680 --> 00:04:29.040
+The Craig tradition, where the brain physically implements a model of the world and uses it
+
+00:04:29.040 --> 00:04:35.520
+to generate predictions. Active inference is deeply compatible with that. And also with
+
+00:04:35.520 --> 00:04:43.120
+ideomotor theory. The idea going back to Herbart and William James. That action starts from an
+
+00:04:43.120 --> 00:04:50.720
+imagined consequence, not from a stimulus. Which has a subtle but important implication.
+
+00:04:51.280 --> 00:04:56.800
+For an imagined consequence to actually trigger action, the brain has to temporarily attenuate
+
+00:04:56.800 --> 00:05:01.760
+sensory evidence. Otherwise, the incoming sensations would falsify the belief that's
+
+00:05:01.760 --> 00:05:06.160
+driving the action. Active inference has to build that attenuation in.
+
+00:05:07.360 --> 00:05:11.040
+The authors flag that these three traditions are usually considered at odds.
+
+00:05:11.680 --> 00:05:17.200
+Self-organization and teleology are often thought incompatible. And activists,
+
+00:05:17.200 --> 00:05:23.040
+DE emphasize representation. Model-based folks put representation at the center.
+
+00:05:23.840 --> 00:05:28.320
+Active inference says, you can have all three at once if you frame it right.
+
+00:05:29.360 --> 00:05:34.880
+Section 3.8 pushes all the way out, from the emergence of life to agency.
+
+00:05:35.440 --> 00:05:38.000
+Maya, what's the dividing line the authors draw?
+
+00:05:39.200 --> 00:05:44.720
+It's a single, clean line. Systems that minimize variational free energy are
+
+00:05:44.720 --> 00:05:50.480
+self-evidencing agents. They sample sensations, update beliefs, and survive.
+
+00:05:50.560 --> 00:05:55.920
+Even viruses are on this side of the line. Plenty of those systems have sophisticated
+
+00:05:55.920 --> 00:06:01.760
+hierarchical models. But they're always living in the present, because their models lack temporal depth.
+
+00:06:02.880 --> 00:06:07.280
+The line the authors draw is, add temporal depth to the generative model,
+
+00:06:07.280 --> 00:06:14.240
+and you cross into something qualitatively new. Now the system can minimize expected free energy.
+
+00:06:14.240 --> 00:06:18.720
+Anticipated free energy over possible future trajectories.
+
+00:06:19.680 --> 00:06:25.120
+Which in psychological terms is planning. And planning the authors argue is at least a primitive
+
+00:06:25.120 --> 00:06:30.880
+form of agency. Being able to select among alternative futures, rather than just react
+
+00:06:30.880 --> 00:06:33.520
+to the sensed present. That's the move.
+
+00:06:34.800 --> 00:06:39.200
+Beautifully put by the book, temporal depth translates into psychological depth.
+
+00:06:40.080 --> 00:06:44.720
+Where exactly a given creature sits on the continuum from simplest adaptive system to
+
+00:06:44.720 --> 00:06:49.920
+deeply planning agent. That's an empirical question for biology and cognitive science to answer.
+
+00:06:57.920 --> 00:07:04.720
+Okay. Life requires staying in preferred, characteristic states. Defino those as expected
+
+00:07:04.720 --> 00:07:11.440
+states, and living means minimizing the surprise of sensory observations. Or equivalently,
+
+00:07:12.000 --> 00:07:18.160
+maintaining an optimal entropy. Doing that requires autonomy from environmental dynamics,
+
+00:07:18.800 --> 00:07:25.520
+which requires a Markov blanket, the conditional independent structure between inside and outside.
+
+00:07:26.640 --> 00:07:32.960
+Inside the blanket, the agent engages in reciprocal action perception exchanges with the environment.
+
+00:07:33.520 --> 00:07:39.520
+Active inference formalizes these exchanges, both perception and action minimize surprise.
+
+00:07:40.320 --> 00:07:46.480
+The agent does it by having a generative model, a probabilistic account of how sensations are generated,
+
+00:07:46.480 --> 00:07:50.400
+and by approximately inverting that model through variational inference.
+
+00:07:51.520 --> 00:07:57.680
+And as the model gains depth, shallow, then hierarchical, then temporally deep.
+
+00:07:58.560 --> 00:08:04.080
+The creature, it can describe grows from simple thermostat like homostats,
+
+00:08:04.080 --> 00:08:09.920
+up through multi-time scale cognitive systems up to genuinely planning agent of minds.
+
+00:08:11.200 --> 00:08:16.960
+Box three three sharpens the frame one more time. Entropy minimization is the thread from
+
+00:08:16.960 --> 00:08:22.720
+the simplest adaptive system to open ended behavior. The same variable is being controlled at
+
+00:08:22.720 --> 00:08:28.640
+every level of complexity. What changes is the structure of the model doing the controlling.
+
+00:08:29.600 --> 00:08:35.360
+So that closes chapter three. We took the high road, starting from first principles of
+
+00:08:35.360 --> 00:08:40.560
+self-organization, and we arrived at exactly the same destination as chapter two,
+
+00:08:40.560 --> 00:08:46.640
+took the low road to reach. Active inference as a formal account of perception, action, and planning.
+
+00:08:47.760 --> 00:08:53.280
+And along the way, we got a lot of tools. Markov blankets, the
+
+00:08:53.440 --> 00:09:00.000
+values, the division of labor between perception and action,
+
+00:09:00.720 --> 00:09:05.920
+the least action framing for behavior, and the latter from simple to deep generative models.
+
+00:09:07.280 --> 00:09:11.920
+Next up, chapter four, the generative models of active inference,
+
+00:09:12.480 --> 00:09:19.440
+where we stop staying in the conceptual abstract, and start actually writing down the specific
+
+00:09:19.440 --> 00:09:26.320
+forms of model that active inference uses, both in discrete time and continuous time.
+
+00:09:27.440 --> 00:09:31.280
+Thanks for listening. See you in chapter four.
