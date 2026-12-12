@@ -480,11 +480,33 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
 <div class="ls-print-root" id="lsPrintRoot" style="display:none;"></div>
 
 <script>
+/* Safe storage (issue #54): localStorage access can throw (SecurityError when storage/cookies are blocked,
+   quota errors). Every lab goes through labStore, which falls back to an in-memory map instead of
+   aborting the page before the first render. */
+var labStore = (function(){
+  var mem = {}, real = null;
+  try { real = window.localStorage; real.getItem('__ls_probe__'); } catch (e) { real = null; }
+  return {
+    getItem: function(k){ try { if (real) { var v = real.getItem(k); if (v !== null) return v; } } catch (e) {} return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem: function(k, v){ mem[k] = String(v); try { if (real) real.setItem(k, v); } catch (e) {} },
+    removeItem: function(k){ delete mem[k]; try { if (real) real.removeItem(k); } catch (e) {} }
+  };
+})();
+</script>
+<script>
 (()=>{
   const $ = id => document.getElementById(id);
   let autoTimer = null;
   let currentPreset = 0;
 
+  // Editor values: ignore empty / non-numeric text and clamp to the declared range so precisions stay finite and > 0 (#160).
+  const EDIT_LIM = {px:[0.1,8],pv:[0.1,8],alpha:[-2,2],beta:[-2,2],predX:[-2,2],predV:[-2,2],aObsX:[-3,3],aObsV:[-3,3],mux:[-5,5],muv:[-5,5],eta:[-5,5],chol:[0.2,8],nor:[0.2,8],dop:[0.2,8],ser:[0.2,8]};
+  function cleanNum(raw,key){
+    const v = parseFloat(raw);
+    if(!Number.isFinite(v)) return null;
+    const r = EDIT_LIM[key] || [-5,5];
+    return Math.min(r[1], Math.max(r[0], v));
+  }
   function bindPair(a,b){
     $(a).addEventListener('input',()=>{$(b).value=$(a).value; update();});
     $(b).addEventListener('input',()=>{$(a).value=$(b).value; update();});
@@ -518,7 +540,7 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
     },
     {
       name:'Cortex + policy selection',
-      mission:'Bring F below 1.00 and push the best policy posterior above 0.70.',
+      mission:'Bring F below 1.00 and push the best policy posterior above 0.55 (raise dopamine γ; the posterior no longer moves with u, so it is set by γ, χ and the policy G values).',
       target:1.00,
       build:()=>makeModel(2,3,{
         py:2.0,yBase:0.1,actGain:1.0,
@@ -600,8 +622,8 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
   function obsPred(L){ return L.aObsX*L.mux[0] + L.aObsV*L.muv[0]; }
   function dynPred(L){
     return L.mux.map((_,k)=>{
-      const nextx = (k<L.mux.length-1 ? L.mux[k+1] : 0);
-      return L.alpha*nextx + L.beta*L.muv[k];
+      // f_k = alpha*mu_x[k] + beta*mu_v[k]; it must not use mu_x[k+1] (= D mu_x[k]) or eps_x cancels at alpha=1 (#54)
+      return L.alpha*L.mux[k] + L.beta*L.muv[k];
     });
   }
   function downPred(upper,O){
@@ -610,12 +632,18 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
 
   function computePolicyStuff(m, sensory){
     const pols = m.policies.map(p=>{
-      const predictedY = sensory + p.control;
+      // Executing policy p sets u = p.control (policyStep moves u toward it), so the sensor reading
+      // it predicts is y(u = control) = yBase + actGain*control -- the same map yFromAction uses (#54).
+      const predictedY = m.yBase + m.actGain * p.control;
       const risk = 0.5 * m.chi * Math.pow(predictedY - p.target, 2);
-      const G = risk + p.ambiguity - p.habit;
+      const G = Math.max(-1e6, Math.min(1e6, risk + p.ambiguity - p.habit));
       return {...p, predictedY, risk, G};
     });
-    const exps = pols.map(p=>Math.exp(-m.gamma * p.G));
+    // Stable softmax (log-sum-exp): subtract the max of -gamma*G so exp() never underflows to 0/0.
+    const gam = Number.isFinite(m.gamma) ? m.gamma : 0;
+    const logits = pols.map(p=>-gam * p.G);
+    const lmax = Math.max(...logits);
+    const exps = logits.map(l=>Math.exp(l - lmax));
     const Z = exps.reduce((a,b)=>a+b,0);
     pols.forEach((p,i)=> p.posterior = exps[i]/Z);
     const Gbar = pols.reduce((s,p)=> s + p.posterior * p.G, 0);
@@ -803,14 +831,16 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
     }
     neuroGroup.querySelectorAll('input[data-k]').forEach(inp=>{
       inp.addEventListener('input',e=>{
-        const k=e.target.dataset.k, v=parseFloat(e.target.value);
+        const k=e.target.dataset.k, v=cleanNum(e.target.value,k);
+        if(v===null) return;
         if(k==='chol'){ syncChol(v); } else { model[k]=v; }
         neuroGroup.querySelector(`input[data-k2="${k}"]`).value=v; update();
       });
     });
     neuroGroup.querySelectorAll('input[data-k2]').forEach(inp=>{
       inp.addEventListener('input',e=>{
-        const k=e.target.dataset.k2, v=parseFloat(e.target.value);
+        const k=e.target.dataset.k2, v=cleanNum(e.target.value,k);
+        if(v===null) return;
         if(k==='chol'){ syncChol(v); } else { model[k]=v; }
         neuroGroup.querySelector(`input[data-k="${k}"]`).value=v; update();
       });
@@ -854,14 +884,18 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
     wrap.querySelectorAll('input[data-key]').forEach(inp=>{
       inp.addEventListener('input',e=>{
         const i=+e.target.dataset.level, key=e.target.dataset.key;
-        model.levels[i][key] = parseFloat(e.target.value);
+        const v = cleanNum(e.target.value, key);
+        if(v===null) return;
+        model.levels[i][key] = v;
         update();
       });
     });
     wrap.querySelectorAll('input[data-vec]').forEach(inp=>{
       inp.addEventListener('input',e=>{
         const i=+e.target.dataset.level, key=e.target.dataset.vec, k=+e.target.dataset.k;
-        model.levels[i][key][k] = parseFloat(e.target.value);
+        const v = cleanNum(e.target.value, key);
+        if(v===null) return;
+        model.levels[i][key][k] = v;
         update();
       });
     });
@@ -932,7 +966,8 @@ F = 1/2 Πy εy² + Σ_i 1/2 Πx^(i) ||εx^(i)||² + Σ_i 1/2 Πv^(i) ||εv^(i)|
 
 Errors:
 εy = y(u) - g_0(μx^(1), μv^(1))
-εx^(i) = Dμx^(i) - f^(i)(μx^(i), μv^(i))
+εx^(i) = Dμx^(i) - f^(i)(μx^(i), μv^(i)),   (Dμx)[k] = μx[k+1]
+f^(i)[k] = α·μx^(i)[k] + β·μv^(i)[k]
 εv^(i) = μv^(i) - g^(i+1)(μx^(i+1), μv^(i+1))
 
 Action:
@@ -995,7 +1030,8 @@ Each policy p has:
 - preference target
 
 Expected free-energy proxy:
-G_p = 1/2 χ ( y + u_p - target_p )² + ambiguity_p - habit_p
+G_p = 1/2 χ ( y_p - target_p )² + ambiguity_p - habit_p
+y_p = y_base + gain·u_p   (the reading you get if you execute policy p: u = u_p)
 
 Posterior:
 π_p = exp( -γ G_p ) / Σ_q exp( -γ G_q )
@@ -1051,7 +1087,11 @@ This keeps the per-level editor and the NA slider both meaningful.`;
     // Only fire the "cleared" badge after the learner has interacted,
     // so the default preset doesn't spuriously claim credit on load.
     if(target != null && C.F < target && hasInteracted){
-      $('mission').innerHTML = `<div class="small">${presets[currentPreset].mission}<br><span class="pill">F target cleared</span>${best.posterior>0.7?' <span class="pill">Policy target cleared</span>':''}</div>`;
+      $('mission').innerHTML = `<div class="small">${presets[currentPreset].mission}<br><span class="pill">F target cleared</span>${best.posterior>0.55?' <span class="pill">Policy target cleared</span>':''}</div>`;
+    } else if(target != null){
+      // Cleared state is derived from the current F every render, so it
+      // leaves again when F rises above the target.
+      setMission(presets[currentPreset].mission, target);
     }
   }
 
@@ -1290,8 +1330,8 @@ This keeps the per-level editor and the NA slider both meaningful.`;
   // Intro strip persistence
   const INTRO_KEY='learninglabs.Atlas.introDismissed';
   const introEl=$('introStrip');
-  if(localStorage.getItem(INTRO_KEY)==='1')introEl.classList.add('hidden');
-  $('introDismissBtn').addEventListener('click',()=>{introEl.classList.add('hidden');localStorage.setItem(INTRO_KEY,'1');});
+  if(labStore.getItem(INTRO_KEY)==='1')introEl.classList.add('hidden');
+  $('introDismissBtn').addEventListener('click',()=>{introEl.classList.add('hidden');labStore.setItem(INTRO_KEY,'1');});
 
   // Guided tour
   const tourSteps=[
@@ -1330,15 +1370,15 @@ This keeps the per-level editor and the NA slider both meaningful.`;
   const dockG=$('lsDockGlossary'),dockA=$('lsDockAnalogies'),dockX=$('lsDockExercises');
   const panel=$('lsPanel'),panelOv=$('lsPanelOverlay'),panelTitle=$('lsPanelTitle'),panelBody=$('lsPanelBody'),panelClose=$('lsPanelClose');
   const eqBody=$('lsEqBody'),eqTabs=[...document.querySelectorAll('[data-ls-tab]')],beatHost=$('lsBeatHost'),tooltip=$('lsTooltip'),printRoot=$('lsPrintRoot');
-  LS.init=function(cfg){state.cfg=cfg;const key='ls.'+cfg.simKey+'.path',dysKey='ls.'+cfg.simKey+'.dys';/* ls-params-compact-v1 */try{var _qs=new URLSearchParams(window.location.search);var _qp=_qs.get('path');if(_qp && ['kid','real','equation','derivation'].indexOf(_qp)!==-1){localStorage.setItem(key,_qp);}var _cm=document.cookie && document.cookie.match(/(?:^|;\s*)suite_path=([^;]+)/);if(_cm && !_qp){var _cv=decodeURIComponent(_cm[1]);if(['kid','real','equation','derivation'].indexOf(_cv)!==-1 && !localStorage.getItem(key)){localStorage.setItem(key,_cv);}}var _qb=parseInt(_qs.get('beat')||'',10);if(!isNaN(_qb) && _qb>0){setTimeout(function(){if(window.LS && window.LS.setBeat) window.LS.setBeat(_qb-1);},80);}}catch(_){}const saved=localStorage.getItem(key);if(localStorage.getItem(dysKey)==='1'){document.body.classList.add('ls-dys');if(dysBtn)dysBtn.setAttribute('aria-pressed','true');}if(!saved){if(picker)picker.classList.add('on');state.path='real';}else state.path=saved;applyPathButtons();renderEqPanel();renderBeat();wireTooltipTerms(document.body);if(cfg.onPathChange)cfg.onPathChange(state.path);};
-  LS.setPath=function(p){state.path=p;if(state.cfg)localStorage.setItem('ls.'+state.cfg.simKey+'.path',p);applyPathButtons();renderEqPanel();renderBeat();if(state.cfg&&state.cfg.onPathChange)state.cfg.onPathChange(p);};
+  LS.init=function(cfg){state.cfg=cfg;const key='ls.'+cfg.simKey+'.path',dysKey='ls.'+cfg.simKey+'.dys';/* ls-params-compact-v1 */try{var _qs=new URLSearchParams(window.location.search);var _qp=_qs.get('path');if(_qp && ['kid','real','equation','derivation'].indexOf(_qp)!==-1){labStore.setItem(key,_qp);}var _cm=document.cookie && document.cookie.match(/(?:^|;\s*)suite_path=([^;]+)/);if(_cm && !_qp){var _cv=decodeURIComponent(_cm[1]);if(['kid','real','equation','derivation'].indexOf(_cv)!==-1 && !labStore.getItem(key)){labStore.setItem(key,_cv);}}var _qb=parseInt(_qs.get('beat')||'',10);if(!isNaN(_qb) && _qb>0){setTimeout(function(){if(window.LS && window.LS.setBeat) window.LS.setBeat(_qb-1);},80);}}catch(_){}const saved=labStore.getItem(key);if(labStore.getItem(dysKey)==='1'){document.body.classList.add('ls-dys');if(dysBtn)dysBtn.setAttribute('aria-pressed','true');}if(!saved){if(picker)picker.classList.add('on');state.path='real';}else state.path=saved;applyPathButtons();renderEqPanel();renderBeat();wireTooltipTerms(document.body);if(cfg.onPathChange)cfg.onPathChange(state.path);};
+  LS.setPath=function(p){state.path=p;if(state.cfg)labStore.setItem('ls.'+state.cfg.simKey+'.path',p);applyPathButtons();renderEqPanel();renderBeat();if(state.cfg&&state.cfg.onPathChange)state.cfg.onPathChange(p);};
   LS.getPath=function(){return state.path;};
   function applyPathButtons(){document.querySelectorAll('[data-ls-path]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lsPath===state.path?'true':'false'));}
   if(pathbar)pathbar.addEventListener('click',e=>{const b=e.target.closest('[data-ls-path]');if(b)LS.setPath(b.dataset.lsPath);});
   if(picker)picker.addEventListener('click',e=>{const b=e.target.closest('[data-ls-path]');if(b){picker.classList.remove('on');LS.setPath(b.dataset.lsPath);}});
   if(pickerDismiss)pickerDismiss.addEventListener('click',()=>{picker.classList.remove('on');LS.setPath('real');});
   if(pickerBtn)pickerBtn.addEventListener('click',()=>picker.classList.add('on'));
-  if(dysBtn)dysBtn.addEventListener('click',()=>{document.body.classList.toggle('ls-dys');const on=document.body.classList.contains('ls-dys');dysBtn.setAttribute('aria-pressed',on?'true':'false');if(state.cfg)localStorage.setItem('ls.'+state.cfg.simKey+'.dys',on?'1':'0');});
+  if(dysBtn)dysBtn.addEventListener('click',()=>{document.body.classList.toggle('ls-dys');const on=document.body.classList.contains('ls-dys');dysBtn.setAttribute('aria-pressed',on?'true':'false');if(state.cfg)labStore.setItem('ls.'+state.cfg.simKey+'.dys',on?'1':'0');});
   function openPanel(title,body){panelTitle.textContent=title;panelBody.innerHTML=body;panel.classList.add('on');panelOv.classList.add('on');wireTooltipTerms(panelBody);}
   function closePanel(){panel.classList.remove('on');panelOv.classList.remove('on');}
   if(panelClose)panelClose.addEventListener('click',closePanel);
@@ -1415,6 +1455,50 @@ const ATLAS_EQ_PANEL = {
   derivation:`<div class="ls-eqmath">Cortical microcircuit populations (<span data-term="SP/DP/SS/II">SP, DP, SS, II</span>) are assigned didactic roles as prediction/error/posterior-mean slots per Bastos 2012. The neuromodulator-to-precision mapping is partially empirical: <span data-term="DA">DA→γ</span> widely endorsed; <span data-term="ACh">ACh→Πy</span> and <span data-term="NA">NA→Πx</span> strongly supported; <span data-term="5-HT">5-HT→χ</span> more speculative. See Friston 2017, Moutoussis et al. 2014.</div>`
 };
 LS.init({simKey:'Atlas',terms:ATLAS_TERMS,analogies:ATLAS_ANALOGIES,exercises:ATLAS_EXERCISES,beats:ATLAS_BEATS,equationPanel:ATLAS_EQ_PANEL,onPathChange:(p)=>LS.renderBeat&&LS.renderBeat()});
+</script>
+<script>
+/* Shared dialog focus management for the Learning Shell (issue #64).
+   Inlined as its own <script> after the Shell block in every sim (keep the copies identical).
+   #lsPanel and #lsPickerOverlay are aria-modal: when one opens, move focus into it, keep Tab /
+   Shift+Tab inside, and give focus back to the opener when it closes. */
+(function(){
+  var SEL = 'a[href],button,input,select,textarea,[tabindex]';
+  var dlgs = ['lsPanel','lsPickerOverlay'].map(function(id){ return document.getElementById(id); }).filter(Boolean);
+  var opener = {}, wasOpen = {};
+  function isOpen(d){ return d.classList.contains('on'); }
+  function focusables(d){
+    return Array.prototype.slice.call(d.querySelectorAll(SEL)).filter(function(el){ return !el.disabled && !el.hidden && el.getAttribute('tabindex') !== '-1'; });
+  }
+  function sync(d){
+    var open = isOpen(d);
+    if (open && !wasOpen[d.id]) {
+      wasOpen[d.id] = true;
+      opener[d.id] = document.activeElement;
+      if (!d.hasAttribute('tabindex')) d.setAttribute('tabindex', '-1');
+      var f = focusables(d);
+      var first = d.id === 'lsPanel' ? (document.getElementById('lsPanelClose') || f[0]) : f[0];
+      (first || d).focus();
+    } else if (!open && wasOpen[d.id]) {
+      wasOpen[d.id] = false;
+      var o = opener[d.id]; opener[d.id] = null;
+      if (o && o !== document.body && o.focus) o.focus();
+    }
+  }
+  dlgs.forEach(function(d){
+    new MutationObserver(function(){ sync(d); }).observe(d, { attributes: true, attributeFilter: ['class'] });
+    sync(d);
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Tab') return;
+    var open = dlgs.filter(isOpen), d = open[open.length - 1];
+    if (!d) return;
+    var f = focusables(d);
+    if (!f.length) { e.preventDefault(); d.focus(); return; }
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
+})();
 </script>
 </body>
 </html>

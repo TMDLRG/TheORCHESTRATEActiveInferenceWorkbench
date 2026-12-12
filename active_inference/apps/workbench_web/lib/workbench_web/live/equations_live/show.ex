@@ -7,7 +7,7 @@ defmodule WorkbenchWeb.EquationsLive.Show do
   def mount(%{"id" => id}, _session, socket) do
     case Equations.fetch(id) do
       nil ->
-        {:ok, push_navigate(socket, to: ~p"/equations")}
+        raise WorkbenchWeb.NotFoundError, "no equation #{id}"
 
       eq ->
         {:ok,
@@ -43,7 +43,7 @@ defmodule WorkbenchWeb.EquationsLive.Show do
 
       <div class="card">
         <h3>Normalized LaTeX</h3>
-        <pre><%= @eq.normalized_latex %></pre>
+        <pre id="equation-math" phx-hook="Math" phx-update="ignore"><%= @eq.normalized_latex %></pre>
       </div>
     </div>
 

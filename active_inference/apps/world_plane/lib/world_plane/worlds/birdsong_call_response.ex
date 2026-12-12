@@ -13,6 +13,11 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   alias WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures
 
   @motifs [:a, :b, :c, :d]
+  @modes [:echo, :complement, :withhold]
+
+  @doc "Interaction modes the world can score under (the agent's `:mode` hypotheses)."
+  @spec modes() :: [atom()]
+  def modes, do: @modes
 
   @doc "Unique world identifier for the Birdsong Call-Response lab."
   @impl WorldPlane.WorldBehaviour
@@ -50,7 +55,19 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   @impl WorldPlane.WorldBehaviour
   def stop(pid), do: GenServer.stop(pid)
 
-  @doc "Start a birdsong call-response world from `:motifs`, `:ticks`, or `:wav`."
+  @doc """
+  Start a birdsong call-response world from `:motifs`, `:ticks`, or `:wav`.
+
+  `:mode` (default `:complement`) selects how a response is scored, and is the
+  property of the *world* that the agent's mode factor is inferring:
+
+    * `:complement` - the complementary motif (`:a`<->`:b`, `:c`<->`:d`) is `:good_fit`
+    * `:echo` - repeating the heard motif is `:good_fit`
+    * `:withhold` - any song is `:poor_fit`
+
+  A response is scored only when it is sung while a call is audible (turn phase
+  `:call` or `:gap`); the score is reported on the next observation.
+  """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts)
@@ -84,6 +101,11 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   def init(opts) do
     blanket = Keyword.get(opts, :blanket, Blanket.birdsong_default())
     run_id = Keyword.get(opts, :run_id, random_id())
+    mode = Keyword.get(opts, :mode, :complement)
+
+    unless mode in @modes do
+      raise ArgumentError, "birdsong mode #{inspect(mode)} is not one of #{inspect(@modes)}"
+    end
 
     {ticks, extracted} =
       cond do
@@ -109,6 +131,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
        response_events: [],
        blanket: blanket,
        run_id: run_id,
+       mode: mode,
        terminal?: false
      }}
   end
@@ -119,29 +142,17 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   end
 
   def handle_call({:step, %ActionPacket{action: action}}, _from, state) do
-    self_token = action_to_token(action)
-    current = current_tick(state)
-    fit = response_fit(current.heard_motif, self_token)
+    cond do
+      action not in state.blanket.action_vocabulary ->
+        {:reply, {:error, {:invalid_action, action}}, state}
 
-    event =
-      if self_token in @motifs do
-        [%{t: state.t, action: action, token: self_token}]
-      else
-        []
-      end
+      # Terminal is absorbing: a completed trial cannot be stepped past (#101).
+      state.terminal? ->
+        {:reply, {:error, :terminal}, state}
 
-    next_t = state.t + 1
-
-    new_state = %{
-      state
-      | t: next_t,
-        last_self: self_token,
-        last_fit: fit,
-        response_events: state.response_events ++ event,
-        terminal?: next_t >= length(state.ticks) and event != []
-    }
-
-    {:reply, {:ok, observation(new_state)}, new_state}
+      true ->
+        do_step(action, state)
+    end
   end
 
   def handle_call(:terminal?, _from, state), do: {:reply, state.terminal?, state}
@@ -158,6 +169,38 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
          response_events: [],
          terminal?: false
      }}
+  end
+
+  defp do_step(action, state) do
+    self_token = action_to_token(action)
+    current = current_tick(state)
+
+    # Scored only while a call is audible; reported on the next observation.
+    fit =
+      if current.turn_phase in [:call, :gap],
+        do: response_fit(current.heard_motif, self_token, state.mode),
+        else: :none
+
+    event =
+      if self_token in @motifs do
+        [%{t: state.t, action: action, token: self_token}]
+      else
+        []
+      end
+
+    next_t = state.t + 1
+
+    new_state = %{
+      state
+      | t: next_t,
+        last_self: self_token,
+        last_fit: fit,
+        response_events: state.response_events ++ event,
+        # the timeline is exhausted: the interaction is over (#17)
+        terminal?: next_t >= length(state.ticks)
+    }
+
+    {:reply, {:ok, observation(new_state)}, new_state}
   end
 
   defp observation(state) do
@@ -190,13 +233,15 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   defp action_to_token(:sing_d), do: :d
   defp action_to_token(_), do: :none
 
-  defp response_fit(_heard, :none), do: :none
+  defp response_fit(_heard, :none, _mode), do: :none
+  defp response_fit(_heard, _self, :withhold), do: :poor_fit
 
-  defp response_fit(heard, self) when heard in @motifs and self in @motifs do
-    if complement(heard) == self, do: :good_fit, else: :poor_fit
+  defp response_fit(heard, self, mode) when heard in @motifs and self in @motifs do
+    target = if mode == :echo, do: heard, else: complement(heard)
+    if target == self, do: :good_fit, else: :poor_fit
   end
 
-  defp response_fit(_, _), do: :none
+  defp response_fit(_, _, _), do: :none
 
   defp random_id do
     "birdsong-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
