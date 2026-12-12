@@ -126,7 +126,7 @@ Follow [`Qwen3.6/RUNBOOK.md`](Qwen3.6/RUNBOOK.md) to download the `ggml-org/Qwen
 
 ### 6. Active Inference book text (optional, copyright-safe)
 
-*Active Inference* (Parr, Pezzulo, Friston; MIT Press 2022) is CC BY-NC-ND. If you own a copy and want the full-text search/chunking features, follow [`BOOK_SOURCES.md`](BOOK_SOURCES.md) — the file is gitignored and must stay local-only. The pre-committed derivative extracts in `active_inference/apps/workbench_web/priv/book/` are enough for the curriculum without the full text.
+*Active Inference* (Parr, Pezzulo, Friston; MIT Press 2022) is CC BY-NC-ND. If you own a copy and want the full-text search/chunking features, follow [`BOOK_SOURCES.md`](BOOK_SOURCES.md) — the file is gitignored and must stay local-only. The pre-committed verbatim excerpts in `active_inference/apps/workbench_web/priv/book/` are enough for the curriculum without the full text.
 
 ---
 
@@ -365,7 +365,7 @@ The MIT license applies to the source code only. Third-party content referenced 
 
 1. **THE ORCHESTRATE METHOD™** (Polzin, 2025) — prompt-shaping framework. Commercial; gitignored. [Buy](https://www.amazon.com/ORCHESTRATE-Prompting-Professional-AI-Outputs-ebook/dp/B0G2B9LG6V).
 2. **LEVEL UP — The AI Usage Maturity Model** (Polzin, 2026) — learner-level taxonomy. Commercial; gitignored. [Buy](https://www.amazon.com/Level-Usage-Maturity-Model-Excellence-ebook/dp/B0GS4WDVFZ).
-3. **Active Inference — The Free Energy Principle in Mind, Brain, and Behavior** (Parr, Pezzulo, Friston; MIT Press 2022; CC BY-NC-ND 4.0) — the subject taught. Attributed derivative extracts live in `priv/book/`; the original file is gitignored.
+3. **Active Inference — The Free Energy Principle in Mind, Brain, and Behavior** (Parr, Pezzulo, Friston; MIT Press 2022; CC BY-NC-ND 4.0) — the subject taught. Attributed verbatim excerpts live in `priv/book/`; the original file is gitignored.
 
 See [`BRANDING.md`](BRANDING.md) for canonical citation strings and [`BOOK_SOURCES.md`](BOOK_SOURCES.md) for how contributors supply the book sources locally.
 

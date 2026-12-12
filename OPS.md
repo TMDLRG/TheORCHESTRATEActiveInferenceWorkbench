@@ -203,7 +203,7 @@ The workbench was published 2026-05-07 with a public ask for community validatio
 - **Repo**: https://github.com/TMDLRG/TheORCHESTRATEActiveInferenceWorkbench
 - **Latest published artifact**: dev.to https://dev.to/tmdlrg/bird-meadow-a-multi-agent-active-inference-world-id-like-the-community-to-poke-holes-in-1aod
 - **Mathematical source**: Parr, Pezzulo & Friston (2022) *Active Inference*, MIT Press (CC BY-NC-ND)
-- **Code license**: MIT (see `LICENSE`). The book text/audio under `priv/book` and `priv/static/book` keeps its own CC BY-NC-ND 4.0 license (see `NOTICE`).
+- **Code license**: MIT (see `LICENSE`). The book text and figures under `priv/book` and `priv/static/book` keep their CC BY-NC-ND 4.0 license; the audio episodes there are this project's own scripted, synthetic-voice productions about the book (see `NOTICE`).
 - **External review credits**: see `_local_guides/` for ADR-001 and the audit-anchor pattern guide
 
 ---
