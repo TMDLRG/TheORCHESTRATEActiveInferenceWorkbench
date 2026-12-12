@@ -7,6 +7,13 @@
 # Required for the build
 !active_inference/
 !jido/
+# Standalone labs copied by `mix workbench_web.sync_labs` (#25), the Jido
+# knowledgebase served at /guide/jido (#138), and license files (#139).
+!learninglabs/
+!knowledgebase/
+!knowledgebase/jido/
+!LICENSE
+!NOTICE
 
 # Always drop these even under active_inference/ and jido/
 **/.git/
@@ -25,6 +32,10 @@
 
 # Phoenix generated static caches
 **/priv/static/cache_manifest.json
+
+# The knowledgebase tree is large; only jido/ is needed.
+knowledgebase/*
+!knowledgebase/jido/
 
 # Local env files
 .env

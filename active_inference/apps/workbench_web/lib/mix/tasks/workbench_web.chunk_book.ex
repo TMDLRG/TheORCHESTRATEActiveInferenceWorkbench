@@ -53,6 +53,21 @@ defmodule Mix.Tasks.WorkbenchWeb.ChunkBook do
         end)
       end
 
+    committed = Path.expand("../../../priv/book/chapters", __DIR__)
+
+    if src == nil and Path.wildcard(Path.join(committed, "ch*.txt")) != [] do
+      # The sliced chapters are committed; the raw book TXT is gitignored and
+      # absent on a fresh clone, which must not be an error (#47).
+      Mix.shell().info(
+        "No book TXT source; using the committed chapters in " <>
+          "#{Path.relative_to_cwd(committed)} (nothing to chunk)."
+      )
+    else
+      run_chunk(src, cwd, repo_root)
+    end
+  end
+
+  defp run_chunk(src, cwd, repo_root) do
     unless src do
       Mix.shell().error(
         "book TXT not found (cwd=#{cwd}). See BOOK_SOURCES.md at the repo root " <>

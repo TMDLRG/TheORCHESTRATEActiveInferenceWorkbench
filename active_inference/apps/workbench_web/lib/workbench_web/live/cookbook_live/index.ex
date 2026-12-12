@@ -35,7 +35,11 @@ defmodule WorkbenchWeb.CookbookLive.Index do
     do: {:noreply, socket |> assign(level_filter: nil) |> refresh()}
 
   def handle_event("filter_level", %{"level" => lvl}, socket) do
-    {:noreply, socket |> assign(level_filter: String.to_integer(lvl)) |> refresh()}
+    # Issue #137: only 1..5 is a level; anything else is ignored.
+    case Integer.parse(to_string(lvl)) do
+      {n, ""} when n in 1..5 -> {:noreply, socket |> assign(level_filter: n) |> refresh()}
+      _ -> {:noreply, socket}
+    end
   end
 
   def handle_event("filter_tag", %{"tag" => ""}, socket),
@@ -44,6 +48,8 @@ defmodule WorkbenchWeb.CookbookLive.Index do
   def handle_event("filter_tag", %{"tag" => tag}, socket) do
     {:noreply, socket |> assign(tag_filter: tag) |> refresh()}
   end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp refresh(socket) do
     recipes =

@@ -2,6 +2,13 @@
 # active_inference/apps/workbench_web/test/zz_bench_test.exs and run with
 #   BENCH_ARM=FIXED BENCH_OUT=docs/benchmarks/pr3_FIXED.json mix test <that file>
 # (not committed as a .exs so it never runs in CI).
+#
+# v2 (issue #148): the first version passed `action_selection: :argmax` to
+# `BundleBuilder.for_maze/1`, which silently dropped it, so every run was a
+# stochastic sample. v2 puts the key on the bundle explicitly (works on every
+# arm, including old revisions whose for_maze ignores the option), ASSERTS that
+# the bundle carries it, runs the first config twice and fails
+# if the two runs differ, and stamps every row with BENCH_COMMIT.
 defmodule ZzBenchTest do
   use WorldModels.MnesiaCase, async: false
   alias AgentPlane.BundleBuilder
@@ -23,9 +30,17 @@ defmodule ZzBenchTest do
     arm = System.fetch_env!("BENCH_ARM")
     out = System.fetch_env!("BENCH_OUT")
 
+    commit = System.get_env("BENCH_COMMIT", "unknown")
+
+    # Determinism self-check: the same config twice must give the identical row.
+    w0 = hd(Worlds.all())
+    r1 = run(arm, w0, 1, 2.0)
+    r2 = run(arm, w0, 1, 2.0)
+    if r1 != r2, do: raise("benchmark is NOT deterministic: #{inspect(r1)} vs #{inspect(r2)}")
+
     results =
       for world <- Worlds.all(), depth <- [1, 2, 3], pref <- [2.0, 4.0] do
-        run(arm, world, depth, pref)
+        run(arm, world, depth, pref) |> Map.put(:commit, commit)
       end
 
     File.write!(out, Jason.encode!(results))
@@ -42,7 +57,7 @@ defmodule ZzBenchTest do
 
     s = elem(world.start, 1) * world.width + elem(world.start, 0)
     g = elem(world.goal, 1) * world.width + elem(world.goal, 0)
-    id = "bench-#{arm}-#{world.id}-#{depth}-#{pref}"
+    id = "bench-#{arm}-#{world.id}-#{depth}-#{pref}-#{System.unique_integer([:positive])}"
 
     base = %{arm: arm, world: to_string(world.id), depth: depth, pref: pref}
 
@@ -53,6 +68,11 @@ defmodule ZzBenchTest do
           blanket: blanket, horizon: depth, policy_depth: depth, preference_strength: pref,
           action_selection: :argmax
         )
+        # Explicit: old revisions' for_maze ignores the option above.
+        |> Map.put(:action_selection, :argmax)
+
+      if bundle[:action_selection] != :argmax,
+        do: raise("bundle lacks action_selection: :argmax")
 
       {:ok, pid} =
         Episode.start_link(

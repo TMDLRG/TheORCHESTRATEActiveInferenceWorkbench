@@ -33,7 +33,12 @@ stop_pid "Phoenix"     "$STATE_DIR/phoenix.pid"
 stop_pid "Speech HTTP" "$STATE_DIR/speech_http.pid"
 stop_pid "Speech MCP"  "$STATE_DIR/speech_mcp.pid"
 stop_pid "ClaudeSpeak" "$STATE_DIR/claudespeak.pid"   # legacy
-stop_pid "Qwen"        "$STATE_DIR/qwen.pid"
+# The wrapper pid in qwen.pid is only the launcher subshell; llama-server's own
+# pid lives in Qwen3.6/.qwen_pid and is stopped by stop_qwen.sh.
+rm -f "$STATE_DIR/qwen.pid"
+if [[ -f "$ROOT/Qwen3.6/scripts/stop_qwen.sh" ]]; then
+  bash "$ROOT/Qwen3.6/scripts/stop_qwen.sh" || true
+fi
 
 kill_port 4000 "Phoenix"
 kill_port 7712 "Speech HTTP"
@@ -50,18 +55,20 @@ if command -v docker >/dev/null 2>&1 && [[ -f "$ROOT/docker-compose.yml" ]]; the
   ( cd "$ROOT" && docker compose stop 2>/dev/null || true )
 fi
 
-# Nuclear: sweep any lingering BEAM / Elixir / epmd processes. The port
-# kills above usually cover this, but a BEAM node that never opened :4000
-# (e.g. a stalled `mix phx.server` during boot, or an iex left open) can
-# hang around and hold Mnesia locks for the next run.
-if command -v powershell >/dev/null 2>&1; then
-  powershell -Command "Get-Process -Name 'beam','beam.smp','erl','erlsrv','werl','epmd' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue" 2>/dev/null || true
-  echo "  swept any lingering BEAM/erl/epmd processes"
-elif command -v pkill >/dev/null 2>&1; then
-  pkill -f "beam.smp" 2>/dev/null || true
-  pkill -x "erl" 2>/dev/null || true
-  pkill -x "epmd" 2>/dev/null || true
-  echo "  swept any lingering BEAM/erl/epmd processes"
+# Optional nuclear option: sweep *every* BEAM / epmd process on the machine.
+# This also kills unrelated Elixir work, so it is opt-in (--sweep-beam). The
+# port kills above normally release Mnesia locks; use the flag only when a
+# stalled `mix phx.server` that never opened :4000 is holding them.
+if [[ "${1:-}" == "--sweep-beam" ]]; then
+  if command -v powershell >/dev/null 2>&1; then
+    powershell -Command "Get-Process -Name 'beam','beam.smp','erl','erlsrv','werl','epmd' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue" 2>/dev/null || true
+    echo "  swept any lingering BEAM/erl/epmd processes"
+  elif command -v pkill >/dev/null 2>&1; then
+    pkill -f "beam.smp" 2>/dev/null || true
+    pkill -x "erl" 2>/dev/null || true
+    pkill -x "epmd" 2>/dev/null || true
+    echo "  swept any lingering BEAM/erl/epmd processes"
+  fi
 fi
 
 echo "Suite stopped."
