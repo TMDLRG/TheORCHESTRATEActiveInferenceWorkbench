@@ -74,7 +74,8 @@ defmodule WorkbenchWeb.Cookbook.Loader do
              :ok <- obs_vector(rt["precision_vector"], "precision_vector"),
              {:ok, d_prior} <- d_prior(rt["d_prior"]),
              {:ok, beta} <- positive_number(rt["softmax_beta"], "softmax_beta"),
-             {:ok, decay} <- decay(rt["dirichlet_decay"]) do
+             {:ok, decay} <- decay(rt["dirichlet_decay"]),
+             {:ok, cue_rel} <- cue_reliability(rt["cue_reliability"]) do
           opts = [horizon: horizon, policy_depth: policy_depth, preference_strength: pref]
 
           # Issue #155 / #158: the prior on the first state and the policy
@@ -83,6 +84,7 @@ defmodule WorkbenchWeb.Cookbook.Loader do
           opts = if d_prior == :uniform, do: Keyword.put(opts, :d_prior, :uniform), else: opts
           opts = if beta, do: Keyword.put(opts, :softmax_beta, beta), else: opts
           opts = if decay, do: Keyword.put(opts, :dirichlet_decay, decay), else: opts
+          opts = if cue_rel, do: Keyword.put(opts, :cue_reliability, cue_rel), else: opts
 
           # Optional bundle-builder knobs (G6).
           opts =
@@ -123,6 +125,12 @@ defmodule WorkbenchWeb.Cookbook.Loader do
 
   defp d_prior(bad),
     do: {:error, ~s(d_prior must be "start_tile" or "uniform", got #{inspect(bad)})}
+
+  defp cue_reliability(nil), do: {:ok, nil}
+  defp cue_reliability(r) when is_number(r) and r > 0.2 and r < 1, do: {:ok, r * 1.0}
+
+  defp cue_reliability(bad),
+    do: {:error, "cue_reliability must be in (0.2, 1), got #{inspect(bad)}"}
 
   # Dirichlet forgetting factor gamma in (0, 1] (issue #158).
   defp decay(nil), do: {:ok, nil}

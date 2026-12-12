@@ -33,7 +33,7 @@ defmodule WorldPlane.ObservationEncoder do
 
     channels =
       Enum.reduce(blanket.observation_channels, %{}, fn ch, acc ->
-        Map.put(acc, ch, channel_value(ch, maze, pos, blocked?))
+        Map.put(acc, ch, channel_value(ch, maze, pos, blocked?, {run_id, t}))
       end)
 
     ObservationPacket.new(%{
@@ -44,6 +44,11 @@ defmodule WorldPlane.ObservationEncoder do
       blanket: blanket
     })
   end
+
+  defp channel_value(:goal_cue, maze, pos, _blocked?, seed),
+    do: Maze.noisy_goal_bearing(maze, pos, seed)
+
+  defp channel_value(ch, maze, pos, blocked?, _seed), do: channel_value(ch, maze, pos, blocked?)
 
   defp channel_value(:wall_north, maze, pos, _blocked?), do: Maze.wall?(maze, pos, :north)
   defp channel_value(:wall_south, maze, pos, _blocked?), do: Maze.wall?(maze, pos, :south)

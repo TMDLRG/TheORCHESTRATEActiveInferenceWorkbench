@@ -131,6 +131,21 @@ Same harness, same 36 configs, `:argmax`. Left of each arrow: the corrected reru
 
 Localization and goal reaching are unchanged in every world; only p(true state) moves slightly (corridor_turns 0.972 -> 0.952 is the one decrease; deceptive_dead_end 0.991 -> 1.000 the largest gain).
 
+## Re-run with the noisy frog_pond cue (issue #66)
+`frog_pond` now emits a goal cue that is wrong 25% of the time (`cue_noise`), deterministic per run id, tick and tile. Same harness, 36 configs, `:argmax`, default bundle cue reliability 0.9 (the recipe sets 0.75). Receipt `docs/benchmarks/pr3_after_66.json`; left of each arrow is the previous section (`pr3_after_67.json`). The other worlds moved slightly in p(true) because master also changed between the two runs.
+
+| world | L | mean p(true) | goal reached |
+|---|---|---|---|
+| ALL | 0.972 -> 0.972 | 0.963 -> 0.968 | 8 -> 8 of 36 |
+| corridor_turns | 1.000 -> 1.000 | 0.952 -> 0.957 | 0 -> 0 of 6 |
+| deceptive_dead_end | 1.000 -> 1.000 | 1.000 -> 1.000 | 0 -> 0 of 6 |
+| forked_paths | 1.000 -> 1.000 | 0.997 -> 0.999 | 0 -> 0 of 6 |
+| frog_pond | 0.833 -> 0.833 | 0.834 -> 0.854 | 2 -> 2 of 6 |
+| hierarchical_maze | 1.000 -> 1.000 | 0.997 -> 1.000 | 0 -> 0 of 6 |
+| tiny_open_goal | 1.000 -> 1.000 | 0.996 -> 0.999 | 6 -> 6 of 6 |
+
+Localization and goal reaching are unchanged in every world, including frog_pond (L 0.833, 2/6 reach the goal), so the noisy cue does not hurt the deterministic benchmark.
+
 ## Addendum: the exact filtering path (`:marginal_message_passing`, issue #28 item 7)
 The mean-field sweep sends messages from future slots that carry no observation back into tau = 0 (an echo through a near-identity B), which over-sharpens any factor the observation does not constrain. The exact path computes tau = 0 as `softmax(ln D + ln A[o])`, later slots as the exact predictive `B s_prev`, and uses the matching marginal VFE term. Same harness (argmax, 36 configs, 0 failures, commit-stamped rows in `docs/benchmarks/pr3_MARGINAL.json`), arm selected with `BENCH_PATH=marginal_message_passing`:
 

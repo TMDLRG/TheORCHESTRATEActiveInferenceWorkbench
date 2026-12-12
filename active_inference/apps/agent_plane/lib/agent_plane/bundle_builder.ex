@@ -60,6 +60,10 @@ defmodule AgentPlane.BundleBuilder do
     * `:c_preference_override` — optional list of per-observation log-preferences
       (length `n_obs`).  If given, replaces the default goal/hit C entirely.
       Cookbook preference/pragmatic recipes (G6) use this to reshape C.
+    * `:cue_reliability` — probability the goal-cue channel shows the true bearing
+      (default 0.9; the rest is spread over the other directions). Lower it for a noisy
+      cue (e.g. `frog_pond`, `cue_noise` 0.25 -> reliability 0.75) so the agent weighs
+      the cue against the exact channels (issue #66).
     * `:d_prior` — `:start_tile` (default: D is a point mass on `start_idx`, so no
       observation can move the first belief) or `:uniform` (D is uniform over all
       tiles, so the first observation reweights them; issue #155).
@@ -173,6 +177,12 @@ defmodule AgentPlane.BundleBuilder do
     start_observed? = :tile in chans
     cue_fn = build_cue_fn(width, height, walls, goal_idx)
     cue_slots = ObsAdapter.cue_slots()
+    cue_reliability = Keyword.get(opts, :cue_reliability, 0.9)
+
+    unless is_number(cue_reliability) and cue_reliability > 0.2 and cue_reliability < 1.0 do
+      raise ArgumentError,
+            "cue_reliability must be in (0.2, 1.0), got #{inspect(cue_reliability)}"
+    end
 
     a =
       for o <- 0..(n_obs - 1) do
@@ -227,8 +237,8 @@ defmodule AgentPlane.BundleBuilder do
           p_cue_factor =
             cond do
               not cue_observed? -> if cue_o == :unknown, do: 1.0, else: 0.0
-              cue_o == cue_fn.(s) -> 0.9
-              true -> 0.1 / (length(cue_slots) - 1)
+              cue_o == cue_fn.(s) -> cue_reliability
+              true -> (1.0 - cue_reliability) / (length(cue_slots) - 1)
             end
 
           p_start_factor =
