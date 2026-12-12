@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:05,000
+The Learn Arc · 13/100 Chapter 2. The Low Road. Bayes' rule to free energy, in four moves .
+
+2
+00:00:05,000 --> 00:00:18,000
+Start where you already are Bayes' rule. P(s|o) = P(o|s)·P(s) / P(o) The villain is the denominator. An integral over every possible state.
+
+3
+00:00:18,000 --> 00:00:36,000
+Four moves 1. Pick a simpler Q. Measure distance from truth with KL divergence. 2. Define free energy: KL + negative log evidence. 3. Because KL ≥ 0, F is an upper bound on surprise. 4. Minimise F by updating Q.
+
+4
+00:00:36,000 --> 00:00:48,000
+The bound F ≥ −log P(o) F is an upper bound on surprise. Minimise F → squeeze Q toward the truth. Two birds. One gradient.
+
+5
+00:00:48,000 --> 00:00:54,000
+The whole chapter in one line Perception is free-energy minimisation in Q .
+
+6
+00:00:54,000 --> 00:00:59,500
+13 / 100 Low road done. High road next. Follow The Learn Arc.

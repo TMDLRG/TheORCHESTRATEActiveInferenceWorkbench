@@ -252,15 +252,29 @@ defmodule WorkbenchWeb.GlassLiveTest do
     agent_id
   end
 
+  # Polls `fun` until it returns a truthy value or `timeout_ms` elapses; returns
+  # that value, or `false` on timeout. (The previous version iterated an
+  # infinite stream and never looked at the deadline, so a failing condition
+  # hung until ExUnit's 60 s timeout — #75.)
   defp eventually(fun, timeout_ms) do
     deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_eventually(fun, deadline)
+  end
 
-    Stream.repeatedly(fn ->
-      res = fun.()
-      Process.sleep(20)
-      res
-    end)
-    |> Enum.find(& &1) ||
-      System.monotonic_time(:millisecond) < deadline
+  defp do_eventually(fun, deadline) do
+    case fun.() do
+      res when res in [nil, false] ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          false
+        else
+          receive do
+          after
+            20 -> do_eventually(fun, deadline)
+          end
+        end
+
+      res ->
+        res
+    end
   end
 end

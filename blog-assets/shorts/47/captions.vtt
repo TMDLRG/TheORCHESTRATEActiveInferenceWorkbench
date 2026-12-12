@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§7.4 Hierarchical. — Stack two POMDPs.
+
+00:00:04.000 --> 00:00:16.000
+Upper — Slow. Abstract intentions. "Go to kitchen." — Lower — Fast. Concrete steps. Left. Forward. Right.
+
+00:00:16.000 --> 00:00:26.000
+Upper state → lower's C. — Upper picks intent. Lower picks moves.
+
+00:00:26.000 --> 00:00:37.000
+Upper refined by what the lower achieves. — Lower preferences shaped by what the upper wants.
+
+00:00:37.000 --> 00:00:45.000
+Not more matrices. — Stacked simpler agents. Each one timescale.
+
+00:00:45.000 --> 00:00:50.000
+Which part hit you hardest? — Drop it — In the comments — I reply to every thoughtful one.

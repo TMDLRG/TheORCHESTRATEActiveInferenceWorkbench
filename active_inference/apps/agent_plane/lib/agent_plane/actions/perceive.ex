@@ -11,7 +11,7 @@ defmodule AgentPlane.Actions.Perceive do
     description: "Update state beliefs via variational message passing (eq. 4.13 / B.5).",
     schema: [
       observation: [type: :any, required: true],
-      n_iters: [type: :integer, default: 8]
+      n_iters: [type: :integer, default: 4]
     ]
 
   alias ActiveInferenceCore.DiscreteTime
@@ -47,6 +47,7 @@ defmodule AgentPlane.Actions.Perceive do
     # and iterate to the shared tolerance (n_iters is only a cap).
     model = DiscreteTime.apply_precision(state.bundle)
     ln_a = DiscreteTime.inference_log_a(model)
+    prior = AgentPlane.Prior.predictive(state)
 
     updated_beliefs =
       Context.with_agent_context(state, fn ->
@@ -57,7 +58,7 @@ defmodule AgentPlane.Actions.Perceive do
           model.a,
           new_history,
           # Same predictive prior Plan uses (not the original point-mass D).
-          AgentPlane.Prior.predictive(state),
+          prior,
           n_iters,
           ln_a: ln_a,
           tol: DiscreteTime.inference_tol()
@@ -68,8 +69,30 @@ defmodule AgentPlane.Actions.Perceive do
      %{
        beliefs: updated_beliefs,
        obs_history: new_history,
-       t: new_t
+       t: new_t,
+       # Issue #150: publish the CURRENT posterior (tau = 0 slot, averaged over
+       # the policy posterior when one exists) so perception-only runs (planner
+       # :none) advance instead of re-using the initial D forever, and so the
+       # heatmap tracks the evidence. Plan/SophisticatedPlan overwrite it with
+       # their policy-weighted marginal as before.
+       marginal_state_belief: current_marginal(updated_beliefs, state),
+       # The tau = 0 prior used THIS tick. Planners read it back (see
+       # `AgentPlane.Prior.for_planning/1`) so they do not propagate the
+       # just-advanced marginal a second time (which would count the evidence twice).
+       prior_state_belief: prior,
+       prior_for_t: new_t
      }}
+  end
+
+  defp current_marginal(beliefs, state) do
+    pi_post = Map.get(state, :policy_posterior) || []
+
+    weights =
+      if length(pi_post) == map_size(beliefs),
+        do: pi_post,
+        else: List.duplicate(1.0 / map_size(beliefs), map_size(beliefs))
+
+    DiscreteTime.marginal_over_policies(beliefs, weights, 0)
   end
 
   defp ensure_beliefs_initialised(%{beliefs: b}) when map_size(b) > 0, do: b

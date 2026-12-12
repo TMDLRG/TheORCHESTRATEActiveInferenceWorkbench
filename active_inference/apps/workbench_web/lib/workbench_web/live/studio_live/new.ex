@@ -100,10 +100,17 @@ defmodule WorkbenchWeb.StudioLive.New do
 
   @impl true
   def handle_event("set_flow", %{"flow" => f}, socket) do
-    {:noreply,
-     assign(socket, flow: String.to_existing_atom(f), preflight: nil, error: nil)
-     |> maybe_run_preflight()
-     |> refresh_preview()}
+    # Issue #97: only the three offered flows; anything else is ignored.
+    case WorkbenchWeb.SafeAtom.pick(f, [:attach, :spec, :recipe]) do
+      nil ->
+        {:noreply, socket}
+
+      flow ->
+        {:noreply,
+         assign(socket, flow: flow, preflight: nil, error: nil)
+         |> maybe_run_preflight()
+         |> refresh_preview()}
+    end
   end
 
   def handle_event("select_agent", %{"agent_id" => id}, socket) do

@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Eq 4.19. Quadratic F. — Continuous-time predictive coding.
+
+00:00:04.000 --> 00:00:15.000
+F = Σ π · err² — Weighted squared prediction errors. — Linear gradient.
+
+00:00:15.000 --> 00:00:29.000
+Sensory — Obs vs prediction. — Dynamical — Change vs model. — State — Belief vs prior.
+
+00:00:29.000 --> 00:00:39.000
+Each π tells the agent how much to trust the term. — Inverse variance.
+
+00:00:39.000 --> 00:00:46.000
+Many times a second. — Spec of a predictive-coding microcircuit.
+
+00:00:46.000 --> 00:00:50.000
+Want to level up how you work with AI? — Get my book — LEVEL UP — The AI Usage Maturity Model. — Michael Polzin

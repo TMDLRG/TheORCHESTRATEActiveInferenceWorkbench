@@ -20,13 +20,10 @@ defmodule WorkbenchWeb.LearningLive.Hub do
   @impl true
   def mount(_params, session, socket) do
     path =
-      session
-      |> Map.get("suite_path", "real")
-      |> then(fn
-        v when is_binary(v) -> v
-        v when is_atom(v) -> Atom.to_string(v)
-        _ -> "real"
-      end)
+      WorkbenchWeb.PathPrefs.resolve(
+        socket.assigns[:owner_id],
+        Map.get(session, "suite_path", "real")
+      )
 
     {:ok,
      socket
@@ -46,6 +43,8 @@ defmodule WorkbenchWeb.LearningLive.Hub do
   @impl true
   def handle_event("set_path", %{"path" => path}, socket)
       when path in ~w(kid real equation derivation) do
+    WorkbenchWeb.PathPrefs.put(socket.assigns[:owner_id], path)
+
     {:noreply,
      socket
      |> push_event("suite_set_cookie", %{name: "suite_path", value: path})

@@ -30,11 +30,28 @@ defmodule ActiveInferenceCore.Math do
 
   @doc "Element-wise product of two equal-length vectors."
   @spec hadamard(vec(), vec()) :: vec()
-  def hadamard(a, b), do: Enum.zip_with(a, b, &(&1 * &2))
+  def hadamard(a, b) do
+    same_length!(a, b, "hadamard")
+    Enum.zip_with(a, b, &(&1 * &2))
+  end
 
   @doc "Dot product of two vectors."
   @spec dot(vec(), vec()) :: float()
-  def dot(a, b), do: Enum.zip_with(a, b, &(&1 * &2)) |> Enum.sum()
+  def dot(a, b) do
+    same_length!(a, b, "dot")
+    Enum.zip_with(a, b, &(&1 * &2)) |> Enum.sum()
+  end
+
+  # Issue #149: zipping silently truncates to the shorter vector, which turned a
+  # shape bug into a plausible (even negative-KL) number. Fail loudly instead.
+  defp same_length!(a, b, fun) do
+    if length(a) != length(b) do
+      raise ArgumentError,
+            "#{fun}: vectors must have equal length (got #{length(a)} and #{length(b)})"
+    end
+
+    :ok
+  end
 
   @doc "Sum of a vector."
   @spec sum(vec()) :: float()
@@ -127,6 +144,8 @@ defmodule ActiveInferenceCore.Math do
   """
   @spec kl_checked(vec(), vec()) :: float() | :infinity
   def kl_checked(q, p) do
+    same_length!(q, p, "kl_checked")
+
     if Enum.zip(q, p) |> Enum.any?(fn {qi, pi} -> qi > 0.0 and pi <= 0.0 end) do
       :infinity
     else

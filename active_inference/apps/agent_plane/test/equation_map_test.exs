@@ -69,7 +69,7 @@ defmodule AgentPlane.EquationMapTest do
     # therefore always carry an equation_id).
     test "every public DiscreteTime function name is mapped (derived, not hand-listed)" do
       # Diagnostics that do not evaluate an equation.
-      non_equation = [:inference_path, :inference_tol]
+      non_equation = [:inference_path, :inference_tol, :inference_max_iters]
 
       mapped_names =
         EquationMap.all() |> Map.keys() |> Enum.map(fn {_m, f, _a} -> f end) |> MapSet.new()
@@ -83,6 +83,18 @@ defmodule AgentPlane.EquationMapTest do
       for name <- public_names do
         assert MapSet.member?(mapped_names, name),
                "DiscreteTime.#{name} has no EquationMap entry (telemetry would emit equation_id: nil)"
+      end
+    end
+
+    # Issue #96: telemetry is keyed by {module, fn, ARITY}, so a name-level check
+    # is not enough — every exported arity (default-argument variants included)
+    # must resolve.
+    test "every public DiscreteTime {function, arity} resolves (issue #96)" do
+      non_equation = [:inference_path, :inference_tol, :inference_max_iters]
+
+      for {name, arity} <- DiscreteTime.__info__(:functions), name not in non_equation do
+        assert is_binary(EquationMap.lookup(DiscreteTime, name, arity)),
+               "DiscreteTime.#{name}/#{arity} has no EquationMap entry"
       end
     end
 

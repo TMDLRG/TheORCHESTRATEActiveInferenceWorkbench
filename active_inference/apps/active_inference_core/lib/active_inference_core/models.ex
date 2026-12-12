@@ -144,7 +144,6 @@ defmodule ActiveInferenceCore.Models do
         model_name: "Continuous-time Generative Model (generalized filtering)",
         source_basis: [
           "eq_8_1_continuous_generative_model",
-          "eq_8_2_continuous_generative_process",
           "eq_8_5_newtonian_attractor",
           "eq_8_6_lotka_volterra",
           "eq_B_42_laplace_free_energy_continuous",
@@ -178,7 +177,7 @@ defmodule ActiveInferenceCore.Models do
         likelihood_structure: "Mixed; evaluated via Bayesian Model Reduction.",
         transition_structure: "As POMDP for discrete, as continuous-time SDE for continuous.",
         inference_update_rule:
-          "Bayesian Model Reduction (B.40 / B.41) links the two representations.",
+          "Bayesian Model Reduction links the two representations (no registry record yet; see issue #161).",
         planning_mechanism: "Categorical component selects among continuous sub-models.",
         required_runtime_objects: ["both runtimes"],
         mvp_suitability: :future_work,

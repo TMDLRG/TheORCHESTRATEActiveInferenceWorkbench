@@ -3,6 +3,7 @@
 // Slots 13-19 of day 3 (2026-04-24) + slots 0-3 of day 4 (2026-04-25).
 
 const fs = require('fs');
+const { loadQueue, saveQueue, mergeQueue } = require('./lib/queue');
 const http = require('http');
 
 const QUEUE_PATH = 'shorts/queue.json';
@@ -27,7 +28,7 @@ const SCHEDULE_TIMES = [
 function post(path, body) {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify(body);
-    const req = http.request({ host: 'localhost', port: 3847, path, method: 'POST',
+    const req = http.request({ host: 'localhost', port: parseInt(process.env.SHORTS_API_PORT || '3847', 10), path, method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
     }, (res) => {
       let chunks = '';
@@ -78,15 +79,16 @@ const META = {
 };
 
 async function main() {
-  const queue = JSON.parse(fs.readFileSync(QUEUE_PATH, 'utf-8'));
+  const queue = loadQueue(QUEUE_PATH);
 
-  // Append new entries 101-111
-  for (let i = 0; i < 11; i++) {
-    const n = 101 + i;
+  // Add only the missing 101-111 entries (idempotent: existing ids -- and their
+  // status/schedule ids -- are left untouched).
+  const generated = [];
+  for (let n = 101; n <= 111; n++) {
     const meta = META[n];
     if (!meta) continue;
     const desc = `${meta.topic}${FOOTER}\n\n#ActiveInference #Abstractionists #FreeEnergyPrinciple #Neuroscience #Shorts`;
-    queue.push({
+    generated.push({
       n,
       file_path: `/app/content/media/shorts/${n}/short-${n}.mp4`,
       title: meta.title,
@@ -97,14 +99,16 @@ async function main() {
       status: "pending"
     });
   }
+  const merged = mergeQueue(queue, generated);
+  queue.length = 0; queue.push(...merged);
 
-  // Schedule
+  // Schedule only entries still pending; each keeps its own fixed slot (by id),
+  // so a partial re-run never shifts times.
   const toSchedule = queue.filter(q => q.n >= 101 && q.n <= 111 && q.status === 'pending');
   console.log(`Scheduling ${toSchedule.length} new entries...\n`);
   let ok = 0, fail = 0;
-  for (let i = 0; i < toSchedule.length; i++) {
-    const entry = toSchedule[i];
-    const scheduled_time = SCHEDULE_TIMES[i];
+  for (const entry of toSchedule) {
+    const scheduled_time = SCHEDULE_TIMES[entry.n - 101];
     const payload = {
       channel_id: CHANNEL_ID,
       file_path: entry.file_path,
@@ -131,8 +135,9 @@ async function main() {
       fail++;
       console.log(`  #${entry.n}  ERR  ${e.message}`);
     }
-    fs.writeFileSync(QUEUE_PATH, JSON.stringify(queue, null, 2));
+    saveQueue(QUEUE_PATH, queue);
   }
+  saveQueue(QUEUE_PATH, queue);
   console.log(`\nScheduled: ${ok}  Failed: ${fail}  Total in queue: ${queue.length}`);
 }
 

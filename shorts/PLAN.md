@@ -469,6 +469,13 @@ Note: container-internal edits are ephemeral. For durable registration, fork the
 
 **Drip schedule:** 20/day × 4 days = all 73 live by roughly 2026-04-24 (4 days from now).
 
+**Reconciliation (queue.json vs. this log) — added after the 2026-04 audit:**
+- The "Live: 27 / pending 73" line above is the 2026-04-20 snapshot and is stale. `shorts/queue.json` now holds 84 entries (#28–#111: the 73 arc shorts plus the 11 bonus shorts #101–#111), all with `status: scheduled`, a `schedule_id` and a `scheduled_time` (2026-04-21 14:00Z → 2026-04-25 15:48Z) — scheduled through the upload MCP, not necessarily published.
+- `queue.json` records no `video_id`/`url` for any of them, and the repo holds no upload receipts, so whether each scheduled upload actually went public is **not provable from the repo**. Only #1–#27 have video ids (table below and `build_queue.js` `LIVE_IDS`); the status table has rows for #1–#13 only. Do not infer more.
+- `upload_batch.md` selects `status=pending`; with every entry `scheduled` it correctly selects 0. A new short is added with `node shorts/build_queue.js` (adds missing ids as `pending`, never touches scheduled/live entries).
+- Day-bucket note: slots run 20/day from 14:00Z at 36-min spacing, so late slots of each "day" fall after 00:00Z and carry the next UTC date; use `scheduled_time` in `queue.json` as the authority, not the day labels in this plan.
+- Shorts 01–28 predate `gen.js` and have no spec (generator inputs were never committed); their slide HTML + `concat.txt` are the source. Captions for every short (`captions.srt` / `captions.vtt`) are generated from the on-screen slide text timed by `concat.txt` (the narration script is not stored in the repo). `node shorts/lint.js` guards duplicate ids, missing assets, unresolved images and missing captions.
+
 | # | Title | Duration | Video ID | URL | Published (UTC) |
 |---|---|---|---|---|---|
 | 1 | Your brain doesn't see the world — it predicts it | 50.6s | `1iqMVSIfaP4` | https://www.youtube.com/shorts/1iqMVSIfaP4 | 2026-04-20 04:11 |

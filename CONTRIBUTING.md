@@ -20,7 +20,7 @@ These are enforced by the test suite and by `mix q`. Do not bypass them.
 
 - Elixir `~> 1.18` (tested on 1.19.5)
 - Erlang/OTP `27+` (tested on OTP 28)
-- Use **Zoi** schemas for new agent/plugin/signal/directive contracts. Legacy `NimbleOptions` still works in existing code; do not author new code with it.
+- Contracts are currently plain maps/structs with `@type`/`@spec` (neither Zoi nor NimbleOptions is a dependency of this umbrella). If you introduce a schema library, add it to `mix.exs` in the same PR and update this rule.
 
 ## Before submitting a change
 
@@ -44,11 +44,14 @@ mix docs                           # build ExDoc HTML; verify your @doc addition
 
 ### Verification-status vocabulary
 
-Borrow the vocabulary from [`ActiveInferenceCore.Equation.verification_status`](active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex):
+Use the vocabulary of [`ActiveInferenceCore.Equation.verification_status`](active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex), which is a 4-value *source-checking* union:
 
-- `:verified` — backed by at least one passing test that exercises the contract end-to-end.
-- `:scaffolded` — code exists and compiles; no end-to-end test yet.
-- `:uncertain` — known gap or open question.
+- `:verified_against_source` — checked against the book's equation text.
+- `:verified_against_source_and_appendix` — also checked against the appendix derivation.
+- `:extracted_uncertain` — extracted from the source but not independently confirmed.
+- `:unavailable` — no source available.
+
+Test coverage ("verified by a passing test") is a separate notion; say so explicitly in prose.
 
 Use the same vocabulary when writing `@doc` or `ReadmeAI.MD` so documentation reads consistently.
 

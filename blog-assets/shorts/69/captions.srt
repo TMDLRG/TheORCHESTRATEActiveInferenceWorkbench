@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Anatomy Studio. Swap C. — Watch the agent become a different agent.
+
+2
+00:00:04,000 --> 00:00:16,000
+Prefer the goal — Agent goes straight there. — Prefer unexplored — Agent becomes a tourist. — Prefer a mix — Agent balances.
+
+3
+00:00:16,000 --> 00:00:25,000
+Same A. Same B. Same D. — Only C changed.
+
+4
+00:00:25,000 --> 00:00:35,000
+Not "reward level up by X." — Reshape what you want.
+
+5
+00:00:35,000 --> 00:00:44,000
+Not retrain. Respecify C.
+
+6
+00:00:44,000 --> 00:00:48,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

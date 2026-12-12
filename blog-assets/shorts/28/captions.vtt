@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+The Learn Arc · 28/100 §3.1 Expected Free Energy. In one page.
+
+00:00:04.000 --> 00:00:16.000
+The core idea Roll a policy forward. Take expectations under predicted observations. Compute F. Average .
+
+00:00:16.000 --> 00:00:34.000
+The recipe 1. Pick a policy π. 2. Predict future states. 3. Predict future observations. 4. Compute F at each step. 5. Sum across the horizon. One scalar G per policy.
+
+00:00:34.000 --> 00:00:46.000
+Decision rule π* = argmin G Softmax with precision γ. One page. One equation. One decision procedure .
+
+00:00:46.000 --> 00:00:52.000
+In the workbench Policy table, live. G per row.
+
+00:00:52.000 --> 00:00:57.000
+28 / 100 Working on something like this? Let's connect LinkedIn: mpolzin Link in description.

@@ -31,9 +31,11 @@ defmodule AgentPlane.ActiveInferenceAgent do
     * `AgentPlane.Actions.Act` — selects action, returns `Directive.Emit`
       for the `SharedContracts.ActionPacket` signal.
 
-  Under JIDO's `cmd/2` contract, a user who just wants to advance one full
-  tick can pass `[Perceive, Plan, Act]` or the convenience `Step` action which
-  invokes the same sequence internally.
+  Under JIDO's `cmd/2` contract, a full tick is
+  `cmd(agent, [{Perceive, %{observation: obs}}, Plan, Act])` — `Perceive` REQUIRES
+  an observation, so the bare module list `[Perceive, Plan, Act]` fails (and `Act`
+  refuses to emit for an agent that has not perceived, issue #107). The
+  convenience `Step` action takes the observation and runs the same sequence.
   """
 
   use Jido.Agent,
@@ -57,6 +59,9 @@ defmodule AgentPlane.ActiveInferenceAgent do
       last_f: [type: {:list, :float}, default: []],
       last_g: [type: {:list, :float}, default: []],
       marginal_state_belief: [type: {:list, :float}, default: []],
+      # Issue #150: tau = 0 prior Perceive used this tick (and the t it is for).
+      prior_state_belief: [type: {:list, :float}, default: []],
+      prior_for_t: [type: :integer, default: -1],
       # Phase L — belief chain of the winning policy, for the trajectory overlay.
       best_policy_chain: [type: {:list, :any}, default: []],
       goal_idx: [type: :integer, default: 0],
@@ -141,6 +146,8 @@ defmodule AgentPlane.ActiveInferenceAgent do
       {"active_inference.plan", AgentPlane.Actions.Plan},
       {"active_inference.sophisticated_plan", AgentPlane.Actions.SophisticatedPlan},
       {"active_inference.act", AgentPlane.Actions.Act},
+      {"active_inference.dirichlet_update_a", AgentPlane.Actions.DirichletUpdateA},
+      {"active_inference.dirichlet_update_b", AgentPlane.Actions.DirichletUpdateB},
       {"active_inference.step", AgentPlane.Actions.Step}
     ]
   end
