@@ -110,7 +110,8 @@ defmodule ActiveInferenceCore.MarkovBlanket do
     :ok
   end
 
-  defp validate!(_), do: raise(ArgumentError, "markov blanket joint must be a non-empty list of slices")
+  defp validate!(_),
+    do: raise(ArgumentError, "markov blanket joint must be a non-empty list of slices")
 
   defp hd_len([row | _]) when is_list(row), do: length(row)
   defp hd_len(_), do: 0

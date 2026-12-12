@@ -26,14 +26,21 @@ defmodule AgentPlane.Regressions.Issue58Test do
     traj = run_traj(steps: 300, pi_s: 100.0, pi_f: 1.0, dt: 0.05)
 
     mse =
-      traj |> Enum.map(fn p -> (p.x - p.y) * (p.x - p.y) end) |> then(&(Enum.sum(&1) / length(&1)))
+      traj
+      |> Enum.map(fn p -> (p.x - p.y) * (p.x - p.y) end)
+      |> then(&(Enum.sum(&1) / length(&1)))
 
     assert mse < 1.0, "mse #{mse}"
     assert Enum.all?(traj, &(abs(&1.x) < 10.0 and abs(&1.v) < 100.0))
   end
 
   test "without dy the old behaviour is unchanged (back-compat)" do
-    {:ok, r} = GF.run(%{y: 1.0, x: 0.0, v: 0.0, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, dt: 0.1, f_prior: 0.0}, %{})
+    {:ok, r} =
+      GF.run(
+        %{y: 1.0, x: 0.0, v: 0.0, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, dt: 0.1, f_prior: 0.0},
+        %{}
+      )
+
     assert r.v == 0.0
     assert r.x > 0.0
   end

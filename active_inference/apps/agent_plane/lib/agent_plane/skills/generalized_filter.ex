@@ -71,7 +71,7 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
     {x_new, v_new} =
       Enum.reduce(1..n, {x, v}, fn _, {xi, vi} ->
         ev = if is_nil(dy), do: 0.0, else: vi - dy
-        {xi + h * (vi - kappa * pi_s * (xi - y)), vi - h * kappa * pi_f * ((vi - fp) + ev)}
+        {xi + h * (vi - kappa * pi_s * (xi - y)), vi - h * kappa * pi_f * (vi - fp + ev)}
       end)
 
     # Gaussian free energy approximation for diagnostics.

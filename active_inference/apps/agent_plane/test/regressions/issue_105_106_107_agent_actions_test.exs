@@ -33,7 +33,10 @@ defmodule AgentPlane.Regressions.Issue105106107Test do
       obs_adapter: Adapter,
       action_selection: :argmax,
       dims: %{n_states: 2, n_obs: 2},
-      spec_id: nil, bundle_id: "b", family_id: "f", primary_equation_ids: [],
+      spec_id: nil,
+      bundle_id: "b",
+      family_id: "f",
+      primary_equation_ids: [],
       verification_status: :verified_against_source
     }
   end
@@ -65,13 +68,26 @@ defmodule AgentPlane.Regressions.Issue105106107Test do
   end
 
   test "#106: ContinuousStep carries x/v/t across ticks and rejects dt <= 0" do
-    {:ok, r1} = ContinuousStep.run(%{y: 1.0, t: 0.0, dt: 0.05, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil}, %{})
-    {:ok, r2} = ContinuousStep.run(%{y: 1.0, t: r1.t, dt: 0.05, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil}, %{state: r1})
+    {:ok, r1} =
+      ContinuousStep.run(
+        %{y: 1.0, t: 0.0, dt: 0.05, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil},
+        %{}
+      )
+
+    {:ok, r2} =
+      ContinuousStep.run(
+        %{y: 1.0, t: r1.t, dt: 0.05, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil},
+        %{state: r1}
+      )
+
     assert r2.x > r1.x, "second tick must continue from the first tick's x, not restart"
 
     for bad <- [0.0, -0.05] do
       assert {:error, %Jido.Error.ValidationError{}} =
-               ContinuousStep.run(%{y: 1.0, t: 0.0, dt: bad, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil}, %{})
+               ContinuousStep.run(
+                 %{y: 1.0, t: 0.0, dt: bad, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil},
+                 %{}
+               )
     end
   end
 
@@ -80,7 +96,13 @@ defmodule AgentPlane.Regressions.Issue105106107Test do
     assert failed.state.t == -1
     refute Enum.any?(List.wrap(dirs), &match?(%Jido.Agent.Directive.Emit{}, &1))
 
-    {ok, dirs2} = ActiveInferenceAgent.cmd(agent(), [{Perceive, %{observation: %{obs: [1.0, 0.0]}}}, Plan, Act])
+    {ok, dirs2} =
+      ActiveInferenceAgent.cmd(agent(), [
+        {Perceive, %{observation: %{obs: [1.0, 0.0]}}},
+        Plan,
+        Act
+      ])
+
     assert ok.state.t == 0
     assert Enum.any?(List.wrap(dirs2), &match?(%Jido.Agent.Directive.Emit{}, &1))
   end

@@ -22,7 +22,11 @@ defmodule ActiveInferenceCore.Regressions.Issue60Test do
   end
 
   test "a valid independent joint still has residual 0 and a coupled one does not" do
-    ind = [MB.independent_slice(0.5, [0.3, 0.7], [0.6, 0.4]), MB.independent_slice(0.5, [0.1, 0.9], [0.5, 0.5])]
+    ind = [
+      MB.independent_slice(0.5, [0.3, 0.7], [0.6, 0.4]),
+      MB.independent_slice(0.5, [0.1, 0.9], [0.5, 0.5])
+    ]
+
     assert MB.conditional_independence_residual(ind) < 1.0e-12
     assert MB.conditionally_independent?(ind)
 
