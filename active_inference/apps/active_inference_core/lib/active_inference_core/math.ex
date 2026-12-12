@@ -29,8 +29,9 @@ defmodule ActiveInferenceCore.Math do
 
   Note (issue #28 §7): flooring `ln 0` at `ln 1e-16` makes the expected-log
   transition message `(ln B) s` of a near-deterministic B very strong, so the
-  mean-field sweep can saturate a posterior (it is not exact Bayes). This is the
-  declared mean-field path (see `ActiveInferenceCore.DiscreteTime.inference_path/0`).
+  mean-field sweep (`inference_path: :mean_field_vmp`) can saturate a posterior (it is
+  not exact Bayes). The default `:marginal_message_passing` path avoids the echo (see
+  `ActiveInferenceCore.DiscreteTime.inference_path/0`).
   """
   @spec log_eps(vec()) :: vec()
   def log_eps(v) when is_list(v) do

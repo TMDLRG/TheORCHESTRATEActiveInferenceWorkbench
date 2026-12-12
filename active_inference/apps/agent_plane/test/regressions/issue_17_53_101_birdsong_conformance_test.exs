@@ -25,7 +25,8 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
     motifs = snap.extracted.motifs
     tick_t = min(snap.t, length(snap.ticks) - 1)
     motif = Enum.at(motifs, div(tick_t, 2))
-    phase = Enum.at(snap.ticks, tick_t).turn_phase
+    # the terminal packet is the model's :gap successor of the last response tick (#278)
+    phase = if snap.terminal?, do: :gap, else: Enum.at(snap.ticks, tick_t).turn_phase
     Birdsong.state_index(motif, phase, obs.channels.self_sang_motif)
   end
 
@@ -52,20 +53,17 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
         {:ok, obs} ->
           snap = World.peek(w)
 
-          if snap.terminal? do
-            {s_prev, obs}
-          else
-            s = state_of(snap, obs)
+          # terminal packets are checked like any other (issue #278)
+          s = state_of(snap, obs)
 
-            assert a_lik(bundle, obs, s) >= @a_floor,
-                   "A: motifs=#{inspect(motifs)} t=#{snap.t} action=#{action} obs=#{inspect(obs.channels)}"
+          assert a_lik(bundle, obs, s) >= @a_floor,
+                 "A: motifs=#{inspect(motifs)} t=#{snap.t} terminal=#{snap.terminal?} action=#{action} obs=#{inspect(obs.channels)}"
 
-            assert b_mass(bundle, action, s, s_prev) >= @b_floor,
-                   "B: motifs=#{inspect(motifs)} t=#{snap.t} action=#{action} " <>
-                     "#{inspect(Birdsong.decode_state(s_prev))} -> #{inspect(Birdsong.decode_state(s))}"
+          assert b_mass(bundle, action, s, s_prev) >= @b_floor,
+                 "B: motifs=#{inspect(motifs)} t=#{snap.t} terminal=#{snap.terminal?} action=#{action} " <>
+                   "#{inspect(Birdsong.decode_state(s_prev))} -> #{inspect(Birdsong.decode_state(s))}"
 
-            {s, obs}
-          end
+          {s, obs}
 
         {:error, :terminal} ->
           {s_prev, nil}

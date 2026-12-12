@@ -82,16 +82,17 @@ defmodule AgentPlane.Regressions.Issue238239Test do
   test "#239: Perceive averages only the policies it swept (stale keys are dropped)" do
     b = bundle(1, 1)
     fresh = DT.fresh_beliefs(b)
-    # six extra stale policy chains that put all mass on state 1
-    stale = for k <- 2..7, into: %{}, do: {k, [[0.0, 1.0], [0.0, 1.0]]}
+    # six extra stale policy chains that put ALL mass on state 0
+    stale = for k <- 2..7, into: %{}, do: {k, [[1.0, 0.0], [1.0, 0.0]]}
     st = state(b, Map.merge(fresh, stale))
-    st = %{st | obs_history: [], t: -1}
+    st = %{st | obs_history: [], t: -1, marginal_state_belief: [0.5, 0.5], last_action: nil}
 
-    {:ok, params} = Perceive.validate_params(%{observation: %{obs: [1.0, 0.0]}})
+    {:ok, params} = Perceive.validate_params(%{observation: %{obs: [0.0, 1.0]}})
     {:ok, out} = Perceive.run(params, %{state: st})
 
     assert map_size(out.beliefs) == 2
-    # evidence for state 0 (obs 0, A = [[.9,.2],..]) must dominate: no stale state-1 mass
-    assert hd(out.marginal_state_belief) > 0.8
+    # exact posterior for obs 1 under a flat prior: A[1] = [0.1, 0.8] -> [1/9, 8/9]; stale
+    # state-0 mass must not leak into the marginal
+    assert_in_delta Enum.at(out.marginal_state_belief, 1), 8 / 9, 1.0e-6
   end
 end

@@ -157,17 +157,17 @@ defmodule WorldPlane.Worlds do
   def frog_pond do
     pond =
       Maze.from_rows(
-      :frog_pond,
-      "Frog Pond (5x3)",
-      [
-        "#####",
-        "S...G",
-        "#####"
-      ],
-      "Multi-channel pond: a 4-step corridor where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
-        "Its goal cue is noisy (cue_noise 0.25: a deterministic 25% of the cues point the wrong way), so the cue " <>
-        "channel can genuinely conflict with the tile and wall evidence; the tile and wall channels stay exact."
-    )
+        :frog_pond,
+        "Frog Pond (5x3)",
+        [
+          "#####",
+          "S...G",
+          "#####"
+        ],
+        "Multi-channel pond: a 4-step corridor where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
+          "Its goal cue is noisy (cue_noise 0.25: a deterministic 25% of the cues point the wrong way), so the cue " <>
+          "channel can genuinely conflict with the tile and wall evidence; the tile and wall channels stay exact."
+      )
 
     %{pond | cue_noise: 0.25}
   end

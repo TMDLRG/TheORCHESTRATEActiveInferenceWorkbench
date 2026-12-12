@@ -357,6 +357,7 @@ defmodule AgentPlane.BundleBuilder do
       # Issue #148 / #6: forwarded (was silently dropped, so :argmax never applied).
       action_selection: action_selection,
       rng_seed: rng_seed(opts),
+      inference_path: inference_path(opts),
 
       # Plan §7.1 provenance tuple — foreign keys into the taxonomy + registry.
       # Filled in at build time so the agent, the signal, and the Glass Engine
@@ -382,6 +383,23 @@ defmodule AgentPlane.BundleBuilder do
     case Keyword.get(opts, :rng_seed, 0) do
       seed when is_integer(seed) -> seed
       other -> raise ArgumentError, "rng_seed must be an integer, got #{inspect(other)}"
+    end
+  end
+
+  @doc """
+  The `:inference_path` for a bundle: `opts[:inference_path]` (`:mean_field_vmp` or
+  `:marginal_message_passing`, validated) else the core's declared default
+  (`ActiveInferenceCore.DiscreteTime.inference_path/0`). See that function for what each path does.
+  """
+  @spec inference_path(keyword()) :: :mean_field_vmp | :marginal_message_passing
+  def inference_path(opts) do
+    case Keyword.get(opts, :inference_path, ActiveInferenceCore.DiscreteTime.inference_path()) do
+      p when p in [:mean_field_vmp, :marginal_message_passing] ->
+        p
+
+      other ->
+        raise ArgumentError,
+              "inference_path must be :mean_field_vmp or :marginal_message_passing, got #{inspect(other)}"
     end
   end
 

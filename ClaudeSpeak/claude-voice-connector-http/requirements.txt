@@ -14,3 +14,5 @@ sounddevice>=0.4
 # .isin_mps_friendly`, which was removed in transformers 5.x.
 coqui-tts>=0.24
 transformers>=4.39,<5
+# coqui-tts imports `six` at runtime but does not declare it (XTTS preload failed without it)
+six>=1.16

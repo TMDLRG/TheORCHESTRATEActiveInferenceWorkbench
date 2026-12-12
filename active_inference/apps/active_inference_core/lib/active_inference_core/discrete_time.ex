@@ -85,14 +85,26 @@ defmodule ActiveInferenceCore.DiscreteTime do
   implementation to *declare* one of the three recognised decompositions and
   not silently blend them.
 
-  This core runs **mean-field variational message passing**: the state-belief
-  update (eq. 4.13 / B.5) uses the expected-log transition message `(ln B) s`.
-  The VFE uses the SAME expected-log term `(ln B) s` (UNI ruling 2026-05-25), so
-  update and free energy are consistent; this declaration fixes the path the
-  lessons teach.
+  The DEFAULT is **`:marginal_message_passing`**: with the observation only at
+  tau = 0 the posterior of tau = 0 is exactly `softmax(ln D + ln A[o])` (later slots
+  carry no evidence, so nothing is sent back), later slots are the exact predictive
+  `B s_prev`, and the VFE uses the matching marginal term `ln(B s_prev)`.
+
+  **Why this supersedes the 2026-05-25 UNI path ruling** (which fixed the mean-field
+  expected-log message `(ln B) s` in the update and the VFE): the user directed that the
+  mean-field saturation be fixed properly rather than defended by that ruling (issue #28
+  item 7). The echo of unobserved future slots through a near-identity B over-sharpens a
+  factor the observation does not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154],
+  mean-field [0.003, 0.995, 0.003]). On the PR-3 benchmark (merged tree, 36 configs) the
+  exact path raises goal reaching from 0.222 to 0.556 with localization 1.000
+  (docs/PR3_RED_BENCHMARK.md).
+
+  The ruling's consistency requirement survives inside each path: a bundle can select
+  `inference_path: :mean_field_vmp`, which keeps `(ln B) s` in BOTH the sweep and the VFE,
+  and the two transition forms are never blended within one path (build gate #4).
   """
   @spec inference_path() :: :one_step_exact | :mean_field_vmp | :marginal_message_passing
-  def inference_path, do: :mean_field_vmp
+  def inference_path, do: :marginal_message_passing
 
   # ---------------------------------------------------------------------------
   # eq_4_5_pomdp_likelihood — observation probabilities from state beliefs
@@ -249,10 +261,20 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # When A is being *learned*, `opts[:ln_a]` carries the Dirichlet expected
     # log E[ln A] = ψ(α) − ψ(Σα); inference must use that, NOT ln of the
     # Dirichlet mean held in `a`. Absent it, log the fixed likelihood `a`.
-    log_b_per_action = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
+    path = Keyword.get(opts, :inference_path, inference_path())
 
-    log_b_t_per_action =
-      Map.new(b_per_action, fn {k, m} -> {k, sparse_log(M.transpose(m))} end)
+    # Issue #277: every incoming belief slot must match the model's state count (the sparse
+    # products used to truncate a width-mismatched chain silently).
+    Enum.each(beliefs, fn {_pi, chain} -> Enum.each(chain, &check_width!(&1, length(d))) end)
+
+    {log_b_per_action, log_b_t_per_action, b_rows} =
+      if path == :marginal_message_passing do
+        # Exact path: only the raw sparse B rows (predictive B s) are needed.
+        {%{}, %{}, Map.new(b_per_action, fn {k, m} -> {k, sparse_rows(m)} end)}
+      else
+        {Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end),
+         Map.new(b_per_action, fn {k, m} -> {k, sparse_log(M.transpose(m))} end), %{}}
+      end
 
     # Issue #141: the likelihood message ln A^T · o_0 depends only on the latest
     # observation, NOT on the policy or the pass — compute it once per sweep. For a
@@ -268,8 +290,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
       end
 
     cache = %{
+      path: path,
       log_b: log_b_per_action,
       log_b_t: log_b_t_per_action,
+      b_rows: b_rows,
       ll0: ll0
     }
 
@@ -300,18 +324,67 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # matrices are overwhelmingly zeros).
   defp sparse_log(m) do
     c = hd(M.log_eps([0.0]))
+    width = matrix_width!(m)
 
     # Entries at or below the floor contribute exactly c, so they are skipped without
     # taking a log (the same 1.0e-16 floor `Math.log_eps/1` uses).
     rows =
       Enum.map(m, fn row ->
-        for {x, j} <- Enum.with_index(row), x > 1.0e-16, do: {j, :math.log(x) - c}
+        for {x, j} <- Enum.with_index(row), nonneg!(x) > 1.0e-16, do: {j, :math.log(x) - c}
       end)
 
-    %{c: c, rows: rows}
+    %{c: c, rows: rows, width: width}
   end
 
-  defp sparse_mv(%{c: c, rows: rows}, s) do
+  # Same guard as `Math.log_eps/1` (issue #276): the sparse path must not turn a corrupted
+  # (negative) probability into a valid-looking message.
+  defp nonneg!(x) do
+    if x < -1.0e-9, do: raise(ArgumentError, "log_eps: negative probability #{x}")
+    x
+  end
+
+  # Rectangular matrix width (issue #277); a ragged matrix is an error, not a truncation.
+  defp matrix_width!([]), do: 0
+
+  defp matrix_width!([first | _] = m) do
+    w = length(first)
+
+    unless Enum.all?(m, &(length(&1) == w)),
+      do: raise(ArgumentError, "matrix rows must have equal width")
+
+    w
+  end
+
+  defp check_width!(s, width) do
+    if length(s) != width do
+      raise ArgumentError,
+            "belief width #{length(s)} does not match the model's state count #{width}"
+    end
+
+    :ok
+  end
+
+  # Raw sparse rows of a probability matrix: [{col, value}] for the non-zero entries.
+  defp sparse_rows(m) do
+    width = matrix_width!(m)
+
+    {width,
+     Enum.map(m, fn row ->
+       for {x, j} <- Enum.with_index(row), nonneg!(x) > 0.0, do: {j, x}
+     end)}
+  end
+
+  defp rows_mv({width, rows}, s) do
+    check_width!(s, width)
+    st = List.to_tuple(s)
+
+    Enum.map(rows, fn row ->
+      Enum.reduce(row, 0.0, fn {j, v}, acc -> acc + v * elem(st, j) end)
+    end)
+  end
+
+  defp sparse_mv(%{c: c, rows: rows, width: width}, s) do
+    check_width!(s, width)
     base = c * Enum.sum(s)
     st = List.to_tuple(s)
 
@@ -326,6 +399,16 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # of ln A (times that observation's precision) — O(n_states), not O(n_obs·n_states).
   # `ln_a` is the learned expected log E[ln A] when A is being learned, else nil.
   defp likelihood_message(a, ln_a, obs, precision) do
+    source = ln_a || a
+
+    # Issue #277: a missing / short likelihood must raise, never silently disable the
+    # observation (the dense path raised on the equal-length check).
+    unless is_list(source) and length(source) == length(obs) and source != [] do
+      raise ArgumentError,
+            "likelihood has #{if(is_list(source), do: length(source), else: 0)} observation " <>
+              "rows but the observation vector has #{length(obs)} entries"
+    end
+
     case one_hot_index(obs) do
       {i, x} ->
         row = if ln_a, do: Enum.at(ln_a, i), else: M.log_eps(Enum.at(a, i))
@@ -360,6 +443,36 @@ defmodule ActiveInferenceCore.DiscreteTime do
         reduce: 0.0 do
       acc -> max(acc, abs(x - y))
     end
+  end
+
+  # Exact filtering path (`:marginal_message_passing`, issue #28 item 7). With the observation
+  # only at tau = 0, the posterior of tau = 0 is exactly softmax(ln D + ln A[o]) — messages from
+  # later slots carry no evidence and are NOT sent back — and every later slot is the exact
+  # predictive B s_prev (no softmax-of-expected-log sharpening). One pass is the fixed point.
+  defp sweep_one_policy(
+         chain,
+         policy,
+         _b_per_action,
+         _a,
+         obs_history,
+         d,
+         %{path: :marginal_message_passing} = cache
+       ) do
+    len = length(chain)
+    s0_prior = M.log_eps(d)
+
+    s0 =
+      case List.last(obs_history) do
+        nil -> M.softmax(s0_prior)
+        _ -> M.softmax(M.add(s0_prior, cache.ll0))
+      end
+
+    Enum.reduce(1..(len - 1)//1, [s0], fn tau, acc ->
+      action = policy_action(policy, tau - 1)
+      next = rows_mv(Map.fetch!(cache.b_rows, action), hd(acc)) |> M.normalise()
+      [next | acc]
+    end)
+    |> Enum.reverse()
   end
 
   defp sweep_one_policy(chain, policy, _b_per_action, a, obs_history, d, cache) do
@@ -469,9 +582,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
       F_{πτ} = s^π_τ · ( ln s^π_τ − (ln A) · o_τ − (ln B^π_τ) s^π_{τ-1} )
 
-  The transition term is the **expected log** `(ln B) s` (mean-field VMP, UNI
-  ruling 2026-05-25) — consistent with the eq. 4.13 update message, NOT the
-  marginal `ln(B s)` form. At τ=0, `ln D` replaces the transition prior.
+  The transition term depends on the inference path (never blended): on
+  `:mean_field_vmp` it is the **expected log** `(ln B) s` — consistent with the eq. 4.13
+  update message; on the default `:marginal_message_passing` it is the marginal
+  `ln(B s_prev)`, which is zero-KL for the exact predictive slots. At τ=0, `ln D` replaces
+  the transition prior.
   """
   @spec variational_free_energy(belief(), [atom], map(), M.mat(), [M.vec()], M.vec(), keyword()) ::
           float()
@@ -532,13 +647,28 @@ defmodule ActiveInferenceCore.DiscreteTime do
           action = policy_action(policy, tau - 1)
           b = Map.fetch!(b_per_action, action)
           s_prev = Enum.at(chain, tau - 1)
-          # UNI ruling (2026-05-25): the mean-field VFE transition term is the
-          # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
-          # NOT ln(B s). Using ln(B s) here would blend a marginal/Bethe term
-          # into the mean-field path (build-gate #4 forbids the blend).
-          case Keyword.get(opts, :sparse_log_b) do
-            nil -> M.matvec(M.log_eps_mat(b), s_prev)
-            cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
+
+          if Keyword.get(opts, :inference_path, inference_path()) == :marginal_message_passing do
+            # Default (exact) path: the marginal prior ln(B s_prev), so
+            # KL[s_tau || B s_prev] = 0 for the exact predictive slots. Not blended with
+            # the mean-field term (build gate #4); supersedes the 2026-05-25 ruling's
+            # mean-field default, see `inference_path/0`.
+            rows =
+              case Keyword.get(opts, :b_rows) do
+                nil -> sparse_rows(b)
+                cached -> Map.fetch!(cached, action)
+              end
+
+            M.log_eps(rows_mv(rows, s_prev))
+          else
+            # Mean-field path (UNI ruling 2026-05-25, kept for this path): the VFE transition
+            # term is the EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
+            # NOT ln(B s); mixing the forms would blend a marginal/Bethe term into the
+            # mean-field path (build-gate #4 forbids the blend).
+            case Keyword.get(opts, :sparse_log_b) do
+              nil -> M.matvec(M.log_eps_mat(b), s_prev)
+              cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
+            end
           end
         end
 
@@ -890,6 +1020,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         ln_a: ln_a,
         precision_vector: Map.get(bundle, :precision_vector),
         provenance: provenance_of(bundle),
+        inference_path: Map.get(bundle, :inference_path, inference_path()),
         tol: @inference_tol
       )
 
@@ -918,7 +1049,17 @@ defmodule ActiveInferenceCore.DiscreteTime do
         _ -> M.ambiguity_vector(a)
       end
 
-    sparse_log_b = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
+    path = Map.get(bundle, :inference_path, inference_path())
+
+    b_rows =
+      if path == :marginal_message_passing,
+        do: Map.new(b_per_action, fn {k, m} -> {k, sparse_rows(m)} end),
+        else: nil
+
+    sparse_log_b =
+      if path == :marginal_message_passing,
+        do: nil,
+        else: Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     f_vec =
       policies
@@ -934,6 +1075,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
           ln_a: ln_a,
           ll0: ll0,
           provenance: provenance,
+          inference_path: path,
+          b_rows: b_rows,
           sparse_log_b: sparse_log_b,
           precision_vector: Map.get(bundle, :precision_vector)
         )

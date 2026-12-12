@@ -66,7 +66,7 @@ defmodule AgentPlane.Regressions.Issue150Test do
            inspect(trace)
 
     assert hd(trace) > 0.6
-    assert List.last(trace) > 0.99
+    assert List.last(trace) > 0.9
   end
 
   test "a planner tick does not double count: Plan sees the prior Perceive used" do
