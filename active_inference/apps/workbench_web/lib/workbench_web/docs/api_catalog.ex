@@ -63,20 +63,82 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @doc "Catalog for every umbrella app, grouped by app atom."
   @spec all() :: [{atom(), [module_entry()]}]
   def all do
-    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms; the result only
-    # changes when the loaded module set does, so cache it keyed on that (#123).
-    key = :erlang.phash2(Enum.map(@umbrella_apps, &Application.spec(&1, :modules)))
+    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms, so the catalog is
+    # cached (#123). The key covers the module set AND each module's .beam stamp
+    # (a recompile invalidates it, #283), and a cold build is single-flight: concurrent
+    # callers wait for the first builder instead of each introspecting everything.
+    #
+    # Stat-ing ~200 beam files per call would defeat the cache, so the stamp is only
+    # re-validated every `:api_catalog_recheck_ms` (default 1000) per VM.
+    now = System.monotonic_time(:millisecond)
+    recheck = Application.get_env(:workbench_web, :api_catalog_recheck_ms, 1_000)
 
     case :persistent_term.get({__MODULE__, :all}, nil) do
-      {^key, catalog} ->
+      {_key, catalog, checked} when now - checked < recheck ->
         catalog
 
-      _ ->
-        catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
-        :persistent_term.put({__MODULE__, :all}, {key, catalog})
-        catalog
+      cache ->
+        key = cache_key()
+
+        case cache do
+          {^key, catalog, _} ->
+            :persistent_term.put({__MODULE__, :all}, {key, catalog, now})
+            catalog
+
+          _ ->
+            build_single_flight(key)
+        end
     end
   end
+
+  defp build_single_flight(key) do
+    :global.trans({{__MODULE__, :build}, self()}, fn ->
+      case :persistent_term.get({__MODULE__, :all}, nil) do
+        {^key, catalog, _} ->
+          catalog
+
+        _ ->
+          catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
+
+          :persistent_term.put(
+            {__MODULE__, :all},
+            {key, catalog, System.monotonic_time(:millisecond)}
+          )
+
+          bump_builds()
+          catalog
+      end
+    end)
+  end
+
+  defp cache_key do
+    @umbrella_apps
+    |> Enum.flat_map(&(Application.spec(&1, :modules) || []))
+    |> Enum.map(fn mod ->
+      stamp =
+        case :code.which(mod) do
+          path when is_list(path) ->
+            case File.stat(path, time: :posix) do
+              {:ok, %File.Stat{mtime: m, size: s}} -> {m, s}
+              _ -> nil
+            end
+
+          _ ->
+            nil
+        end
+
+      {mod, stamp}
+    end)
+    |> :erlang.phash2()
+  end
+
+  defp bump_builds do
+    :persistent_term.put({__MODULE__, :builds}, build_count() + 1)
+  end
+
+  @doc "How many times the catalog has been (re)built in this VM (test/diagnostic aid)."
+  @spec build_count() :: non_neg_integer()
+  def build_count, do: :persistent_term.get({__MODULE__, :builds}, 0)
 
   @doc """
   Fetch a single module_entry by module name. Accepts atoms or strings

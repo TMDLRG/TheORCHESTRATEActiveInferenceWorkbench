@@ -57,7 +57,16 @@ defmodule AgentPlane.Actions.GreedyLoudest do
   alias AgentPlane.Telemetry.Context
 
   @impl true
-  def run(_params, context) do
+  def run(params, context) do
+    # Issue #282: the whole action is one telemetry scope, so every DiscreteTime
+    # span it emits (precision, log A, marginals, ...) is aggregated and persisted
+    # -- spans outside a scope have no provenance and used to be dropped.
+    AgentPlane.Telemetry.Context.with_agent_context(context.state, fn ->
+      do_run(params, context)
+    end)
+  end
+
+  defp do_run(_params, context) do
     state = context.state
     bundle = state.bundle
 
