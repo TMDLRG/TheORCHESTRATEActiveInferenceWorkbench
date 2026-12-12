@@ -1,195 +1,199 @@
+5.5 Neuromodulation and Learning
+Structural neuroanatomy is important, but it only gives us part of the picture of neural processing because the presence of a connection does not tell
+us much about the way it is used. As an example, consider the role of the
+substantia nigra shown in figure 5.4. The modulatory effect this has on striatal connectivity underwrites very different outputs from the basal ganglia,
+depending on the amount of dopamine released. Fast modulation of synaptic efficacy of this form can be contrasted with the slower but more persistent
+changes that occur with learning. In this section, we focus on these two ways
+in which synaptic efficacy can change.
+Precision is an important concept in understanding neuromodulation
+(Feldman and Friston 2010). We touched on this in chapter 4 and in our
+discussion of sensory attenuation above, where we saw that it acts as a
+multiplicative weight on the prediction errors. More broadly, precision
+is a measure of confidence in a probability distribution. The relationship
+between the two is simple. If we have very precise beliefs about how data
+are generated from hidden states, then our beliefs about hidden states can
+be updated by observing data more than if we are not confident in those
+
+o(i+1)
+
+o(i)
+
+Cerebral cortex
+
+σ(i)
+
+Striatum
+E(i)
+
+G(i)
+
+Globus pallidus
+
+τ(i)
+
+τ(i)
+Indirect pathway
+
+Direct pathway
+STN
+
+γ(i)
+SNpc
+
+Figure 5.4
+Direct and indirect pathways of the message passing for policy selection associated
+with Active Inference through the basal ganglia using a POMDP generative model.
+Pathways from the cerebral cortex culminate in estimation of policies. The direct
+pathway (right ) goes from cortex to striatum to internal globus pallidus. The indirect pathway (left ) goes from cortex to striatum to external globus pallidus to subthalamic nucleus (STN) to internal globus pallidus. Both pathways exist bilaterally; in
+addition, the substantia nigra pars compacta (SNpc) is shown modulating the balance between the two. (Note: This is a simplification of basal ganglia connectivity.)
+
+beliefs. When belief updates manifest as changes in neuronal firing, a more
+precise likelihood distribution manifests as an increased neural response
+to a given sensory stimulus. This is essential for cognitive functions from
+attention (Parr and Friston 2019a) to multisensory integration (Limanowski
+and Friston 2019).
+This perspective on synaptic gain control tells us something simple but
+important. If precision is an attribute of some distribution in a generative
+model, then there should be different precisions associated with different
+distributions. This is intuitively sensible, as we can be more or less confident in the reliability of our sensations, in how things will dynamically
+evolve, and even in how we might act (Parr and Friston 2017b). We have
+seen the last of these in the context of dopaminergic signaling in the basal
+ganglia. The greater the associated precision, the more confident we are
+that our policies will minimize expected free energy.
+
+If one of the roles of the dopaminergic system—originating in the substantia nigra pars compacta and the ventral tegmental area of the midbrain—is
+to signal confidence in what to do, then do other neuromodulatory systems
+play similar roles? Table 5.1 summarizes the evidence associating precisions
+with neuromodulatory systems—with the symbols sometimes used for these
+precisions. Specifically, the cholinergic system arising from the basal nucleus
+of Meynert appears to signal the precision of some likelihood distributions.
+The noradrenergic system, from the locus coeruleus, seems to play a role
+in signaling the precision of transitions over time. The serotonergic system
+seems less clear but may relate to the precision of prior preferences.
+Why is it useful to be able to associate these precisions with neuromodulatory systems? The answer is threefold: it lets us explain observed biology,
+form hypotheses, and develop noninvasive methods to measure precision.
+We will highlight one example of each of these. First, regarding explanations of observed biology, empirical measurements of dopamine signals
+famously look like “reward prediction errors” (Schultz 1997)—with animals’
+dopamine increasing on receiving unexpected fruit juice or seeing a cue
+signaling imminent fruit juice. Active Inference offers an alternative explanation of these findings (Schwartenbeck, FitzGerald, Mathys, Dolan, and
+Friston 2015). Achieving a reward (or fulfilling our preferences) or encountering a cue indicative of a future reward enhances our confidence that we
+are pursuing a policy that minimizes expected free energy. This increase in
+confidence manifests as a spike in dopamine.
+Second, regarding formation of hypotheses, an example concerns the
+decrease in cholinergic signaling associated with Lewy body dementia (Parr,
+Benrimoh et al. 2018)—a condition that leads to complex visual hallucinations. One plausible explanation for this is that accumulation of pathology in higher visual cortices prompts a mismatch between the predictions
+from these areas and the activity in primary visual cortices. Such a mismatch downgrades confidence in the associated likelihood distributions
+and causes loss of cholinergic signaling. The consequence of this loss of
+precision is a failure to update beliefs on the basis of sensory data, meaning
+perception loses the constraints afforded by sensation. This could explain
+the development of hallucinatory percepts in this condition.
+Third, regarding noninvasive measurement of precision parameters,
+an example is the identification of computational phenotypes. There are
+a number of peripheral manifestations of central neurochemical activity,
+
+Table 5.1
+Putative roles of neurotransmitters in Active Inference
+Neurotransmitter
+
+Precision
+
+Evidence
+
+Acetylcholine
+
+Likelihood (ζ  )
+
+• Presence of presynaptic receptors on
+
+thalamocortical afferents (Sahin et al. 1992,
+Lavine et al. 1997)
+• Modulation of gain of visually evoked
+responses (Gil et al. 1997, Disney et al.
+2007)
+• Changes in effective connectivity with
+pharmacological manipulations
+(Moran et al. 2013)
+• Modeling of behavioral responses under
+pharmacological manipulation (Vossel
+et al. 2014, Marshall et al. 2016)
+Noradrenaline
+
+Transitions (ω )
+
+• Maintenance of persistent prefrontal
+
+(delay-period) activity (requiring precise
+transition probabilities) depends on
+noradrenaline (Arnsten and Li 2005,
+Zhang et al. 2013)
+• Pupillary responses to surprising (i.e.,
+imprecise) sequences (Nassar et al. 2012,
+Lavín et al. 2013, Liao et al. 2016, Krishnamurthy et al. 2017, Vincent et al. 2019)
+• Modeling of behavioral responses under
+pharmacological manipulation (Marshall
+et al. 2016)
+Dopamine
+
+Policies (γ )
+
+• Expressed postsynaptically on striatal
+
+medium spiny neurons (Freund et al. 1984,
+Yager et al. 2015)
+• Computational fMRI reveals midbrain
+activity with changes in precision
+(Schwartenbeck, FitzGerald, Mathys,
+Dolan, and Friston 2015)
+• Modeling of behavioral responses under
+pharmacological manipulation (Marshall
+et al. 2016)
+Serotonin
+
+Preferences or
+interoceptive
+likelihood (χ )
+
+• Receptors expressed on layer V pyramidal
+
+cells (Aghajanian and Marek 1999, Lambe
+et al. 2000, Elliott et al. 2018) in medial
+prefrontal cortex
+• Medial prefrontal cortical regions heavily
+implicated in interoceptive processing and
+autonomic regulation (Marek et al. 2013,
+Mukherjee et al. 2016)
+
+Source: Parr and Friston 2018.
+
+including the relationship between spontaneous blink rate and dopamine
+(Karson 1983) and between pupillary size and noradrenaline (Koss 1986).
+Recent work exploring the latter (Vincent et al. 2019) has demonstrated a
+relationship between the transition precision expected to be inferred by an
+ideal Bayesian observer and the dynamics of pupillary constriction and dila
+tation. The implication is that we could probe someone’s implicit generative model (i.e., empirical prior beliefs) through peripheral measurements
 of this sort.
-While fast changes in precision are impor­tant, this is a crude way of
+While fast changes in precision are important, this is a crude way of
 optimizing effective connectivity; it leads to an increase or decrease in the
 gain of a signal, but nothing more subtle. If we want to change the way
 the signal is interpreted, we need to rely on learning. We w
-­ ill return to this
+ ill return to this
 in detail in chapter 7. However, the basic idea is that we hold beliefs not
 just about states of the world but also about the fixed (or slowly varying)
-par­ameters that determine the dependencies between variables (Friston,
-FitzGerald et al. 2016). The substrate of ­these beliefs is the efficacy of synaptic connections between the neural populations representing time-­varying
+parameters that determine the dependencies between variables (Friston,
+FitzGerald et al. 2016). The substrate of these beliefs is the efficacy of synaptic connections between the neural populations representing time-varying
 variables (like hidden states or outcomes). When we observe an outcome
 that we believe was generated by a given state, we can update beliefs about
-the pa­ram­e­ter connecting the two, reflecting an increase in the probability
-of them co-­occurring in the ­future. In other words, we get a strengthening of the synapses between the two populations of neurons. The result is
+the parameter connecting the two, reflecting an increase in the probability
+of them co-occurring in the future. In other words, we get a strengthening of the synapses between the two populations of neurons. The result is
 Hebb’s famous edict (paraphrased): “Cells that fire together, wire together.”
-An impor­tant feature of figure 5.1 is that, in both predictive coding and
+An important feature of figure 5.1 is that, in both predictive coding and
 marginal message passing schemes, the connections entering and leaving
 a cortical column relate to likelihood distributions. In contrast, transition
 probabilities and continuous dynamics depend on connections within a
 microcircuit. This suggests that learning dynamics should lead to changes
 in intrinsic connectivity, while learning observation models should modify
-extrinsic connectivity. Using techniques like dynamic causal modeling—­
-which allow for evaluation of effective connectivity mea­sures from neuroimaging data—it is pos­si­ble to put ­these hypotheses to the test (Tsvetanov
-et al. 2016, Zhou et al. 2018). This highlights the role of pro­cess theories of
+extrinsic connectivity. Using techniques like dynamic causal modeling—
+which allow for evaluation of effective connectivity measures from neuroimaging data—it is possible to put these hypotheses to the test (Tsvetanov
+et al. 2016, Zhou et al. 2018). This highlights the role of process theories of
 this sort: they let us go beyond abstract theorizing to form specific testable
 hypotheses.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-100
-
-5.6 Continuous and Discrete Hierarchies
-Fi­nally, it is worth highlighting the move from continuous repre­sen­ta­tions
-at low levels of a neural hierarchy to categorical variables at higher levels.
-The point is that the discrete and continuous message passing schemes we
-have considered likely coexist in the brain ­because we are able to hold beliefs
-of a categorical sort (e.g., in identifying what an object is or who a person
-is) in addition to being able to interface with continuously varying sensory
-receptors and effectors (e.g., muscle length or visual luminance contrast).
-This is reflected in neurophysiology, where some neurons are selective to
-specific stimuli and ­others vary in proportion to the intensity of a stimulus.
-An in­ter­est­ing observation is that our interface with the world around
-us is in the continuous domain, the implication of which is that the lowest
-level of any hierarchy in the brain must be continuous. Having said this, we
-saw in figure 5.4 that policy se­lection in the basal ganglia may be framed
-as a discrete pro­cess, selecting between alternative movements. This tells us
-that we can think of movements as a composition of discrete trajectories
-into purposeful action. Where the lowest level might deal with the requisite
-changes in muscle length, descending input is based on decisions about
-which movement to make. From the perspective of a generative model,
-this means associating alternative (discrete) hypotheses about the world
-with the (continuous) dynamics entailed by t­ hose hypotheses. In chapter 8,
-we ­will return to the question of how to put t­ hese together from a computational perspective. H
-­ ere, we simply note that the further we move from
-sensory receptors, the more we tend to find discretized repre­sen­ta­tions in
-neural systems. Indeed, the very existence of classical receptive fields in
-neurophysiology could be interpreted as a probabilistic repre­sen­ta­tion that
-the world is in some par­tic­u­lar regime of a perceptual state-­space—­a state-­
-space that is tiled by receptive fields and consequently partitioned into lots
-of ­little categories. Figure 5.5 brings together t­hese schemes and acts as a
-summary of the ideas set out in this chapter.
-5.7 Summary
-This chapter has sought to outline the points of connection between the
-message passing schemes implied by the generative models of chapter 4 and
-the neurobiology of inference, action, and planning. What do we gain by
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-Message Passing and Neurobiology
-
-101
-
-Prediction
-
-s(3)
-
-s(3)
-ε(3)
-
-o(3)
-
-
-εv(2)
-εv(1) εx(1)
-µv(1) µx(1)
-
-σ(2)
-
-s(2)
-
-G(3)
-
-Goals
-
-E(2)
-
-(3)
-γ(3)
-
-s(2)
-
-o(2)
-
-
-Habits
-
-(3)
-
-µv(1) µx(1)
-
-ε(2)
-
-
-σ(3)
-
-s(3)
-
-E(3)
-
-s(2)
-
-
-y
-
-G(2)
-(2)
-
-(2)
-
-Planning
-
-o2
-
-Action
-
-εy
-
-γ(2)
-
-Figure 5.5
-Anatomy of inference (based on Friston, Parr, and de Vries 2017) connects schematics
-from figures 5.1–5.4, providing a summary of the ideas in this chapter. Two hierarchical loops through the cortex and basal ganglia highlight the distinction between
-habits—­
-based on input from higher levels—­
-and the more context-­
-sensitive, goal-­
-directed (explorative and exploitative) be­hav­ior resulting from expected ­free energy
-minimization. Note the influence of inferences about policies on s, implementing
-the Bayesian model averaging u
-­ nder policies referred to in the main text. This projection from basal ganglia to cortex may be mediated by intermediate structures, such as
-the thalamus. On the right, the categorical POMDP-­based messages are relayed into
-a continuous predictive-­coding network, involved in generation of action. Each categorical state is associated with an alternative prediction of continuous variables and
-contributes to a prediction error. The message in the opposite direction computes the
-posterior probability of the associated categorical outcome (o), which depends on priors based on the policy-­dependent outcome (oπ ), beliefs about the policy (π ), and the
-likelihood of the continuous trajectory that may be computed from posterior expectations (  μ ) and variances (not shown) at the continuous level. More connections could
-be included ­here; for instance, in addition to habits (E), the se­lection of goals (C from
-chapter 4) is itself likely to depend on higher hierarchical levels, leading to hierarchical
-control of motivation (see Pezzulo, Rigoli, and Friston 2018 for details).
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-102
-
-relating message passing to neuronal communication? It allows us to make
-empirical predictions based on the generative model that we hypothesize
-the brain is inverting. This may take the form of an evoked response—­the
-change in potential that is mea­sur­able at the scalp on presenting the brain
-with a sensory stimulus—­whose time course ­will depend on the amount
-of belief updating induced by that stimulus. Alternatively, computational
-neuroimaging methods can be used to associate simulated inferences with
-­those brain regions exhibiting similar temporal dynamics (Schwartenbeck,
-FitzGerald, Mathys, Dolan, and Friston 2015). Making this association is
-impor­tant in understanding pathology—­and therapeutics—­for computational (i.e., neurological and psychiatric) disorders, allowing for expression
-of functional pathologies in terms of their biology.
-Fi­
-nally, it is worth acknowledging that much of the brain has been
-conspicuously absent in this chapter—­partly for reasons of space but also
-­because neuroscience is a work in pro­gress. T
-­ here are many opportunities to
-extend (or even replace) the account given in this chapter. To some degree
-we can extrapolate from what we have seen ­here. For example, parts of the
-amygdala are cytoarchitecturally equivalent to basal ganglia nuclei. Does
-this mean t­here is a class of policies evaluated by the amygdala? Could
-this structure be to autonomic policies what the basal ganglia are to t­ hose
-in the skeletomotor domain? Might other structures (like the pulvinar)
-play similar roles for other (e.g., ­mental) classes of policy? How should we
-understand cortical architectures that differ from the six-­layered structure
-in figure 5.1? The cerebellum and the hippocampal formation each exhibit
-distinct but ste­reo­typed microcircuitry (Wesson and Wilson 2011). Should
-we see ­these as anatomical rearrangements of the same Bayesian message
-passing schemes, or do they deal with dif­fer­ent aspects of a generative model
-(Pezzulo, Kemere, and van der Meer 2017; Stoianov et al. 2020)? We raise
-­these questions not to offer any answers but to highlight some of the exciting ave­nues of ­future research in theoretical neurobiology. Active Inference
-and its associated pro­cess theories offer a rigorous formal and conceptual
-framework in which to address t­ hese questions.

@@ -1,0 +1,254 @@
+{
+  "1.1": {
+    "file": "fig_1_1.png",
+    "page_index": 15,
+    "clip": [
+      54.0,
+      66.5,
+      380.3,
+      232.3
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 462,
+    "caption": "Figure 1.1\nAn action-perception cycle reciprocally connecting a creature and its environme"
+  },
+  "2.1": {
+    "file": "fig_2_1.png",
+    "page_index": 29,
+    "clip": [
+      54.0,
+      66.3,
+      380.3,
+      305.8
+    ],
+    "dpi": 200,
+    "width": 908,
+    "height": 666,
+    "caption": "Figure 2.1\nA simple example of Bayesian inference. Upper left: The organism’s prior belief"
+  },
+  "2.2": {
+    "file": "fig_2_2.png",
+    "page_index": 34,
+    "clip": [
+      54.0,
+      66.3,
+      380.3,
+      203.3
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 381,
+    "caption": "Figure 2.2\nGenerative process and generative model. Both represent ways in which sensory d"
+  },
+  "3.1": {
+    "file": "fig_3_1.png",
+    "page_index": 55,
+    "clip": [
+      54.0,
+      66.3,
+      382.9,
+      264.7
+    ],
+    "dpi": 200,
+    "width": 915,
+    "height": 552,
+    "caption": "Figure 3.1\nA dynamic Markov blanket, which separates an adaptive system (here, the brain) "
+  },
+  "4.1": {
+    "file": "fig_4_1.png",
+    "page_index": 76,
+    "clip": [
+      54.0,
+      66.0,
+      380.3,
+      274.3
+    ],
+    "dpi": 200,
+    "width": 908,
+    "height": 579,
+    "caption": "Figure 4.1\nLogarithmic function providing intuition for Jensen’s inequality. If we had onl"
+  },
+  "4.2": {
+    "file": "fig_4_2.png",
+    "page_index": 79,
+    "clip": [
+      54.0,
+      66.2,
+      380.3,
+      280.1
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 595,
+    "caption": "Figure 4.2\nDependencies between variables in a (graphical) probabilistic model. The circle"
+  },
+  "4.5": {
+    "file": "fig_4_5.png",
+    "page_index": 90,
+    "clip": [
+      66.8,
+      253.1,
+      366.0,
+      372.9
+    ],
+    "dpi": 200,
+    "width": 832,
+    "height": 333,
+    "caption": "Figure 4.5"
+  },
+  "5.1": {
+    "file": "fig_5_1.png",
+    "page_index": 99,
+    "clip": [
+      54.0,
+      64.5,
+      380.3,
+      296.5
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 645,
+    "caption": "Figure 5.1\nCanonical cortical microcircuits illustrating the relationship between inferent"
+  },
+  "5.5": {
+    "file": "fig_5_5.png",
+    "page_index": 112,
+    "clip": [
+      54.0,
+      66.2,
+      380.3,
+      273.0
+    ],
+    "dpi": 200,
+    "width": 908,
+    "height": 575,
+    "caption": "Figure 5.5\nAnatomy of inference (based on Friston, Parr, and de Vries 2017) connects schem"
+  },
+  "6.1": {
+    "file": "fig_6_1.png",
+    "page_index": 119,
+    "clip": [
+      53.7,
+      292.7,
+      383.2,
+      503.5
+    ],
+    "dpi": 200,
+    "width": 916,
+    "height": 587,
+    "caption": "Figure 6.1\nAction-perception loop between an adaptive system (here, the brain) and the env"
+  },
+  "6.2": {
+    "file": "fig_6_2.png",
+    "page_index": 125,
+    "clip": [
+      54.0,
+      272.8,
+      380.3,
+      495.0
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 619,
+    "caption": "Figure 6.2\n(Hierarchical) generative model for the concept of a jumping frog uses a simpli"
+  },
+  "7.1": {
+    "file": "fig_7_1.png",
+    "page_index": 137,
+    "clip": [
+      54.0,
+      66.3,
+      380.3,
+      171.4
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 293,
+    "caption": "Figure 7.1\nThis hidden Markov model uses the same notation introduced in chapter 4 to expr"
+  },
+  "7.2": {
+    "file": "fig_7_2.png",
+    "page_index": 139,
+    "clip": [
+      54.0,
+      66.2,
+      380.3,
+      349.9
+    ],
+    "dpi": 200,
+    "width": 908,
+    "height": 789,
+    "caption": "Figure 7.2\nThese simulated perceptual inference plots illustrate the belief-updating proce"
+  },
+  "7.5": {
+    "file": "fig_7_5.png",
+    "page_index": 144,
+    "clip": [
+      53.9,
+      66.2,
+      380.2,
+      287.0
+    ],
+    "dpi": 200,
+    "width": 908,
+    "height": 615,
+    "caption": "Figure 7.5\nLikelihood in context 2. Nearly identical to figure 7.4—in this context, the av"
+  },
+  "8.1": {
+    "file": "fig_8_1.png",
+    "page_index": 167,
+    "clip": [
+      54.0,
+      125.1,
+      380.3,
+      430.7
+    ],
+    "dpi": 200,
+    "width": 908,
+    "height": 850,
+    "caption": "Figure 8.1\nSpinal reflexes, illustrating the distinction between a generative process (out"
+  },
+  "8.3": {
+    "file": "fig_8_3.png",
+    "page_index": 171,
+    "clip": [
+      54.0,
+      38.0,
+      380.3,
+      481.0
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 1232,
+    "caption": "Figure 8.3\nTwo applications of generalized sequential Lotka-Volterra dynamics in Active In"
+  },
+  "9.1": {
+    "file": "fig_9_1.png",
+    "page_index": 186,
+    "clip": [
+      54.0,
+      66.0,
+      380.3,
+      356.0
+    ],
+    "dpi": 200,
+    "width": 907,
+    "height": 806,
+    "caption": "Figure 9.1\nRelationship between the subjective and objective models of meta-Bayesian infer"
+  },
+  "9.2": {
+    "file": "fig_9_2.png",
+    "page_index": 192,
+    "clip": [
+      40.0,
+      65.9,
+      389.6,
+      359.0
+    ],
+    "dpi": 200,
+    "width": 972,
+    "height": 815,
+    "caption": "Figure 9.2\nRoadmap of the six-step inversion procedure for model-based data analysis, as o"
+  }
+}

@@ -36,6 +36,14 @@ defmodule WorkbenchWeb.GuideLive.TechnicalTest do
       for app <-
             ~w(active_inference_core shared_contracts world_plane agent_plane world_models composition_runtime workbench_web) do
         assert html =~ app, "apps page should mention #{app}"
+
+        # The heading is rendered unconditionally; an empty/unloaded catalog shows
+        # "0 public modules loaded" (issue #140), so require a positive count.
+        assert [_, count] =
+                 Regex.run(~r/<h2>#{app}<\/h2>\s*<p[^>]*>\s*(\d+) public modules/s, html),
+               "apps page has no module count for #{app}"
+
+        assert String.to_integer(count) > 0, "#{app} lists 0 modules"
       end
     end
 
@@ -73,14 +81,26 @@ defmodule WorkbenchWeb.GuideLive.TechnicalTest do
       {:ok, _view, html} =
         live(build_conn(), "/guide/technical/api/Elixir.ActiveInferenceCore.DiscreteTime")
 
-      assert html =~ "DiscreteTime"
+      # Content only the found-module render has -- the not-found page also
+      # echoes the requested module name (issue #140).
+      assert html =~ "Module docs"
+      assert html =~ "choose_action"
+      refute html =~ "Module not found"
+    end
+
+    test "per-module page for a nonexistent module is the not-found page" do
+      {:ok, _view, html} = live(build_conn(), "/guide/technical/api/Elixir.Fake.DiscreteTime")
+
+      assert html =~ "Module not found"
+      refute html =~ "Module docs"
     end
 
     test "per-module page handles unknown module gracefully" do
       {:ok, _view, html} =
         live(build_conn(), "/guide/technical/api/Elixir.Nonexistent.Module.XYZ")
 
-      assert html =~ "not a known umbrella module" or html =~ "not found"
+      assert html =~ "Module not found"
+      assert html =~ "not a known umbrella module"
     end
   end
 

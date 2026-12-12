@@ -1,394 +1,220 @@
-of discrete states and times. Effectively, this means we can select (at regular time
-intervals) between alternative segments of a continuous trajectory.
+8.4 Generalized Synchrony
+As mentioned above, a key example application of continuous state-space
+models is in a series of studies based on synthetic birdsong (Friston and
+Frith 2015b). An important aspect of these studies looks at communication
+and multi-agent inference problems. The idea here rests on the capacity
+of a creature to synchronize its internal states with something out there
+in the world (i.e., inference). When what is out there is another creature
+with a similar model, this synchronization means the internal states of one
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-Active Inference in Continuous Time
-
-167
-
-sort addressed in this chapter at each discrete time step. This decomposes
-continuous time into a discrete sequence of short continuous trajectories.
-To translate from the outcomes of the discrete level to the continuous
-level, we need to associate each alternative outcome with a point in some
-continuous space. To develop intuition for this idea, we consider the example of a delay-­period oculomotor task—­often used in primate research; see
-figure 8.7. This task involves three stages. First, a target appears in one of (for
-example) four pos­si­ble locations, while a monkey maintains fixation on a
-central fixation cross. Next, the target dis­appears and must be remembered
-during a delay period. Fi­nally, a signal is given for the monkey to make
-a saccade, at which point it must look at the location where the original
-target appeared. To complete this task, the monkey must be able to draw
-inferences about sequences (which stage of the task is currently in play) and
-to infer which of four locations to aim for. ­These are categorical inference
-prob­lems suited to a POMDP formulation. However, once the appropriate
-location has been selected, the monkey must perform the eye movement
-that brings its fovea to the (continuous) coordinates of the target location.
-Figure 8.7 illustrates the functioning of a mixed generative model that
-solves this prob­lem. In the top panel, the model’s higher level makes categorical decisions: it computes the posterior beliefs about four discrete target
-locations at four time periods. In the m
-­ iddle and bottom plots, the model’s
-lower level computes continuous behavioral trajectories (eye movements)
-resulting from discrete inferences at the higher level.
-Transforming decisions about discrete target locations into continuous
-eye movements requires each discrete target location (o) to be associated
-with a distribution over continuous hidden c­ auses (v), which identifies the
-target coordinates. The prior over target coordinates can then be computed
-by taking the Bayesian model average over t­ hese locations, weighted by the
-inferences at the POMDP level:
-! v)
-P ( v! |oτ ) = N (η! oτ , Π
-! v)
-!, Π
-! ≈ N (η
-P( v)
-
-(8.8)
-
-! = EQ (o ) [η! ] = oτ i η!
-η
-τ
-
-To infer which discrete target best explains continuous data, we need to
-be able to compute the evidence associated with each hy­po­thet­i­cal target—­
-which is a function of observed continuous data. This exemplifies the fact
-that mixed models require reciprocal interactions between higher and lower
-hierarchical levels. As we see in figure 8.7, this facilitates the formation of
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-168
-
-1
-0.8
-0.6
-
-Saccade up (τ = 3)
-Fixate up (τ = 4)
-
-Fixate center (τ = 2)
-
-0.4
-0.2
+Lorenz system
+40
+20
 0
+–20
+500
 
-Delay
+1000
 
-Cue
-25
+1500
 
-Firing rates (discrete)
-
-Saccade
-Speed
-
-Behavior (continuous)
-
-Distance
-
-0.5
-0.4
-
-15
-
-0.3
-
-10
-
-0.2
-
-5
-0
-
-0.6
-
-m/s
-
-Distance
-cm
+2000
 
 20
 
-Fixate
+40
 
-Speed
+10
 
-Probability
-
-Fixate center (τ = 1)
-
-0.1
-0
-
-200
-
-400
-
-ms
-Time
-
-600
-
-800
+30
 
 0
 
-Figure 8.7
-Transforming decisions into movement using mixed or hybrid models (Parr and Friston 2019b). This ­simple example uses the oculomotor delay-­period paradigm outlined in the main text. Top: Neuronal firing rates representing posterior beliefs about
-the target location. The target may be in four dif­fer­ent locations, and ­there are four
-time steps in this synthetic experiment, so t­ here are 16 neural populations representing each of ­these combinations. The lines corresponding to the final inferred state of
-affairs are annotated explic­itly. Note the belief updating at the first time step (from 0
-to 250 ms), when the target initially appears, and at the third time step (from 500 to
-750 ms), when the agent observes itself performing a saccade to that location. ­Middle:
-Be­hav­ior (i.e., a saccade from the center location to the target location). During the
-first quarter of the experiment, the target is vis­i­ble in the upper location. Next, ­there
-is a delay period, during which fixation is maintained. Then a saccade is performed
-to the correct location. Fi­nally, ­there is a period during which fixation is maintained
-at the target location. Bottom: Continuous behavioral trajectories that result from the
-discrete inferences of the top plot.
+2500
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
+z
 
-Active Inference in Continuous Time
+y
 
-169
+0
 
-Box 8.3
-Mixture models and clustering
-The issue of combining categorical and continuous generative models outside
-of Active Inference has primarily been framed through the lens of clustering.
-­Here, the aim is to assign each (continuous) data point to a (discrete) cluster.
-A range of algorithms have been employed to solve this prob­lem, but most of
-them implicitly rely on a generative model similar to that used ­here. This is a
-mixture of Gaussians (aka a Gaussian mixture model):
+20
 
-∏ P(s | D)P(y | s ,η,Π)
+–10
 
-! s! , D, η , Π) = P(D)P(η )P(Π)
-P( y,
+10
 
-i
+–20
+–10
 
-i
+0
+x
 
-i
+10
 
-i
+20
 
-P(D) = Dir(d)
-P(si |D) = Cat(D)
-P(yi | si , η , Π) = N (ηsi , Πsi )
-The prob­lem in clustering approaches is to infer the mean and precision
-(η and Π, respectively) of each cluster and the posterior probability that each
-data-­point ( yi) belongs to a given cluster P(si | yi). For our purposes (as described
-in section 8.5), we assume precise (delta-­function) priors for η and Π and calculate Q(si) ≈ P(si | yi) via Bayesian model reduction (see box 7.3).
+0
 
-beliefs about where to perform saccades and the execution of ­those saccades
-at the appropriate times. At the first discrete time step (up to 250 ms on the
-continuous scale), the monkey is able to infer with some confidence that
-its eyes are centered on the fixation cross during the first time step, that it
-­will maintain this fixation at the second time step (up to 500 ms), and that
-the most likely course of action a
-­ fter this ­will result in foveating the upper
-location. This can be seen in the discrete firing rates (top plot). This translates into the continuous be­hav­ior which, when implemented, increases the
-confidence in beliefs about the discrete states (note the increase in probability for an upward saccade at the third time step once the continuous data
-become available between 500 and 750 ms). This s­ imple example, based on
-experimental cognitive research, illustrates the basic princi­ples of translation
-between discrete action plans and their continuous implementation.
-8.6 Summary
-In this chapter, we have overviewed the applications of continuous-­time
-generative models ­under Active Inference. This is a huge topic, and much
-has been left out (see ­table 8.1 for further reading). However, the broad
+–20
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
+0
+y
 
-170
+20
 
-­Table 8.1
-Key advances in continuous-­time models
-Application
+Figure 8.4
+Behavior of a Lorenz system attractor (using the same format as figure 8.2), showing
+how this 3-dimensional system evolves. Characteristically, it appears chaotic and
+unpredictable, spending some of its time orbiting one part of space before switching to another orbit. This itinerancy and apparent autonomy make this interesting
+system well suited to inclusion in models of biological phenomena.
 
-Sources
+creature should come to resemble the internal states of the other: a primitive kind of theory of mind.
+Figure 8.5 shows the kind of generative model used to simulate songbirds. In this hierarchical model, high-level states (level 2) evolve according to a slow Lorenz system. One dimension of this system is then used to
+parameterize the Rayleigh number of a faster Lorenz system at the lower
+level (level 1). The lower-level variables then map to sensory (sonographic)
+data. Analogous to figure 8.1, the generative process additionally includes
+action; here, instead of moving a limb, actions influence the larynx, such
+that the sonographic data may be influenced by the bird. As before, action
+is generated to resolve prediction error. This means that if a bird hears the
+song it is predicting, there is no need to generate it itself. However, if it
+predicts a song that is not heard, it must start singing to resolve any error.
 
-Notes
+(2)
+(2)
+10(x2 – x1 )
+(2)
+(2)
+(2)
+1
+(32 – x3 )x1 – x2
+f (2) = –—
+128
+(2) (2)
+(2)
+x1 x2 – 8–3 x3
+(2)
+g (2) = x1
+(1)
 
-Synthetic
-birdsong
+1
+f (1) = ––
+16
 
-Friston and Frith 2015a
-Friston and Frith 2015b
-Isomura, Parr, and
-Friston 2019
+Level 1
 
-This series of papers deals with
-communication and the interaction
-between synthetic agents, a simulated pair (or group) of songbirds
-singing to one another. The studies
-unpack phenomena from generalized synchrony to perceptual inference to sensory attenuation.
+g (1) =
+Sensory data
 
-Oculomotor
-delays
+y
 
-Perrinet, Adams, and
-Friston 2014
+(1)
 
-By taking advantage of beliefs
-about the near past and ­future
-implicit in models formulated in
-generalized coordinates of motion,
-it is pos­si­ble to account for sensori­
-motor delays through projections
-a short way into the ­future or past.
+x3
 
-Conditioned
-reflexes
+–20 0 20 40
+Second-level
+expectations (first bird)
 
-Friston and Herreros
-2016
+(1)
+(1) (1)
+(1)
+θ((v1 – 8) – x3 )x1 – x2
+(1) (1) 8 (1)
+x1 x2 – –3 x3
 
-Using a model based on a Lotka-­
-Volterra system, the temporal
-relationship between a conditioned
-and unconditioned stimulus is
-learned and used to generate an
-anticipatory blink.
+x2(1)
 
-Smooth pursuit
-eye movements
+20
+0
+–20
+–40
 
-Adams, Perrinet, and
-Friston 2012
+(1)
 
-This work looks at the role of
-smooth pursuit eye movements,
-following a visual target. It aims
-to reproduce differences between
-neurotypical and schizophrenic
-individuals in response to pursuit
-with and without visual occlusion.
+10(x2 – x1 )
 
-Psychosis
+Expectations
+(second bird)
 
-Adams, Stephan et al.
-2013
+Level 2
 
-Building on the songbird and
-smooth pursuit models, this
-research looks at how false, psychotic inference may arise from
-suboptimal prior beliefs.
+Synchronization manifold
+Before learning
+60
+40
 
-Illusions
+Expectations
+(second bird)
 
-Brown and Friston 2012
-Brown, Adams et al. 2013
+Generative model
 
-Illusions offer a useful tool to reveal
-the prior beliefs our brains appeal
-to in the presence of uncertain or
-ambiguous sensory input. ­These
-papers take several examples of
-common illusions and demonstrate
-the optimality of illusory inferences
-­under certain prior beliefs.
+80
+60
+40
+20
+0
+–20
+–40
+–50
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
+After learning
 
-Active Inference in Continuous Time
+0
+50 100
+Second-level
+expectations (first bird)
 
-171
+Figure 8.5
+Synchronization and communication. Left: Generative model underwriting the birdsong simulations described in the main text. This is a hierarchical model, with Lorenz
+attractors at each level. Right: Synchronization manifolds of expectations at the second level for two birds before and a
+ fter they have learned about one another. A
+ fter
+learning the parameters of each other’s generative models, the two bird’s joint trajectory is confined to an (almost) 1-dimensional subspace, indicating synchronization.
 
-­Table 8.1
-(continued)
-Application
+This dynamic becomes more interesting when there are two birds in play,
+with similarly structured generative models. As long as one bird is singing,
+the other does not need to, as there is no error to resolve. However, if one
+bird stops singing, the other needs to continue the same song. This leads to
+a form of turn taking, sometimes phrased as “singing from the same hymn
+sheet,” with each bird contributing sections of the same song. What leads
+to this turn taking? Why doesn’t one bird continue singing the whole song
+to its conspecific? The answer relates to the issue of sensory attenuation (see
+box 8.1), as acting to generate birdsong requires a reduction in the precision of predictions about the consequences of action. Just as in saccadic eye
+movements, this implies alternation between attention to sensory (visual or
+auditory) data and attenuation during (saccadic or vocal) action designed
+to change those data. When there are two agents involved, this leads to an
 
-Sources
-
-Notes
-
-Saccades
-
-Friston, Adams et al.
-2012
-Donnarumma et al. 2017
-Parr and Friston 2018a
-
-Like the smooth pursuit simulations, ­these papers consider eye
-movement control. However, ­here
-the eyes do not simply follow a
-target but must move to one of
-several pos­si­ble target locations.
-They deal with the generative
-models we need to be able to do
-this and (once the models have
-been specified) the emergent architectures and physiology.
-
-Action
-observation
-
-Friston, Mattout, and
-Kilner 2011
-
-This work considers the role of the
-mirror neuron system and formalizes the idea that generative models
-of our own actions can also be put
-to use in modeling, and replicating,
-be­hav­ior observed in ­others.
-
-Attention
-
-Feldman and Friston
-2010
-Kanai et al. 2015
-
-Through predicting precision, we
-implicitly select the data that we
-believe is most informative. This
-work highlights how implementations of this idea reproduce classical
-psychophysical findings in the
-Posner paradigm and figure-­ground
-discrimination tasks.
-
-Hybrid models
-
-Friston, Parr, and de
-Vries 2017
-Parr and Friston 2018c
-Parr and Friston 2019b
-
-­These models make use of discrete
-POMDP models in combination
-with predictive coding schemes.
-Most current examples of this
-modeling are framed in terms of
-visual search be­hav­ior or oculo­
-motor control. ­These require
-selecting where to look and then
-implementing the pro­cess of
-looking ­there.
-
-Self-­organization
-
-Friston 2013
-Friston, Levin et al. 2015
-Palacios et al. 2020
-
-This line of research is based on
-the idea that groups of cells can
-or­ga­nize into a predefined structure when each cell has the same
-implicit generative model of that
-structure. Specifically, they must
-know what sort of sensory input
-they would predict if they ­were a
-par­tic­u­lar kind of cell.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-172
-
-concepts outlined h
-­ ere provide a foundation from which t­ hese models may
-be further explored. Specifically, we have considered movement generation
-in terms of the fulfillment of predictions. This greatly simplifies the treatment of motor control prob­lems, as we do not need any additional machinery or inverse models—­just spinal or brain stem reflex arcs. We highlighted
-the role of precision and sensory attenuation in motor control of this sort.
-Given that a key advantage of continuous schemes is to articulate generative
-models in terms of dynamical systems, we outlined two ubiquitous types of
-dynamical system that have found widespread application in Active Inference research. Generalized Lotka-­Volterra systems act to provide temporal
+alternation between listening to the other and singing—a simple form of
+conversation.
+For this synthetic conversation to work, it is essential that the two birds
+synchronize with one another and know where they are in the song (or
+conversational trajectory). This implies that the inferences about hidden
+states in the generative model should be aligned between the birds. On
+the upper right of figure 8.5, we show a synchronization manifold of two
+birds who have not yet optimized their generative models in relation to one
+another; this plots a trajectory of the beliefs each bird has about the higher-
+level hidden states. Synchronization implies that when one bird infers a
+specific hidden state value, the other bird should infer the same; therefore, we would expect the trajectory to stay fixed to the x = y line (technically called identical synchronization of chaos). Fluctuations around this
+line imply imperfect synchronization, as this plot shows. After exposure to
+one another and learning the parameters of each other’s generative models
+(see box 8.2), the synchronization is nearly perfect (lower-right plot). The
+implication is that each bird has learned about the other and is able to infer
+what is going on in the other’s head. In short, they have learned to share
+the same narrative and “sing from the same hymn sheet.”
+A more general form of synchronization does not require synchronization
+along the x = y line. In generalized synchronization, the joint behavior occupies a lower, 1-dimensional space than the higher, 2-dimensional space that
+could be occupied by this behavior. However, this low-dimensional space
+(the synchronization manifold) may be curved or have some other shape;
+this is analogous to the 2-dimensional space we occupy on the surface of
+the planet, despite the surface being curved into a 3-dimensional sphere. In
+addition to its central role in social behavior, generalized synchronization—
+occupancy of a low-dimensional region of a high-dimensional joint space—
+is very important in characterizations of biological systems as engaging in
+inference (generalized synchrony between internal and external states).
+While we do not have the space to unpack this extensive subject h
+ ere, the
+inferential perspective speaks to the failure of generalized synchrony associated with neuropsychiatric syndromes like autism. This kind of synchrony
+is important not only in continuous-time models but also in POMDP
+models of linguistic communication between multiple agents (Friston, Parr
+et al. 2020).

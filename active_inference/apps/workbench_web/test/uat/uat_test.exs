@@ -8,8 +8,11 @@ defmodule WorkbenchWeb.UATTest do
   world interaction visibility, Glass introspection, state evolution via
   scrub, and full-loop provenance.
 
-  Every UAT uses live infrastructure (Mnesia EventLog, Bus, AgentRegistry,
-  real `Jido.AgentServer` via `AgentPlane.Runtime`). Nothing mocked.
+  Every UAT uses live infrastructure (Mnesia EventLog, Bus, AgentRegistry).
+  Which tests drive a real supervised `Jido.AgentServer` via
+  `AgentPlane.Runtime` (UAT-2, and UAT-6's live-directory leg) and which drive
+  an `Episode` in `:pure` mode (UAT-3..5: pure math, no AgentServer) is stated
+  in each test -- do not read "real Jido agent" into the pure-mode ones.
   """
 
   use WorldModels.MnesiaCase, async: false
@@ -140,7 +143,9 @@ defmodule WorkbenchWeb.UATTest do
       {:ok, spec_echo} = AgentRegistry.fetch_spec(spec_id)
       assert spec_echo.hash == spec.hash
 
-      # The `/world` page at minimum loads (smoke).
+      # Smoke only: a fresh `/world` mount has no agent/spec selected and never
+      # reads the registry, so the Builder -> Runtime handoff is asserted above
+      # (Glass pages + registry round-trip), not by this page.
       {:ok, _, world_html} = live(build_conn(), "/world")
       assert world_html =~ "Run maze"
 
@@ -271,7 +276,20 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat6"
       agent_id = "agent-uat6"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
+
+      # A REAL supervised Jido.AgentServer, attached to the live directory by
+      # `Runtime.start_agent/1` under its own pid -- not `attach_live/2`, which
+      # would store the test process and make the backward trace read back a
+      # mapping this test wrote (issue #178). The Episode below runs in `:pure`
+      # mode and only produces the provenance-carrying events for this agent id.
+      {:ok, ^agent_id, live_pid} =
+        Runtime.start_agent(%{
+          agent_id: agent_id,
+          bundle: tiny_bundle_for(spec_id),
+          blanket: Blanket.maze_default(),
+          goal_idx: 5,
+          spec_id: spec_id
+        })
 
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
@@ -300,8 +318,12 @@ defmodule WorkbenchWeb.UATTest do
       assert is_binary(eq.normalized_latex)
       assert is_list(eq.symbols) and eq.symbols != []
 
-      # Backward trace: spec_id → live_for_spec → agent_id.
+      # Backward trace: spec_id → live_for_spec → agent_id → the running server.
       assert agent_id in AgentRegistry.live_for_spec(spec_id)
+      assert {:ok, %{pid: ^live_pid}} = AgentRegistry.fetch_live(agent_id)
+      assert live_pid != self()
+      assert live_pid == Runtime.whereis(agent_id)
+      assert Process.alive?(live_pid)
 
       # And from the Glass Signal page the full chain is visible.
       {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{event.id}")
@@ -309,6 +331,8 @@ defmodule WorkbenchWeb.UATTest do
       assert signal_html =~ agent_id
       assert signal_html =~ "eq_4_14_policy_posterior"
       assert signal_html =~ "POMDP"
+
+      :ok = Runtime.stop_agent(agent_id)
     end
   end
 

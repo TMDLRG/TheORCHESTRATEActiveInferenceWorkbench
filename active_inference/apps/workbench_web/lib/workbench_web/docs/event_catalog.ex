@@ -66,8 +66,10 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       name: "equation.evaluated",
       emitter: "AgentPlane.Telemetry.Bus",
       file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex",
-      purpose: "Durable record of a DiscreteTime math call. Carries equation_id provenance.",
-      payload: "%{fn: atom, arity: int, duration_us: integer, equation_ids: [String.t]}"
+      purpose:
+        "Durable record of DiscreteTime math calls. By default ONE event per equation per agent step (spans are aggregated per {fn, arity}; `count` is the number of calls folded in). `config :agent_plane, :equation_telemetry, mode: :full` emits per-call events. Carries `equation_id` in its provenance.",
+      payload:
+        "%{module: String.t, fn_name: atom, arity: int, count: int, aggregated: boolean, duration_native: int, duration_us: int, max_duration_us: int}"
     },
     %{
       kind: :event_log,

@@ -56,6 +56,7 @@ defmodule WorkbenchWeb.Docs.ApiCatalogTest do
     handle_params
     handle_call
     handle_cast
+    handle_async
     handle_continue
     terminate
     controller
@@ -173,6 +174,17 @@ defmodule WorkbenchWeb.Docs.ApiCatalogTest do
 
     test "ApiCatalog.apps/0 lists the expected seven umbrella apps" do
       assert length(ApiCatalog.apps()) == 7
+    end
+
+    test "ApiCatalog.fetch/1 resolves umbrella modules by name and nothing else (#140)" do
+      assert %{module: ActiveInferenceCore.DiscreteTime, functions: [_ | _]} =
+               ApiCatalog.fetch("ActiveInferenceCore.DiscreteTime")
+
+      assert %{module: ActiveInferenceCore.DiscreteTime} =
+               ApiCatalog.fetch("Elixir.ActiveInferenceCore.DiscreteTime")
+
+      assert ApiCatalog.fetch("Elixir.File") == nil
+      assert ApiCatalog.fetch("Elixir.Fake.DiscreteTime") == nil
     end
 
     test "ApiCatalog.all/0 returns a non-empty list per app" do

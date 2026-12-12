@@ -10,6 +10,11 @@ defmodule Mix.Tasks.WorkbenchWeb.ChunkBook do
     * the LibreChat per-chapter RAG preset (file uploads),
     * the uber-help context injection for Qwen.
 
+  Chapter/session boundaries are located from heading markers (`N.M Title`);
+  page furniture is stripped and the task fails if an excerpt does not start at
+  its heading or still contains artifacts (see `WorkbenchWeb.Book.Chunker`).
+  `priv/book/manifest.json` records the resulting source line and page ranges.
+
   Idempotent. Source lives one level above the umbrella:
 
       WorldModels/book_9780262369978 (1).txt
@@ -18,6 +23,8 @@ defmodule Mix.Tasks.WorkbenchWeb.ChunkBook do
   @shortdoc "Slice the book TXT into per-chapter + per-session files"
 
   use Mix.Task
+
+  alias WorkbenchWeb.Book.Chunker
 
   @impl true
   def run(_args) do
@@ -78,10 +85,8 @@ defmodule Mix.Tasks.WorkbenchWeb.ChunkBook do
       exit({:shutdown, 1})
     end
 
-    body = File.read!(src)
-    lines = String.split(body, "\n")
-    total = length(lines)
-    Mix.shell().info("Book TXT: #{Path.relative_to_cwd(src)}, #{total} lines")
+    lines = src |> File.read!() |> Chunker.split_lines()
+    Mix.shell().info("Book TXT: #{Path.relative_to_cwd(src)}, #{length(lines)} lines")
 
     # Chapter excerpts are public (served under /book/chapters for the browser
     # TTS fallback); session excerpts stay server-side (priv/book/sessions).
@@ -95,54 +100,70 @@ defmodule Mix.Tasks.WorkbenchWeb.ChunkBook do
     File.mkdir_p!(dest_ch_priv)
     File.mkdir_p!(dest_sess)
 
-    # Slice each chapter
-    for ch <- WorkbenchWeb.Book.Chapters.all() do
-      {a, b} = ch.txt_lines
+    # Ranges come from heading markers in the source, never from hand-kept
+    # offsets (#34). Raises when a marker is missing.
+    chapters = WorkbenchWeb.Book.Chapters.all()
+    sessions = WorkbenchWeb.Book.Sessions.all()
+    ch_bounds = Map.new(chapters, &{&1.num, Chunker.chapter_bounds(lines, &1.num)})
+    pages = Chunker.page_ranges(lines, ch_bounds)
 
-      text =
-        lines
-        |> Enum.slice((a - 1)..(b - 1))
-        |> Enum.join("\n")
-        |> clean()
+    ch_manifest =
+      for ch <- chapters, into: %{} do
+        {a, b} = Map.fetch!(ch_bounds, ch.num)
+        text = lines |> slice(a, b) |> Chunker.clean()
+        heading = if ch.num == 0, do: "Preface", else: "#{ch.num}.1"
+        Chunker.verify!(text, heading, "chapter #{ch.num}")
 
-      name =
-        case ch.num do
-          0 -> "preface.txt"
-          n -> "ch#{String.pad_leading(Integer.to_string(n), 2, "0")}.txt"
+        name =
+          case ch.num do
+            0 -> "preface.txt"
+            n -> "ch#{String.pad_leading(Integer.to_string(n), 2, "0")}.txt"
+          end
+
+        File.write!(Path.join(dest_ch, name), text)
+        File.write!(Path.join(dest_ch_priv, name), text)
+
+        entry = %{"txt_lines" => [a, b], "start_heading" => heading}
+
+        entry =
+          case Map.fetch(pages, ch.num) do
+            {:ok, {pa, pb}} -> Map.put(entry, "page_range", [pa, pb])
+            :error -> entry
+          end
+
+        {to_string(ch.num), entry}
+      end
+
+    sess_manifest =
+      chapters
+      |> Enum.flat_map(fn ch ->
+        ch_sessions = Enum.filter(sessions, &(&1.chapter == ch.num))
+        headings = Enum.map(ch_sessions, & &1.start_heading)
+        bounds = Chunker.session_bounds(lines, Map.fetch!(ch_bounds, ch.num), headings)
+
+        for {sess, {a, b}} <- Enum.zip(ch_sessions, bounds) do
+          text = lines |> slice(a, b) |> Chunker.clean()
+          Chunker.verify!(text, sess.start_heading, "session #{ch.slug}/#{sess.slug}")
+          File.write!(Path.join(dest_sess, "#{ch.slug}__#{sess.slug}.txt"), text)
+
+          {"#{ch.num}/#{sess.slug}",
+           %{"txt_lines" => [a, b], "start_heading" => sess.start_heading}}
         end
+      end)
+      |> Map.new()
 
-      File.write!(Path.join(dest_ch, name), text)
-      File.write!(Path.join(dest_ch_priv, name), text)
-    end
+    manifest = %{"chapters" => ch_manifest, "sessions" => sess_manifest}
 
-    # Slice each session
-    for sess <- WorkbenchWeb.Book.Sessions.all() do
-      {a, b} = sess.txt_lines
-
-      text =
-        lines
-        |> Enum.slice((a - 1)..(b - 1))
-        |> Enum.join("\n")
-        |> clean()
-
-      ch = WorkbenchWeb.Book.Chapters.get(sess.chapter)
-      fname = "#{ch.slug}__#{sess.slug}.txt"
-      File.write!(Path.join(dest_sess, fname), text)
-    end
+    File.write!(
+      Path.join(priv_root, "manifest.json"),
+      Jason.encode!(manifest, pretty: true) <> "\n"
+    )
 
     Mix.shell().info(
-      "Wrote #{length(WorkbenchWeb.Book.Chapters.all())} chapter files and " <>
-        "#{length(WorkbenchWeb.Book.Sessions.all())} session excerpts."
+      "Wrote #{length(chapters)} chapter files, #{length(sessions)} session excerpts " <>
+        "and manifest.json."
     )
   end
 
-  # Strip repeated page headers and excessive blank lines so the excerpt reads
-  # naturally when narrated aloud. Preserves inline equation markers like
-  # "(4.19)" and "Figure 5.5".
-  defp clean(text) do
-    text
-    |> String.replace(~r/^\s*Chapter\s+\d+\s*$/m, "")
-    |> String.replace(~r/\n{3,}/, "\n\n")
-    |> String.trim()
-  end
+  defp slice(lines, a, b), do: lines |> Enum.slice((a - 1)..(b - 1)) |> Enum.join("\n")
 end

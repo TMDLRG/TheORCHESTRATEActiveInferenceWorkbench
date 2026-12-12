@@ -7,9 +7,12 @@ defmodule WorkbenchWeb.ArchitecturePageClaimsTest do
   defp declared(app) do
     mix = File.read!(Path.join([@apps_dir, Atom.to_string(app), "mix.exs"]))
 
-    ~r/\{:([a-z_]+),\s*in_umbrella:\s*true/
+    # Test-only umbrella deps (`only: :test`, e.g. agent_plane's world_plane for its
+    # own tests, #74) are not part of the architecture the page documents.
+    ~r/\{:([a-z_]+),\s*in_umbrella:\s*true([^}]*)\}/
     |> Regex.scan(mix)
-    |> Enum.map(fn [_, dep] -> String.to_atom(dep) end)
+    |> Enum.reject(fn [_, _dep, opts] -> opts =~ ~r/only:\s*:test/ end)
+    |> Enum.map(fn [_, dep, _opts] -> String.to_atom(dep) end)
     |> Enum.sort()
   end
 
