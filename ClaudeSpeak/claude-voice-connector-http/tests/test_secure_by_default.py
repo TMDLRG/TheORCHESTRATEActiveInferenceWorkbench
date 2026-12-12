@@ -65,3 +65,15 @@ def test_insecure_opt_out_is_explicit(monkeypatch):
     monkeypatch.setenv("VOICE_ALLOW_INSECURE", "1")
     assert security.token_valid(None) is True
     assert "NO authentication" in security.exposure_warning("127.0.0.1")
+
+
+def test_require_token_passes_with_a_token_and_with_the_explicit_opt_out(monkeypatch):
+    import run  # imports only uvicorn + security: heavy imports are deferred into main()
+
+    monkeypatch.setenv("VOICE_API_TOKEN", "s3cret")
+    assert run.require_token() is None
+    monkeypatch.delenv("VOICE_API_TOKEN")
+    with pytest.raises(SystemExit, match="refusing to start"):
+        run.require_token()
+    monkeypatch.setenv("VOICE_ALLOW_INSECURE", "1")
+    assert run.require_token() is None
