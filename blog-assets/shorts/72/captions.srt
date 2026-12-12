@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:05,000
+Laplace Tower. Generalised coords, live. — A Kalman filter you can see.
+
+2
+00:00:05,000 --> 00:00:17,000
+Base — State. — Up one — Velocity. — Up two — Acceleration. — Higher — Jerk, snap, …
+
+3
+00:00:17,000 --> 00:00:26,000
+Velocity reacts first. — Each level smooths more. — Acceleration reacts next.
+
+4
+00:00:26,000 --> 00:00:34,000
+The tower tracks.
+
+5
+00:00:34,000 --> 00:00:42,000
+Kalman filter inside each column. — Generalised coordinates on the outside.
+
+6
+00:00:42,000 --> 00:00:46,000
+Know someone who would love this? — Share it — Right now — Takes ten seconds.

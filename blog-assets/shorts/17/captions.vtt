@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 17/100 Chapter 6. Ship your first agent. Nine steps. No new math. Just build .
+
+00:00:05.000 --> 00:00:31.000
+The engineering checklist 1. Write down the states. 2. Write down the observations. 3. Write down the actions. 4. Fill A — state → obs. 5. Fill B — one per action. 6. Fill C — preferences. 7. Fill D — initial prior.
+
+00:00:31.000 --> 00:00:42.000
+Steps 8 + 9 8. Run inference + planning. 9. Watch it fail, and iterate .
+
+00:00:42.000 --> 00:00:51.000
+In the workbench Fifty runnable recipes. Click Run. Read the math. Ship .
+
+00:00:51.000 --> 00:00:59.000
+The bridge From reading about Active Inference to shipping one. If the math scared you, this is the chapter where you get hands on.
+
+00:00:59.000 --> 00:01:04.000
+17 / 100 Nine steps. Go build . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.

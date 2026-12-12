@@ -41,7 +41,7 @@ defmodule WorkbenchWeb.GuideLive.Voice do
       <ul>
         <li><code class="inline">GET /speech/healthz</code> -- liveness check.</li>
         <li><code class="inline">GET /speech/voices</code> -- list installed voices.</li>
-        <li><code class="inline">POST /speech/speak</code> -- body <code class="inline">{text, engine, voice_id}</code>, returns <code class="inline">audio/wav</code>.</li>
+        <li><code class="inline">POST /speech/speak</code> -- body <code class="inline">{text, voice, rate}</code> (the engine is derived from the voice name), returns <code class="inline">audio/wav</code>.</li>
         <li><code class="inline">GET /speech/narrate/chapter/:num</code> -- stream a full-chapter narration.</li>
       </ul>
     </div>

@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 22/100 §1.2 The loop. Up close . Perception and action in one tick .
+
+00:00:05.000 --> 00:00:27.000
+Six steps per tick 1. Observation arrives. 2. Eq 4.13 · belief update. 3. Score policies with EFE. 4. Softmax · pick winning policy. 5. Execute first action. 6. World moves, new obs. Back to step 1.
+
+00:00:27.000 --> 00:00:35.000
+In the workbench Click Step . Watch one tick.
+
+00:00:35.000 --> 00:00:45.000
+What you see The belief sharpens . The policy table reorders . The agent moves.
+
+00:00:45.000 --> 00:00:54.000
+The unifying thread Perception is the belief update. Action is policy selection. Same F.
+
+00:00:54.000 --> 00:00:59.500
+22 / 100 Six lines of pseudocode . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.

@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+Myth. "The brain minimises prediction error." — Close. Not quite.
+
+00:00:05.000 --> 00:00:16.000
+The brain minimises free energy. — Which includes prediction error as one term.
+
+00:00:16.000 --> 00:00:28.000
+Prediction error alone → — Perfect replica of last obs. Useless. — overfit.
+
+00:00:28.000 --> 00:00:39.000
+Free energy has the complexity cost built in. — Keeps the agent from overfitting.
+
+00:00:39.000 --> 00:00:47.000
+"What about the complexity term?" — Often the missing piece.
+
+00:00:47.000 --> 00:00:51.000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

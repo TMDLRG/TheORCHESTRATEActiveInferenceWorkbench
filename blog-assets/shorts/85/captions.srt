@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Eq B.5. The primitive. — Message passing in the general form.
+
+2
+00:00:04,000 --> 00:00:17,000
+A message factor → variable sums over every other variable the factor touches. — That's it.
+
+3
+00:00:17,000 --> 00:00:29,000
+Eq 4.13 — Belief update. — Eq 4.14 — Policy posterior. — Eq 7.10 — Dirichlet learning.
+
+4
+00:00:29,000 --> 00:00:39,000
+Belief propagation. — Same machinery. — Sum-product. Max-product.
+
+5
+00:00:39,000 --> 00:00:47,000
+Not a new trick. — Old tool. Applied with discipline.
+
+6
+00:00:47,000 --> 00:00:51,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

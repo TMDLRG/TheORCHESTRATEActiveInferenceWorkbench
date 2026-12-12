@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Eq 2.5. Variational free energy. — F in one line.
+
+2
+00:00:04,000 --> 00:00:18,000
+F = E_Q[ log Q − log P ] — Expectation under Q of the log-ratio. — Q — your belief. P — the joint model.
+
+3
+00:00:18,000 --> 00:00:29,000
+Tractable — Needs no intractable marginal of P. — Bound — F ≥ surprise. Minimise F → shrink surprise.
+
+4
+00:00:29,000 --> 00:00:39,000
+A clever trick. — Dressed up as a physical quantity.
+
+5
+00:00:39,000 --> 00:00:48,000
+Expands it. Specialises it. Differentiates it.
+
+6
+00:00:48,000 --> 00:00:52,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

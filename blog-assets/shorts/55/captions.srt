@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§9.3 Case study. — End-to-end empirical project.
+
+2
+00:00:04,000 --> 00:00:16,000
+Subjects explore a grid. — Press buttons. Hesitate. Learn. Make mistakes. — You record their trajectories.
+
+3
+00:00:16,000 --> 00:00:28,000
+Model 1 — Low precision on A. — Model 2 — Sharp preferences C. — Model 3 — Deep hierarchy.
+
+4
+00:00:28,000 --> 00:00:38,000
+Compute F for each. — Lowest F wins.
+
+5
+00:00:38,000 --> 00:00:48,000
+Computational psychiatry as a workflow. — Winning model tells you which internal parameter is unusual.
+
+6
+00:00:48,000 --> 00:00:53,000
+Which part hit you hardest? — Drop it — In the comments — I reply to every thoughtful one.

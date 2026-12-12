@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§7.1 Discrete-time refresher. — Before Ch 7 adds weight.
+
+00:00:04.000 --> 00:00:18.000
+Believe — Q over states. — Observe + Update — Eq 4.13. Belief sharpens. — Score + Pick — G per policy. Softmax · γ.
+
+00:00:18.000 --> 00:00:30.000
+What's in Q? What's in the policy posterior? — Recite it. — What's in G?
+
+00:00:30.000 --> 00:00:43.000
+Ch 7 adds learning. Hierarchy. Depth. — Make sure the simple loop is solid first.
+
+00:00:43.000 --> 00:00:51.000
+Run one step. Print every scalar.
+
+00:00:51.000 --> 00:00:56.000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

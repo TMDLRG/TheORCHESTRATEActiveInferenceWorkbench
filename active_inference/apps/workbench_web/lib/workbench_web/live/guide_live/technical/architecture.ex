@@ -32,44 +32,63 @@ defmodule WorkbenchWeb.GuideLive.Technical.Architecture do
                    └───────────────────────────┘
   """
 
-  @dep_graph """
-                  ┌──────────────────────┐
-                  │ active_inference_core│  (pure math — zero deps)
-                  └──────────┬───────────┘
-                             │
-          ┌──────────────────┼──────────────────┐
-          │                  │                  │
-   ┌──────▼──────┐    ┌──────▼──────┐    ┌──────▼──────┐
-   │shared_contr.│    │ agent_plane │    │ world_plane │
-   └──────┬──────┘    └──────┬──────┘    └──────┬──────┘
-          │                  │                  │
-          └──────────┬───────┴──────────────────┘
-                     │
-              ┌──────▼────────┐
-              │ world_models  │  (Phoenix.PubSub + Mnesia + Spec)
-              └──────┬────────┘
-                     │
-          ┌──────────┴──────────┐
-          │                     │
-   ┌──────▼──────┐        ┌─────▼────────┐
-   │composition_ │        │ workbench_web│
-   │  runtime    │        │ (LiveView UI)│
-   └─────────────┘        └──────────────┘
-  """
+  # Umbrella-internal dependencies, exactly as declared in each app's mix.exs
+  # (`in_umbrella: true`). A test compares this map with the mix.exs files, so
+  # the page cannot drift from the code again.
+  @umbrella_deps %{
+    active_inference_core: [],
+    shared_contracts: [],
+    world_models: [],
+    world_plane: [:shared_contracts],
+    agent_plane: [:active_inference_core, :shared_contracts, :world_models],
+    composition_runtime: [:agent_plane, :shared_contracts, :world_models],
+    workbench_web: [
+      :active_inference_core,
+      :shared_contracts,
+      :world_models,
+      :world_plane,
+      :agent_plane
+    ]
+  }
+
+  # Third-party deps worth showing (from `mix deps.tree`): core is NOT dependency-free.
+  @external_notes %{
+    active_inference_core: "jason, telemetry, nx",
+    world_models: "phoenix_pubsub (+ Mnesia)"
+  }
+
+  @doc "Umbrella-internal dependency map rendered on this page (`app => [apps it depends on]`)."
+  @spec umbrella_deps() :: %{atom() => [atom()]}
+  def umbrella_deps, do: @umbrella_deps
+
+  @dep_graph (for {app, deps} <- Enum.sort(@umbrella_deps) do
+                ext = Map.get(@external_notes, app)
+
+                arrow =
+                  case deps do
+                    [] -> "(no umbrella deps)"
+                    _ -> "-> " <> Enum.map_join(Enum.sort(deps), ", ", &Atom.to_string/1)
+                  end
+
+                "  #{String.pad_trailing(Atom.to_string(app), 22)} #{arrow}" <>
+                  if(ext, do: "   [external: #{ext}]", else: "")
+              end)
+             |> Enum.join("\n")
 
   @event_flow """
     Jido.AgentServer ──┐
                        ├─ :telemetry ──► AgentPlane.Telemetry.Bus ──┐
-    ActiveInference-   │                 (bus.ex:17)                 │
+    ActiveInference-   │                 (bus.ex)                    │
        Core.Discrete-  │                                             │
        Time          ──┘                                             │
                                                                      ▼
-    WorkbenchWeb.Episode ───────────────► WorldModels.Bus ─► Phoenix.PubSub
-                                          (bus.ex)            │
-                                                              ├► EventLog.append/1 (Mnesia)
-                                                              ├► GlassLive.*
-                                                              ├► WorldLive.Index
-                                                              └► LabsLive.Run
+    WorkbenchWeb.Episode ──► WorldModels.EventLog.Writer
+                              1. persist batch (one Mnesia transaction)
+                              2. THEN WorldModels.Bus.broadcast/1 ─► Phoenix.PubSub
+                                                                       ├► GlassLive.*
+                                                                       ├► WorldLive.Index
+                                                                       └► LabsLive.Run
+    (persist-before-broadcast: subscribers only see events already in the log)
   """
 
   @impl true
@@ -116,7 +135,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Architecture do
         <li><code class="inline">WorldPlane.Engine.current_observation/1</code> → <code class="inline">ObservationPacket</code> (event: <code class="inline">world.observation</code>)</li>
         <li><code class="inline">AgentPlane.Runtime.perceive/2</code> → <code class="inline">Actions.Perceive</code> (eq. 4.13 / B.5; event: <code class="inline">agent.perceived</code>)</li>
         <li><code class="inline">AgentPlane.Runtime.plan/1</code> → <code class="inline">Actions.Plan</code> (eq. 4.11, 4.10, 4.14 / B.9; event: <code class="inline">agent.planned</code>)</li>
-        <li><code class="inline">AgentPlane.Runtime.act/2</code> → <code class="inline">Actions.Act</code> (emits <code class="inline">Jido.Signal</code> "active_inference.action" + <code class="inline">Directive.Emit</code>; event: <code class="inline">agent.action_emitted</code>)</li>
+        <li><code class="inline">AgentPlane.Runtime.act/1</code> → <code class="inline">Actions.Act</code> (emits <code class="inline">Jido.Signal</code> "active_inference.action" + <code class="inline">Directive.Emit</code>; event: <code class="inline">agent.action_emitted</code>)</li>
         <li><code class="inline">WorldPlane.Engine.apply_action/2</code> → next obs + terminal? (events: <code class="inline">world.observation</code> or <code class="inline">world.terminal</code>)</li>
         <li>(optional) Dirichlet A / B updates on bundle (eq. 7.10 / B.10–B.12)</li>
       </ol>

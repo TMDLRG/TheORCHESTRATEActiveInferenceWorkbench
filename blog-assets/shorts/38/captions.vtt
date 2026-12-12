@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§5.2 Predictive coding. — Where the gradient lives.
+
+00:00:04.000 --> 00:00:17.000
+Descending — Predictions. Top-down. — Ascending — Prediction errors. Bottom-up.
+
+00:00:17.000 --> 00:00:29.000
+Error large? The higher level updates. — Error small? The model is satisfied.
+
+00:00:29.000 --> 00:00:43.000
+Continuous-time F. Gradient descent. — Take Chapter 8's quadratic F. Take the gradient. — You get this exact circuit.
+
+00:00:43.000 --> 00:00:52.000
+Two cell types per area. — One predicts. One carries error. Laminar-specific.
+
+00:00:52.000 --> 00:00:57.000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

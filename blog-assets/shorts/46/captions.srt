@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§7.3 Learn A and B. — Dirichlet updates. Eq 7.10.
+
+2
+00:00:04,000 --> 00:00:17,000
+Each column of A = a categorical. — Put a Dirichlet on top. — A distribution over distributions.
+
+3
+00:00:17,000 --> 00:00:30,000
+a[s,o] += 1 — After observing (state, obs). — Posterior mean = new likelihood.
+
+4
+00:00:30,000 --> 00:00:43,000
+A drifts toward the true world. — The agent gets smarter. — Same for B. Over transitions.
+
+5
+00:00:43,000 --> 00:00:51,000
+Learning is F at the parameter level. — Same equation. One level up. Three timescales — one rule.
+
+6
+00:00:51,000 --> 00:00:56,000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

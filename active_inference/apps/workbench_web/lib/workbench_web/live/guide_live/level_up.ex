@@ -53,7 +53,7 @@ defmodule WorkbenchWeb.GuideLive.LevelUp do
           <tr><th>Suite path</th><th>Recommended AI-UMM levels</th></tr>
         </thead>
         <tbody>
-          <tr><td><code class="inline">story</code></td><td>0-1 (Curious Dabbler -> Skeptical Supervisor)</td></tr>
+          <tr><td><code class="inline">kid</code></td><td>0-1 (Curious Dabbler -> Skeptical Supervisor)</td></tr>
           <tr><td><code class="inline">real</code></td><td>2-3 (Quality Controller -> Team Lead)</td></tr>
           <tr><td><code class="inline">equation</code></td><td>3-4 (Team Lead -> Strategic Director)</td></tr>
           <tr><td><code class="inline">derivation</code></td><td>4-5 (Strategic Director -> Amplified Human)</td></tr>

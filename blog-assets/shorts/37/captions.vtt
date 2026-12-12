@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+§5.1 Cortex as a factor graph. — How the brain does this.
+
+00:00:05.000 --> 00:00:19.000
+Variable nodes — Circles. The unknowns. — Factor nodes — Squares. The constraints. — Edges — Who influences whom.
+
+00:00:19.000 --> 00:00:32.000
+Action potentials = messages. — Columns — = Variables. — Lateral connections — = Factors.
+
+00:00:32.000 --> 00:00:45.000
+The cortex is running belief propagation. — On a factor graph that is its generative model.
+
+00:00:45.000 --> 00:00:53.000
+Attention = edge precision. — Inference = the message-passing schedule.
+
+00:00:53.000 --> 00:00:58.000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

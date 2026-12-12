@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 14/100 Chapter 3. The High Road. Where time enters the equation.
+
+2
+00:00:04,000 --> 00:00:16,000
+Extending F across time Expected Free Energy. The value of a plan, scored before you act . G(π) = Risk + Ambiguity
+
+3
+00:00:16,000 --> 00:00:30,000
+A plan's bill, two columns Risk Will the observations match what I want? Ambiguity How uncertain am I about what I'll see? Goal + learning , in one score.
+
+4
+00:00:30,000 --> 00:00:44,000
+Pick a policy π ∝ exp(−γ·G) Softmax over policies. γ is the precision knob. High γ Commit hard to the best plan. Low γ Hedge. Explore.
+
+5
+00:00:44,000 --> 00:00:49,000
+The whole planning stack Curious and goal-directed. No extra knobs. No bolt-ons.
+
+6
+00:00:49,000 --> 00:00:54,000
+14 / 100 Two terms. One policy . Follow The Learn Arc.
