@@ -127,7 +127,9 @@ defmodule WorkbenchWeb.Episode do
           max_steps: Keyword.fetch!(opts, :max_steps),
           planner_mode: Keyword.get(opts, :planner_mode, :naive),
           planner_params: Keyword.get(opts, :planner_params, %{}),
-          extra_actions: Keyword.get(opts, :extra_actions, [])
+          extra_actions: Keyword.get(opts, :extra_actions, []),
+          perceive_params: Keyword.get(opts, :perceive_params, %{}),
+          learner_params: Keyword.get(opts, :learner_params, %{})
         ]
 
       name = {:via, Registry, {WorkbenchWeb.Episode.Registry, session_id}}
@@ -186,11 +188,7 @@ defmodule WorkbenchWeb.Episode do
            WorkbenchWeb.SpecCompiler.compile(spec, maze,
              blanket: SharedContracts.Blanket.maze_default()
            ) do
-      [
-        planner_mode: Keyword.get(agent_opts, :planner, :naive),
-        planner_params: Keyword.get(agent_opts, :planner_params, %{}),
-        extra_actions: Keyword.get(agent_opts, :extra_actions, [])
-      ]
+      WorkbenchWeb.SpecCompiler.episode_opts(agent_opts)
     else
       _ -> []
     end
@@ -236,6 +234,10 @@ defmodule WorkbenchWeb.Episode do
   # have different wall layouts, so a bundle whose likelihood A was built for one
   # would silently mis-infer in the other. Compare, per state, which wall
   # signature (obs_idx div 4) the A column emits, against the world's own.
+  # A spec with its own A (uniform, custom...) encodes no maze, so there is
+  # nothing to compare (issue #187).
+  defp check_structure(%{geometry: :custom}, _world_id), do: :ok
+
   defp check_structure(bundle, world_id) do
     with %WorldPlane.Maze{} = maze <- WorldPlane.Worlds.fetch(world_id),
          agent_a when is_list(agent_a) <- bundle[:a] do
@@ -449,6 +451,10 @@ defmodule WorkbenchWeb.Episode do
       planner_mode: planner_mode,
       planner_params: planner_params,
       extra_actions: extra_actions,
+      # Issue #187: `perceive.n_iters` and the learners' concentration / rate
+      # from the canvas.
+      perceive_params: Keyword.get(opts, :perceive_params, %{}),
+      learner_params: Keyword.get(opts, :learner_params, %{}),
       steps: 0,
       max_steps: max_steps,
       history: []
@@ -676,11 +682,14 @@ defmodule WorkbenchWeb.Episode do
   # a pure struct). In `:supervised` mode the real Jido.AgentServer is
   # driving the agent; we send signals and pull the updated state.
   defp do_perceive(%{mode: :pure} = state, obs) do
-    ActiveInferenceAgent.cmd(state.agent, {Perceive, %{observation: obs}})
+    ActiveInferenceAgent.cmd(
+      state.agent,
+      {Perceive, Map.put(state.perceive_params, :observation, obs)}
+    )
   end
 
   defp do_perceive(%{mode: mode} = state, obs) when mode in [:supervised, :attached] do
-    runtime!(fn -> Runtime.perceive(state.agent_id, obs) end)
+    runtime!(fn -> Runtime.perceive(state.agent_id, obs, state.perceive_params) end)
     {agent_struct!(state.agent_id), nil}
   end
 
@@ -766,9 +775,9 @@ defmodule WorkbenchWeb.Episode do
   # updated A / B. No-ops when `extra_actions == []`.
   defp apply_extras(%{extra_actions: []}, agent), do: agent
 
-  defp apply_extras(%{mode: :pure, extra_actions: modules}, agent) do
+  defp apply_extras(%{mode: :pure, extra_actions: modules} = state, agent) do
     Enum.reduce(modules, agent, fn mod, a ->
-      case ActiveInferenceAgent.cmd(a, mod) do
+      case ActiveInferenceAgent.cmd(a, {mod, Map.get(state.learner_params, mod, %{})}) do
         {next_agent, _dirs} -> next_agent
       end
     end)
@@ -776,10 +785,15 @@ defmodule WorkbenchWeb.Episode do
 
   # Issue #23: learners also run in supervised/attached mode, through the
   # AgentServer's signal routes; the updated agent is re-read from the server.
-  defp apply_extras(%{mode: mode, extra_actions: modules} = state, agent)
+  defp apply_extras(%{mode: mode, extra_actions: modules} = state, _agent)
        when mode in [:supervised, :attached] do
-    Enum.each(modules, fn mod -> runtime!(fn -> Runtime.learn(state.agent_id, mod) end) end)
-    if modules == [], do: agent, else: agent_struct!(state.agent_id)
+    Enum.each(modules, fn mod ->
+      runtime!(fn ->
+        Runtime.learn(state.agent_id, mod, Map.get(state.learner_params, mod, %{}))
+      end)
+    end)
+
+    agent_struct!(state.agent_id)
   end
 
   # -- Event publishing -------------------------------------------------------

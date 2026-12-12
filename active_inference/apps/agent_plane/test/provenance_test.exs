@@ -86,7 +86,7 @@ defmodule AgentPlane.ProvenanceTest do
       obs_packet =
         SharedContracts.ObservationPacket.new(%{
           t: 0,
-          channels: %{goal_cue: :not_here},
+          channels: %{goal_cue: :north},
           world_run_id: "run-test",
           terminal?: false,
           blanket: agent.state.blanket

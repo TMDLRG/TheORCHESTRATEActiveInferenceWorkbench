@@ -179,8 +179,13 @@ defmodule AgentPlane.Runtime do
   Send `Perceive` as a JIDO signal. Synchronous — returns the updated agent.
   """
   @spec perceive(String.t() | pid(), ObservationPacket.t()) :: {:ok, struct()} | {:error, term()}
-  def perceive(ref, %ObservationPacket{} = obs) do
-    call_signal(ref, "active_inference.perceive", %{observation: obs})
+  def perceive(ref, %ObservationPacket{} = obs), do: perceive(ref, obs, %{})
+
+  @doc "Like `perceive/2` with `Perceive` action params (e.g. `%{n_iters: 8}`)."
+  @spec perceive(String.t() | pid(), ObservationPacket.t(), map()) ::
+          {:ok, struct()} | {:error, term()}
+  def perceive(ref, %ObservationPacket{} = obs, params) when is_map(params) do
+    call_signal(ref, "active_inference.perceive", Map.put(params, :observation, obs))
   end
 
   @doc "Send `Plan` as a JIDO signal."
@@ -200,13 +205,17 @@ defmodule AgentPlane.Runtime do
   agent through its signal route (issue #23). Other modules are rejected.
   """
   @spec learn(String.t() | pid(), module()) :: {:ok, struct()} | {:error, term()}
-  def learn(ref, AgentPlane.Actions.DirichletUpdateA),
-    do: call_signal(ref, "active_inference.dirichlet_update_a", %{})
+  def learn(ref, mod), do: learn(ref, mod, %{})
 
-  def learn(ref, AgentPlane.Actions.DirichletUpdateB),
-    do: call_signal(ref, "active_inference.dirichlet_update_b", %{})
+  @doc "Like `learn/2` with the learner's params (`prior_concentration`, `learning_rate`)."
+  @spec learn(String.t() | pid(), module(), map()) :: {:ok, struct()} | {:error, term()}
+  def learn(ref, AgentPlane.Actions.DirichletUpdateA, params) when is_map(params),
+    do: call_signal(ref, "active_inference.dirichlet_update_a", params)
 
-  def learn(_ref, mod), do: {:error, {:unsupported_learner, mod}}
+  def learn(ref, AgentPlane.Actions.DirichletUpdateB, params) when is_map(params),
+    do: call_signal(ref, "active_inference.dirichlet_update_b", params)
+
+  def learn(_ref, mod, _params), do: {:error, {:unsupported_learner, mod}}
 
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid()) :: {:ok, struct(), atom()} | {:error, term()}

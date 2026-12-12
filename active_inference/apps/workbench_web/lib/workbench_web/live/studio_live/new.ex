@@ -245,7 +245,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
         true ->
           %{spec: spec, bundle: bundle, maze: maze} = preview
-          goal_idx = bundle.dims.n_states - 1
+          goal_idx = SpecCompiler.goal_idx(maze)
 
           source = if flow == :recipe, do: :cookbook, else: :studio
 
@@ -263,13 +263,14 @@ defmodule WorkbenchWeb.StudioLive.New do
                 else: opts
             end)
 
-          with {:ok, %Instance{}, _pid} <-
+          with {:ok, blanket} <- SpecCompiler.blanket(spec),
+               {:ok, %Instance{}, _pid} <-
                  Runtime.start_tracked_agent(
                    %{
                      agent_id: agent_id,
                      spec_id: spec.id,
                      bundle: bundle,
-                     blanket: Blanket.maze_default(),
+                     blanket: blanket,
                      goal_idx: goal_idx
                    },
                    lifecycle_opts

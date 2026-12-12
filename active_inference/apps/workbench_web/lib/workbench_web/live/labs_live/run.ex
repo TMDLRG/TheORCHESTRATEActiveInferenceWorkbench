@@ -215,8 +215,8 @@ defmodule WorkbenchWeb.LabsLive.Run do
         bundle: bundle,
         dims: bundle.dims,
         planner: Keyword.get(agent_opts, :planner, :naive),
-        planner_params: Keyword.get(agent_opts, :planner_params, %{}),
-        extra_actions: Keyword.get(agent_opts, :extra_actions, [])
+        extra_actions: Keyword.get(agent_opts, :extra_actions, []),
+        episode_opts: SpecCompiler.episode_opts(agent_opts)
       }
 
       assign(socket, compile_preview: preview, error: nil)
@@ -239,25 +239,11 @@ defmodule WorkbenchWeb.LabsLive.Run do
   end
 
   defp do_create_episode(socket, spec, maze, bundle) do
-    blanket = Blanket.maze_default()
-    {gc, gr} = maze.goal
-    goal_idx = gr * maze.width + gc
-
-    # Pull the SpecCompiler's planner choice + learner modules off the
-    # compilation preview so Episode can dispatch the right `Plan` /
-    # `SophisticatedPlan` and any post-Act learners (Dirichlet).
-    {planner_mode, extra_actions} =
-      case socket.assigns.compile_preview do
-        %{planner: p, extra_actions: ex} -> {p, ex}
-        %{planner: p} -> {p, []}
-        _ -> {:naive, []}
-      end
-
-    planner_params =
-      case socket.assigns.compile_preview do
-        %{planner_params: pp} -> pp
-        _ -> %{}
-      end
+    # The spec's own blanket (its channels / action vocabulary), and the
+    # planner, perception and learner settings the compiler read off the canvas.
+    {:ok, blanket} = SpecCompiler.blanket(spec)
+    goal_idx = SpecCompiler.goal_idx(maze)
+    episode_opts = socket.assigns.compile_preview.episode_opts
 
     session_id = "labs-session-" <> short_id()
     agent_id = "agent-labs-" <> short_id()
@@ -268,17 +254,16 @@ defmodule WorkbenchWeb.LabsLive.Run do
     # "Running sessions" chip in the global nav or by URL.
     {:ok, pid} =
       Episode.start_detached(
-        session_id: session_id,
-        maze: maze,
-        blanket: blanket,
-        bundle: bundle,
-        agent_id: agent_id,
-        max_steps: max_steps(maze),
-        goal_idx: goal_idx,
-        mode: mode,
-        planner_mode: planner_mode,
-        planner_params: planner_params,
-        extra_actions: extra_actions
+        [
+          session_id: session_id,
+          maze: maze,
+          blanket: blanket,
+          bundle: bundle,
+          agent_id: agent_id,
+          max_steps: max_steps(maze),
+          goal_idx: goal_idx,
+          mode: mode
+        ] ++ episode_opts
       )
 
     # Issue #87: the creator owns the run (chip + /studio/run/:id); released on stop.

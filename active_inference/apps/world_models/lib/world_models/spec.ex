@@ -65,8 +65,9 @@ defmodule WorldModels.Spec do
 
   @doc """
   Deterministic canonical form — the piece that actually drives behaviour.
-  Excludes `:id`, `:created_at`, `:created_by`, `:hash` so that logically
-  identical specs (re-registrations, clones) collapse to the same hash.
+  Excludes `:id`, `:created_at`, `:created_by`, `:hash` and the canvas layout
+  (`:position` of each node) so that logically identical specs
+  (re-registrations, clones, a dragged node) collapse to the same hash.
   """
   @spec canonical_form(t()) :: map()
   def canonical_form(%__MODULE__{} = s) do
@@ -88,27 +89,28 @@ defmodule WorldModels.Spec do
   # matters.
   defp canonicalize_topology(nil), do: nil
 
+  # Issue #33: the topology is normalised first, so a string-keyed (JSON)
+  # topology hashes like its atom-keyed twin instead of like an empty one, and
+  # `:position` -- pure layout -- is left out.
   defp canonicalize_topology(%{} = t) do
+    t = WorldModels.Spec.Topology.normalize(t)
+
     %{
-      nodes:
-        t
-        |> Map.get(:nodes, [])
-        |> Enum.map(&canonicalize/1)
-        |> Enum.sort_by(&node_sort_key/1),
-      edges:
-        t
-        |> Map.get(:edges, [])
-        |> Enum.map(&canonicalize/1)
-        |> Enum.sort_by(&edge_sort_key/1),
-      required_types: t |> Map.get(:required_types, []) |> Enum.sort()
+      nodes: t.nodes |> Enum.map(&canonical_node/1) |> Enum.sort(),
+      edges: t.edges |> Enum.map(&canonicalize/1) |> Enum.sort(),
+      required_types: Enum.sort(t.required_types)
     }
   end
 
-  defp node_sort_key(n), do: Map.get(n, :id) || inspect(n)
+  defp canonical_node(%{} = n) do
+    n
+    |> Map.delete(:position)
+    |> Map.put(:params, Map.get(n, :params) || %{})
+    |> Map.reject(fn {k, v} -> k == :equation_ids and v in [nil, []] end)
+    |> canonicalize()
+  end
 
-  defp edge_sort_key(e),
-    do:
-      {Map.get(e, :from_node), Map.get(e, :from_port), Map.get(e, :to_node), Map.get(e, :to_port)}
+  defp canonical_node(other), do: other
 
   @doc "BLAKE2b-256 hex digest of the canonical form."
   @spec provenance_hash(t()) :: binary()
@@ -126,11 +128,10 @@ defmodule WorldModels.Spec do
     |> canonicalize()
   end
 
+  # Keys are compared by name: `%{horizon: 3}` and `%{"horizon" => 3}` are the
+  # same configuration. Key order is fixed by `:deterministic` term encoding.
   defp canonicalize(m) when is_map(m) do
-    m
-    |> Enum.map(fn {k, v} -> {k, canonicalize(v)} end)
-    |> Enum.sort_by(fn {k, _} -> inspect(k) end)
-    |> Map.new()
+    Map.new(m, fn {k, v} -> {if(is_atom(k), do: Atom.to_string(k), else: k), canonicalize(v)} end)
   end
 
   defp canonicalize(l) when is_list(l), do: Enum.map(l, &canonicalize/1)
