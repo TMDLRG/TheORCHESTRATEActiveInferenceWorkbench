@@ -37,7 +37,9 @@ defmodule WorkbenchWeb.Regressions.Issue44Test do
       PageContext.build(%{"user_msg" => "hi", "page_title" => String.duplicate("a", 5_000)})
 
     prompt = SystemPrompt.render(packet)
-    refute prompt =~ String.duplicate("a", 300)
+    # Boundary: exactly 200 chars survive (the title is not dropped), 201 do not.
+    assert prompt =~ "- Title: \"" <> String.duplicate("a", 200) <> "\""
+    refute prompt =~ String.duplicate("a", 201)
   end
 
   test "markdown renderer JS tests pass (node --test)" do
