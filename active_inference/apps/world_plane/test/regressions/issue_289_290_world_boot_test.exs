@@ -88,6 +88,7 @@ defmodule WorldPlane.Regressions.Issue289And290WorldBootTest do
 
     test "invalid limits are boot errors; nil means the default" do
       Process.flag(:trap_exit, true)
+
       for bad <- [-1, 2.5, "10", :x] do
         Application.put_env(:world_plane, :history_limit, bad)
 
