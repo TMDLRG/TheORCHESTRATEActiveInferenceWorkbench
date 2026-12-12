@@ -103,6 +103,16 @@ Gates (pre-registered above): (1) L(FIXED) 0.972 ≥ 0.648 ✔; (2) R(FIXED) 0.2
 - The pre-registration named `HEAD`; the FIXED arm here is pinned to `d698f26` and the receipt rows now carry their commit. Per-run RNG seeds are not applicable (argmax, no sampling).
 - **FIXED2 does not differ from FIXED**: this benchmark has sharp wall-signature likelihoods, so the posterior is insensitive to the sweep schedule. It therefore provides no evidence about the Gauss-Seidel change (that is covered by the VFE-monotonicity regression tests instead), only that it does not regress these 36 configs.
 
+## Re-run after widening the maze observation (issue #52)
+The maze observation grew from 64 to 640 codes (goal-cue direction and the start-tile bit are now observed and modelled in A). Same harness, same 36 configs, `:argmax`, FIXED code on both sides; the only variable is the #52 change. Receipts: `docs/benchmarks/pr3_after_master_before52.json` (before) and `docs/benchmarks/pr3_after_52.json` (after).
+
+| | L (localization) | mean p(true state) | R (goal reached) | steps to goal (reached runs) |
+|---|---|---|---|---|
+| before #52 | 0.972 | 0.961 | 0.222 | 2.5 |
+| after #52 | 0.972 | 0.968 | 0.222 | 2.5 |
+
+Per-config paired comparison on L: 0 wins / 36 ties / 0 losses; on R: no config gained or lost the goal. Only the mean probability on the true state moves (+0.007). The low R is not new (it is the same before and after); it comes from the harness's 30-step/`:argmax` setup on the larger mazes.
+
 ## Addendum: the exact filtering path (`:marginal_message_passing`, issue #28 item 7)
 The mean-field sweep sends messages from future slots that carry no observation back into tau = 0 (an echo through a near-identity B), which over-sharpens any factor the observation does not constrain. The exact path computes tau = 0 as `softmax(ln D + ln A[o])`, later slots as the exact predictive `B s_prev`, and uses the matching marginal VFE term. Same harness (argmax, 36 configs, 0 failures, commit-stamped rows in `docs/benchmarks/pr3_MARGINAL.json`), arm selected with `BENCH_PATH=marginal_message_passing`:
 

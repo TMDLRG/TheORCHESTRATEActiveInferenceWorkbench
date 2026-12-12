@@ -44,7 +44,16 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
   alias AgentPlane.Telemetry.Context
 
   @impl true
-  def run(%{prior_concentration: alpha0, learning_rate: eta}, context) do
+  def run(params, context) do
+    # Issue #282: the whole action is one telemetry scope, so every DiscreteTime
+    # span it emits (precision, log A, marginals, ...) is aggregated and persisted
+    # -- spans outside a scope have no provenance and used to be dropped.
+    AgentPlane.Telemetry.Context.with_agent_context(context.state, fn ->
+      do_run(params, context)
+    end)
+  end
+
+  defp do_run(%{prior_concentration: alpha0, learning_rate: eta}, context) do
     cond do
       err = params_error(alpha0, eta) -> err
       Map.get(context.state.bundle, :learning_enabled, false) -> learn(context.state, alpha0, eta)

@@ -54,13 +54,13 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
     refute :wall_hit in blanket.observation_channels
     b = bundle_for(maze, blanket)
 
-    for o <- 0..63, rem(o, 2) == 1, s <- 0..(maze.width * maze.height - 1) do
+    for o <- 0..639, rem(div(o, 10), 2) == 1, s <- 0..(maze.width * maze.height - 1) do
       assert col(b.a, o, s) == 0.0
     end
 
     # C of a hit obs equals C of the matching clear obs (no penalty for an unobservable channel)
-    for o <- 0..63, rem(o, 2) == 1 do
-      assert_in_delta Enum.at(b.c, o), Enum.at(b.c, o - 1), 1.0e-9
+    for o <- 0..639, rem(div(o, 10), 2) == 1 do
+      assert_in_delta Enum.at(b.c, o), Enum.at(b.c, o - 10), 1.0e-9
     end
   end
 
@@ -69,8 +69,8 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
     blanket = Blanket.maze_default()
     assert :wall_hit in blanket.observation_channels
     b = bundle_for(maze, blanket)
-    assert Enum.at(b.c, 1) < Enum.at(b.c, 0)
-    assert Enum.any?(0..(maze.width * maze.height - 1), fn s -> col(b.a, 1, s) > 0.0 end)
+    assert Enum.at(b.c, 10) < Enum.at(b.c, 0)
+    assert Enum.any?(0..(maze.width * maze.height - 1), fn s -> col(b.a, 10, s) > 0.0 end)
   end
 
   test "dropping :wall_west does not make the true start state less likely than a wrong one (was 22x)" do
@@ -148,5 +148,89 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
     o = obs |> ObsAdapter.to_obs_vector() |> Enum.find_index(&(&1 == 1.0))
     assert col(b.a, o, idx(maze, maze.start)) > 0.0
     _ = Maze
+  end
+
+  describe "full observation (goal_cue direction and tile start)" do
+    test "the adapter keeps goal_cue direction and tile start/empty" do
+      maze = Worlds.fetch(:corridor_turns)
+      blanket = no_hit_blanket()
+
+      idx = fn pos ->
+        packet(maze, blanket, pos, false)
+        |> ObsAdapter.to_obs_vector()
+        |> Enum.find_index(&(&1 == 1.0))
+      end
+
+      assert ObsAdapter.n_obs() == 640
+      # same wall layout, different cue direction
+      assert idx.({1, 1}) != idx.({2, 1})
+      # start vs empty
+      refute Enum.at(ObsAdapter.cue_slots(), 0) == nil
+      assert idx.(maze.start) != idx.({maze.start |> elem(0) |> Kernel.+(1), elem(maze.start, 1)})
+    end
+
+    test "no two states the world distinguishes by wall layout + cue + tile share an A column (shipped mazes)" do
+      for maze <- Worlds.all(), blanket <- [no_hit_blanket()] do
+        b = bundle_for(maze, blanket)
+        ns = maze.width * maze.height
+
+        sig = fn pos ->
+          o =
+            packet(maze, blanket, pos, false)
+            |> ObsAdapter.to_obs_vector()
+            |> Enum.find_index(&(&1 == 1.0))
+
+          o
+        end
+
+        by_obs = maze |> open_tiles() |> Enum.group_by(sig)
+
+        for {_o, tiles} <- by_obs, length(tiles) > 1 do
+          # tiles that share an observation index MUST be the aliased ones the world
+          # cannot tell apart (same walls, same cue, same tile identity)
+          [t1 | rest] = tiles
+
+          for t2 <- rest do
+            assert Maze.goal_bearing(maze, t1) == Maze.goal_bearing(maze, t2)
+            assert t1 == maze.start == (t2 == maze.start)
+          end
+        end
+
+        # and A columns of states with different observation indices differ
+        cols =
+          for pos <- open_tiles(maze),
+              into: %{},
+              do: {pos, Enum.map(b.a, &Enum.at(&1, idx(maze, pos)))}
+
+        for {p1, c1} <- cols, {p2, c2} <- cols, p1 < p2, sig.(p1) != sig.(p2) do
+          refute c1 == c2
+        end
+
+        _ = ns
+      end
+    end
+
+    test "the builder's cue model is the world's goal_bearing (pinned)" do
+      for maze <- Worlds.all() do
+        blanket = no_hit_blanket()
+        b = bundle_for(maze, blanket)
+
+        for pos <- open_tiles(maze), pos != maze.goal do
+          # the most likely cue slot of the A column, marginalised over everything else
+          s = idx(maze, pos)
+
+          by_cue =
+            for o <- 0..639, reduce: %{} do
+              acc ->
+                slot = Enum.at(ObsAdapter.cue_slots(), div(rem(o, 10), 2))
+                Map.update(acc, slot, col(b.a, o, s), &(&1 + col(b.a, o, s)))
+            end
+
+          {best, _} = Enum.max_by(by_cue, fn {_k, v} -> v end)
+          expected = Maze.goal_bearing(maze, pos)
+          assert best == expected, "#{maze.id} #{inspect(pos)}: model #{best}, world #{expected}"
+        end
+      end
+    end
   end
 end
