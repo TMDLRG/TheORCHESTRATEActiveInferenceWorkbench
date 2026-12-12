@@ -102,3 +102,14 @@ Gates (pre-registered above): (1) L(FIXED) 0.972 ≥ 0.648 ✔; (2) R(FIXED) 0.2
 - **Series check:** an arm with all of the engine changes through #256 (Gauss-Seidel sweep, Perceive/Plan consistency, sparse messages, wall-hit likelihood fix, learned-A ambiguity, warm-start validity; commit `cbfb768`, `docs/benchmarks/pr3_FIXED3.json`) is again row-for-row identical to FIXED (L 0.972, R 0.222): none of those changes moves this benchmark.
 - The pre-registration named `HEAD`; the FIXED arm here is pinned to `d698f26` and the receipt rows now carry their commit. Per-run RNG seeds are not applicable (argmax, no sampling).
 - **FIXED2 does not differ from FIXED**: this benchmark has sharp wall-signature likelihoods, so the posterior is insensitive to the sweep schedule. It therefore provides no evidence about the Gauss-Seidel change (that is covered by the VFE-monotonicity regression tests instead), only that it does not regress these 36 configs.
+
+## Addendum: the exact filtering path (`:marginal_message_passing`, issue #28 item 7)
+The mean-field sweep sends messages from future slots that carry no observation back into tau = 0 (an echo through a near-identity B), which over-sharpens any factor the observation does not constrain. The exact path computes tau = 0 as `softmax(ln D + ln A[o])`, later slots as the exact predictive `B s_prev`, and uses the matching marginal VFE term. Same harness (argmax, 36 configs, 0 failures, commit-stamped rows in `docs/benchmarks/pr3_MARGINAL.json`), arm selected with `BENCH_PATH=marginal_message_passing`:
+
+| Arm | L | mean p(true) | R | steps to goal |
+|---|---|---|---|---|
+| FIXED (mean-field, current master before this change) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
+| MARGINAL (exact path) | **1.000** | **0.996** | **0.583** (21/36) | 5.1 |
+
+Paired MARGINAL vs FIXED: localization 2 wins / 34 ties / 0 losses; goal reaching 14 / 21 / 1. Per world (goal reached out of 6): tiny_open_goal 6, corridor_turns 6 (was 0), forked_paths 0, deceptive_dead_end 4 (was 0), hierarchical_maze 0, frog_pond 5 (was 2). The pre-registered gates are met with margin (L ≥ OLD − 0.02, R ≥ OLD − 0.05, no world worse than OLD on both, L > BROKEN), so the exact path became the default; `inference_path: :mean_field_vmp` keeps the previous behaviour per bundle.
+Caveats: one run per config (argmax is deterministic); the one world-config where MARGINAL loses to FIXED on goal reaching is a single pair; forked_paths and hierarchical_maze are still never solved by either path.

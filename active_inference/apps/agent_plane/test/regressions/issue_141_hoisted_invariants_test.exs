@@ -100,7 +100,8 @@ defmodule AgentPlane.Regressions.Issue141Test do
       bundle = %{a: a, b: b, d: d, policies: policies, horizon: 2}
       be = DT.fresh_beliefs(bundle)
 
-      swept = DT.sweep_state_beliefs(be, policies, b, a, obs, d, 3, [])
+      swept =
+        DT.sweep_state_beliefs(be, policies, b, a, obs, d, 3, inference_path: :mean_field_vmp)
 
       for {policy, pi} <- Enum.with_index(policies) do
         ref = dense_sweep(be[pi], policy, b, a, obs, d, 3)

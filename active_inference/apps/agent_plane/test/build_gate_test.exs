@@ -91,7 +91,9 @@ defmodule AgentPlane.BuildGateTest do
                :marginal_message_passing
              ]
 
-      assert DiscreteTime.inference_path() == :mean_field_vmp
+      # Default is the exact marginal path (issue #28 item 7); the mean-field path stays
+      # selectable per bundle and keeps its own consistent expected-log VFE (next test).
+      assert DiscreteTime.inference_path() == :marginal_message_passing
     end
 
     test "VFE transition term is the expected log (ln B)s, not ln(B s) — no blend (UNI 2026-05-25)" do
@@ -102,7 +104,15 @@ defmodule AgentPlane.BuildGateTest do
 
       # No observation ⇒ only entropy + transition-prior terms contribute.
       f =
-        DiscreteTime.variational_free_energy([s0, s1], [:go], b, [[1.0, 0.0], [0.0, 1.0]], [], d)
+        DiscreteTime.variational_free_energy([s0, s1], [:go], b, [[1.0, 0.0], [0.0, 1.0]], [], d,
+          inference_path: :mean_field_vmp
+        )
+
+      # The exact path uses the marginal ln(B s0) — its own consistent form, never blended.
+      f_exact_path =
+        DiscreteTime.variational_free_energy([s0, s1], [:go], b, [[1.0, 0.0], [0.0, 1.0]], [], d,
+          inference_path: :marginal_message_passing
+        )
 
       entropy0 = Math.dot(s0, Math.sub(Math.log_eps(s0), Math.log_eps(d)))
 
@@ -117,6 +127,7 @@ defmodule AgentPlane.BuildGateTest do
 
       assert_in_delta f, f_meanfield, 1.0e-9
       refute_in_delta(f, f_marginal, 1.0e-6)
+      assert_in_delta f_exact_path, f_marginal, 1.0e-9
     end
   end
 

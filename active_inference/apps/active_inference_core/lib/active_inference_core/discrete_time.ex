@@ -85,14 +85,20 @@ defmodule ActiveInferenceCore.DiscreteTime do
   implementation to *declare* one of the three recognised decompositions and
   not silently blend them.
 
-  This core runs **mean-field variational message passing**: the state-belief
-  update (eq. 4.13 / B.5) uses the expected-log transition message `(ln B) s`.
-  The VFE uses the SAME expected-log term `(ln B) s` (UNI ruling 2026-05-25), so
-  update and free energy are consistent; this declaration fixes the path the
-  lessons teach.
+  The DEFAULT is **`:marginal_message_passing`**: with the observation only at
+  tau = 0 the posterior of tau = 0 is exactly `softmax(ln D + ln A[o])` (later slots
+  carry no evidence, so nothing is sent back), later slots are the exact predictive
+  `B s_prev`, and the VFE uses the matching marginal term `ln(B s_prev)`. A bundle can
+  select the teaching path with `inference_path: :mean_field_vmp`, which keeps the
+  mean-field expected-log message `(ln B) s` in BOTH the sweep and the VFE (UNI ruling
+  2026-05-25: never blended). The default changed (issue #28 item 7) because the
+  mean-field echo through a near-identity B over-sharpens factors the observation does
+  not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154], mean-field
+  [0.003, 0.995, 0.003]); on the PR-3 benchmark the exact path raises goal reaching
+  from 0.222 to 0.583 with localization 1.000 (docs/PR3_RED_BENCHMARK.md).
   """
   @spec inference_path() :: :one_step_exact | :mean_field_vmp | :marginal_message_passing
-  def inference_path, do: :mean_field_vmp
+  def inference_path, do: :marginal_message_passing
 
   # ---------------------------------------------------------------------------
   # eq_4_5_pomdp_likelihood — observation probabilities from state beliefs
@@ -250,6 +256,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # log E[ln A] = ψ(α) − ψ(Σα); inference must use that, NOT ln of the
     # Dirichlet mean held in `a`. Absent it, log the fixed likelihood `a`.
     path = Keyword.get(opts, :inference_path, inference_path())
+
+    # Issue #277: every incoming belief slot must match the model's state count (the sparse
+    # products used to truncate a width-mismatched chain silently).
+    Enum.each(beliefs, fn {_pi, chain} -> Enum.each(chain, &check_width!(&1, length(d))) end)
 
     {log_b_per_action, log_b_t_per_action, b_rows} =
       if path == :marginal_message_passing do
@@ -634,7 +644,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
             # Exact path: the marginal prior ln(B s_prev) (no mean-field expected log), so
             # KL[s_tau || B s_prev] = 0 for the exact predictive slots. Not blended with
             # the mean-field term (build gate #4).
-            M.log_eps(M.matvec(b, s_prev))
+            rows =
+              case Keyword.get(opts, :b_rows) do
+                nil -> sparse_rows(b)
+                cached -> Map.fetch!(cached, action)
+              end
+
+            M.log_eps(rows_mv(rows, s_prev))
           else
             # UNI ruling (2026-05-25): the mean-field VFE transition term is the
             # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
@@ -1026,6 +1042,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
     path = Map.get(bundle, :inference_path, inference_path())
 
+    b_rows =
+      if path == :marginal_message_passing,
+        do: Map.new(b_per_action, fn {k, m} -> {k, sparse_rows(m)} end),
+        else: nil
+
     sparse_log_b =
       if path == :marginal_message_passing,
         do: nil,
@@ -1046,6 +1067,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
           ll0: ll0,
           provenance: provenance,
           inference_path: path,
+          b_rows: b_rows,
           sparse_log_b: sparse_log_b,
           precision_vector: Map.get(bundle, :precision_vector)
         )
