@@ -26,7 +26,7 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
     tick_t = min(snap.t, length(snap.ticks) - 1)
     motif = Enum.at(motifs, div(tick_t, 2))
     phase = Enum.at(snap.ticks, tick_t).turn_phase
-    Birdsong.state_index(motif, phase, snap.mode, obs.channels.self_sang_motif)
+    Birdsong.state_index(motif, phase, obs.channels.self_sang_motif)
   end
 
   defp obs_idx(obs) do
@@ -40,8 +40,8 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
   defp sequences(len, acts),
     do: Enum.reduce(1..len, [[]], fn _, acc -> for seq <- acc, a <- acts, do: [a | seq] end)
 
-  defp run_episode(bundle, motifs, mode, actions) do
-    {:ok, w} = World.start_link(motifs: motifs, mode: mode)
+  defp run_episode(bundle, motifs, actions) do
+    {:ok, w} = World.start_link(motifs: motifs)
     obs0 = World.current_observation(w)
     snap0 = World.peek(w)
     s0 = state_of(snap0, obs0)
@@ -58,10 +58,10 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
             s = state_of(snap, obs)
 
             assert a_lik(bundle, obs, s) >= @a_floor,
-                   "A: motifs=#{inspect(motifs)} mode=#{mode} t=#{snap.t} action=#{action} obs=#{inspect(obs.channels)}"
+                   "A: motifs=#{inspect(motifs)} t=#{snap.t} action=#{action} obs=#{inspect(obs.channels)}"
 
             assert b_mass(bundle, action, s, s_prev) >= @b_floor,
-                   "B: motifs=#{inspect(motifs)} mode=#{mode} t=#{snap.t} action=#{action} " <>
+                   "B: motifs=#{inspect(motifs)} t=#{snap.t} action=#{action} " <>
                      "#{inspect(Birdsong.decode_state(s_prev))} -> #{inspect(Birdsong.decode_state(s))}"
 
             {s, obs}
@@ -77,18 +77,17 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
 
   test "single-motif episodes: every action sequence, every mode", %{bundle: bundle} do
     for motifs <- [[:a], [:b], [:c], [:d], [:unknown], [:silence]],
-        mode <- World.modes(),
         seq <- sequences(2, Birdsong.actions()) do
-      run_episode(bundle, motifs, mode, seq)
+      run_episode(bundle, motifs, seq)
     end
   end
 
   test "two-motif episodes (incl. repeated motif): :gap is reachable in B", %{bundle: bundle} do
     :rand.seed(:exsss, {17, 53, 101})
 
-    for motifs <- [[:a, :b], [:c, :c], [:d, :a]], mode <- World.modes(), _ <- 1..25 do
+    for motifs <- [[:a, :b], [:c, :c], [:d, :a]], _ <- 1..60 do
       seq = for _ <- 1..4, do: Enum.random(Birdsong.actions())
-      run_episode(bundle, motifs, mode, seq)
+      run_episode(bundle, motifs, seq)
     end
   end
 
@@ -98,8 +97,8 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
     assert phases == [:call, :response_due, :gap, :response_due]
 
     for {from, to} <- Enum.zip(phases, tl(phases)) do
-      s = Birdsong.state_index(:a, from, :complement, :none)
-      s2 = Birdsong.state_index(:a, to, :complement, :none)
+      s = Birdsong.state_index(:a, from, :none)
+      s2 = Birdsong.state_index(:a, to, :none)
       assert b_mass(bundle, :listen, s2, s) > 0.5 * 0.97 * 0.01, "#{from} -> #{to}"
     end
   end
@@ -129,20 +128,22 @@ defmodule AgentPlane.Regressions.Issue17And53And101BirdsongConformanceTest do
     assert Blanket.birdsong_default().action_vocabulary == Birdsong.actions()
   end
 
-  # -- #53 mode scoring --------------------------------------------------------
+  # -- #53: the mode factor was removed (not identifiable by the agent) ------
 
-  test "the world scores by mode exactly as the model's A expects" do
-    for {mode, action, expect} <- [
-          {:complement, :sing_b, :good_fit},
-          {:complement, :sing_a, :poor_fit},
-          {:echo, :sing_a, :good_fit},
-          {:echo, :sing_b, :poor_fit},
-          {:withhold, :sing_b, :poor_fit},
-          {:withhold, :listen, :none}
-        ] do
-      {:ok, w} = World.start_link(motifs: [:a], mode: mode)
+  test "no mode factor: 120 states, no :preferred_mode, no world :mode scoring" do
+    assert Birdsong.build(policy_depth: 1).dims.n_states == 120
+
+    assert_raise ArgumentError, ~r/preferred_mode/, fn ->
+      Birdsong.build(preferred_mode: :echo)
+    end
+
+    refute function_exported?(Birdsong, :modes, 0)
+    refute function_exported?(World, :modes, 0)
+
+    for {action, expect} <- [sing_b: :good_fit, sing_a: :poor_fit, listen: :none] do
+      {:ok, w} = World.start_link(motifs: [:a])
       assert {:ok, obs} = World.step(w, pkt(action))
-      assert obs.channels.response_fit == expect, "#{mode}/#{action}"
+      assert obs.channels.response_fit == expect
     end
   end
 

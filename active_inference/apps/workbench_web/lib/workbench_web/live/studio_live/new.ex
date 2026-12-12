@@ -429,7 +429,7 @@ defmodule WorkbenchWeb.StudioLive.New do
                   first, or see <.link navigate={~p"/builder/new"}>the Builder</.link>.
                 </p>
               <% else %>
-                <form phx-change="select_agent">
+                <form id="studio-new-select-agent" phx-change="select_agent">
                   <label for="studio-agent">Tracked agent</label>
                   <select id="studio-agent" name="agent_id">
                     <option value="">(select)</option>
@@ -452,7 +452,7 @@ defmodule WorkbenchWeb.StudioLive.New do
           <% :spec -> %>
             <div class="card">
               <h2>1. Pick agent spec</h2>
-              <form phx-change="select_spec">
+              <form id="studio-new-select-spec" phx-change="select_spec">
                 <label for="studio-spec">Agent spec</label>
                 <select id="studio-spec" name="spec_id">
                   <option value="">(select)</option>
@@ -468,7 +468,7 @@ defmodule WorkbenchWeb.StudioLive.New do
           <% :recipe -> %>
             <div class="card">
               <h2>1. Pick cookbook recipe</h2>
-              <form phx-change="select_recipe">
+              <form id="studio-new-select-recipe" phx-change="select_recipe">
                 <label for="studio-recipe">Recipe</label>
                 <select id="studio-recipe" name="recipe">
                   <option value="">(select)</option>
@@ -484,7 +484,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
         <div class="card">
           <h2>2. Pick world</h2>
-          <form phx-change="select_world">
+          <form id="studio-new-select-world" phx-change="select_world">
             <label for="studio-world">World</label>
             <select id="studio-world" name="world_id">
               <option value="">(select)</option>

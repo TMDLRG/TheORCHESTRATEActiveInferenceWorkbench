@@ -87,7 +87,19 @@ Gates (pre-registered above): (1) L(FIXED) 0.972 ≥ 0.648 ✔; (2) R(FIXED) 0.2
 - The original table (L 0.885 / R 0.250, paired 32/0/4 and 1/33/2) was one stochastic sample; the deterministic numbers are L 0.972 / R 0.222 with paired 28/7/1 and 2/34/0, matching the auditor's independent rerun.
 - `frog_pond`: OLD reached the goal in **0/6** configs, BROKEN 6/6, FIXED 2/6. The original caveat (“2/6 under OLD, 0/6 under FIXED”) was backwards. The reach improvement over OLD comes entirely from `frog_pond`; goal reaching is still 0% on corridor_turns, forked_paths, deceptive_dead_end and hierarchical_maze in every arm except where noted.
 - Goal reaching is *lower* in FIXED (0.222) than BROKEN (0.333): BROKEN reaches `frog_pond` 6/6. The localization gain does not translate to navigation; R differences (2 wins / 0 losses vs OLD) are small and not distinguishable from noise at N = 36.
-- **Attribution:** `c4b3973..036c84b` contains #4, #10, #11, #50, #51 and the Plan cap, not only #4. “BROKEN” is therefore not “the #4 fix” and the “#4 regression” label is unsupported; separating the arms commit-by-commit was NOT done.
+- **Attribution (per-fix arms, measured):** `c4b3973..036c84b` is six commits. One arm per cumulative commit (same harness, argmax, 36 configs, 0 failures) gives:
+
+  | Arm (cumulative through) | L | R |
+  |---|---|---|
+  | OLD `c4b3973` | 0.668 | 0.167 |
+  | + #4 `9a1c475` (τ=0 `ln D` in the sweep) | 0.406 | 0.333 |
+  | + #11 `b94e91d` (EFE sign) | 0.406 | 0.333 |
+  | + #10 `fa4809c` (Perceive/Plan one model) | 0.406 | 0.333 |
+  | + cap `e1ed5ae` and #50 `01e61ff` | 0.406 | 0.333 |
+  | = BROKEN `036c84b` (+ #51) | 0.406 | 0.333 |
+
+  Every one of these arms is row-for-row identical to BROKEN, so the whole localization drop vs OLD (paired 8/8/20) and the `frog_pond` reach gain (0/6 → 6/6) appear at the #4 commit itself and nothing in #11/#10/#50/#51 changes this benchmark. The original "the pre-review #4 fix was a regression" statement is therefore **supported**; what was unsupported was the old table's numbers, not the attribution. (The earlier edit of this document that withdrew the attribution is superseded by this measurement.)
+- **Series check:** an arm with all of the engine changes through #256 (Gauss-Seidel sweep, Perceive/Plan consistency, sparse messages, wall-hit likelihood fix, learned-A ambiguity, warm-start validity; commit `cbfb768`, `docs/benchmarks/pr3_FIXED3.json`) is again row-for-row identical to FIXED (L 0.972, R 0.222): none of those changes moves this benchmark.
 - The pre-registration named `HEAD`; the FIXED arm here is pinned to `d698f26` and the receipt rows now carry their commit. Per-run RNG seeds are not applicable (argmax, no sampling).
 - **FIXED2 does not differ from FIXED**: this benchmark has sharp wall-signature likelihoods, so the posterior is insensitive to the sweep schedule. It therefore provides no evidence about the Gauss-Seidel change (that is covered by the VFE-monotonicity regression tests instead), only that it does not regress these 36 configs.
 

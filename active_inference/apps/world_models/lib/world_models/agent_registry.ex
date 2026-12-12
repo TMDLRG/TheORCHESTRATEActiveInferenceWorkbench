@@ -152,6 +152,6 @@ defmodule WorldModels.AgentRegistry do
 
   # -- Helpers --------------------------------------------------------------
 
-  defp ensure_hash(%Spec{hash: h} = s) when is_binary(h) and byte_size(h) > 0, do: s
+  # Never trust a hash carried by the struct: recompute it from the content (#29).
   defp ensure_hash(%Spec{} = s), do: %{s | hash: Spec.provenance_hash(s)}
 end

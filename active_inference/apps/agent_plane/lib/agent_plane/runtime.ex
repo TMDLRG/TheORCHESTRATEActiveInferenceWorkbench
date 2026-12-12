@@ -231,6 +231,12 @@ defmodule AgentPlane.Runtime do
   @spec act(String.t() | pid(), timeout()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref, timeout \\ @signal_timeout_ms) do
     case call_signal(ref, "active_inference.act", %{}, timeout) do
+      # Issue #29 item 4: when Act fails (no plan yet, nothing perceived) Jido logs the
+      # error and drops the directive but still returns the agent. Report that as an
+      # error, not as a successful act with a nil action.
+      {:ok, %{state: %{last_action: nil}}} ->
+        {:error, :no_action_emitted}
+
       {:ok, agent} ->
         {:ok, agent, agent.state.last_action}
 
@@ -283,19 +289,31 @@ defmodule AgentPlane.Runtime do
   def start_tracked_agent(%{agent_id: agent_id} = spec, lifecycle_opts \\ []) do
     case start_agent(spec) do
       {:ok, ^agent_id, pid} ->
-        {:ok, instance} =
-          Instances.create(
-            agent_id: agent_id,
-            spec_id: Map.get(spec, :spec_id) || Map.get(spec.bundle, :spec_id) || "",
-            source: Keyword.get(lifecycle_opts, :source, :studio),
-            recipe_slug: Keyword.get(lifecycle_opts, :recipe_slug),
-            world_id: Keyword.get(lifecycle_opts, :world_id),
-            pid: pid,
-            state: :live,
-            name: Keyword.get(lifecycle_opts, :name) || agent_id
-          )
+        created =
+          try do
+            Instances.create(
+              agent_id: agent_id,
+              spec_id: Map.get(spec, :spec_id) || Map.get(spec.bundle, :spec_id) || "",
+              source: Keyword.get(lifecycle_opts, :source, :studio),
+              recipe_slug: Keyword.get(lifecycle_opts, :recipe_slug),
+              world_id: Keyword.get(lifecycle_opts, :world_id),
+              pid: pid,
+              state: :live,
+              name: Keyword.get(lifecycle_opts, :name) || agent_id
+            )
+          catch
+            :exit, reason -> {:error, {:exit, reason}}
+          end
 
-        {:ok, instance, pid}
+        case created do
+          {:ok, instance} ->
+            {:ok, instance, pid}
+
+          {:error, _} = err ->
+            # Do not orphan the process we just started (issue #29 item 14).
+            _ = stop_agent(agent_id)
+            err
+        end
 
       err ->
         err
@@ -312,8 +330,10 @@ defmodule AgentPlane.Runtime do
       _ = stop_agent(agent_id)
 
       case Instances.get(agent_id) do
-        {:ok, %Instance{state: :stopped} = i} -> {:ok, i}
-        {:ok, _} -> Instances.transition(agent_id, :stopped, pid: nil)
+        {:ok, %Instance{state: :live}} -> Instances.transition(agent_id, :stopped, pid: nil)
+        # stopped / archived / trashed rows keep their state: stopping must not
+        # restore a soft-deleted agent (issue #29 item 14).
+        {:ok, %Instance{} = i} -> {:ok, i}
         :error -> {:error, :not_found}
       end
     end)
