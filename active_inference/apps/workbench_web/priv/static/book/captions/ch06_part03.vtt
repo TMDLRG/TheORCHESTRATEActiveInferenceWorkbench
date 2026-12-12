@@ -1,0 +1,190 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.800
+Welcome back, part three of chapter six, two sections, and the chapter summary.
+
+00:00:07.800 --> 00:00:11.640
+Step four of the recipe, designing the generative process,
+
+00:00:11.640 --> 00:00:16.720
+and then how you actually run, visualize, and fit data to the thing.
+
+00:00:16.720 --> 00:00:21.960
+Section six, point six, setting up the generative process.
+
+00:00:21.960 --> 00:00:25.360
+This is the simulated environment the agent is interacting with,
+
+00:00:25.360 --> 00:00:28.320
+the thing that actually produces observations.
+
+00:00:29.280 --> 00:00:32.560
+The authors know that it might seem weird to do this last.
+
+00:00:32.560 --> 00:00:36.640
+Surely you've designed the environment before the agent's model of it.
+
+00:00:36.640 --> 00:00:40.720
+But in practice, many active inference studies just assume
+
+00:00:40.720 --> 00:00:47.680
+the generative process is identical, or very close, to the agent's generative model.
+
+00:00:47.680 --> 00:00:51.840
+Which is not the same as saying the agent knows everything about the environment.
+
+00:00:51.840 --> 00:00:55.600
+The agent might share the matrix with the generative process,
+
+00:00:55.600 --> 00:00:58.960
+same likelihood structure, but have a different de-vector,
+
+00:00:58.960 --> 00:01:01.760
+a different prior over the initial state.
+
+00:01:01.760 --> 00:01:06.160
+The agent knows the structure, but is still uncertain about which specific state it's in.
+
+00:01:07.280 --> 00:01:13.920
+The key terminology distinction, A. In the generative process is an objective
+
+00:01:13.920 --> 00:01:17.760
+measurement distribution. It's a fact about the world.
+
+00:01:17.760 --> 00:01:21.920
+A in the generative model is a subjective likelihood.
+
+00:01:21.920 --> 00:01:24.000
+It's a fact about the agent's beliefs.
+
+00:01:24.800 --> 00:01:28.160
+Same matrix values maybe, very different semantics.
+
+00:01:29.360 --> 00:01:31.600
+And of course you're not required to keep them matched.
+
+00:01:32.160 --> 00:01:35.440
+In many interesting simulations, you deliberately make them differ.
+
+00:01:35.440 --> 00:01:38.160
+For example, the generative process might have transitioned
+
+00:01:38.160 --> 00:01:42.640
+probabilities the agent has to learn. That's how you study learning dynamics.
+
+00:01:43.920 --> 00:01:49.120
+Section 6.7. Once model and process are both specified,
+
+00:01:49.680 --> 00:01:53.680
+the rest is standard tooling. The book flags four activities.
+
+00:01:54.240 --> 00:01:59.040
+Simulating, visualizing, analyzing, fitting.
+
+00:02:00.240 --> 00:02:05.360
+Simulating means running free energy minimization forward in time
+
+00:02:05.360 --> 00:02:09.760
+on your model plus process system and observing the resulting behavior.
+
+00:02:10.640 --> 00:02:13.600
+Visualizing means plotting the state estimates,
+
+00:02:13.600 --> 00:02:18.720
+the policies, the free energy, the prediction errors, whatever you want to see.
+
+00:02:19.680 --> 00:02:23.360
+Analyzing means asking questions of the simulation.
+
+00:02:23.360 --> 00:02:28.320
+Why did the agent pick this policy? What happens if we raise a precision?
+
+00:02:28.880 --> 00:02:33.920
+What happens under a different prior? You're doing in silico cognitive neuroscience.
+
+00:02:35.200 --> 00:02:38.240
+Fitting is the big one for empirical scientists.
+
+00:02:38.800 --> 00:02:44.320
+You take real behavioral data from an experiment, fit an active inference model to it,
+
+00:02:44.960 --> 00:02:48.080
+extract the inferred prior beliefs for each participant,
+
+00:02:48.640 --> 00:02:54.720
+and use those as computational phenotypes. That's chapter 9 in detail.
+
+00:03:14.800 --> 00:03:19.200
+Python implementations are growing, PIMDP being the most actively developed.
+
+00:03:20.240 --> 00:03:23.760
+Which means you don't have to write message passing from scratch.
+
+00:03:23.760 --> 00:03:29.920
+You specify A, B, C, D, optionally E, plus your generative process,
+
+00:03:29.920 --> 00:03:32.480
+and the tooling does the variational inference for you.
+
+00:03:33.200 --> 00:03:37.120
+You spend your effort on model design, not on numerical implementation.
+
+00:03:38.080 --> 00:03:45.760
+Section 6.8. The chapter summary. The recipe in four steps. One more time.
+
+00:03:46.320 --> 00:03:53.360
+Step 1. Draw the Markov blanket. Decide what's internal, external, and blanket.
+
+00:03:54.160 --> 00:04:01.120
+Step 2. Pick the form of the model. Discrete or continuous, shallow or hierarchical,
+
+00:04:01.120 --> 00:04:06.640
+with or without temporal depth. Step 3. Specify the variables, the priors.
+
+00:04:07.200 --> 00:04:15.120
+And what's fixed versus learned. Step 4. Set up the generative process, the simulated environment.
+
+00:04:16.400 --> 00:04:23.600
+Then, simulate, visualize, analyze, fit. Those seven steps let you go from a cognitive
+
+00:04:23.600 --> 00:04:29.120
+science research question to a running, data-fittable active inference model.
+
+00:04:30.240 --> 00:04:36.240
+The authors close with a meta-point worth carrying. The top-down nature of active inference,
+
+00:04:36.240 --> 00:04:40.480
+the insistence that you figure out the problem first, then derive the behavior,
+
+00:04:40.480 --> 00:04:44.960
+is different from most of computational neuroscience, which starts from the data,
+
+00:04:44.960 --> 00:04:51.040
+and works back. Active inference asks, given the problem this system is solving,
+
+00:04:51.040 --> 00:04:55.440
+what behavior should we expect? If your model is right, behavior falls out.
+
+00:04:56.560 --> 00:05:03.120
+Which also means, if your model is wrong, the wrongness shows up as a behavior mismatch.
+
+00:05:03.680 --> 00:05:07.280
+That's a much cleaner test than trying to assess optimality directly.
+
+00:05:07.920 --> 00:05:14.960
+Just specify the agent. Let free energy minimization do its thing, compare to data.
+
+00:05:16.000 --> 00:05:21.840
+Next up, Chapter 7. Active inference in discrete time. The book's first
+
+00:05:21.840 --> 00:05:29.520
+deep application chapter. Dot. Perceptual processing. Decision making. Information seeking.
+
+00:05:30.240 --> 00:05:34.560
+Learning. Novelty. Hierarchical. Inference.
+
+00:05:35.440 --> 00:05:39.120
+Each one built from the discrete-time PONDP skeleton we've now fully set up.
+
+00:05:40.400 --> 00:05:41.920
+See you in Chapter 7.

@@ -1,0 +1,178 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:08.080
+Welcome back, Part 3 of Chapter 8. The final part of the formal applied chapters. Today
+
+00:00:08.080 --> 00:00:14.120
+we cover hybrid models that combine discrete decisions at the top, with continuous dynamics
+
+00:00:14.120 --> 00:00:23.680
+at the bottom, plus the chapter summary. Section 8.5. Hybrid models. The authors flag
+
+00:00:23.680 --> 00:00:29.360
+the obvious observation. Both discrete and continuous models have their home domains,
+
+00:00:29.360 --> 00:00:34.280
+but real cognition clearly mixes them. You decide to reach for a coffee cup. That's a
+
+00:00:34.280 --> 00:00:41.160
+discrete policy choice. Your arm moves continuously to get there. That's continuous trajectory
+
+00:00:41.160 --> 00:00:42.160
+control.
+
+00:00:42.160 --> 00:00:49.760
+Figure 8.6 in the book shows the architecture. POMDP at the top, discrete states, policies
+
+00:00:49.760 --> 00:00:55.280
+pie, discrete outcomes. But each discrete outcome at the top is tied to a continuous
+
+00:00:55.280 --> 00:01:01.440
+generative model at the bottom. It specifies a desired continuous trajectory x, with its
+
+00:01:01.440 --> 00:01:08.160
+own dynamics. Action fulfills the continuous predictions via the spinal reflex mechanism
+
+00:01:08.160 --> 00:01:10.480
+from Part 1.
+
+00:01:10.480 --> 00:01:16.960
+Which cleanly separates decision from execution. The POMDP layer does expected free energy minimization
+
+00:01:16.960 --> 00:01:22.280
+over policies, picks the discrete choice. The continuous layer does predictive coding
+
+00:01:22.280 --> 00:01:28.240
+to realize it in the body. Each layer runs its own free energy minimization, but they're
+
+00:01:28.240 --> 00:01:30.680
+coupled at the interface.
+
+00:01:30.680 --> 00:01:36.240
+The interface is the tricky bit. How do discrete states at the top communicate with continuous
+
+00:01:36.240 --> 00:01:44.440
+states at the bottom? The authors trick, following Friston, Par, and De Vries, 2017.
+
+00:01:44.440 --> 00:01:47.920
+Bayesian model averaging at the interface.
+
+00:01:47.920 --> 00:01:53.520
+Each discrete state at level level 2 implies a prior distribution over continuous states
+
+00:01:53.520 --> 00:01:59.880
+x at level 1 dawne. When the POMDP decides on a particular s, the corresponding continuous
+
+00:01:59.880 --> 00:02:06.160
+prior becomes the attractor point for continuous dynamics. The continuous system pulls the
+
+00:02:06.160 --> 00:02:10.800
+agent's body into the attractor, which instantiates the chosen discrete decision
+
+00:02:10.800 --> 00:02:13.240
+as physical movement.
+
+00:02:13.240 --> 00:02:20.680
+And going the other way, continuous to discrete, you marginalize out the continuous state trajectory
+
+00:02:20.680 --> 00:02:27.200
+and compute a likelihood over discrete outcomes. The POMDP then updates its posterior over policies
+
+00:02:27.200 --> 00:02:32.680
+based on what the continuous layer actually experienced. Bayesian inference at both levels
+
+00:02:32.680 --> 00:02:34.400
+coupled.
+
+00:02:34.400 --> 00:02:39.880
+The authors walk through a saccade example. Discrete level. Choose among a few candidates
+
+00:02:39.880 --> 00:02:46.880
+saccade targets. Continuous level. Oculomator trajectory to the chosen target. Perfect fit
+
+00:02:46.880 --> 00:02:52.520
+for the hybrid framework. Discrete choice picks the target. Continuous predictive coding
+
+00:02:52.520 --> 00:02:58.920
+moves the eyes. And sensory attenuation during saccade suppresses visual prediction
+
+00:02:58.920 --> 00:03:02.240
+errors while the movement is happening.
+
+00:03:02.240 --> 00:03:08.160
+This also models sequential decision making nicely. Make a discrete choice. Execute
+
+00:03:08.160 --> 00:03:16.360
+it continuously. Observe the new scene. Update. Make the next discrete choice.
+
+00:03:16.360 --> 00:03:23.920
+Which is what actual visual behavior looks like? Saccade. Fixate. Saccade. Fixate.
+
+00:03:23.920 --> 00:03:29.920
+Other hybrid model domains. Reach to grasp where the discrete choice is object identity
+
+00:03:29.920 --> 00:03:36.400
+and target affordance and the continuous part is the arm trajectory. Speech production
+
+00:03:36.440 --> 00:03:43.000
+where the discrete choice is a phony or word and the continuous part is vocal track dynamics.
+
+00:03:43.000 --> 00:03:47.800
+Reading where the discrete choice is what to look at and the continuous part is the
+
+00:03:47.800 --> 00:03:50.320
+oculometer system.
+
+00:03:50.320 --> 00:03:54.720
+Basically any cognitive task that combines a semantic decision with an embodied execution
+
+00:03:54.720 --> 00:03:59.120
+fits. And that's most of what an embodied agent does.
+
+00:03:59.120 --> 00:04:07.480
+Section 8.6. The chapter summary. Continuous time active inference lives in stochastic differential
+
+00:04:07.480 --> 00:04:14.920
+equations. Movement control becomes proprioceptive prediction fulfillment. Newtonian dynamics
+
+00:04:14.920 --> 00:04:21.680
+drop out of spring-like generative models. Zensary attenuation is mandatory for movement
+
+00:04:21.680 --> 00:04:24.320
+initiation.
+
+00:04:24.320 --> 00:04:31.640
+Metrodynamics. Lotka-Volterra for sequential structure. Lorenz for chaotic itinerancy. Give
+
+00:04:31.640 --> 00:04:38.360
+the framework enough expressive power to simulate things like birdsong and conversation. Generalized
+
+00:04:38.360 --> 00:04:46.600
+synchrony between two free energy minimizing agents produces theory of mind like behavior.
+
+00:04:46.600 --> 00:04:52.280
+And hybrid models bridge discrete and continuous, letting active inference handle sequential
+
+00:04:52.280 --> 00:04:59.520
+decisions and continuous execution in a unified way. That's the full tool set.
+
+00:04:59.520 --> 00:05:05.000
+This is the last of the purely formal chapters. Chapters 9 and 10 are about putting the
+
+00:05:05.000 --> 00:05:10.240
+whole framework to empirical use. How to fit active inference models to real behavioral
+
+00:05:10.240 --> 00:05:16.240
+data and how the framework sits in the wider landscape of theories about the mind.
+
+00:05:16.240 --> 00:05:23.480
+Next up, Chapter 9. Model-based data analysis. How do you take active inference from in-silico
+
+00:05:23.480 --> 00:05:31.600
+simulation to actual experimental data? Meta-Baseon methods. Variational Laplace.
+
+00:05:31.600 --> 00:05:41.320
+Parametric. Empirical Bayes. And worked examples of model-based analysis of behavioral experiments.
+
+00:05:41.320 --> 00:05:42.280
+See you in Chapter 9.

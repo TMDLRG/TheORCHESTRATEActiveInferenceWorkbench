@@ -1,0 +1,223 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.480
+Welcome back. Part 3 of Chapter 9. Today we work through two published empirical
+
+00:00:06.480 --> 00:00:12.400
+examples of active inference applied to real behavioral data. And then turn to the fascinating
+
+00:00:12.400 --> 00:00:17.860
+question of what model-based data analysis can tell us when the inference itself is
+
+00:00:17.860 --> 00:00:20.040
+going wrong.
+
+00:00:20.040 --> 00:00:28.680
+Section 9.6. First worked example, Adams and colleagues 2015 and 2016. They used continuous
+
+00:00:28.680 --> 00:00:33.560
+time active inference to model smooth pursuit eye movements following a
+
+00:00:33.560 --> 00:00:38.520
+moving visual target with your gaze. Subjects had to keep their eyes on a moving
+
+00:00:38.520 --> 00:00:45.480
+dot. Classic smooth pursuit paradigm. Some subjects had schizophrenia. Others were
+
+00:00:45.480 --> 00:00:50.700
+controls. Simultaneous magnetoencephalography recording measured
+
+00:00:50.700 --> 00:00:56.080
+neural activity during the task. Adams and colleagues fit an active inference
+
+00:00:56.080 --> 00:01:01.040
+model where the key parameters were precisions. Specifically, the precision of
+
+00:01:01.040 --> 00:01:07.040
+sensory likelihoods and the precision of prior predictions. Schizophrenic subjects
+
+00:01:07.040 --> 00:01:11.880
+showed systematically different precisions. Too low on some priors, which
+
+00:01:11.880 --> 00:01:15.120
+maps to the hypothesis that schizophrenia involves impaired prediction,
+
+00:01:15.120 --> 00:01:20.560
+perception becomes data-driven rather than model-driven. Exactly what false
+
+00:01:20.560 --> 00:01:25.120
+inference theories of psychosis had predicted qualitatively for years. And
+
+00:01:25.120 --> 00:01:30.160
+because Meg was recorded simultaneously, the authors could link the fitted
+
+00:01:30.160 --> 00:01:36.360
+precision parameters to specific neural signals. Synaptic gain, which is what
+
+00:01:36.360 --> 00:01:42.000
+precision corresponds to in predictive coding, showed measurable differences in
+
+00:01:42.000 --> 00:01:47.880
+specific frequency bands between patients and controls. That's computational
+
+00:01:47.880 --> 00:01:52.800
+psychiatry in action. Behavioral parameters linked to neural signatures
+
+00:01:52.800 --> 00:01:59.000
+linked to clinical categories. Second worked example. Mirza and colleagues
+
+00:01:59.000 --> 00:02:05.880
+2018 using a discrete-time POMDP model of psychatic eye movements. The task was
+
+00:02:05.880 --> 00:02:10.480
+scene construction. Subjects looked around a scene, figuring out what kind of scene
+
+00:02:10.480 --> 00:02:16.000
+was present by making saccades to informative parts. The POMDP treated
+
+00:02:16.000 --> 00:02:21.920
+gaze direction as a policy. Where to look next? Hidden state. What object is at
+
+00:02:21.920 --> 00:02:27.520
+each location plus the category of the whole scene? Subjects made saccades,
+
+00:02:27.520 --> 00:02:33.120
+observed what was at each fixation, and gradually built up a posterior over
+
+00:02:33.120 --> 00:02:38.400
+scene category. That's the chapter 7 hierarchical POMDP picture fitted to
+
+00:02:38.400 --> 00:02:44.200
+real data. The Mirza paper extracted computational phenotypes for each
+
+00:02:44.240 --> 00:02:51.000
+subject. How much they weighted epistemic versus pragmatic value? How fast they
+
+00:02:51.000 --> 00:02:55.520
+committed to a scene hypothesis? Differences between individuals turned
+
+00:02:55.520 --> 00:02:59.960
+out to be clinically meaningful, with candidate links to conditions where
+
+00:02:59.960 --> 00:03:08.040
+visual exploration is altered. Section 9.7. Models of false inference. This is
+
+00:03:08.040 --> 00:03:11.440
+the part that makes active inference especially useful for clinical
+
+00:03:11.440 --> 00:03:16.560
+populations. A subject's behavior can be perfectly coherent under their own
+
+00:03:16.560 --> 00:03:21.280
+generative model while being maladaptive relative to the environment. Active
+
+00:03:21.280 --> 00:03:26.320
+inference gives you a vocabulary for that mismatch. You can isolate exactly
+
+00:03:26.320 --> 00:03:30.920
+which parameter of the subjective model is off. The authors walk through
+
+00:03:30.920 --> 00:03:37.080
+specific examples. Hallucinations as a likelihood precision failure. Downweighted
+
+00:03:37.080 --> 00:03:42.360
+sensation lets top down predictions dominate. So the agent perceives things
+
+00:03:42.360 --> 00:03:47.720
+that aren't there. Delusions as an over precise prior. The prior is so
+
+00:03:47.720 --> 00:03:52.800
+confident that no amount of counter evidence can shift it. Catatonia as
+
+00:03:52.800 --> 00:03:56.080
+a failure of sensory attenuation during action initiation.
+
+00:03:57.240 --> 00:04:00.400
+Depression gets framed as low precision on the preference
+
+00:04:00.400 --> 00:04:04.640
+distribution. Nothing seems strongly preferred. So no policy has
+
+00:04:04.640 --> 00:04:09.160
+meaningfully low expected free energy. So no coherent action trajectory
+
+00:04:09.160 --> 00:04:13.920
+emerges. Anxiety shows up as over precise preferences for avoiding bad
+
+00:04:13.920 --> 00:04:18.600
+outcomes. The agent keeps selecting safety seeking policies even when
+
+00:04:18.600 --> 00:04:19.520
+risk is minimal.
+
+00:04:20.680 --> 00:04:25.240
+Each of these is not just a clinical narrative. It's a testable parameter
+
+00:04:25.240 --> 00:04:29.600
+level hypothesis that model based analysis of empirical data can
+
+00:04:29.600 --> 00:04:34.320
+validate or falsify. That's the whole pitch of computational
+
+00:04:34.320 --> 00:04:36.560
+psychiatry under active inference.
+
+00:04:37.640 --> 00:04:43.040
+Section 9.8. The chapter summary. Active inference isn't just a
+
+00:04:43.040 --> 00:04:47.960
+generative theory. It's an empirical tool. Netabasian inference
+
+00:04:47.960 --> 00:04:51.320
+lets us estimate subject specific parameters from observed
+
+00:04:51.320 --> 00:04:56.400
+behavior. Variational Laplace and parametric empirical base
+
+00:04:56.400 --> 00:04:59.920
+scale that to group level hypotheses about what drives
+
+00:04:59.920 --> 00:05:01.280
+individual differences.
+
+00:05:02.320 --> 00:05:09.040
+The six step recipe is concrete. Collect data. Specify the POMDP
+
+00:05:09.080 --> 00:05:15.080
+total. Specify the likelihood. Specify priors. Invert with
+
+00:05:15.080 --> 00:05:20.120
+variational Laplace. Analyse at the group level with pepdoy.
+
+00:05:20.560 --> 00:05:24.640
+Available tooling and SPM 12 handles the heavy lifting.
+
+00:05:25.640 --> 00:05:30.600
+And the payoff is computational phenotyping. Quantitative
+
+00:05:30.680 --> 00:05:33.560
+biologically interpretable cognitive signatures for
+
+00:05:33.560 --> 00:05:37.600
+individuals and groups, which is the closest anyone has come to
+
+00:05:37.600 --> 00:05:41.640
+giving psychiatry and neurology, a physics style inferential
+
+00:05:41.640 --> 00:05:47.560
+toolkit. Next up, chapter 10, the final chapter, active
+
+00:05:47.560 --> 00:05:51.920
+inference as a unified theory of sentient behavior, where the
+
+00:05:51.960 --> 00:05:56.000
+authors stand back and look at how active inference relates to
+
+00:05:56.360 --> 00:05:59.880
+and reconciles the many parallel theories across psychology,
+
+00:06:00.240 --> 00:06:03.800
+neuroscience, philosophy, and AI twi.
+
+00:06:04.920 --> 00:06:06.320
+Zero in chapter 10.

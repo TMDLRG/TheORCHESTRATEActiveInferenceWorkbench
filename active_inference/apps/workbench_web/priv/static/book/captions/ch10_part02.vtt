@@ -1,0 +1,247 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.080
+Welcome back, Part II of Chapter X. Today we walk through how active inference treats
+
+00:00:07.080 --> 00:00:14.960
+four big cognitive domains, perception, action control, utility, and decision-making, and
+
+00:00:14.960 --> 00:00:21.200
+bounded rationality, and how it relates to the dominant theories in each era.
+
+00:00:21.200 --> 00:00:27.800
+Section XV. Perception. Active inferences take, which we've been developing since
+
+00:00:27.800 --> 00:00:33.960
+Chapter II. Perception is inference about the hidden causes of sensations under a
+
+00:00:33.960 --> 00:00:40.040
+generative model. The closest cousin in the neuroscience literature is the Bayesian
+
+00:00:40.040 --> 00:00:47.480
+brain hypothesis, NIL and to choose 2004, Doier 2007. Both see the brain as a
+
+00:00:47.480 --> 00:00:53.400
+probabilistic inference engine. Both treat perception as posterior update.
+
+00:00:53.880 --> 00:00:59.080
+Where active inference goes further, it specifies a particular form of approximate
+
+00:00:59.080 --> 00:01:04.680
+inference, variational inference, with a concrete biological implementation in
+
+00:01:04.680 --> 00:01:11.560
+predictive coding. And it extends perception into action, so perception and action become
+
+00:01:11.560 --> 00:01:17.080
+two modes of the same free energy minimization process rather than two separate systems.
+
+00:01:18.040 --> 00:01:24.120
+The book also flags that perception, under active inference, is intrinsically active.
+
+00:01:24.120 --> 00:01:28.920
+Humans orient their sensors toward informative parts of the scene, saccades,
+
+00:01:28.920 --> 00:01:35.080
+head turns, reaching to explore. That active character of perception isn't an add-on.
+
+00:01:35.080 --> 00:01:39.640
+It falls out of the epistemic value term in expected free energy.
+
+00:01:47.640 --> 00:01:52.840
+Idiomotor theory. Ivanetics. Optimal control theory.
+
+00:01:53.960 --> 00:01:59.160
+Idiomotor theory, going back to Herbert and William James in the 19th century,
+
+00:01:59.160 --> 00:02:04.680
+says action starts with an imagined consequence. You form a prediction of the sensory outcome
+
+00:02:04.680 --> 00:02:10.600
+you want, and the action happens in service of that prediction. That's the core of active
+
+00:02:10.600 --> 00:02:16.360
+inferences' motor picture. Proprioceptive predictions are fulfilled by spinal reflexes.
+
+00:02:17.640 --> 00:02:26.120
+Cybernetics. Wiener, Ashby, Rosenbluth, Powers, describes behavior as purposive and teleological.
+
+00:02:26.120 --> 00:02:31.320
+A goal, a sensor, corrective action when the sensor drifts from the goal.
+
+00:02:32.280 --> 00:02:37.000
+Active inference agrees, but formalizes what's being minimized.
+
+00:02:37.000 --> 00:02:42.440
+Variational free energy, which under specific conditions reduces to prediction error.
+
+00:02:43.000 --> 00:02:47.240
+Cybernetics becomes a special case of free energy minimization.
+
+00:02:48.520 --> 00:02:54.200
+Optimal control theory is the big competitor. Classical octi defines a cost function,
+
+00:02:54.200 --> 00:02:59.080
+distance to goal, energy expended, and finds the action sequence that minimizes it.
+
+00:02:59.880 --> 00:03:04.760
+Typically requires inverse models, which map desired consequences back to motor commands,
+
+00:03:05.320 --> 00:03:08.520
+computationally hard, and often ill-posed.
+
+00:03:09.480 --> 00:03:12.680
+Active inference eliminates the need for inverse models.
+
+00:03:13.240 --> 00:03:17.400
+You predict what the sensory signal should be if the movement were executed.
+
+00:03:17.960 --> 00:03:22.520
+Action emerges because the environment has to move to make the prediction come true.
+
+00:03:23.400 --> 00:03:27.400
+Forward model plus free energy minimization does all the work.
+
+00:03:27.960 --> 00:03:31.240
+Much cleaner and biologically more plausible.
+
+00:03:39.080 --> 00:03:43.960
+Bayesian decision theory, reinforcement learning and planning as inference.
+
+00:03:45.320 --> 00:03:51.560
+Bayesian decision theory, Savage, Jeffrey, defines a utility function over states
+
+00:03:51.560 --> 00:03:54.520
+and picks the action whose expected utility is highest.
+
+00:03:55.080 --> 00:04:02.280
+Clean, normative, but requires an arbitrary utility function that has to be specified from outside.
+
+00:04:03.160 --> 00:04:08.840
+Active inference turns the utility into a prior preference C and the rest follows.
+
+00:04:08.840 --> 00:04:14.680
+Action that minimizes expected free energy is action that realizes preferred outcomes.
+
+00:04:15.960 --> 00:04:21.080
+Reinforcement learning, Sutton and Bartow defines a reward signal,
+
+00:04:21.080 --> 00:04:25.800
+learns value functions via Bellman's equation, and picks high value states.
+
+00:04:26.600 --> 00:04:34.840
+Massively successful in AII, but has known problems, needs explicit exploration bonuses,
+
+00:04:35.560 --> 00:04:40.280
+doesn't naturally handle uncertainty, can't plan without an environment model.
+
+00:04:41.480 --> 00:04:44.760
+Active inference's relationship to RL is interesting.
+
+00:04:45.320 --> 00:04:51.560
+Under specific assumptions, free energy minimization reproduces many RL behaviors,
+
+00:04:51.560 --> 00:04:54.680
+but it dissolves the exploration-exploitation dilemma.
+
+00:04:55.400 --> 00:04:57.800
+Both are in expected free energy.
+
+00:04:58.520 --> 00:05:00.760
+And it unifies value and belief.
+
+00:05:00.760 --> 00:05:05.560
+The agent's prior preferences are its values, and there's no separate utility function.
+
+00:05:06.760 --> 00:05:08.200
+And planning as inference.
+
+00:05:08.840 --> 00:05:13.640
+Atias, Toussaint, Botvinnik and others have explored this separately.
+
+00:05:13.640 --> 00:05:19.080
+Treat the best action sequence as the hypothesis with the highest posterior probability.
+
+00:05:19.880 --> 00:05:24.120
+Active inference is one specific formulation of planning as inference,
+
+00:05:24.680 --> 00:05:30.760
+tied to free energy, and with a principled way of balancing exploration and exploitation.
+
+00:05:49.480 --> 00:05:55.400
+Active inference has a natural story here.
+
+00:05:55.960 --> 00:06:00.920
+The variational approximation is already a bounded form of Bayesian inference.
+
+00:06:00.920 --> 00:06:06.120
+Exact posterior is intractable, so you use Q different bounds,
+
+00:06:06.120 --> 00:06:09.480
+different Q distributions, produce different behaviors.
+
+00:06:10.360 --> 00:06:16.040
+And different policy precision parameters yield different Explore-Exploit tradeoffs.
+
+00:06:16.040 --> 00:06:18.680
+Bounded rationality is built into the formalism.
+
+00:06:19.880 --> 00:06:27.160
+Ahyinten, Tenir, points to the free energy theory of bounded rationality,
+
+00:06:27.720 --> 00:06:34.920
+Ortega and Brown, 2013, which derives Simon-style bounded rationality from free energy
+
+00:06:34.920 --> 00:06:37.400
+minimization under computational constraints.
+
+00:06:38.200 --> 00:06:41.800
+That's another tradition, active inference cleanly absorbs.
+
+00:06:43.000 --> 00:06:45.320
+You're seeing a pattern across these comparisons.
+
+00:06:46.040 --> 00:06:49.320
+Active inference keeps showing up as a strict generalization,
+
+00:06:49.960 --> 00:06:54.280
+something that reduces to the existing theories under specific assumptions,
+
+00:06:54.280 --> 00:06:57.000
+but has its own distinguishing moves at the general level.
+
+00:06:57.960 --> 00:07:01.480
+Exploration, exploitation, decomposition, done.
+
+00:07:02.200 --> 00:07:03.960
+No need for inverse models.
+
+00:07:04.600 --> 00:07:06.520
+Bounded rationality built in.
+
+00:07:07.160 --> 00:07:09.640
+Priors equal preferences, unification.
+
+00:07:10.760 --> 00:07:14.840
+And the authors argue this is precisely what you'd want from a first principles theory.
+
+00:07:15.320 --> 00:07:18.440
+It should recover the successful parts of previous theories,
+
+00:07:18.440 --> 00:07:23.240
+otherwise it's wrong, while adding structural features that those theories lack.
+
+00:07:24.040 --> 00:07:25.880
+That's the payoff of the unification claim.
+
+00:07:27.160 --> 00:07:30.200
+Next time, part three, the final episode.
+
+00:07:30.760 --> 00:07:38.200
+We cover the remaining comparisons, emotion, homostasis, attention, rule learning,
+
+00:07:38.760 --> 00:07:44.040
+plus the book's outward looking discussion of how active inference connects to even wider fields,
+
+00:07:44.040 --> 00:07:45.800
+and the final summary.

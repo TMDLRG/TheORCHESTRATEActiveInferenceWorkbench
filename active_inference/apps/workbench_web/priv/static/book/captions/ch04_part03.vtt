@@ -1,0 +1,220 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.800
+Welcome back. Part 3 of Chapter 4. Last time we laid out the two families of generative model,
+
+00:00:07.360 --> 00:00:14.160
+POMDPs in discrete time, and continuous time models with generalized coordinates. Today we actually
+
+00:00:14.160 --> 00:00:20.800
+run free energy minimization on each. And you'll see that minimizing free energy,
+
+00:00:20.800 --> 00:00:26.720
+given a specific model, gives you concrete update equations, equations that look very much like neural
+
+00:00:26.720 --> 00:00:34.800
+computation. Section 444 starts with the POMDP dot k. We already have the ingredients from part 2,
+
+00:00:34.800 --> 00:00:39.520
+the A matrix for likelihood, the B matrices for policy condition transitions,
+
+00:00:39.520 --> 00:00:44.960
+and the D vector for the prior on the initial state. What we still need is a prior over policies
+
+00:00:44.960 --> 00:00:51.440
+themselves. And here's where the loop closes. A free energy minimizing creature should,
+
+00:00:51.440 --> 00:00:57.600
+self-consistently, prefer policies that will lead to low expected free energy in the future.
+
+00:00:58.400 --> 00:01:04.880
+So the book writes the prior over policies as a categorical distribution whose parameters are
+
+00:01:04.880 --> 00:01:15.520
+the softmax of negative g. Equation 4.7. Spoken. P of pi equals categorical of pi 0,
+
+00:01:15.520 --> 00:01:22.640
+where pi 0 is the softmax of negative g. The softmax just exponentiates and normalizes,
+
+00:01:22.640 --> 00:01:29.280
+so that probabilities sum to 1. Lower expected free energy, higher prior probability.
+
+00:01:30.400 --> 00:01:34.400
+Which is the circular but productive structure of the whole theory.
+
+00:01:34.400 --> 00:01:39.360
+The prior over policies is defined in terms of expected free energy,
+
+00:01:39.360 --> 00:01:45.760
+which is computed using the generative model, which uses the prior over policies.
+
+00:01:46.480 --> 00:01:50.720
+Feedback loop, but a well-posed one, it has a unique consistent solution.
+
+00:01:52.000 --> 00:01:58.240
+Equation 4.9 gives the expected free energy decomposition, the one we met conceptually
+
+00:01:58.240 --> 00:02:07.040
+in chapter 2. Priya, restate it cleanly. Expected free energy g of pi equals information
+
+00:02:07.040 --> 00:02:14.240
+gain plus pragmatic value. The exploration versus exploitation form. Or equivalently,
+
+00:02:14.240 --> 00:02:22.880
+expected ambiguity plus risk. The variance versus divergence form. Same quantity, two decompositions.
+
+00:02:24.160 --> 00:02:30.480
+Now, the mechanics. You minimize free energy with respect to the posterior over states under
+
+00:02:30.480 --> 00:02:35.120
+each policy. And separately with respect to the posterior over policies.
+
+00:02:35.680 --> 00:02:43.520
+Equation 4.13 gives the state update. The state posterior sp tau is a softmax
+
+00:02:43.520 --> 00:02:50.880
+of an auxiliary variable v pi tau dot a. The dynamics of v pi tau are. Its rate of change
+
+00:02:50.880 --> 00:02:57.440
+equals negative the gradient of the free energy with respect to s. Which evaluates explicitly
+
+00:02:57.440 --> 00:03:06.000
+to log a times o tau plus log b p tau times s pi tau minus one plus log b p tau plus one
+
+00:03:06.000 --> 00:03:14.000
+minus log s p tau poll one minus log speed. In plain English, each state's belief is updated
+
+00:03:14.000 --> 00:03:18.800
+by three incoming messages. One from the current observation via the likelihood.
+
+00:03:19.360 --> 00:03:24.720
+One from the previous state via the forward transition. One from the next state via the
+
+00:03:24.720 --> 00:03:31.120
+backward transition. Plus a self consistency term. The authors call this variational message
+
+00:03:31.120 --> 00:03:38.160
+passing box 4.1 covers it in detail. And equation four Fortnone does the policy
+
+00:03:38.160 --> 00:03:44.800
+update. Set the gradient of free energy with respect to pi to zero. You get the posterior
+
+00:03:44.800 --> 00:03:52.000
+over policies is the softmax of negative g minus f. Expected free energy plus currently
+
+00:03:52.000 --> 00:03:59.200
+observed free energy together score the policy. That little scheme equations four four and four
+
+00:03:59.200 --> 00:04:05.440
+to enter four point one and four point one four is enough to run active inference on any
+
+00:04:05.440 --> 00:04:13.120
+pom t pi. Once you pick specific matrices a b c d those three equations give you perception
+
+00:04:13.120 --> 00:04:18.720
+planning and action. The authors flag what figure four four four in the book is hinting at.
+
+00:04:19.520 --> 00:04:26.000
+If you interpret nodes in the factor graph as neural populations edges as synapses and messages
+
+00:04:26.000 --> 00:04:32.080
+as synaptic exchanges. This variational message passing scheme becomes a candidate neural
+
+00:04:32.080 --> 00:04:38.560
+implementation of free energy minimization. That's the process theory chapter five is going to build
+
+00:04:38.560 --> 00:04:43.680
+out. Section four five does the same exercise for the continuous time model.
+
+00:04:44.240 --> 00:04:49.680
+Instead of categorical distributions over discrete states you have Gaussian densities
+
+00:04:49.680 --> 00:04:55.600
+over continuous states and their temporal derivatives. The central move is that when
+
+00:04:55.600 --> 00:05:01.680
+you assume Gaussian densities minimizing variational free energy with respect to state
+
+00:05:01.680 --> 00:05:07.120
+estimates gives you exactly the predictive coding equations that row and ballad wrote
+
+00:05:07.120 --> 00:05:12.880
+down in 1999 for the visual cortex. The rate of change of each expected state
+
+00:05:12.880 --> 00:05:18.080
+is driven by a weighted sum of prediction errors precision weighted where precision is the
+
+00:05:18.080 --> 00:05:23.920
+inverse variance of the Gaussian prediction error is the difference between what the likelihood
+
+00:05:23.920 --> 00:05:29.760
+predicts and what the sensory receptor measures precision gates how much that prediction error
+
+00:05:29.760 --> 00:05:37.520
+matters in a predictive coding brain precision corresponds to the synaptic gain on prediction
+
+00:05:37.520 --> 00:05:44.880
+error units. And action in the continuous time model is beautifully direct the agent changes
+
+00:05:44.880 --> 00:05:50.800
+the world so that the incoming proprioceptive signal matches the top down prediction motor
+
+00:05:50.800 --> 00:05:57.440
+control becomes fulfill the prediction the book unpacks that in detail in chapter eight
+
+00:05:58.640 --> 00:06:03.600
+the authors also preview hybrid models in this chapter you can couple upon dp at the top
+
+00:06:04.240 --> 00:06:08.960
+where discrete decisions happen with a continuous time dynamical system at the bottom
+
+00:06:08.960 --> 00:06:14.320
+where muscles fire and sensors read the two layers communicate through a set of well-defined
+
+00:06:14.320 --> 00:06:21.760
+interface equations which matches how real cognition looks i decide to reach for the coffee
+
+00:06:21.760 --> 00:06:27.360
+that's a discrete policy choice my arm moves there that's continuous trajectory control
+
+00:06:28.000 --> 00:06:32.080
+both layers are doing active inference at different levels of abstraction
+
+00:06:32.240 --> 00:06:44.110
+section four point six wraps up the chapter did four things it derived variational free energy
+
+00:06:44.110 --> 00:06:49.710
+from jensen's inequality it introduced factor graphs as a way to write down generative models
+
+00:06:50.590 --> 00:06:56.350
+it set up the two canonical dynamic models pontine sees and continuous time stochastic
+
+00:06:56.350 --> 00:07:01.710
+differential equations and it showed that minimizing free energy in each model yields
+
+00:07:01.710 --> 00:07:08.270
+concrete inference algorithms variational message passing for discrete predictive coding for continuous
+
+00:07:09.470 --> 00:07:14.990
+and what we get out of this chapter is the formal toolkit every active inference model from here
+
+00:07:14.990 --> 00:07:20.510
+on is an instance of one of these two families possibly combined the second half of the book
+
+00:07:20.510 --> 00:07:28.350
+will work through specific examples foraging perception movement data analysis all using
+
+00:07:28.350 --> 00:07:38.350
+exactly these structures next up chapter five message passing and neurobiology the authors ask
+
+00:07:39.230 --> 00:07:45.150
+where does all this variational machinery actually live in a brain if an active inference
+
+00:07:45.150 --> 00:07:50.670
+agent is running variational message passing which synapses are carrying which messages
+
+00:07:51.230 --> 00:07:57.230
+and which neural signals are the prediction errors the precisions the hidden state estimates
+
+00:07:58.350 --> 00:08:00.350
+zero in chapter five

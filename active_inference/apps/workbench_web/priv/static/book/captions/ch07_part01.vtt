@@ -1,0 +1,235 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.680
+Welcome to Chapter 7, Active Inference in Discrete Time.
+
+00:00:06.680 --> 00:00:10.080
+This is the book's first fully worked application chapter.
+
+00:00:10.080 --> 00:00:15.440
+We start from the simplest discrete model, the hidden Markov model, and build up through
+
+00:00:15.440 --> 00:00:21.760
+full palm tops with policies through information seeking, learning, and hierarchical inference.
+
+00:00:21.760 --> 00:00:23.760
+I'm Alex.
+
+00:00:23.760 --> 00:00:24.760
+Maya here.
+
+00:00:24.760 --> 00:00:29.640
+Today, Part 1 Perceptual processing.
+
+00:00:29.640 --> 00:00:35.560
+The amateur musician example, which is the book's on-ramp to everything that follows.
+
+00:00:35.560 --> 00:00:43.000
+Section 7.2 opens with a simpler object than the full pom-dp, a hidden Markov model, hmm.
+
+00:00:43.000 --> 00:00:47.080
+An heim is a pom-d-p with the policy variable removed.
+
+00:00:47.080 --> 00:00:55.680
+No action, just sequential perceptual inference, figure 7.1 in the book draws it.
+
+00:00:55.680 --> 00:00:58.800
+Same ingredients as in Chapter 4.
+
+00:00:58.800 --> 00:01:03.960
+Perceptual inference of hidden states S, each depending on the previous state via the transition
+
+00:01:03.960 --> 00:01:10.400
+matrix B. Each state generates an observation of via the likelihood matrix A. The prior
+
+00:01:10.400 --> 00:01:13.200
+on the initial state is D.
+
+00:01:13.200 --> 00:01:18.960
+And the book's vivid example, you're listening to an amateur musician play a piece.
+
+00:01:18.960 --> 00:01:22.520
+The notes on the score are the hidden states.
+
+00:01:22.520 --> 00:01:26.120
+The notes you actually hear are the observations.
+
+00:01:26.120 --> 00:01:31.000
+If the musician is professional, the likelihood is nearly an identity matrix.
+
+00:01:31.000 --> 00:01:33.320
+States equal observations.
+
+00:01:33.320 --> 00:01:37.320
+If the musician is an amateur, there's noise.
+
+00:01:37.320 --> 00:01:44.080
+The A matrix in equation, 7.1, spoken.
+
+00:01:44.080 --> 00:01:48.960
+The musician hits her intended notes 70% of the time, and each of the three wrong
+
+00:01:48.960 --> 00:01:59.960
+notes gets 10%, a 4x4 matrix with 7s on the diagonal and 1s off diagonal, scaled by 1.10.
+
+00:01:59.960 --> 00:02:09.080
+The B matrix, equation 7.2, the transitions, 97% probability that the next state is the
+
+00:02:09.080 --> 00:02:15.440
+one that comes next in the intended sequence, 1% for each other, option.
+
+00:02:15.440 --> 00:02:18.360
+So the piece has a strong prior structure.
+
+00:02:18.360 --> 00:02:21.200
+The notes almost always go in order.
+
+00:02:21.200 --> 00:02:24.960
+But occasionally, the musician plays something unexpected.
+
+00:02:24.960 --> 00:02:30.240
+And E, equation 7.3, is the prior over the initial state.
+
+00:02:30.240 --> 00:02:35.720
+The book sets it to a vector with 1 at position 1, and 0's elsewhere.
+
+00:02:35.720 --> 00:02:39.400
+We know the piece always starts on the first note.
+
+00:02:39.400 --> 00:02:43.960
+Once those three are fixed, the whole, hmm, is specified.
+
+00:02:43.960 --> 00:02:50.720
+And figure, 7.2, shows what happens when you run equation 4.12, the free energy message
+
+00:02:50.720 --> 00:02:56.520
+passing update, on this model against a sequence of actual observations.
+
+00:02:56.520 --> 00:02:58.680
+Beautiful thing in the figure.
+
+00:02:58.680 --> 00:03:03.760
+The upper left plot shows beliefs about which note was intended at each time step, as a
+
+00:03:03.760 --> 00:03:07.000
+function of how many observations have come in.
+
+00:03:07.000 --> 00:03:12.180
+The beliefs get sharper as evidence accumulates, except at the third step, where something
+
+00:03:12.180 --> 00:03:14.660
+unusual happens.
+
+00:03:14.660 --> 00:03:19.900
+At step three, the listener hears a note that doesn't match the expected sequence.
+
+00:03:19.900 --> 00:03:23.260
+Two hypotheses are compatible with that observation.
+
+00:03:23.260 --> 00:03:27.660
+One, the intended note really was an unusual one.
+
+00:03:27.660 --> 00:03:31.060
+But to be matrix makes that prior improbable.
+
+00:03:31.060 --> 00:03:35.180
+Two, the musician played the wrong note by mistake.
+
+00:03:35.180 --> 00:03:38.740
+The matrix's off diagonal elements make that likely.
+
+00:03:38.940 --> 00:03:45.860
+70% correct means 30% errors, spread across the other three possibilities.
+
+00:03:45.860 --> 00:03:50.540
+The posterior the agent settles on puts most of its weight on hypothesis two.
+
+00:03:50.540 --> 00:03:54.860
+The intended note was the third note, the musician just fumble.
+
+00:03:54.860 --> 00:03:59.900
+But, crucially, non-zero probability still goes to hypothesis one.
+
+00:03:59.900 --> 00:04:03.940
+The uncertainty is explicit and measurable.
+
+00:04:03.940 --> 00:04:06.620
+Which is a subtle but important feature.
+
+00:04:06.700 --> 00:04:10.580
+Active inference doesn't collapse to a single best guess.
+
+00:04:10.580 --> 00:04:12.780
+It maintains a full posterior.
+
+00:04:12.780 --> 00:04:16.300
+That uncertainty can be read off, reported back, or
+
+00:04:16.300 --> 00:04:19.100
+used to drive subsequent information seeking behavior.
+
+00:04:20.380 --> 00:04:23.700
+Lower left plot in figure 7.2.
+
+00:04:23.700 --> 00:04:27.940
+The negative free energy gradients, the prediction, errors.
+
+00:04:27.940 --> 00:04:33.100
+The rate of change of beliefs at each step is determined by these.
+
+00:04:33.100 --> 00:04:35.860
+If you took chapter five seriously,
+
+00:04:35.860 --> 00:04:39.820
+these prediction errors correspond to the activity of ascending error
+
+00:04:39.820 --> 00:04:42.940
+neurons in a predictive coding circuit.
+
+00:04:42.940 --> 00:04:46.780
+The dynamics in the figure are, at least in principle,
+
+00:04:46.780 --> 00:04:48.420
+neural dynamics you could measure.
+
+00:04:49.700 --> 00:04:55.740
+The authors flag one direction of elaboration, factorize the state space.
+
+00:04:55.740 --> 00:04:58.300
+Instead of a single hidden state note,
+
+00:04:58.300 --> 00:05:04.180
+have two factors, pitch and dynamics, that evolve independently.
+
+00:05:04.180 --> 00:05:10.460
+Envision, factor into what and where, object identity versus spatial location.
+
+00:05:10.460 --> 00:05:14.500
+Corresponding to the two classical cortical processing streams.
+
+00:05:14.500 --> 00:05:16.940
+Factorization keeps the combinatorics manageable.
+
+00:05:18.180 --> 00:05:22.700
+And, crucially, for what's coming in the next section, factorization also
+
+00:05:22.700 --> 00:05:26.780
+lets you separate states the creature can influence from states it cannot.
+
+00:05:26.780 --> 00:05:31.060
+Which is the move you need to turn in him into upon DP with policies.
+
+00:05:32.060 --> 00:05:39.060
+Next time, part two, we take the him and extend it into a full upon DP,
+
+00:05:39.060 --> 00:05:46.260
+decision making, as inference, planning, emcee sheen, seeking,
+
+00:05:46.260 --> 00:05:50.460
+the emergence of the expiration exploitation trade off as a natural consequence
+
+00:05:50.460 --> 00:05:52.700
+of expected free energy minimization.
+
+00:05:53.860 --> 00:05:54.660
+See you shortly.
