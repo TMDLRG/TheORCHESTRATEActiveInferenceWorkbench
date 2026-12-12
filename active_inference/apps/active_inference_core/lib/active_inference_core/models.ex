@@ -138,7 +138,7 @@ defmodule ActiveInferenceCore.Models do
         required_runtime_objects: ["Dirichlet count tensors", "digamma implementation"],
         mvp_suitability: :mvp_registry_only,
         future_extensibility:
-          "Scaffolded via a `:learning` flag on the agent; not enabled in the maze MVP."
+          "Learning is implemented behind the bundle's `:learning_enabled` flag (DirichletUpdateA/B); the registry entry stays MVP-registry-only."
       },
       %Model{
         model_name: "Continuous-time Generative Model (generalized filtering)",
@@ -170,14 +170,18 @@ defmodule ActiveInferenceCore.Models do
       },
       %Model{
         model_name: "Hybrid (mixed discrete/continuous)",
-        source_basis: ["eq_B_42_laplace_free_energy_continuous"],
+        source_basis: [
+          "eq_B_40_bmr_free_energy_change",
+          "eq_B_41_bmr_reduced_posterior",
+          "eq_B_42_laplace_free_energy_continuous"
+        ],
         type: :hybrid,
         variables: ["categorical + continuous parameters"],
         priors: ["Normal for continuous component, Categorical for discrete"],
         likelihood_structure: "Mixed; evaluated via Bayesian Model Reduction.",
         transition_structure: "As POMDP for discrete, as continuous-time SDE for continuous.",
         inference_update_rule:
-          "Bayesian Model Reduction links the two representations (no registry record yet; see issue #161).",
+          "Bayesian Model Reduction (B.40 / B.41) links the two representations.",
         planning_mechanism: "Categorical component selects among continuous sub-models.",
         required_runtime_objects: ["both runtimes"],
         mvp_suitability: :future_work,

@@ -7,6 +7,7 @@ matched to existing groups by name; duplicate prompts (same text) are skipped.
 Phase F of LIBRECHAT_EXTENSIONS_PLAN.md."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -15,7 +16,10 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from common import lc_curl, load_admin  # noqa: E402
+from common import atomic_write_text, extract_groups, lc_curl, load_admin  # noqa: E402
+
+REPO_ROOT = HERE.parent.parent
+MANAGED_STATE = REPO_ROOT / "scripts" / ".suite" / "state" / "librechat.prompts.json"
 
 # Prefer the data-driven generated yaml (every variable backed by a real
 # suite-content enum dropdown).  Fall back to the hand-authored prompts.yaml
@@ -26,29 +30,38 @@ PROMPTS_YAML = _GENERATED if _GENERATED.exists() else _LEGACY
 
 
 def _list_groups(token: str) -> dict[str, dict]:
-    """Return {group_name -> group_dict}."""
+    """Return {group_name -> group_dict}; a failed listing is fatal (#120)."""
     r = lc_curl("GET", "/api/prompts/groups?pageNumber=1&pageSize=200", token=token)
     r.raise_for_status()
-    body = r.json()
-    groups = body.get("promptGroups") or body.get("data") or body
-    if isinstance(groups, dict):
-        groups = groups.get("items", [])
-    return {g["name"]: g for g in groups if isinstance(g, dict) and "name" in g}
+    return {g["name"]: g for g in extract_groups(r.json()) if "name" in g}
 
 
 def _list_prompts_in_group(token: str, group_id: str) -> set[str]:
+    """Prompt texts already in the group. A failed listing raises: treating it
+    as "no prompts" re-created every prompt (#120)."""
     r = lc_curl("GET", f"/api/prompts?groupId={group_id}", token=token)
-    if r.status_code >= 300:
-        return set()
+    r.raise_for_status()
     body = r.json()
     items = body if isinstance(body, list) else body.get("prompts", [])
     return {p.get("prompt") for p in items if p.get("prompt")}
 
 
+def group_payload(group: dict, first: dict) -> dict:
+    """Group fields for POST /api/prompts.
+
+    LibreChat has one slash ``command`` per *group*; the authored YAML puts
+    ``command:`` on prompts, which used to be silently dropped (#98). The first
+    prompt's command is promoted to the group when the group has none."""
+    out = {k: v for k, v in group.items() if k in ("name", "category", "oneliner", "command")}
+    if not out.get("command") and first.get("command"):
+        out["command"] = first["command"]
+    return out
+
+
 def _create_group_with_first_prompt(token: str, group: dict, first: dict) -> dict:
     body = {
         "prompt": {"type": first.get("type", "chat"), "prompt": first["prompt"]},
-        "group": {k: v for k, v in group.items() if k in ("name", "category", "oneliner", "command")},
+        "group": group_payload(group, first),
     }
     r = lc_curl("POST", "/api/prompts", token=token, json=body)
     r.raise_for_status()
@@ -90,8 +103,12 @@ def main() -> int:
     admin = load_admin()
     print(f"[prompts] admin={admin.email}")
 
-    cfg = yaml.safe_load(PROMPTS_YAML.read_text(encoding="utf-8"))
+    cfg = yaml.safe_load(PROMPTS_YAML.read_text(encoding="utf-8")) or {}
+    if not cfg.get("groups"):
+        print(f"[prompts] {PROMPTS_YAML} has no groups; refusing to continue", file=sys.stderr)
+        return 1
     existing_groups = _list_groups(admin.token)
+    managed: dict[str, str] = {}
 
     created_groups = 0
     created_prompts = 0
@@ -114,9 +131,6 @@ def main() -> int:
             print(f"  [{g['name']}] created {group_id} with first prompt")
 
         known = _list_prompts_in_group(admin.token, group_id)
-        # Skip the first prompt if this group was just created (already added).
-        start_idx = 1 if g["name"] not in existing_groups or existing_groups[g["name"]].get("_id") != group_id else 0
-        # Simpler: iterate all, skip duplicates.
         for p in prompts:
             if p["prompt"] in known:
                 continue
@@ -125,7 +139,10 @@ def main() -> int:
 
         # Make every group visible to every learner, not only the seeder admin.
         _share_group_public(admin.token, group_id)
+        managed[g["name"]] = group_id
 
+    # Remember which groups the seeder owns so purge never deletes learner groups.
+    atomic_write_text(MANAGED_STATE, json.dumps(managed, indent=2))
     print(f"[prompts] groups created: {created_groups}; prompts created: {created_prompts}")
     return 0
 

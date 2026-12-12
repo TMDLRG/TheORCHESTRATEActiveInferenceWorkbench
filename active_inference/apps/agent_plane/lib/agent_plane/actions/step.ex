@@ -23,7 +23,7 @@ defmodule AgentPlane.Actions.Step do
       dispatch: [type: :any, default: nil]
     ]
 
-  alias AgentPlane.Actions.{Act, DirichletUpdateA, Perceive, Plan}
+  alias AgentPlane.Actions.{Act, DirichletUpdateA, DirichletUpdateB, Perceive, Plan}
 
   @impl true
   def run(%{observation: obs, dispatch: dispatch}, context) do
@@ -43,7 +43,12 @@ defmodule AgentPlane.Actions.Step do
   # Online model learning, gated on the bundle flag. Off ⇒ identity.
   defp maybe_learn(agent_module, agent) do
     if Map.get(agent.state.bundle, :learning_enabled, false) do
-      agent_module.cmd(agent, {DirichletUpdateA, %{}})
+      # Issue #8: B learning is part of the canonical tick too (A first, then the
+      # transition B credited to the previous tick's action).
+      with {a1, d1} <- agent_module.cmd(agent, {DirichletUpdateA, %{}}),
+           {a2, d2} <- agent_module.cmd(a1, {DirichletUpdateB, %{}}) do
+        {a2, List.wrap(d1) ++ List.wrap(d2)}
+      end
     else
       {agent, []}
     end

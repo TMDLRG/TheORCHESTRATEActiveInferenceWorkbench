@@ -73,10 +73,20 @@ defmodule WorkbenchWeb.RunOwners do
   @spec agent_ids_for(String.t() | nil) :: [String.t()]
   def agent_ids_for(owner_id), do: ids_for(:agent, owner_id)
 
+  # -- Specs ------------------------------------------------------------------
+
+  @doc "Record `owner_id` as the author of spec `spec_id` (issue #71)."
+  @spec claim_spec(String.t(), String.t() | nil) :: :ok
+  def claim_spec(spec_id, owner_id), do: put({:spec, spec_id}, owner_id)
+
+  @doc "True only when `owner_id` saved spec `spec_id`, i.e. may overwrite it."
+  @spec spec_owner?(String.t() | nil, String.t() | nil) :: boolean()
+  def spec_owner?(spec_id, owner_id), do: owned?({:spec, spec_id}, owner_id)
+
   # -- Core -------------------------------------------------------------------
 
   defp put({kind, id} = key, owner_id)
-       when kind in [:run, :agent] and is_binary(id) and is_binary(owner_id) do
+       when kind in [:run, :agent, :spec] and is_binary(id) and is_binary(owner_id) do
     at = System.system_time(:microsecond)
 
     try do
@@ -253,4 +263,5 @@ defmodule WorkbenchWeb.RunOwners do
 
   defp gone?(:run, id), do: Registry.lookup(@registry, id) == []
   defp gone?(:agent, id), do: AgentPlane.Instances.get(id) == :error
+  defp gone?(:spec, id), do: WorldModels.AgentRegistry.fetch_spec(id) == :error
 end

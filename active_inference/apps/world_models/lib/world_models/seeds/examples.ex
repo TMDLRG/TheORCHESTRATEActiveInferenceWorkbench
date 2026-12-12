@@ -140,7 +140,15 @@ defmodule WorldModels.Seeds.Examples do
   # this value needs to change too.
   defp blanket_defaults do
     %{
-      observation_channels: [:wall_north, :wall_south, :wall_east, :wall_west, :goal_cue, :tile],
+      observation_channels: [
+        :wall_north,
+        :wall_south,
+        :wall_east,
+        :wall_west,
+        :goal_cue,
+        :tile,
+        :wall_hit
+      ],
       action_vocabulary: [:move_north, :move_south, :move_east, :move_west]
     }
   end
@@ -153,25 +161,25 @@ defmodule WorldModels.Seeds.Examples do
         %{
           id: "n_a",
           type: "likelihood_matrix",
-          params: %{"n_obs" => 2, "n_states" => 9, "init" => "uniform"},
+          params: %{"init" => "maze_geometry"},
           position: %{x: 40, y: 60}
         },
         %{
           id: "n_b",
           type: "transition_matrix",
-          params: %{"n_states" => 9, "n_actions" => 4, "init" => "deterministic_maze"},
+          params: %{"init" => "deterministic_maze"},
           position: %{x: 40, y: 180}
         },
         %{
           id: "n_c",
           type: "preference_vector",
-          params: %{"n_obs" => 2, "goal_weight" => 4.0, "epistemic_only?" => false},
+          params: %{"goal_weight" => 4.0, "epistemic_only?" => false},
           position: %{x: 40, y: 300}
         },
         %{
           id: "n_d",
           type: "prior_vector",
-          params: %{"n_states" => 9, "init" => "point_mass", "point_mass_idx" => 3},
+          params: %{"init" => "start_tile"},
           position: %{x: 40, y: 420}
         },
         %{id: "n_asm", type: "bundle_assembler", params: %{}, position: %{x: 260, y: 200}},
@@ -184,7 +192,7 @@ defmodule WorldModels.Seeds.Examples do
         %{
           id: "n_plan",
           type: "plan",
-          params: %{"temperature" => 1.0},
+          params: %{"temperature" => 0.5},
           position: %{x: 700, y: 120}
         },
         %{id: "n_act", type: "act", params: %{}, position: %{x: 920, y: 120}}
@@ -277,15 +285,11 @@ defmodule WorldModels.Seeds.Examples do
       }
     ]
 
-    # A/B start deliberately weak — override the L1 defaults in-place.
-    nodes =
-      base.nodes
-      |> Enum.map(fn
-        %{id: "n_a"} = n -> %{n | params: Map.put(n.params, "init", "uniform")}
-        %{id: "n_b"} = n -> %{n | params: Map.put(n.params, "init", "uniform")}
-        other -> other
-      end)
-      |> Kernel.++(learners)
+    # The learners start from the world's real A/B held with only half a
+    # pseudo-count of confidence (`prior_concentration`), so a few observations
+    # already move them. (The blocks used to say "uniform", which the compiler
+    # ignored; a truly uniform A and B give the learner nothing to credit.)
+    nodes = base.nodes ++ learners
 
     edges =
       base.edges ++
@@ -329,19 +333,19 @@ defmodule WorldModels.Seeds.Examples do
         %{
           id: "n_sub_a",
           type: "likelihood_matrix",
-          params: %{"n_obs" => 2, "n_states" => 121, "init" => "uniform"},
+          params: %{"init" => "maze_geometry"},
           position: %{x: 40, y: 260}
         },
         %{
           id: "n_sub_b",
           type: "transition_matrix",
-          params: %{"n_states" => 121, "n_actions" => 4, "init" => "deterministic_maze"},
+          params: %{"init" => "deterministic_maze"},
           position: %{x: 40, y: 360}
         },
         %{
           id: "n_sub_d",
           type: "prior_vector",
-          params: %{"n_states" => 121, "init" => "uniform"},
+          params: %{"init" => "start_tile"},
           position: %{x: 40, y: 460}
         }
       ],

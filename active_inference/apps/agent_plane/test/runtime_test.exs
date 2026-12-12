@@ -84,7 +84,7 @@ defmodule AgentPlane.RuntimeTest do
       obs =
         SharedContracts.ObservationPacket.new(%{
           t: 0,
-          channels: %{goal_cue: :not_here},
+          channels: %{goal_cue: :north},
           world_run_id: "world-t3",
           terminal?: false,
           blanket: blanket

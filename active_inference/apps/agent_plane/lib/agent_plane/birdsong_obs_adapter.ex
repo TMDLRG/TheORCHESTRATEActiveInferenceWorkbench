@@ -80,12 +80,24 @@ defmodule AgentPlane.BirdsongObsAdapter do
     M.one_hot(@n_obs, combined_index(channels))
   end
 
+  @channels [:heard_motif, :turn_phase, :self_sang_motif, :response_fit]
+
+  # Issue #142: every channel must be present (atom-keyed); a missing or string-keyed
+  # channel used to be encoded as a confident "silence / call / none" observation.
   defp combined_index(channels) do
+    missing = Enum.reject(@channels, &Map.has_key?(channels, &1))
+
+    unless missing == [] do
+      raise ArgumentError,
+            "BirdsongObsAdapter: missing observation channel(s) #{inspect(missing)} " <>
+              "(channels must be atom-keyed and complete, got keys #{inspect(Map.keys(channels))})"
+    end
+
     obs_index(
-      Map.get(channels, :heard_motif, :silence),
-      Map.get(channels, :turn_phase, :call),
-      Map.get(channels, :self_sang_motif, :none),
-      Map.get(channels, :response_fit, :none)
+      Map.fetch!(channels, :heard_motif),
+      Map.fetch!(channels, :turn_phase),
+      Map.fetch!(channels, :self_sang_motif),
+      Map.fetch!(channels, :response_fit)
     )
   end
 

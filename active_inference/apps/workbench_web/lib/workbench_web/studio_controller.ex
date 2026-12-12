@@ -72,9 +72,9 @@ defmodule WorkbenchWeb.StudioController do
          spec_id when is_binary(spec_id) <- Loader.known_spec_id_for(slug),
          {:ok, spec} <- AgentRegistry.fetch_spec(spec_id),
          %Maze{} = maze <- Worlds.fetch(world_id),
-         blanket = SharedContracts.Blanket.maze_default(),
-         {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze, blanket: blanket),
-         goal_idx = bundle.dims.n_states - 1,
+         {:ok, blanket} <- SpecCompiler.blanket(spec),
+         {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze),
+         goal_idx = SpecCompiler.goal_idx(maze),
          agent_id = rand_agent_id(),
          {:ok, %Instance{}, _pid} <-
            Runtime.start_tracked_agent(
@@ -82,7 +82,7 @@ defmodule WorkbenchWeb.StudioController do
                agent_id: agent_id,
                spec_id: spec_id,
                bundle: bundle,
-               blanket: bundle_blanket(bundle),
+               blanket: blanket,
                goal_idx: goal_idx
              },
              source: :cookbook,
@@ -128,10 +128,6 @@ defmodule WorkbenchWeb.StudioController do
   end
 
   def run_recipe(conn, _params), do: conn |> put_status(400) |> text("recipe required")
-
-  defp bundle_blanket(bundle) do
-    Map.get(bundle, :blanket) || SharedContracts.Blanket.maze_default()
-  end
 
   defp rand_agent_id do
     "agent-cookbook-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))

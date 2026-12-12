@@ -21,6 +21,14 @@ defmodule AgentPlane.Skills.VariationalFreeEnergy do
   alias AgentPlane.Skills.ShannonEntropy
 
   @impl true
+  def run(%{q: q, log_p_xy: log_p_xy}, _ctx) when length(q) != length(log_p_xy) do
+    {:error,
+     Jido.Error.validation_error(
+       "variational_free_energy: q and log_p_xy must have equal length (got #{length(q)} and #{length(log_p_xy)})",
+       kind: :config
+     )}
+  end
+
   def run(%{q: q, log_p_xy: log_p_xy}, _ctx) do
     accuracy = Enum.zip(q, log_p_xy) |> Enum.reduce(0.0, fn {qi, lp}, acc -> acc + qi * lp end)
     entropy = ShannonEntropy.compute(q)

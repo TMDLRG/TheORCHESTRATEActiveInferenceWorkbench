@@ -37,7 +37,9 @@ defmodule SharedContracts.ObservationPacket do
 
   @doc """
   Construct an observation packet, verifying that every channel it carries
-  is allowed by the blanket spec. Raises if a disallowed channel appears.
+  is allowed by the blanket and carries a value from that channel's
+  `channel_specs` alphabet, that `t >= 0` and that `terminal?` is a boolean.
+  Raises `ArgumentError` otherwise.
   """
   @spec new(%{
           t: non_neg_integer(),
@@ -47,6 +49,19 @@ defmodule SharedContracts.ObservationPacket do
           blanket: SharedContracts.Blanket.t()
         }) :: t()
   def new(%{t: t, channels: channels, world_run_id: id, terminal?: term, blanket: blanket}) do
+    # Issue #33: validate the whole packet, not just the channel names.
+    unless is_integer(t) and t >= 0 do
+      raise ArgumentError, "t must be a non-negative integer, got #{inspect(t)}"
+    end
+
+    unless is_boolean(term) do
+      raise ArgumentError, "terminal? must be a boolean, got #{inspect(term)}"
+    end
+
+    unless is_map(channels) do
+      raise ArgumentError, "channels must be a map, got #{inspect(channels)}"
+    end
+
     allowed = MapSet.new(blanket.observation_channels)
 
     Enum.each(Map.keys(channels), fn ch ->
@@ -56,6 +71,25 @@ defmodule SharedContracts.ObservationPacket do
       end
     end)
 
+    Enum.each(channels, fn {ch, value} ->
+      unless value_allowed?(Map.get(blanket.channel_specs || %{}, ch), value) do
+        raise ArgumentError,
+              "blanket violation: #{inspect(value)} is not a value of observation channel #{inspect(ch)}"
+      end
+    end)
+
     %__MODULE__{t: t, channels: channels, world_run_id: id, terminal?: term}
   end
+
+  # A channel without a spec is unconstrained (the blanket says nothing about
+  # its values); a spec is enforced.
+  defp value_allowed?(nil, _value), do: true
+  defp value_allowed?(%{values: values}, value) when is_list(values), do: value in values
+
+  defp value_allowed?(%{values: {:int, n}}, value),
+    do: is_integer(value) and value >= 0 and value < n
+
+  defp value_allowed?(%{kind: :bool}, value), do: is_boolean(value)
+  defp value_allowed?(%{kind: :scalar}, value), do: is_number(value)
+  defp value_allowed?(_spec, _value), do: true
 end

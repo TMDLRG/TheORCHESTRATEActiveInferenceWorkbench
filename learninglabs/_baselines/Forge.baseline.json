@@ -1,3 +1,26 @@
 {
-  "preset_0_Calibration_Bay_initial": { "F": "2.542", "Fy": "2.250", "Fx": "0.000", "Fv": "0.291" }
+  "preset_0_Calibration_Bay_initial": {
+    "F": "2.542",
+    "Fy": "2.250",
+    "Fx": "0.000",
+    "Fv": "0.291"
+  },
+  "preset_1_Noisy_Sensor_Chamber_initial": {
+    "F": "3.601",
+    "Fy": "3.531",
+    "Fx": "0.000",
+    "Fv": "0.070"
+  },
+  "preset_2_Rigid_Dynamics_Lock_initial": {
+    "F": "4.411",
+    "Fy": "2.165",
+    "Fx": "2.226",
+    "Fv": "0.020"
+  },
+  "preset_3_Cause_Prior_Forge_initial": {
+    "F": "2.804",
+    "Fy": "0.648",
+    "Fx": "1.584",
+    "Fv": "0.572"
+  }
 }

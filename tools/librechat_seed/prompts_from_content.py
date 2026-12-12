@@ -75,7 +75,7 @@ def generate() -> dict:
             "`mix workbench_web.export_suite_content` first",
             file=sys.stderr,
         )
-        return {"groups": []}
+        return None
     data = json.loads(CONTENT_JSON.read_text(encoding="utf-8"))
 
     chapters = data.get("chapters", [])
@@ -283,6 +283,11 @@ Handoff: never reveal the answer until I have taken a swing; after my answer giv
 
 def main() -> int:
     payload = generate()
+    if payload is None or not payload.get("groups"):
+        # Missing input must never overwrite the committed catalogue with
+        # "0 groups" while reporting success (#82).
+        print(f"[prompts-gen] no input; leaving {OUTPUT_YAML} untouched", file=sys.stderr)
+        return 1
     # PyYAML adds quoting that LibreChat's prompt parser tolerates; emit as YAML.
     try:
         import yaml

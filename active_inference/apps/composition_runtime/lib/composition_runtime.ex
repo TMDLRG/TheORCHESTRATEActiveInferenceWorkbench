@@ -36,23 +36,86 @@ defmodule CompositionRuntime do
           required(:wires) => [wire()]
         }
 
-  @spec deploy(composition()) :: {:ok, String.t()} | {:error, term()}
-  def deploy(%{composition_id: id, agents: agents, wires: wires}) do
-    # Start a dedicated supervisor + broker for this composition so a
-    # crash in one composition doesn't take down others.
-    case DynamicSupervisor.start_child(
-           CompositionRuntime.RootSupervisor,
-           {Composition, %{composition_id: id, agents: agents, wires: wires}}
-         ) do
-      {:ok, _pid} ->
-        Registry.put(id, agents, wires)
-        {:ok, id}
+  @doc """
+  Deploy a composition: start its supervisor + broker, boot every agent
+  **synchronously**, and only then advertise it in the registry.
 
-      {:error, {:already_started, _}} ->
-        {:ok, id}
+  Returns `{:ok, composition_id}` or `{:error, %Jido.Error.*{}}`:
 
-      {:error, reason} ->
-        {:error, reason}
+    * malformed input, duplicate agent ids in the composition, or ids already
+      owned by a running agent (agent ids share one global Jido namespace) ->
+      `ValidationError` (`details.reason` / `details.conflicts` / `details.duplicates`);
+    * the composition id is already deployed with a *different* agent set or
+      wires -> `ValidationError` with `details.reason == :already_deployed`
+      (call `terminate/1` first); redeploying the identical composition is an
+      idempotent `{:ok, id}`;
+    * an agent fails to boot (malformed bundle raises, Jido refuses the id, ...) ->
+      `ExecutionError`. Everything already started is stopped and the
+      composition is not registered, so a bad deploy never leaves residue and
+      never affects other compositions (issues #31, #171, #32).
+
+  `:wires` is optional (defaults to `[]`).
+  """
+  @spec deploy(composition() | map()) :: {:ok, String.t()} | {:error, Jido.Error.t()}
+  def deploy(%{composition_id: id, agents: agents} = composition)
+      when is_binary(id) and id != "" and is_list(agents) do
+    wires = Map.get(composition, :wires, [])
+
+    with :ok <- validate(agents, wires),
+         :new <- check_existing(id, agents, wires),
+         :ok <- check_conflicts(agents),
+         {:ok, _sup} <- start_supervisor(id, agents, wires),
+         :ok <- boot_agents(id, agents) do
+      :ok = Registry.put(id, agents, wires)
+      {:ok, id}
+    else
+      {:ok, ^id} = same -> same
+      {:error, _} = err -> err
+    end
+  end
+
+  def deploy(other) do
+    {:error,
+     Jido.Error.validation_error(
+       "composition must be a map with a binary :composition_id and a list :agents",
+       field: :composition,
+       details: %{reason: :malformed_composition, got: inspect(other, limit: 5)}
+     )}
+  end
+
+  @doc """
+  Tear a composition down: stop every agent it started, stop its supervisor and
+  broker, and remove its registry entry. `{:error, not_found}` if it is not
+  deployed.
+  """
+  @spec terminate(String.t()) :: :ok | {:error, Jido.Error.t()}
+  def terminate(id) when is_binary(id) do
+    sup = Composition.whereis(id)
+    registered = Registry.fetch(id)
+
+    if is_nil(sup) and registered == :error do
+      {:error,
+       Jido.Error.routing_error("composition #{inspect(id)} is not deployed",
+         details: %{reason: :not_found, composition_id: id}
+       )}
+    else
+      agent_ids =
+        case registered do
+          {:ok, %{agents: agents}} -> Enum.map(agents, & &1.agent_id)
+          :error -> []
+        end
+
+      owned = if sup, do: SignalBroker.agents(id), else: %{}
+
+      owned_ids = if is_map(owned), do: Map.keys(owned), else: []
+
+      # Stop the broker first so it cannot route to agents being torn down.
+      if sup, do: DynamicSupervisor.terminate_child(CompositionRuntime.RootSupervisor, sup)
+
+      (agent_ids ++ owned_ids) |> Enum.uniq() |> stop_agents()
+
+      Registry.delete(id)
+      :ok
     end
   end
 
@@ -75,4 +138,156 @@ defmodule CompositionRuntime do
   @spec fetch(String.t()) ::
           {:ok, %{composition_id: String.t(), agents: [agent_spec()], wires: [wire()]}} | :error
   def fetch(id), do: Registry.fetch(id)
+
+  # -- Deploy helpers -------------------------------------------------------
+
+  defp validate(agents, wires) do
+    cond do
+      not Enum.all?(agents, &(is_map(&1) and is_binary(Map.get(&1, :agent_id)))) ->
+        invalid(:malformed_agent, "every agent needs a binary :agent_id")
+
+      not is_list(wires) or not Enum.all?(wires, &is_map/1) ->
+        invalid(:malformed_wires, ":wires must be a list of maps")
+
+      (dups = duplicates(Enum.map(agents, & &1.agent_id))) != [] ->
+        invalid(:duplicate_agent_ids, "duplicate agent ids in composition", %{duplicates: dups})
+
+      true ->
+        :ok
+    end
+  end
+
+  defp duplicates(ids) do
+    ids |> Enum.frequencies() |> Enum.filter(fn {_, n} -> n > 1 end) |> Enum.map(&elem(&1, 0))
+  end
+
+  # Agent ids share one global Jido namespace; refuse rather than silently
+  # target another composition's agent (issue #171).
+  defp check_conflicts(agents) do
+    conflicts =
+      agents |> Enum.map(& &1.agent_id) |> Enum.filter(&is_pid(AgentPlane.Runtime.whereis(&1)))
+
+    if conflicts == [] do
+      :ok
+    else
+      invalid(:agent_id_in_use, "agent ids already running", %{conflicts: conflicts})
+    end
+  end
+
+  # Redeploying the *same* composition is an idempotent no-op; a different spec
+  # under a live id is an explicit error (it used to return {:ok, id} while
+  # silently keeping the old graph -- issue #32).
+  defp check_existing(id, agents, wires) do
+    case Registry.fetch(id) do
+      :error ->
+        :new
+
+      {:ok, existing} ->
+        if Enum.sort(Enum.map(existing.agents, & &1.agent_id)) ==
+             Enum.sort(Enum.map(agents, & &1.agent_id)) and existing.wires == wires do
+          {:ok, id}
+        else
+          already_deployed(id)
+        end
+    end
+  end
+
+  defp already_deployed(id) do
+    invalid(:already_deployed, "composition #{inspect(id)} is already deployed", %{
+      composition_id: id
+    })
+  end
+
+  defp invalid(reason, message, extra \\ %{}) do
+    {:error,
+     Jido.Error.validation_error(message,
+       field: :composition,
+       details: Map.put(extra, :reason, reason)
+     )}
+  end
+
+  defp start_supervisor(id, agents, wires) do
+    spec = {Composition, %{composition_id: id, agents: agents, wires: wires}}
+
+    case DynamicSupervisor.start_child(CompositionRuntime.RootSupervisor, spec) do
+      {:ok, pid} ->
+        {:ok, pid}
+
+      {:error, {:already_started, _}} ->
+        already_deployed(id)
+
+      {:error, reason} ->
+        {:error,
+         Jido.Error.execution_error("composition supervisor failed to start",
+           details: %{reason: :supervisor_start_failed, cause: inspect(reason)}
+         )}
+    end
+  end
+
+  # Boot agents one by one in the caller; on the first failure stop what was
+  # started, drop the supervisor and report a structured error.
+  defp boot_agents(id, agents) do
+    result =
+      Enum.reduce_while(agents, {:ok, []}, fn agent, {:ok, started} ->
+        case start_agent(agent) do
+          {:ok, agent_id, pid} ->
+            case SignalBroker.register_agent(id, agent_id, pid) do
+              :ok -> {:cont, {:ok, [agent_id | started]}}
+              {:error, _} = err -> {:halt, {err, [agent_id | started]}}
+            end
+
+          {:error, reason} ->
+            {:halt, {{:error, boot_error(agent, reason)}, started}}
+        end
+      end)
+
+    case result do
+      {:ok, _started} ->
+        :ok
+
+      {{:error, _} = err, started} ->
+        stop_agents(started)
+
+        if sup = Composition.whereis(id),
+          do: DynamicSupervisor.terminate_child(CompositionRuntime.RootSupervisor, sup)
+
+        err
+    end
+  end
+
+  # Stop agents and wait until their ids are free again: the Jido registry drops
+  # a dead process's name asynchronously, and an immediate re-deploy of the same
+  # ids must not trip the conflict check on a stale entry.
+  defp stop_agents(agent_ids) do
+    Enum.each(agent_ids, &AgentPlane.Runtime.stop_agent/1)
+    Enum.each(agent_ids, &await_released/1)
+  end
+
+  defp await_released(agent_id, tries \\ 200) do
+    if tries > 0 and is_pid(AgentPlane.Runtime.whereis(agent_id)) do
+      receive do
+      after
+        5 -> await_released(agent_id, tries - 1)
+      end
+    else
+      :ok
+    end
+  end
+
+  defp start_agent(agent) do
+    AgentPlane.Runtime.start_agent(agent)
+  rescue
+    e -> {:error, e}
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  defp boot_error(agent, reason) do
+    Jido.Error.execution_error("agent #{inspect(agent[:agent_id])} failed to boot",
+      details: %{reason: :agent_boot_failed, agent_id: agent[:agent_id], cause: describe(reason)}
+    )
+  end
+
+  defp describe(%{__exception__: true} = e), do: Exception.message(e)
+  defp describe(other), do: inspect(other, limit: 20)
 end

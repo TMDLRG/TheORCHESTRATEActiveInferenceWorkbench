@@ -62,7 +62,6 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
     dy = Map.get(params, :dy)
     err_sensor = x - y
     err_dynamics = v - fp
-    err_velocity = if is_nil(dy), do: 0.0, else: v - dy
 
     # Sub-step so the explicit Euler update is stable (see moduledoc).
     n = max(1, ceil(dt * kappa * max(pi_s, pi_f)))
@@ -74,11 +73,16 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
         {xi + h * (vi - kappa * pi_s * (xi - y)), vi - h * kappa * pi_f * (vi - fp + ev)}
       end)
 
-    # Gaussian free energy approximation for diagnostics.
+    # Gaussian free energy approximation, evaluated at the RETURNED means so it
+    # matches `x` / `v` (issue #28 §9).
+    new_err_sensor = x_new - y
+    new_err_dynamics = v_new - fp
+    new_err_velocity = if is_nil(dy), do: 0.0, else: v_new - dy
+
     f =
       0.5 *
-        (pi_s * err_sensor * err_sensor + pi_f * err_dynamics * err_dynamics +
-           pi_f * err_velocity * err_velocity)
+        (pi_s * new_err_sensor * new_err_sensor + pi_f * new_err_dynamics * new_err_dynamics +
+           pi_f * new_err_velocity * new_err_velocity)
 
     {:ok,
      %{
@@ -107,7 +111,7 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
     kappa = Keyword.get(opts, :kappa, 0.5)
     dt = Keyword.get(opts, :dt, 0.05)
 
-    Enum.reduce(0..(steps - 1), %{x: 0.0, v: 0.0, y_prev: nil, acc: []}, fn k, acc ->
+    Enum.reduce(0..(steps - 1)//1, %{x: 0.0, v: 0.0, y_prev: nil, acc: []}, fn k, acc ->
       t = k * dt
       y = sampler_fn.(t)
       # Order-1 data from a finite difference of the observed signal.

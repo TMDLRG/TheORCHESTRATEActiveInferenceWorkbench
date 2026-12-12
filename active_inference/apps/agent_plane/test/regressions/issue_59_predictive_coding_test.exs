@@ -18,4 +18,29 @@ defmodule AgentPlane.Regressions.Issue59Test do
     {_mu1, mu2} = List.last(mus)
     assert mu2 > -0.5
   end
+
+  test "the oscillation recipe's stability bound is the Hessian's top eigenvalue" do
+    # F = pi1/2 (y - mu1)^2 + pi2/2 (mu1 - mu2)^2 has Hessian [[pi1+pi2, -pi2], [-pi2, pi2]].
+    lam = (1.0 + 2.0 + :math.sqrt(1.0 + 4.0)) / 2.0
+    assert_in_delta lam, 2.618033988749895, 1.0e-12
+
+    final = fn eta ->
+      %{mus: mus} = PC.sweep(1.0, 0.0, 0.0, 1.0, 1.0, eta, 200)
+      mus |> List.last() |> then(fn {m1, m2} -> abs(m1) + abs(m2) end)
+    end
+
+    assert final.(0.75) < 10.0
+    assert final.(0.8) > 100.0
+
+    recipe =
+      File.read!(
+        Path.join([
+          __DIR__,
+          "../../../workbench_web/priv/cookbook/predictive-coding-oscillation.json"
+        ])
+      )
+
+    refute recipe =~ "L \\approx \\pi_1 + \\pi_2"
+    assert recipe =~ "lambda_max"
+  end
 end
