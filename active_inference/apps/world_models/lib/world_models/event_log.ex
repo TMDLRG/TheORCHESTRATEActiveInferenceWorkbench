@@ -90,10 +90,10 @@ defmodule WorldModels.EventLog do
   plus a `:state` map reconstructed by folding the event stream.
 
   The folded state carries the latest seen `{f, g, policy_posterior,
-  best_policy_index, chosen_action, obs_history_len, t, action}` plus the last
-  observation channels and the `terminal?` flag -- enough for Glass Engine's
-  timeline scrub to hydrate the state tree at any past ts. (No event payload
-  carries a marginal belief vector, so none is folded -- issue #186.)
+  best_policy_index, chosen_action, obs_history_len, t, action,
+  marginal_state_belief}` (the latter from `agent.perceived`, issue #186) plus
+  the last observation channels and the `terminal?` flag -- enough for Glass
+  Engine's timeline scrub to hydrate the state tree at any past ts.
 
   Rows after `ts` are discarded on the record key before any event is decoded,
   so scrubbing to an early timestamp is proportional to the prefix, not the
@@ -126,7 +126,7 @@ defmodule WorldModels.EventLog do
         Map.merge(acc, safe_take(e.data, [:action, :t, :best_policy_index]))
 
       "agent.perceived" ->
-        Map.merge(acc, safe_take(e.data, [:t, :obs_history_len]))
+        Map.merge(acc, safe_take(e.data, [:t, :obs_history_len, :marginal_state_belief]))
 
       "world.observation" ->
         Map.put(acc, :last_obs_channels, Map.get(e.data, :channels))

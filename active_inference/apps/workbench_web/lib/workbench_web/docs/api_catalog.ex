@@ -63,40 +63,20 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @doc "Catalog for every umbrella app, grouped by app atom."
   @spec all() :: [{atom(), [module_entry()]}]
   def all do
-    Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
-  end
+    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms; the result only
+    # changes when the loaded module set does, so cache it keyed on that (#123).
+    key = :erlang.phash2(Enum.map(@umbrella_apps, &Application.spec(&1, :modules)))
 
-  @doc """
-  What the apps page shows: per app, each module with its number of public
-  functions and whether it is documented. Reading the docs of every module takes
-  about 100 ms, so the result is kept until a module is recompiled (issue #123).
-  """
-  @spec summary() :: [
-          {atom(), [%{module: module(), functions: non_neg_integer(), doc?: boolean()}]}
-        ]
-  def summary do
-    build = :erlang.phash2(for app <- @umbrella_apps, m <- modules(app), do: m.module_info(:md5))
-
-    case :persistent_term.get({__MODULE__, :summary}, nil) do
-      {^build, summary} ->
-        summary
+    case :persistent_term.get({__MODULE__, :all}, nil) do
+      {^key, catalog} ->
+        catalog
 
       _ ->
-        summary =
-          for {app, modules} <- all() do
-            {app,
-             for(
-               m <- modules,
-               do: %{module: m.module, functions: length(m.functions), doc?: m.doc != nil}
-             )}
-          end
-
-        :persistent_term.put({__MODULE__, :summary}, {build, summary})
-        summary
+        catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
+        :persistent_term.put({__MODULE__, :all}, {key, catalog})
+        catalog
     end
   end
-
-  defp modules(app), do: Application.spec(app, :modules) || []
 
   @doc """
   Fetch a single module_entry by module name. Accepts atoms or strings

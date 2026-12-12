@@ -213,7 +213,7 @@ defmodule WorkbenchWeb.Episode do
       agent_dims = srv.agent.state.bundle[:dims] || %{}
 
       if agent_dims[:n_obs] == world_dims.n_obs and
-           agent_dims[:n_states] == world_dims.n_states do
+           world_dims.n_states in [:any, agent_dims[:n_states]] do
         check_structure(srv.agent.state.bundle, world_id)
       else
         {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
@@ -704,7 +704,13 @@ defmodule WorkbenchWeb.Episode do
           "agent.perceived",
           agent1,
           state,
-          %{t: agent1.state.t, obs_history_len: length(agent1.state.obs_history)},
+          %{
+            t: agent1.state.t,
+            obs_history_len: length(agent1.state.obs_history),
+            # Issue #186: the posterior after perceiving, so Glass's timeline
+            # scrub can reconstruct the belief vector it advertises.
+            marginal_state_belief: agent1.state.marginal_state_belief
+          },
           equation_id: "eq_4_13_state_belief_update"
         )
 

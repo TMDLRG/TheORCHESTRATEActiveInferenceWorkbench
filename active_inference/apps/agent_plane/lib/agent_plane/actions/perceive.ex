@@ -18,6 +18,9 @@ defmodule AgentPlane.Actions.Perceive do
   alias AgentPlane.ObsAdapter
   alias AgentPlane.Telemetry.Context
 
+  # Number of recent observations kept in `obs_history` (the latest is the one used).
+  @history_window 64
+
   @impl true
   def run(%{observation: obs_packet, n_iters: n_iters}, context) do
     state = context.state
@@ -32,8 +35,13 @@ defmodule AgentPlane.Actions.Perceive do
     # whose width does not match the bundle's A.
     :ok = AgentPlane.BundleValidator.validate_obs_vector!(state.bundle, obs_vec)
 
-    new_history = state.obs_history ++ [obs_vec]
-    new_t = length(new_history) - 1
+    # Issue #28 section 9: keep a sliding window of the last @history_window
+    # observations (only the latest feeds inference), so memory and the per-tick copy
+    # no longer grow with episode length. `t` is exact: derived from the history length
+    # while the window has not filled, from the t counter afterwards.
+    full? = length(state.obs_history) >= @history_window
+    new_history = Enum.take(state.obs_history ++ [obs_vec], -@history_window)
+    new_t = if full?, do: state.t + 1, else: length(new_history) - 1
 
     # Plan §8.4 — stash the provenance tuple so DiscreteTime spans can be
     # turned into equation.evaluated events with full provenance.
@@ -61,6 +69,7 @@ defmodule AgentPlane.Actions.Perceive do
           prior,
           n_iters,
           ln_a: ln_a,
+          precision_vector: Map.get(state.bundle, :precision_vector),
           tol: DiscreteTime.inference_tol()
         )
       end)

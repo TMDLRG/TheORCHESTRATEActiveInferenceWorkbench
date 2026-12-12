@@ -50,35 +50,39 @@ defmodule WorkbenchWeb.LibreChatAgents do
   def lab_short(_), do: ""
 
   @doc """
-  Return the full slug → agent_id map. Read again only when the file changed; a
-  half-written or otherwise invalid file keeps the last good map (issue #123).
+  Return the full slug → agent_id map. Decoded once and cached in
+  `:persistent_term`, re-read only when the file's `{mtime, size}` changes; a
+  missing, half-written or non-map file yields `%{}` instead of raising
+  (issue #123).
   """
   def all do
     path = path()
-    {stamp, agents} = :persistent_term.get({__MODULE__, path}, {nil, %{}})
 
     case File.stat(path, time: :posix) do
-      {:ok, %{mtime: mtime, size: size}} when {mtime, size} == stamp ->
-        agents
+      {:ok, %File.Stat{mtime: mtime, size: size}} ->
+        stamp = {mtime, size}
 
-      {:ok, %{mtime: mtime, size: size}} ->
-        with {:ok, body} <- File.read(path),
-             {:ok, %{} = fresh} <- Jason.decode(body) do
-          # File times have whole seconds: a file written just now may be written
-          # again without looking different, so it is not trusted yet.
-          settled? = System.os_time(:second) - mtime > 2
-          stamp = if settled?, do: {mtime, size}
+        case :persistent_term.get({__MODULE__, :cache}, nil) do
+          {^stamp, map} ->
+            map
 
-          if {stamp, fresh} != :persistent_term.get({__MODULE__, path}, nil),
-            do: :persistent_term.put({__MODULE__, path}, {stamp, fresh})
-
-          fresh
-        else
-          _ -> agents
+          _ ->
+            map = read_map(path)
+            :persistent_term.put({__MODULE__, :cache}, {stamp, map})
+            map
         end
 
       _ ->
         %{}
+    end
+  end
+
+  defp read_map(path) do
+    with {:ok, body} <- File.read(path),
+         {:ok, %{} = map} <- Jason.decode(body) do
+      map
+    else
+      _ -> %{}
     end
   end
 
@@ -98,7 +102,6 @@ defmodule WorkbenchWeb.LibreChatAgents do
   def agent_for_lab(_), do: nil
 
   defp path do
-    Application.get_env(:workbench_web, :librechat_agents_path) ||
-      Path.join([Application.app_dir(:workbench_web, "priv"), "librechat", "agents.json"])
+    Path.join([Application.app_dir(:workbench_web, "priv"), "librechat", "agents.json"])
   end
 end

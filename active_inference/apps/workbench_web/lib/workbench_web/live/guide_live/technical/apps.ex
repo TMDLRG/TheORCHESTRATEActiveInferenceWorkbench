@@ -2,7 +2,8 @@ defmodule WorkbenchWeb.GuideLive.Technical.Apps do
   @moduledoc """
   `/guide/technical/apps` — per-umbrella-app public module tables.
 
-  Data-driven from `WorkbenchWeb.Docs.ApiCatalog.summary/0`.
+  Data-driven from `WorkbenchWeb.Docs.ApiCatalog.all/0`; each module's
+  `@doc` + `@spec` are fetched at render time via `Code.fetch_docs/1`.
   """
   use WorkbenchWeb, :live_view
 
@@ -10,7 +11,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Apps do
 
   @impl true
   def mount(_params, _session, socket) do
-    catalog = ApiCatalog.summary()
+    catalog = ApiCatalog.all()
     {:ok, assign(socket, page_title: "Apps", catalog: catalog)}
   end
 
@@ -19,7 +20,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Apps do
     ~H"""
     <h1>Umbrella apps</h1>
     <p style="color:#9cb0d6;max-width:780px;">
-      Every public module in every umbrella app, introspected from the loaded BEAM
+      Every public module in every umbrella app, introspected live from the loaded BEAM
       files. Click a module to see its functions, docs, and specs.
     </p>
 
@@ -37,8 +38,8 @@ defmodule WorkbenchWeb.GuideLive.Technical.Apps do
                     <code class="inline"><%= Atom.to_string(mod.module) |> String.replace_prefix("Elixir.", "") %></code>
                   </.link>
                 </td>
-                <td><%= mod.functions %></td>
-                <td><%= if mod.doc?, do: "✓", else: "—" %></td>
+                <td><%= length(mod.functions) %></td>
+                <td><%= doc_badge(mod.doc) %></td>
               </tr>
             <% end %>
           </tbody>
@@ -51,4 +52,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Apps do
     </p>
     """
   end
+
+  defp doc_badge(nil), do: "—"
+  defp doc_badge(_), do: "✓"
 end

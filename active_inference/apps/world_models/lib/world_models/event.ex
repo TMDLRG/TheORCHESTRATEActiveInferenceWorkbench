@@ -79,9 +79,18 @@ defmodule WorldModels.Event do
   # a full-table scan. Ids passed explicitly (legacy/imported) carry no
   # timestamp and fall back to a scan.
   defp generate_id(ts_usec) do
+    # Issue #84: a fixed-width monotonic sequence sits between the timestamp and
+    # the random suffix, so events sharing a microsecond sort (the log key is
+    # `{ts_usec, id}`) in creation order instead of by random id.
+    seq =
+      [:monotonic, :positive]
+      |> :erlang.unique_integer()
+      |> Integer.to_string(36)
+      |> String.pad_leading(10, "0")
+
     "evt-" <>
       Integer.to_string(abs(ts_usec), 36) <>
-      "-" <> (:crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false))
+      "-" <> seq <> "-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
   end
 
   @doc """

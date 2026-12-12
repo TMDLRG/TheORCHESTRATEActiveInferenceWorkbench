@@ -81,29 +81,34 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   defp update_counts(counts, _a, _alpha0, obs, q_s, eta), do: apply_outer(counts, obs, q_s, eta)
 
   defp apply_outer(counts, obs, q_s, eta) do
+    obs_t = List.to_tuple(obs)
+    q_t = List.to_tuple(q_s)
+
     counts
     |> Enum.with_index()
     |> Enum.map(fn {row, o_idx} ->
-      o = Enum.at(obs, o_idx, 0.0)
+      o = if o_idx < tuple_size(obs_t), do: elem(obs_t, o_idx), else: 0.0
 
-      row
-      |> Enum.with_index()
-      |> Enum.map(fn {c, s_idx} ->
-        c + eta * o * Enum.at(q_s, s_idx, 0.0)
-      end)
+      if o == 0.0 do
+        row
+      else
+        row
+        |> Enum.with_index()
+        |> Enum.map(fn {c, s_idx} ->
+          c + eta * o * if(s_idx < tuple_size(q_t), do: elem(q_t, s_idx), else: 0.0)
+        end)
+      end
     end)
   end
 
   defp renormalise_columns(alpha) do
-    n_obs = length(alpha)
-    n_states = length(hd(alpha))
+    # Column sums once (issue #28 section 9: they were recomputed inside the innermost
+    # loop, O(n_obs^2 * n_states)); now O(n_obs * n_states).
+    sums = alpha |> Enum.zip_with(&Enum.sum/1)
 
-    for o <- 0..(n_obs - 1) do
-      for s <- 0..(n_states - 1) do
-        col_sum = Enum.reduce(alpha, 0.0, fn row, acc -> acc + Enum.at(row, s, 0.0) end)
-        Enum.at(Enum.at(alpha, o), s, 0.0) / max(col_sum, 1.0e-16)
-      end
-    end
+    Enum.map(alpha, fn row ->
+      Enum.zip_with(row, sums, fn x, col_sum -> x / max(col_sum, 1.0e-16) end)
+    end)
   end
 
   defp uniform(n), do: List.duplicate(1.0 / max(n, 1), n)

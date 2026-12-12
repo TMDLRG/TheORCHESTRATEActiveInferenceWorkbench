@@ -144,10 +144,50 @@ defmodule AgentPlane.Instances do
     ensure_table!()
 
     case :mnesia.dirty_read(@table, agent_id) do
-      [record] -> {:ok, instance_from(record)}
+      [record] -> {:ok, record |> instance_from() |> reconcile_pid()}
       _ -> :error
     end
   end
+
+  # Issue #29 item 10: the supervisor restarts a killed AgentServer under a new
+  # pid, leaving a `:live` row (and the live directory) on the dead one. Reads
+  # re-point such a row at the running agent. A row whose agent is simply gone is
+  # left to `reconcile_orphans/0` (boot) so reads never change lifecycle state.
+  defp reconcile_pid(%Instance{state: :live, pid: pid} = i) do
+    if is_pid(pid) and node(pid) == node() and Process.alive?(pid) do
+      i
+    else
+      case AgentPlane.Runtime.whereis(i.agent_id) do
+        new when is_pid(new) -> repoint(i, new)
+        nil -> i
+      end
+    end
+  end
+
+  defp reconcile_pid(%Instance{} = i), do: i
+
+  defp repoint(%Instance{} = i, new_pid) do
+    updated = %Instance{i | pid: new_pid, updated_at_usec: now_usec()}
+
+    case persist(updated) do
+      {:ok, saved} ->
+        refresh_live_directory(saved)
+        saved
+
+      _ ->
+        i
+    end
+  end
+
+  defp refresh_live_directory(%Instance{spec_id: spec_id, agent_id: agent_id, pid: pid})
+       when is_binary(spec_id) and spec_id != "" do
+    WorldModels.AgentRegistry.attach_live(agent_id, spec_id, pid)
+    :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp refresh_live_directory(_), do: :ok
 
   @doc """
   List instances.  Filter options:
@@ -165,7 +205,7 @@ defmodule AgentPlane.Instances do
     all_records =
       :mnesia.dirty_all_keys(@table)
       |> Enum.flat_map(fn key -> :mnesia.dirty_read(@table, key) end)
-      |> Enum.map(&instance_from/1)
+      |> Enum.map(&(&1 |> instance_from() |> reconcile_pid()))
 
     all_records
     |> filter_state(opts)

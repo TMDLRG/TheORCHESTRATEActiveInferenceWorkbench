@@ -202,7 +202,19 @@ defmodule WorkbenchWeb.Book.Sessions do
         %{route: "/guide", label: "User guide"},
         %{route: "/guide/examples", label: "Five examples"}
       ],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Which two halves does the book split into?",
+          choices: [
+            "Theory then practice",
+            "Perception then action",
+            "Maths then history",
+            "Brain then machine"
+          ],
+          a: 0,
+          why: "Part I derives the theory; Part II shows how to build and run agents."
+        }
+      ],
       qwen_seed: "Preview Part I vs Part II. Keep under 100 words."
     },
 
@@ -334,7 +346,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "jumping-frog", beat: 4}],
       workbench: [%{route: "/equations", label: "Equations registry"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Why is acting to match your preferences 'inference'?",
+          choices: [
+            "Actions are random samples",
+            "Preferences are priors over expected observations, so making them true raises evidence",
+            "Preferences are rewards to maximise",
+            "Action ignores beliefs"
+          ],
+          a: 1,
+          why:
+            "Preferences act as priors over observations; changing the world to fit them is the same free-energy minimisation as updating beliefs."
+        }
+      ],
       qwen_seed: "Explain action-as-inference. Link to Ch. 3's expected free energy."
     },
 
@@ -437,7 +462,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "pomdp-machine", beat: 5}],
       workbench: [%{route: "/equations", label: "Equations registry"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What does a larger precision γ do to the policy posterior softmax(−γG)?",
+          choices: [
+            "Flattens it across all policies",
+            "Reverses the ranking",
+            "Sharpens it on the lowest-G policy",
+            "Removes the dependence on G"
+          ],
+          a: 2,
+          why:
+            "High γ makes the agent more decisive about the argmin of expected free energy; low γ spreads probability over plans."
+        }
+      ],
       qwen_seed: "Teach the softmax policy. Mention inverse temperature γ."
     },
     %{
@@ -462,7 +500,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "pomdp-machine", beat: 1}, %{slug: "bayes-chips", beat: 7}],
       workbench: [%{route: "/guide/build-your-first", label: "Tutorial: your first agent"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "In Active Inference, where do curiosity and goal-seeking come from?",
+          choices: [
+            "A separate exploration bonus is added",
+            "A reward function is learned",
+            "They are hard-coded rules",
+            "Both fall out of one objective, expected free energy"
+          ],
+          a: 3,
+          why:
+            "Expected free energy contains an information-gain (curiosity) term and a preference (goal) term; neither is bolted on."
+        }
+      ],
       qwen_seed: "Summarise the active-inference loop end-to-end."
     },
 
@@ -592,7 +643,14 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "pomdp-machine", beat: 3}],
       workbench: [%{route: "/builder/new", label: "Builder canvas"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Which four objects specify the discrete POMDP agent in this session?",
+          choices: ["A, B, C, D", "W, b, σ, ε", "Q, R, S, T", "μ, σ, α, β"],
+          a: 0,
+          why: "A (likelihood), B (transitions), C (preferences) and D (initial state prior)."
+        }
+      ],
       qwen_seed:
         "Walk the POMDP end to end. Show how the lab's A/B/C/D sliders correspond to book notation."
     },
@@ -623,7 +681,19 @@ defmodule WorkbenchWeb.Book.Sessions do
         %{route: "/world", label: "World (run it)"},
         %{route: "/glass", label: "Glass (trace)"}
       ],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What does Glass show for each signal in your first agent?",
+          choices: [
+            "Only the final reward",
+            "Its source equation from the book",
+            "The raw source code",
+            "The Qwen prompt"
+          ],
+          a: 1,
+          why: "Glass traces every signal back to the equation that produced it."
+        }
+      ],
       qwen_seed:
         "Coach the learner through builder → world → glass. Suggest the L2 preset if stuck."
     },
@@ -652,7 +722,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "laplace-tower", beat: 1}],
       workbench: [%{route: "/equations", label: "Equations registry"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What does message passing on a factor graph compute?",
+          choices: [
+            "A random walk over states",
+            "The gradient of a loss only",
+            "Each node's belief after combining evidence from its neighbours",
+            "The policy prior only"
+          ],
+          a: 2,
+          why: "Messages are iterated until every node's belief reflects all available evidence."
+        }
+      ],
       qwen_seed: "Teach factor graphs. Contrast exact vs variational message passing."
     },
     %{
@@ -714,7 +796,16 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "atlas", beat: 5}],
       workbench: [%{route: "/equations", label: "Equations registry"}],
-      quiz: [],
+      quiz: [
+        %{
+          q:
+            "In the suggested mapping, which neuromodulator is associated with policy precision?",
+          choices: ["Acetylcholine", "Noradrenaline", "Serotonin", "Dopamine"],
+          a: 3,
+          why:
+            "The session maps ACh to sensory precision, NA to state precision, DA to policy precision and 5-HT to preference weight; the mapping is partial."
+        }
+      ],
       qwen_seed:
         "Teach the precision-to-neuromodulator mapping; flag which claims are speculative."
     },
@@ -741,7 +832,15 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "atlas", beat: 2}],
       workbench: [%{route: "/glass", label: "Glass — signal provenance"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Which structure is associated with policy selection via expected free energy?",
+          choices: ["Basal ganglia", "Visual cortex only", "Cerebellar cortex", "Olfactory bulb"],
+          a: 0,
+          why:
+            "Cortical hierarchies carry predictive coding; the basal ganglia are mapped to policy selection."
+        }
+      ],
       qwen_seed:
         "Map AIF's mathematical roles onto neuroanatomy. Remain honest about speculation."
     },
@@ -769,7 +868,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [],
       workbench: [%{route: "/builder/new", label: "Builder canvas"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Which four choices does step 1 of the recipe fix?",
+          choices: [
+            "Learning rate, batch size, optimiser, loss",
+            "State, observation and action spaces, and preferences",
+            "Weights, biases, layers, activations",
+            "Seed, horizon, colour, speed"
+          ],
+          a: 1,
+          why: "Everything else in the model follows from these four choices."
+        }
+      ],
       qwen_seed: "Teach the recipe start: state/obs/action/preference selection."
     },
     %{
@@ -828,7 +939,14 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "pomdp-machine", beat: 7}],
       workbench: [%{route: "/world", label: "Run it"}, %{route: "/glass", label: "Trace it"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Where do you inspect each belief update of a running spec?",
+          choices: ["In /equations only", "In the router", "In /glass", "Nowhere; it is hidden"],
+          a: 2,
+          why: "Run in /world, then open /glass to follow each signal to its source equation."
+        }
+      ],
       qwen_seed: "Teach the run/inspect loop. Highlight Glass as the debugger."
     },
 
@@ -854,7 +972,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "pomdp-machine", beat: 1}],
       workbench: [%{route: "/equations", label: "Equations registry"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What happens on each tick of a discrete-time agent?",
+          choices: [
+            "Only perception",
+            "Only a random action",
+            "Nothing until the end",
+            "A full perceive–plan–act loop"
+          ],
+          a: 3,
+          why: "Each time slice τ runs one complete perceive-plan-act cycle."
+        }
+      ],
       qwen_seed: "Refresh discrete time-slicing."
     },
     %{
@@ -917,7 +1047,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [],
       workbench: [%{route: "/guide/examples", label: "L4 Dirichlet learner"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What do Dirichlet priors on A and B let the agent do?",
+          choices: [
+            "Update counts from observations so estimates sharpen",
+            "Fix A and B forever",
+            "Skip inference",
+            "Replace the policy prior"
+          ],
+          a: 0,
+          why:
+            "Observations increment the Dirichlet counts; posterior expectations give sharper point estimates."
+        }
+      ],
       qwen_seed: "Teach Dirichlet posteriors and expected-sufficient-statistics learning."
     },
     %{
@@ -943,7 +1086,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "pomdp-machine", beat: 8}],
       workbench: [%{route: "/labs/run", label: "Labs — run any spec"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What do higher levels of a hierarchical discrete model provide to lower levels?",
+          choices: [
+            "Raw pixels",
+            "Context such as goals and contingencies",
+            "Their weights",
+            "Random noise"
+          ],
+          a: 1,
+          why: "Higher levels run at slower timescales and set the context for the levels below."
+        }
+      ],
       qwen_seed: "Teach hierarchical AIF."
     },
     %{
@@ -971,7 +1126,20 @@ defmodule WorkbenchWeb.Book.Sessions do
         %{route: "/world", label: "Run the T-maze"},
         %{route: "/glass", label: "Trace it"}
       ],
-      quiz: [],
+      quiz: [
+        %{
+          q: "In the T-maze, what is the role of the cue?",
+          choices: [
+            "It is the reward",
+            "It blocks the safe arm",
+            "It reveals which arm holds the reward",
+            "It resets the agent"
+          ],
+          a: 2,
+          why:
+            "Visiting the cue resolves uncertainty about the hidden reward location, an epistemic action."
+        }
+      ],
       qwen_seed: "Walk the T-maze end to end."
     },
 
@@ -998,7 +1166,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "laplace-tower", beat: 2}],
       workbench: [%{route: "/equations", label: "Eq. 8.1 record"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What does the derivative operator D do to a generalised-coordinates stack?",
+          choices: [
+            "Squares each entry",
+            "Sums the entries",
+            "Sorts the entries",
+            "Shifts it up: value→velocity→acceleration"
+          ],
+          a: 3,
+          why: "D maps each order of motion to the next one up the stack."
+        }
+      ],
       qwen_seed: "Teach generalised coordinates. The Laplace Tower lab is the visual."
     },
     %{
@@ -1055,7 +1235,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "laplace-tower", beat: 7}],
       workbench: [%{route: "/equations", label: "Equations registry"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "In continuous time, what does action change directly?",
+          choices: [
+            "Sensory input, not beliefs",
+            "The generative model",
+            "The prior over policies",
+            "The glossary"
+          ],
+          a: 0,
+          why:
+            "Action descends the free-energy gradient u̇ = −∂F/∂u through its effect on sensors."
+        }
+      ],
       qwen_seed: "Teach action gradient. Emphasise that beliefs don't move under action."
     },
     %{
@@ -1079,7 +1272,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "free-energy-forge", beat: 1}, %{slug: "laplace-tower", beat: 1}],
       workbench: [],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What should happen to F as you step the Forge or Tower toward the data?",
+          choices: [
+            "It increases without bound",
+            "It decreases",
+            "It stays exactly equal",
+            "It becomes negative infinity"
+          ],
+          a: 1,
+          why: "Belief updates descend free energy, so F falls until the beliefs settle."
+        }
+      ],
       qwen_seed:
         "Offer ideas: raise Πy and see F rise for the same ε̃y; take a descent step; repeat."
     },
@@ -1107,7 +1312,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [],
       workbench: [%{route: "/equations", label: "Appendix B equations"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What does negative free energy bound?",
+          choices: [
+            "The number of states",
+            "The learning rate",
+            "The log-evidence of the data",
+            "The policy count"
+          ],
+          a: 2,
+          why:
+            "−F is a lower bound on log-evidence, so minimising F over parameters fits the model."
+        }
+      ],
       qwen_seed: "Teach model fitting via free-energy maximisation."
     },
     %{
@@ -1132,7 +1350,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "anatomy-studio", beat: 5}],
       workbench: [%{route: "/equations", label: "Appendix B"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Which model does a lower free energy favour?",
+          choices: [
+            "The one with more parameters",
+            "The one fit first",
+            "Neither; F is not comparable",
+            "The one with higher evidence, penalised for complexity"
+          ],
+          a: 3,
+          why:
+            "Differences in F approximate log-Bayes factors, and complexity is penalised automatically."
+        }
+      ],
       qwen_seed: "Explain Bayesian model comparison via free energy."
     },
     %{
@@ -1156,7 +1387,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "anatomy-studio", beat: 1}],
       workbench: [%{route: "/glass", label: "Inspect a trace"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What does the case study walk through?",
+          choices: [
+            "Fitting, inspecting and interpreting a model of behavioural data",
+            "Building a database",
+            "Training a neural net",
+            "Writing a compiler"
+          ],
+          a: 0,
+          why: "It follows a published analysis of reaction-time data under uncertainty."
+        }
+      ],
       qwen_seed: "Walk the case study. Be specific about precisions vs preferences."
     },
 
@@ -1183,7 +1426,19 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [%{slug: "atlas", beat: 1}],
       workbench: [%{route: "/guide", label: "Guide"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Perception, action and learning are what, under Active Inference?",
+          choices: [
+            "Three unrelated modules",
+            "Gradients of the same free-energy functional",
+            "Rewards of different sizes",
+            "Separate loss functions"
+          ],
+          a: 1,
+          why: "One objective, optimised over beliefs, actions and parameters, gives all three."
+        }
+      ],
       qwen_seed: "Teach the unified view. Mention the time-scale partition."
     },
     %{
@@ -1207,7 +1462,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [],
       workbench: [],
-      quiz: [],
+      quiz: [
+        %{
+          q: "Which is an open problem listed in this session?",
+          choices: [
+            "Whether Bayes' rule is true",
+            "Adding more chapters",
+            "Scaling to high-dimensional worlds",
+            "Choosing a font"
+          ],
+          a: 2,
+          why:
+            "Other open problems include learning model structure and connecting to deep learning."
+        }
+      ],
       qwen_seed: "Be candid about limitations and open questions."
     },
     %{
@@ -1231,7 +1499,20 @@ defmodule WorkbenchWeb.Book.Sessions do
       },
       labs: [],
       workbench: [%{route: "/guide/technical", label: "Technical reference"}],
-      quiz: [],
+      quiz: [
+        %{
+          q: "What is one suggested next step?",
+          choices: [
+            "Stop here",
+            "Delete the labs",
+            "Ignore the community",
+            "Play with the Builder and read the references"
+          ],
+          a: 3,
+          why:
+            "The session points to references, research channels, the Builder and the community."
+        }
+      ],
       qwen_seed: "Recommend further reading and tools; encourage experimentation."
     }
   ]
