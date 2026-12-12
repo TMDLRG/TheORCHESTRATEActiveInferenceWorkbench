@@ -46,7 +46,7 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
 
     probs = M.softmax(bundle.c)
     n = length(probs)
-    assert n == 64
+    assert n == 640
 
     for p <- probs, do: assert_in_delta(p, 1.0 / n, 1.0e-12)
     assert_in_delta Enum.sum(Enum.map(bundle.c, &:math.exp/1)), 1.0, 1.0e-9
@@ -82,7 +82,7 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
       # right rows, wrong width
       assert {:error, {:invalid_matrix, :a}} =
                SpecCompiler.compile(
-                 with_node(spec, custom("likelihood_matrix", for(_ <- 1..64, do: [1.0]))),
+                 with_node(spec, custom("likelihood_matrix", for(_ <- 1..640, do: [1.0]))),
                  maze
                )
     end
@@ -90,7 +90,7 @@ defmodule WorkbenchWeb.Regressions.Issue18Test do
     test "a correctly shaped custom A and B compile into a bundle that validates" do
       spec = spec!("example-l1-hello-pomdp")
       maze = Worlds.tiny_open_goal()
-      a = for _ <- 1..64, do: List.duplicate(1.0 / 64, 9)
+      a = for _ <- 1..640, do: List.duplicate(1.0 / 640, 9)
       b = for i <- 0..8, do: for(j <- 0..8, do: if(i == j, do: 1.0, else: 0.0))
 
       assert {:ok, bundle, _} =
