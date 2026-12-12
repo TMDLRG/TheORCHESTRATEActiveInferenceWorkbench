@@ -313,8 +313,8 @@
       <summary>✓ Check it yourself — the gap in numbers <span class="tag">equation · by hand</span></summary>
       <div class="box-body">
         At <span class="mono">b = 0.5</span>: gap = F − surprise = <span class="mono">0.944576 − 0.371064 = 0.573512</span>
-        — and <span class="mono">KL(0.5‖0.913) = 0.5·ln(0.5/0.913) + 0.5·ln(0.5/0.087) = 0.573512</span>, matching
-        exactly. At <span class="mono">b = 0.913</span>: gap = <span class="mono">0.371064 − 0.371064 = 0</span> — the
+        — and <span class="mono">KL(0.5‖0.913) = 0.5·ln(0.5/0.913) + 0.5·ln(0.5/0.087) = 0.573286</span> with the posterior rounded to
+        0.913; with the exact posterior 63/69 = 0.913043… the same hand-work gives <span class="mono">0.573512</span>, matching the gap exactly. At <span class="mono">b = 0.913</span>: gap = <span class="mono">0.371064 − 0.371064 = 0</span> — the
         belief <em>is</em> the posterior, so it sits <strong>on the floor</strong>. Every other belief sits strictly above.
       </div>
     </details>
@@ -424,7 +424,9 @@
       gapseg.style.height = px(gap) + "px";
       floorline.style.bottom = px(FLOOR) + "px";
       vb.textContent = b.toFixed(3); vf.textContent = f.toFixed(6); vgap.textContent = gap.toFixed(6);
-      var onFloor = gap < 1e-4;
+      // "On the floor" means the gap prints as 0.000000 (|gap| < 5e-7, i.e. b within about 0.0003 of the posterior 63/69).
+      // The old 1e-4 threshold reported gap = 0 for every b in roughly 0.909-0.917, where the gap is up to 1e-4.
+      var onFloor = gap < 5e-7;
       verdict.innerHTML = onFloor
         ? "<span class='verdict onfloor'>F is ON the floor — gap = 0, belief = posterior</span>"
         : "<span class='verdict above'>F sits ABOVE the floor by the gap — still can’t go below</span>";

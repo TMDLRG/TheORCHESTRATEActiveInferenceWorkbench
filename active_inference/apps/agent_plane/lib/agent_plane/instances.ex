@@ -40,33 +40,44 @@ defmodule AgentPlane.Instances do
     # Start Mnesia if it isn't already (test env may have stopped it).
     _ = :mnesia.start()
 
+    if table_exists?() do
+      # Issue #73: never read/write a table that is still loading from disc.
+      Setup.wait_for_tables!([@table])
+    else
+      create_table!()
+    end
+  end
+
+  defp table_exists?, do: @table in :mnesia.system_info(:tables)
+
+  defp create_table! do
     opts = [
       {:attributes, @instances_attributes},
-      {storage_for_node(), [node()]},
+      {storage_for_schema(), [node()]},
       {:type, :set},
       {:index, [:state, :spec_id]}
     ]
 
     case :mnesia.create_table(@table, opts) do
       {:atomic, :ok} ->
-        _ = :mnesia.wait_for_tables([@table], 5_000)
-        :ok
+        Setup.wait_for_tables!([@table])
 
       {:aborted, {:already_exists, @table}} ->
-        :ok
+        Setup.wait_for_tables!([@table])
 
       {:aborted, reason} ->
         raise "AgentPlane.Instances table create failed: #{inspect(reason)}"
     end
   end
 
-  # Unnamed nodes (`nonode@nohost` -- common in ExUnit without a :name set)
-  # cannot host disc_copies tables.  Fall back to ram_copies in that case
-  # so tests can run without a distributed-node setup.
-  defp storage_for_node do
-    case node() do
-      :nonode@nohost -> :ram_copies
-      _ -> :disc_copies
+  # Issue #73: storage follows the *schema* (the only thing Mnesia actually
+  # enforces), not the node name. A disc schema -- which `Setup.ensure_schema!/0`
+  # creates even on `nonode@nohost` -- gets durable `disc_copies` rows; a
+  # RAM-only schema cannot host disc tables (`bad_type`) so it falls back.
+  defp storage_for_schema do
+    case :mnesia.table_info(:schema, :storage_type) do
+      :disc_copies -> :disc_copies
+      _ -> :ram_copies
     end
   end
 

@@ -79,4 +79,26 @@ defmodule AgentPlane.Regressions.Issue91Test do
                %{state: state}
              )
   end
+
+  test "measured threshold: the largest allowed 3x3 config (4^7 policies, horizon 7) stays within time/memory bounds" do
+    # Measured on the dev box: ~1.5 s and ~5.0M heap words (~40 MB) for 1.18M belief
+    # entries; the 2M-entry budget therefore costs at most ~3 s / ~70 MB. These bounds
+    # are 4-5x looser than measured so CI noise does not flake them, but a regression to
+    # the old ~0.5 GB / 48 s configuration would trip them.
+    bundle =
+      BundleBuilder.for_maze(
+        width: 3,
+        height: 3,
+        start_idx: 0,
+        goal_idx: 8,
+        walls: [],
+        blanket: %{action_vocabulary: @four},
+        horizon: 7,
+        policy_depth: 7
+      )
+
+    {us, beliefs} = :timer.tc(fn -> ActiveInferenceCore.DiscreteTime.fresh_beliefs(bundle) end)
+    assert us < 10_000_000
+    assert :erts_debug.flat_size(beliefs) < 25_000_000
+  end
 end

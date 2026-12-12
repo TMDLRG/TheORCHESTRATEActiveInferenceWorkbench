@@ -106,4 +106,29 @@ defmodule AgentPlane.Regressions.Issue105106107Test do
     assert ok.state.t == 0
     assert Enum.any?(List.wrap(dirs2), &match?(%Jido.Agent.Directive.Emit{}, &1))
   end
+
+  test "#107: run_chain halts at the first failing action and never emits" do
+    {ag, dirs, status} = ActiveInferenceAgent.run_chain(agent(), [Perceive, Plan, Act])
+    assert {:halted, _} = status
+    assert ag.state.t == -1
+    assert ag.state.last_action == nil
+    refute Enum.any?(dirs, &match?(%Jido.Agent.Directive.Emit{}, &1))
+
+    {ok, dirs2, :ok} =
+      ActiveInferenceAgent.run_chain(agent(), [
+        {Perceive, %{observation: %{obs: [1.0, 0.0]}}},
+        Plan,
+        Act
+      ])
+
+    assert ok.state.t == 0
+    assert Enum.any?(dirs2, &match?(%Jido.Agent.Directive.Emit{}, &1))
+  end
+
+  test "#58: ContinuousStep differences y across ticks so pi_f / velocity are live" do
+    p = %{y: 1.0, t: 0.0, dt: 0.05, pi_s: 10.0, pi_f: 1.0, kappa: 0.5, x: nil, v: nil}
+    {:ok, r1} = ContinuousStep.run(p, %{})
+    {:ok, r2} = ContinuousStep.run(%{p | y: 2.0, t: r1.t}, %{state: r1})
+    assert r2.v != 0.0
+  end
 end

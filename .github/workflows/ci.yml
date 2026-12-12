@@ -130,7 +130,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install test dependencies
-        run: pip install pytest pyyaml
+        run: pip install pytest pyyaml requests
 
       - name: Copyright release gate
         run: python scripts/release_gate.py
@@ -140,6 +140,9 @@ jobs:
 
       - name: Figure extractor unit tests (pure helpers, no PDF)
         run: python -m unittest discover -s active_inference/apps/workbench_web/priv/book -p "test_*.py"
+
+      - name: LibreChat seed tooling tests
+        run: python -m pytest tools/librechat_seed/tests -q
 
   shorts-pipeline:
     name: Shorts pipeline (node tests + lint)
@@ -158,6 +161,21 @@ jobs:
 
       - name: Shorts pipeline tests
         run: node --test shorts/_tests/*.test.js
+
+  learninglabs:
+    name: Learning labs (node tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Learning-lab math + UI regression tests
+        run: node --test learninglabs/_tests/*.test.mjs
 
   dependency-audit:
     name: Hex dependency audit

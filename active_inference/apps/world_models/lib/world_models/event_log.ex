@@ -44,31 +44,45 @@ defmodule WorldModels.EventLog do
   end
 
   @doc """
-  Query by any combination of filters. Agents are the common access path,
-  so we use the `:agent_id` secondary index when agent_id is given;
-  otherwise a table-wide select. Time bounds apply after retrieval.
+  Query by any combination of filters.
+
+  Cost model (issues #122/#186) -- the table is an `ordered_set` keyed by
+  `{ts_usec, id}`:
+
+    * `:agent_id` uses the agent secondary index; the time bounds, remaining
+      filters, ordering and `:limit` are applied on the record tuples **before**
+      any event is returned, so only the requested page is materialised.
+    * With a `:limit` and no `:agent_id`, the key range is walked in the
+      requested direction and stops as soon as `:limit` rows match -- the cost
+      is the page (plus skipped non-matching rows), not the table.
+    * Without `:limit`, one `dirty_select` with the time/equality filters pushed
+      into the match spec is used.
   """
   @spec query([filter()]) :: [Event.t()]
   def query(filters \\ []) do
     filters = Map.new(filters)
+    order = Map.get(filters, :order, :asc)
+    limit = Map.get(filters, :limit)
 
     rows =
       cond do
         Map.has_key?(filters, :agent_id) ->
-          :mnesia.dirty_index_read(@table, Map.fetch!(filters, :agent_id), :agent_id)
+          @table
+          |> :mnesia.dirty_index_read(Map.fetch!(filters, :agent_id), :agent_id)
+          |> Enum.filter(&row_matches?(&1, filters))
+          |> sort_rows(order)
+          |> maybe_limit(limit)
 
-        Map.has_key?(filters, :type) ->
-          :mnesia.dirty_index_read(@table, Map.fetch!(filters, :type), :type)
+        is_integer(limit) and limit > 0 ->
+          walk(filters, order, limit)
 
         true ->
-          scan_all()
+          @table
+          |> :mnesia.dirty_select(select_spec(filters))
+          |> sort_rows(order)
       end
 
-    rows
-    |> Enum.map(&from_record/1)
-    |> filter_events(filters)
-    |> sort_events(Map.get(filters, :order, :asc))
-    |> maybe_limit(Map.get(filters, :limit))
+    Enum.map(rows, &from_record/1)
   end
 
   @doc """
@@ -76,13 +90,18 @@ defmodule WorldModels.EventLog do
   plus a `:state` map reconstructed by folding the event stream.
 
   The folded state carries the latest seen `{f, g, policy_posterior,
-  best_policy_index, chosen_action, marginal_state_belief, obs_history_len}`
-  — enough for Glass Engine's timeline scrub to hydrate the state tree at
-  any past ts.
+  best_policy_index, chosen_action, obs_history_len, t, action}` plus the last
+  observation channels and the `terminal?` flag -- enough for Glass Engine's
+  timeline scrub to hydrate the state tree at any past ts. (No event payload
+  carries a marginal belief vector, so none is folded -- issue #186.)
+
+  Rows after `ts` are discarded on the record key before any event is decoded,
+  so scrubbing to an early timestamp is proportional to the prefix, not the
+  agent's whole history.
   """
   @spec snapshot_at(String.t(), integer()) :: %{events: [Event.t()], state: map()}
   def snapshot_at(agent_id, ts_usec) when is_binary(agent_id) and is_integer(ts_usec) do
-    events = query(agent_id: agent_id, to_ts: ts_usec)
+    events = prefix_events(agent_id, ts_usec)
 
     state =
       Enum.reduce(events, %{}, fn e, acc ->
@@ -119,10 +138,26 @@ defmodule WorldModels.EventLog do
     %{events: events, state: state}
   end
 
-  @doc "Fetch a single event by its `id` (for /glass/signal/:id detail page)."
+  @doc """
+  Fetch a single event by its `id` (for /glass/signal/:id detail page).
+
+  Generated ids embed their `ts_usec` (`WorldModels.Event.ts_from_id/1`), so the
+  primary key `{ts_usec, id}` is rebuilt and read directly -- O(log n). Only ids
+  without an embedded timestamp (legacy / caller-supplied) or a direct-lookup
+  miss fall back to a table scan that decodes nothing but the match (issue #122).
+  """
   @spec fetch_event(String.t()) :: {:ok, Event.t()} | :error
   def fetch_event(event_id) when is_binary(event_id) do
-    # :id is not an index key (the primary is {ts_usec, id}); scan.
+    with {:ok, ts} <- Event.ts_from_id(event_id),
+         [{@table, _key, _aid, _type, _sid, _wid, %Event{} = e}] <-
+           :mnesia.dirty_read(@table, {ts, event_id}) do
+      {:ok, e}
+    else
+      _ -> scan_for_id(event_id)
+    end
+  end
+
+  defp scan_for_id(event_id) do
     spec = [
       {
         {@table, {:_, :"$1"}, :_, :_, :_, :_, :"$2"},
@@ -134,6 +169,23 @@ defmodule WorldModels.EventLog do
     case :mnesia.dirty_select(@table, spec) do
       [%Event{} = e | _] -> {:ok, e}
       _ -> :error
+    end
+  end
+
+  # Events of one agent up to `ts_usec`, ascending. Picks the cheaper access path
+  # from where `ts_usec` falls in the log's time span: an early timestamp walks
+  # the (short) key-range prefix, a late one reads the agent's index.
+  defp prefix_events(agent_id, ts_usec) do
+    with {lo, _} <- :mnesia.dirty_first(@table),
+         {hi, _} <- :mnesia.dirty_last(@table),
+         true <- (ts_usec - lo) / max(hi - lo, 1) < 0.5 do
+      filters = %{agent_id: agent_id, to_ts: ts_usec}
+
+      filters
+      |> walk(:asc, :infinity)
+      |> Enum.map(&from_record/1)
+    else
+      _ -> query(agent_id: agent_id, to_ts: ts_usec)
     end
   end
 
@@ -159,21 +211,28 @@ defmodule WorldModels.EventLog do
     :ok
   end
 
-  @spec purge_older_than(integer()) :: :ok
+  @doc """
+  Delete every event with `ts_usec <= ts_usec`. Walks the ordered_set from the
+  oldest key and stops at the first newer one, so the cost is proportional to
+  the rows deleted, not the table size. Returns `{:error, reason}` (instead of
+  exiting) when Mnesia is unavailable (issue #113).
+  """
+  @spec purge_older_than(integer()) :: :ok | {:error, term()}
   def purge_older_than(ts_usec) when is_integer(ts_usec) do
-    match_spec = [
-      {
-        {@table, {:"$1", :"$2"}, :_, :_, :_, :_, :_},
-        [{:"=<", :"$1", ts_usec}],
-        [{{:"$1", :"$2"}}]
-      }
-    ]
-
-    :mnesia.dirty_select(@table, match_spec)
-    |> Enum.each(&:mnesia.dirty_delete(@table, &1))
-
-    :ok
+    purge_walk(:mnesia.dirty_first(@table), ts_usec)
+  catch
+    :exit, reason -> {:error, reason}
   end
+
+  defp purge_walk(:"$end_of_table", _cutoff), do: :ok
+
+  defp purge_walk({ts, _id} = key, cutoff) when ts <= cutoff do
+    next = :mnesia.dirty_next(@table, key)
+    :mnesia.dirty_delete(@table, key)
+    purge_walk(next, cutoff)
+  end
+
+  defp purge_walk(_newer, _cutoff), do: :ok
 
   @spec count() :: non_neg_integer()
   def count do
@@ -187,34 +246,95 @@ defmodule WorldModels.EventLog do
 
   defp from_record({@table, _key, _aid, _type, _sid, _wid, event}), do: event
 
-  defp scan_all do
-    :mnesia.dirty_select(@table, [{{@table, :_, :_, :_, :_, :_, :_}, [], [:"$_"]}])
+  # -- Row filters / ordering (operate on the record tuple, before decoding) ---
+
+  defp row_matches?({@table, {ts, _id}, aid, type, sid, wid, _event}, filters) do
+    eq?(filters, :agent_id, aid) and eq?(filters, :type, type) and
+      eq?(filters, :spec_id, sid) and eq?(filters, :world_run_id, wid) and
+      bound?(filters, :from_ts, &(ts >= &1)) and bound?(filters, :to_ts, &(ts <= &1))
   end
 
-  # -- Filters / ordering ---------------------------------------------------
-
-  defp filter_events(events, filters) do
-    events
-    |> maybe_filter(:type, filters, fn e, v -> e.type == v end)
-    |> maybe_filter(:agent_id, filters, fn e, v -> Map.get(e.provenance, :agent_id) == v end)
-    |> maybe_filter(:spec_id, filters, fn e, v -> Map.get(e.provenance, :spec_id) == v end)
-    |> maybe_filter(:world_run_id, filters, fn e, v ->
-      Map.get(e.provenance, :world_run_id) == v
-    end)
-    |> maybe_filter(:from_ts, filters, fn e, v -> e.ts_usec >= v end)
-    |> maybe_filter(:to_ts, filters, fn e, v -> e.ts_usec <= v end)
-  end
-
-  defp maybe_filter(events, key, filters, pred) do
+  defp eq?(filters, key, actual) do
     case Map.get(filters, key) do
-      nil -> events
-      v -> Enum.filter(events, &pred.(&1, v))
+      nil -> true
+      v -> actual == v
     end
   end
 
-  defp sort_events(events, :asc), do: Enum.sort_by(events, & &1.ts_usec)
-  defp sort_events(events, :desc), do: Enum.sort_by(events, & &1.ts_usec, :desc)
+  defp bound?(filters, key, pred) do
+    case Map.get(filters, key) do
+      nil -> true
+      v -> pred.(v)
+    end
+  end
 
-  defp maybe_limit(events, nil), do: events
-  defp maybe_limit(events, n) when is_integer(n) and n > 0, do: Enum.take(events, n)
+  # Push the time bounds and equality filters into the match spec.
+  defp select_spec(filters) do
+    guards =
+      [
+        {:from_ts, fn v -> {:>=, :"$1", v} end},
+        {:to_ts, fn v -> {:"=<", :"$1", v} end},
+        {:type, fn v -> {:"=:=", :"$4", v} end},
+        {:spec_id, fn v -> {:"=:=", :"$5", v} end},
+        {:world_run_id, fn v -> {:"=:=", :"$6", v} end}
+      ]
+      |> Enum.flat_map(fn {key, build} ->
+        case Map.get(filters, key) do
+          nil -> []
+          v -> [build.(v)]
+        end
+      end)
+
+    [{{@table, {:"$1", :"$2"}, :"$3", :"$4", :"$5", :"$6", :_}, guards, [:"$_"]}]
+  end
+
+  # Walk the ordered_set key range in `order`, stopping once `limit` rows match
+  # or the opposite time bound is passed.
+  defp walk(filters, order, limit) do
+    first =
+      case {order, Map.get(filters, :from_ts), Map.get(filters, :to_ts)} do
+        {:asc, nil, _} -> :mnesia.dirty_first(@table)
+        {:asc, from, _} -> :mnesia.dirty_next(@table, {from, ""})
+        {:desc, _, nil} -> :mnesia.dirty_last(@table)
+        # every {to, binary_id} key sorts before {to + 1, ""}
+        {:desc, _, to} -> :mnesia.dirty_prev(@table, {to + 1, ""})
+      end
+
+    walk(first, filters, order, limit, [], 0)
+  end
+
+  defp walk(:"$end_of_table", _filters, _order, _limit, acc, _n), do: Enum.reverse(acc)
+
+  defp walk({ts, _id} = key, filters, order, limit, acc, n) do
+    if out_of_range?(ts, filters, order) do
+      Enum.reverse(acc)
+    else
+      {acc, n} =
+        case :mnesia.dirty_read(@table, key) do
+          [row] -> if row_matches?(row, filters), do: {[row | acc], n + 1}, else: {acc, n}
+          _ -> {acc, n}
+        end
+
+      if limit != :infinity and n >= limit do
+        Enum.reverse(acc)
+      else
+        next =
+          case order do
+            :asc -> :mnesia.dirty_next(@table, key)
+            :desc -> :mnesia.dirty_prev(@table, key)
+          end
+
+        walk(next, filters, order, limit, acc, n)
+      end
+    end
+  end
+
+  defp out_of_range?(ts, filters, :asc), do: not bound?(filters, :to_ts, &(ts <= &1))
+  defp out_of_range?(ts, filters, :desc), do: not bound?(filters, :from_ts, &(ts >= &1))
+
+  defp sort_rows(rows, :asc), do: Enum.sort_by(rows, &elem(&1, 1))
+  defp sort_rows(rows, :desc), do: Enum.sort_by(rows, &elem(&1, 1), :desc)
+
+  defp maybe_limit(rows, nil), do: rows
+  defp maybe_limit(rows, n) when is_integer(n) and n > 0, do: Enum.take(rows, n)
 end

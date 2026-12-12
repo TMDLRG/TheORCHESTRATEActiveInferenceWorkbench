@@ -32,6 +32,7 @@ defmodule ActiveInferenceCore.Regressions.Issue161Test do
     cont = Enum.find(Models.all(), &String.starts_with?(&1.model_name, "Continuous-time"))
     refute "eq_8_2_continuous_generative_process" in cont.source_basis
     hybrid = Enum.find(Models.all(), &(&1.type == :hybrid))
-    refute hybrid.inference_update_rule =~ "B.40"
+    for id <- hybrid.source_basis, do: assert(Equations.fetch(id), "missing #{id}")
+    assert Equations.by_type(:hybrid) != []
   end
 end

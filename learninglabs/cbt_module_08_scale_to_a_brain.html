@@ -242,14 +242,14 @@
           <button type="button" id="tw-reset" class="ghost">Reset beliefs</button>
         </div>
         <div class="towerwrap" style="margin-top:12px">
-          <div class="tower" id="tw-tower" aria-hidden="true">
+          <div class="tower" id="tw-tower" role="group" aria-label="Predictive-coding tower">
             <div class="lvl" id="tw-l3"><div class="name">Level 3 · scene ("where/what")</div><div class="val" id="tw-l3v">—</div><div class="errbar" id="tw-l3e"></div><div class="errlab" id="tw-l3el"></div></div>
             <div class="flowgap"><span class="down">▼ prediction</span><span class="up">▲ error</span></div>
             <div class="lvl" id="tw-l2"><div class="name">Level 2 · objects / surfaces</div><div class="val" id="tw-l2v">—</div><div class="errbar" id="tw-l2e"></div><div class="errlab" id="tw-l2el"></div></div>
             <div class="flowgap"><span class="down">▼ prediction</span><span class="up">▲ error</span></div>
             <div class="lvl" id="tw-l1"><div class="name">Level 1 · raw sensation (the sky / the signal)</div><div class="val" id="tw-l1v">—</div></div>
           </div>
-          <div class="meter" aria-hidden="true">
+          <div class="meter" id="tw-meter" role="meter" aria-label="Free-energy ceiling relative to the exact floor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="">
             <div class="steplabel">ceiling meter</div>
             <div class="scale">
               <div class="floorline"></div><div class="floorlab">exact floor</div>
@@ -429,6 +429,13 @@
       var loose = 0.08 + 0.9 * Math.min(1, totalErr() / 10);   // residual looseness, always > 0
       var ceilPct = FLOOR_PCT + loose * 44;                     // always above the floor line
       ceil.style.bottom = ceilPct + "%"; ceillab.style.bottom = (ceilPct + 4) + "%";
+      // Expose the chart to assistive tech: meter value + a text summary of the three levels and their errors.
+      var meter = $("#tw-meter"), tower = $("#tw-tower");
+      if (meter) {
+        meter.setAttribute("aria-valuenow", ceilPct.toFixed(1));
+        meter.setAttribute("aria-valuetext", "Mean-field ceiling at " + ceilPct.toFixed(1) + " percent of the scale, " + (ceilPct - FLOOR_PCT).toFixed(1) + " points above the exact floor at " + FLOOR_PCT + " percent.");
+      }
+      if (tower) tower.setAttribute("aria-label", "Predictive-coding tower. Level 1, raw sensation: " + s.toFixed(2) + ". Level 2, objects: " + m.toFixed(2) + ", error up " + e1.toFixed(2) + ". Level 3, scene: " + t.toFixed(2) + ", error up " + e2.toFixed(2) + ".");
     }
     function stepOnce() {
       // predictive-coding settle: beliefs roll toward their neighbours' messages (down predictions, up errors)

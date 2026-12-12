@@ -332,8 +332,9 @@
     </p>
     <p>
       Lesson text from <em>The UNI Book</em>, Lesson 4. Every number is computed live from what you enter; the sealed
-      references it lands on — <code>F(0.5)=0.944576</code> and <code>F(0.913)=0.371064</code> (= the Module 1 surprisal
-      and the lowest the height ever reaches) — are Module 1/2 goldens met by your own arithmetic. No curve is drawn here
+      references it lands on — <code>F(0.913)=0.371064</code> (= the Module 1 surprisal golden 0.3710636814, and the lowest
+      the height ever reaches) is the Module 1 golden met by your own arithmetic, while <code>F(0.5)=0.944576</code> is this module’s own
+      computed number, not a golden. No curve is drawn here
       (that is Module 5); no DDNA runtime source is reproduced. The free-energy arithmetic is the sealed Gate-F0 floor;
       the organism’s full behaviour is held open as the build underway.
     </p>
@@ -386,7 +387,7 @@
         "<p style='margin:8px 0' class='mono'>= " + t0.toFixed(4) + " + " + t1.toFixed(4) + " = <strong>" + f.toFixed(6) + "</strong> nats</p>" +
         "<p class='hint' style='margin-top:8px'>" +
         (agreeing
-          ? "The loose, torn belief sits high — and <strong>0.944576</strong> is Module 1’s sealed surprisal golden; the height you just computed is a number the sealed system lands on."
+          ? "The loose, torn belief sits high at <strong>0.944576</strong> — well above <strong>0.371064</strong>, which is Module 1’s sealed surprisal golden (−ln 0.69 = 0.3710636814) and the lowest this height ever reaches."
           : "Far <em>lower</em> than 0.944576 — and <strong>0.371064</strong> is as low as this height ever goes (you’ll see it land exactly next module). The well-aimed belief dropped the height the most — and the evidence was never computed once.") +
         "</p>";
     }

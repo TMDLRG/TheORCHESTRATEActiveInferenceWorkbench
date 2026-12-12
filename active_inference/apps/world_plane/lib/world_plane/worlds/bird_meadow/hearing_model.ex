@@ -22,7 +22,8 @@ defmodule WorldPlane.Worlds.BirdMeadow.HearingModel do
   threshold) and (b) linear gives clean, controllable hearing radii for
   experiments with predictable boundaries.
 
-  Default `d_max = 5`.
+  Default `d_max = 5`. Note `amp(d_max) = 0`, so the audible radius is
+  `d_max - 1` (4 by default).
 
   ## Aggregation
 

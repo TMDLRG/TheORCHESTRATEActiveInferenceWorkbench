@@ -222,7 +222,7 @@
           </div>
           <div class="field">
             <label for="sail-p">p(squall) you’d commit (0 to 1)</label>
-            <input type="number" id="sail-p" min="0.01" max="1" step="0.01" />
+            <input type="number" id="sail-p" min="0.01" max="0.99" step="0.01" />
             <button type="button" id="sail-go" class="primary">The squall hits — reveal the surprise</button>
           </div>
           <div class="err" id="sail-err" role="alert" style="display:none"></div>
@@ -363,7 +363,7 @@
     <div class="tool centerpiece" id="wall">
       <div class="tool-head">
         <h3>Watch the cost explode</h3>
-        <p class="why">The evidence sum has exactly ONE term per hidden cause. Add causes and the term count — and the work to finish the sum — grows with it. Find where “finishable” ends.</p>
+        <p class="why">The evidence sum has exactly ONE term per hidden cause. Add causes and the term count — and the work to finish the sum — grows with it. Find where “finishable” ends (here: done within a human lifetime, 100 years, at a billion steps a second).</p>
       </div>
       <div class="tool-body">
         <div class="btnrow" id="wall-ctrl" role="group" aria-label="Number of hidden causes">
@@ -371,7 +371,10 @@
           <button type="button" data-n="2" aria-pressed="true">2 · front / no-front</button>
           <button type="button" data-n="10">10 situations</button>
           <button type="button" data-n="1000">1,000 situations</button>
-          <button type="button" data-n="skyful">a skyful of air</button>
+          <button type="button" data-n="1e12">10¹² · a trillion</button>
+          <button type="button" data-n="1e18">10¹⁸ · a lifetime of sums</button>
+          <button type="button" data-n="1e24">10²⁴</button>
+          <button type="button" data-n="1e80">10⁸⁰ · a skyful of air</button>
         </div>
         <div class="readout">
           <div class="termstack" id="wall-stack" aria-hidden="true"></div>
@@ -484,14 +487,21 @@
     });
     $("#sail-go").addEventListener("click", function () {
       var p = parseFloat(pIn.value);
-      if (isNaN(p) || p <= 0 || p > 1) { err.style.display = "block"; err.textContent = "Commit a probability strictly between 0 and 1 (e.g. 0.70)."; return; }
+      if (isNaN(p) || p <= 0 || p >= 1) {
+        err.style.display = "block";
+        err.textContent = (p === 1)
+          ? "p = 1 is not allowed: a model that is certain could never be surprised (−ln(1) = 0) — and would be infinitely shocked if it were wrong (Module 1, Rule 1). Commit a probability strictly between 0 and 1 (e.g. 0.95)."
+          : "Commit a probability strictly between 0 and 1 (e.g. 0.70).";
+        return;
+      }
       err.style.display = "none";
       pin.style.left = (p * 100) + "%"; pin.style.display = "block";
       var s = -ln(p);
+      var ps = (p >= 0.01 && p <= 0.99) ? p.toFixed(2) : String(+p.toPrecision(3)); // 0.999 must not echo as 1.00
       var size = s < 0.5 ? "a small jolt" : s < 1.5 ? "a real jolt" : "a hard jolt";
       out.className = "ex-answer show correct";
       out.innerHTML =
-        "<p style='margin:2px 0'><strong>The squall came.</strong> The sailor’s model gave it " + p.toFixed(2) + ", so the surprise is <span class='mono'>−ln(" + p.toFixed(2) + ") = <strong>" + fx(s, 3) + "</strong></span> nats — " + size + ".</p>" +
+        "<p style='margin:2px 0'><strong>The squall came.</strong> The sailor’s model gave it " + ps + ", so the surprise is <span class='mono'>−ln(" + ps + ") = <strong>" + fx(s, 3) + "</strong></span> nats — " + size + ".</p>" +
         "<p style='margin:8px 0'>Same shape as Module 1, new world: surprise is <span class='mono'>−ln</span> of the number the sailor’s own model built — nobody handed it over. (Had the model said 0.1, the squall would cost <span class='mono'>−ln(0.1) ≈ 2.303</span> — a far harder jolt.)</p>";
     });
   })();
@@ -532,53 +542,51 @@
 
     // one term per hidden cause; ops = N multiplies + (N-1) adds. A fast machine does ~1e9 steps/sec.
     var UNIVERSE_SECONDS = 4.35e17; // ~13.8 billion years, stated as an illustrative yardstick
+    var LIFETIME_SECONDS = 100 * 365.25 * 86400; // "finishable" = done within a human lifetime at 1e9 steps/s
+    function sci(x) { var e = Math.floor(Math.log10(x)), m = x / Math.pow(10, e); if (m >= 9.95) { m /= 10; e += 1; } return m.toFixed(1) + "×10^" + e; }
 
     function renderStack(n) {
       if (n === 2) return "p(y) = <span class='term'>0.9×0.7</span> + <span class='term'>0.2×0.3</span>";
-      if (n === "skyful") return "p(y) = <span class='term'>term₁</span> + <span class='term'>term₂</span> + <span class='term'>term₃</span> + … + <span class='term'>term₍∞₎</span>";
       var parts = [], cap = Math.min(n, 6);
       for (var i = 1; i <= cap; i++) parts.push("<span class='term'>term" + i + "</span>");
       var s = "p(y) = " + parts.join(" + ");
       if (n > cap) s += " + … + <span class='term'>term" + n + "</span>";
       return s;
     }
-    function human(n) { // compact big-number label
+    function human(n) { // compact big-number label (exact powers of ten print as 10^e)
       if (n < 1e4) return String(n);
-      if (n === Infinity) return "∞";
-      var e = Math.floor(Math.log10(n));
-      return "10^" + e;
+      var e = Math.round(Math.log10(n));
+      return (Math.abs(n / Math.pow(10, e) - 1) < 1e-9) ? "10^" + e : sci(n);
     }
     function timeLabel(ops) {
-      if (!isFinite(ops)) return "never";
-      var sec = ops / 1e9;
+      var sec = ops / 1e9, YEAR = 365.25 * 86400;
       if (sec < 1e-3) return "< a millisecond";
       if (sec < 1) return "< a second";
-      if (sec < 3600) return Math.round(sec) + " s";
+      if (sec < 120) return Math.round(sec) + " s";
+      if (sec < 7200) return Math.round(sec / 60) + " min";
+      if (sec < 2 * 86400) return Math.round(sec / 3600) + " hours";
+      if (sec < 2 * YEAR) return Math.round(sec / 86400) + " days";
+      if (sec < 1e4 * YEAR) return "~" + Math.round(sec / YEAR) + " years";
       var ratio = sec / UNIVERSE_SECONDS;
-      if (ratio < 1e-6) return "still a blink";
-      return "~10^" + Math.round(Math.log10(ratio)) + "× the age of the universe";
+      if (ratio < 1) return "~" + sci(sec / YEAR) + " years (" + sci(ratio) + " of the age of the universe)";
+      return "~" + sci(ratio) + "× the age of the universe";
     }
 
     function pick(nRaw, btn) {
       $$("button[data-n]", ctrl).forEach(function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
-      var finishable, terms, ops, N;
-      if (nRaw === "skyful") {
-        N = Infinity; terms = "a skyful ≈ 10^80 (atoms-in-the-universe scale)"; ops = Infinity; finishable = false;
-      } else {
-        N = parseInt(nRaw, 10); terms = String(N); ops = 2 * N - 1; finishable = (ops / 1e9) < UNIVERSE_SECONDS * 1e-6;
-      }
-      stack.innerHTML = renderStack(nRaw === "skyful" ? "skyful" : N);
-      termsEl.textContent = (nRaw === "skyful") ? "≈ 10^80" : human(N);
-      opsEl.textContent = (nRaw === "skyful") ? "∞ (uncountable)" : human(ops);
-      timeEl.innerHTML = (nRaw === "skyful")
-        ? "<span class='finish-no'>longer than the age of the universe</span>"
-        : "<span class='finish-ok'>" + timeLabel(ops) + "</span>";
-      if (nRaw === "skyful") {
-        note.innerHTML = "One term for <strong>each</strong> of a skyful of causes — more terms than there are seconds in the universe’s life. You cannot finish it.";
-        banner.classList.add("show");
-      } else {
-        note.innerHTML = N + " cause" + (N === 1 ? "" : "s") + " → " + N + " term" + (N === 1 ? "" : "s") + ", " + (2 * N - 1) + " multiply/add steps. Tedious, maybe — but <strong>finishable</strong>. Keep turning the dial.";
+      var N = Number(nRaw), ops = 2 * N - 1;                       // N terms: N multiplies + (N-1) adds
+      var finishable = (ops / 1e9) <= LIFETIME_SECONDS;            // drives the colour, note and banner below
+      stack.innerHTML = renderStack(N);
+      termsEl.textContent = human(N);
+      opsEl.textContent = human(ops);
+      timeEl.innerHTML = "<span class='" + (finishable ? "finish-ok" : "finish-no") + "'>" + timeLabel(ops) + "</span>";
+      if (finishable) {
+        note.innerHTML = N + " cause" + (N === 1 ? "" : "s") + " → " + human(N) + " term" + (N === 1 ? "" : "s") + ", " + human(ops) + " multiply/add steps, " + timeLabel(ops) + ". Tedious, maybe — but <strong>finishable</strong>. Keep turning the dial.";
         banner.classList.remove("show");
+      } else {
+        note.innerHTML = human(N) + " causes → " + human(N) + " terms, " + human(ops) + " steps, " + timeLabel(ops) + " — <strong>not finishable</strong>" +
+          (N >= 1e80 ? ": one term for each of a skyful of causes, more terms than there are seconds in the universe’s life" : "") + ". You have crossed the wall.";
+        banner.classList.add("show");
       }
     }
 

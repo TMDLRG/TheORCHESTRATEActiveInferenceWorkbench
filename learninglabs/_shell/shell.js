@@ -1,3 +1,4 @@
+// NOTE: uses the global `labStore` (safe localStorage wrapper) that each sim defines in a <script> before this block.
     /* ================================================================
        Learning Shell — singleton namespace `LS` below; per-sim content
        (terms, analogies, exercises, beats, equation panels) passed in
@@ -29,8 +30,8 @@
         state.cfg = cfg;
         const key = 'ls.' + cfg.simKey + '.path';
         const dysKey = 'ls.' + cfg.simKey + '.dys';
-        const saved = localStorage.getItem(key);
-        if (localStorage.getItem(dysKey) === '1') {
+        const saved = labStore.getItem(key);
+        if (labStore.getItem(dysKey) === '1') {
           document.body.classList.add('ls-dys');
           if (dysBtn) dysBtn.setAttribute('aria-pressed', 'true');
         }
@@ -50,7 +51,7 @@
       LS.setPath = function(p, opts) {
         opts = opts || {};
         state.path = p;
-        if (state.cfg) localStorage.setItem('ls.' + state.cfg.simKey + '.path', p);
+        if (state.cfg) labStore.setItem('ls.' + state.cfg.simKey + '.path', p);
         applyPathButtons();
         renderEqPanel();
         renderBeat();
@@ -83,7 +84,7 @@
         document.body.classList.toggle('ls-dys');
         const on = document.body.classList.contains('ls-dys');
         dysBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        if (state.cfg) localStorage.setItem('ls.' + state.cfg.simKey + '.dys', on ? '1' : '0');
+        if (state.cfg) labStore.setItem('ls.' + state.cfg.simKey + '.dys', on ? '1' : '0');
       });
 
       function openPanel(title, bodyHTML) {

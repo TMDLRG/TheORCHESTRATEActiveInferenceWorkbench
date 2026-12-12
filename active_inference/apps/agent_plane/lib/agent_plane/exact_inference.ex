@@ -68,15 +68,16 @@ defmodule AgentPlane.ExactInference do
   `:default_action` opt.
   """
   @spec log_evidence(hmm_bundle(), [M.vec()], [atom()], keyword()) :: float() | :neg_infinity
-  def log_evidence(%{a: a, b: b, d: d}, obs_seq, actions, opts \\ [])
+  def log_evidence(%{a: a, b: b, d: d} = bundle, obs_seq, actions, opts \\ [])
       when is_list(obs_seq) and is_list(actions) do
+    actions = fill_free_dynamics(bundle, obs_seq, actions, opts)
+
     if length(obs_seq) - 1 != length(actions) do
       raise ArgumentError,
             "log_evidence: |obs_seq| - 1 must equal |actions| " <>
               "(got #{length(obs_seq)} obs, #{length(actions)} actions)"
     end
 
-    _ = opts
     [first_obs | rest_obs] = obs_seq
 
     # Scaled forward algorithm (issue #51). Each step's unnormalised alpha is
@@ -146,14 +147,16 @@ defmodule AgentPlane.ExactInference do
   (`log_evidence/4` is `:neg_infinity`); it is reported as all-zero vectors, NOT a
   fabricated uniform distribution (issue #149).
   """
-  @spec posterior_exact(hmm_bundle(), [M.vec()], [atom()]) :: [M.vec()]
-  def posterior_exact(%{a: a, b: b, d: d} = bundle, obs_seq, actions) do
+  @spec posterior_exact(hmm_bundle(), [M.vec()], [atom()], keyword()) :: [M.vec()]
+  def posterior_exact(%{a: a, b: b, d: d} = bundle, obs_seq, actions, opts \\ []) do
+    actions = fill_free_dynamics(bundle, obs_seq, actions, opts)
+
     if length(obs_seq) - 1 != length(actions) do
       raise ArgumentError,
             "posterior_exact: |obs_seq| - 1 must equal |actions|"
     end
 
-    if log_evidence(bundle, obs_seq, actions) == :neg_infinity do
+    if log_evidence(bundle, obs_seq, actions, opts) == :neg_infinity do
       Enum.map(obs_seq, fn _ -> List.duplicate(0.0, length(d)) end)
     else
       do_posterior_exact(a, b, d, obs_seq, actions)
@@ -236,13 +239,12 @@ defmodule AgentPlane.ExactInference do
   HMMs with non-deterministic dynamics — the mean-field bound is
   strict for most q).
 
-  Distinct from `ActiveInferenceCore.DiscreteTime.variational_free_energy/6`,
-  which uses the receding-horizon `log(B·s_{τ-1})` form (a Jensen tightening
-  that is appropriate for the per-policy rollout but does **not** in
-  general satisfy the joint mean-field bound). Both are valid VFEs of
-  different recognition structures; the bound test specifically
-  exercises the textbook mean-field form so the audit-anchor
-  inequality is verified against its canonical derivation.
+  Distinct from `ActiveInferenceCore.DiscreteTime.variational_free_energy/7`
+  only in scope: that one is the receding-horizon per-policy rollout (its τ = 0
+  slot anchors to the latest observation, later slots carry no likelihood). Both
+  use the SAME expected-log transition term `(ln B) q` (issue #28 §9: the docs
+  used to claim `ln(B·q)` for the rollout), so the bound test verifies the
+  canonical mean-field derivation the sweep descends.
 
       F[q] = Σ_t E_{q_t}[ ln q_t(x_t) ]
               - E_{q_0}[ ln p(y_0 | x_0) + ln p(x_0) ]
@@ -315,6 +317,28 @@ defmodule AgentPlane.ExactInference do
   end
 
   # -- Internal ---------------------------------------------------------------
+
+  # Issue #28 §9: `actions == []` with more than one observation is the documented
+  # "free dynamics" chain: every transition uses `opts[:default_action]`, or the
+  # bundle's only action when it has exactly one.
+  defp fill_free_dynamics(_bundle, obs_seq, [], _opts) when length(obs_seq) <= 1, do: []
+
+  defp fill_free_dynamics(bundle, obs_seq, [], opts) do
+    action =
+      Keyword.get(opts, :default_action) ||
+        case Map.keys(bundle.b) do
+          [only] ->
+            only
+
+          _ ->
+            raise ArgumentError,
+                  "free dynamics needs :default_action (bundle has several actions)"
+        end
+
+    List.duplicate(action, length(obs_seq) - 1)
+  end
+
+  defp fill_free_dynamics(_bundle, _obs_seq, actions, _opts), do: actions
 
   # P(y_t | x_t = x) where y_t is a one-hot vector.
   defp obs_likelihood(a, x, y_t) do

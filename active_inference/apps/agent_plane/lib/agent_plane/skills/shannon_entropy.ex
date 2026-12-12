@@ -17,18 +17,32 @@ defmodule AgentPlane.Skills.ShannonEntropy do
 
   @impl true
   def run(%{p: p}, _ctx) do
-    value =
-      p
-      |> Enum.map(fn x -> x * :math.log(max(x, @eps)) end)
-      |> Enum.sum()
-      |> Kernel.*(-1.0)
-
-    {:ok, %{entropy: value}}
+    {:ok, %{entropy: compute(p)}}
+  rescue
+    e in ArgumentError ->
+      {:error, Jido.Error.validation_error(Exception.message(e), kind: :config)}
   end
 
-  @doc "Pure version for direct calls from other skills."
+  @doc """
+  Raise `ArgumentError` unless `p` is a probability vector: non-empty, finite,
+  non-negative, summing to 1 within 1e-6 (issue #142).
+  """
+  @spec check_distribution!([number()], String.t()) :: :ok
+  def check_distribution!(p, name \\ "p") do
+    ok =
+      is_list(p) and p != [] and Enum.all?(p, &(is_number(&1) and &1 >= 0 and &1 < 1.0e300)) and
+        abs(Enum.sum(p) - 1.0) <= 1.0e-6
+
+    unless ok,
+      do: raise(ArgumentError, "#{name} must be a probability vector (non-negative, sums to 1)")
+
+    :ok
+  end
+
+  @doc "Pure version for direct calls from other skills. Requires a probability vector."
   @spec compute([float()]) :: float()
   def compute(p) do
+    check_distribution!(p)
     -Enum.sum(for x <- p, do: x * :math.log(max(x, @eps)))
   end
 end
