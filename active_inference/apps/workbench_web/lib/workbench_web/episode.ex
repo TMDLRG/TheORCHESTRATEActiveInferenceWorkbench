@@ -714,100 +714,125 @@ defmodule WorkbenchWeb.Episode do
           equation_id: "eq_4_13_state_belief_update"
         )
 
-        # 2. Plan (eq. 4.14 / B.9)
-        {agent2, _dirs2} = do_plan(state, agent1)
-
-        maybe_publish(
-          "agent.planned",
-          agent2,
-          state,
-          %{
-            f: agent2.state.last_f,
-            g: agent2.state.last_g,
-            policy_posterior: agent2.state.policy_posterior,
-            best_policy_index: agent2.state.last_policy_best_idx,
-            chosen_action: agent2.state.last_action
-          },
-          equation_id: "eq_4_14_policy_posterior"
-        )
-
-        # 3. Act — in :pure mode Episode handles the Emit directive inline;
-        # in :supervised mode the real AgentServer dispatches and this
-        # returns the same agent + action already taken.
-        {agent3, dirs3} = do_act(state, agent2)
-
-        emit = Enum.find(dirs3 || [], &match?(%Jido.Agent.Directive.Emit{}, &1))
-
-        action =
-          case emit do
-            %Jido.Agent.Directive.Emit{signal: %{data: %{action: a}}} -> a
-            _ -> agent3.state.last_action
-          end
-
-        # The Jido.Signal data already carries the full provenance tuple
-        # (Phase 1); lift it verbatim into the WorldModels event.
-        emit_data =
-          case emit do
-            %Jido.Agent.Directive.Emit{signal: %{data: data}} -> data
-            _ -> %{action: action, t: state.steps, agent_id: agent3.state.agent_id}
-          end
-
-        maybe_publish("agent.action_emitted", agent3, state, emit_data,
-          equation_id: "eq_4_14_policy_posterior"
-        )
-
-        action_packet =
-          ActionPacket.new(%{
-            t: state.steps,
-            action: action,
-            agent_id: agent3.state.agent_id,
-            blanket: agent3.state.blanket
-          })
-
-        {:ok, next_obs} = Engine.apply_action(state.world_pid, action_packet)
-
-        # Lego-uplift Phase Ω — run any extra learner/maintainer actions
-        # from the spec after Act. L4's Dirichlet learners live here:
-        # they update α_A / α_B on the live bundle using the step's
-        # (obs, action, new belief) triple so the agent can adjust its
-        # world model online.
-        agent_after_extras = apply_extras(state, agent3)
-
-        entry = %{
-          obs: obs_packet,
-          action: action,
-          terminal?: next_obs.terminal?,
-          policy_posterior: agent3.state.policy_posterior,
-          marginal_state_belief: agent3.state.marginal_state_belief,
-          f: agent3.state.last_f,
-          g: agent3.state.last_g
-        }
-
-        AgentPlane.Telemetry.broadcast(agent3.state.agent_id, entry)
-
-        if next_obs.terminal? do
-          maybe_publish("world.terminal", agent3, state, %{
-            t: next_obs.t,
-            pos: Engine.peek(state.world_pid).pos
-          })
-        end
-
-        new_state = %{
-          state
-          | agent: agent_after_extras,
-            steps: state.steps + 1,
-            history: state.history ++ [entry]
-        }
-
-        reply =
-          if next_obs.terminal? do
-            {:done, summary(new_state)}
-          else
-            {:ok, entry}
-          end
-
-        {:reply, reply, new_state}
+        if state.planner_mode == :none,
+          do: perceived_only(state, agent1, obs_packet),
+          else: plan_and_act(state, agent1, obs_packet)
     end
+  end
+
+  # A perception-only agent (HMM, or a recipe without a planner) chooses nothing,
+  # so the world stays as it is and only the belief moves. There is no "nil
+  # action" to send: that crashed the Episode on its first step (issue #37).
+  defp perceived_only(state, agent, obs_packet) do
+    entry = %{
+      obs: obs_packet,
+      action: nil,
+      terminal?: false,
+      policy_posterior: [],
+      marginal_state_belief: agent.state.marginal_state_belief,
+      f: [],
+      g: []
+    }
+
+    AgentPlane.Telemetry.broadcast(agent.state.agent_id, entry)
+    state = %{state | agent: agent, steps: state.steps + 1, history: state.history ++ [entry]}
+    {:reply, {:ok, entry}, state}
+  end
+
+  defp plan_and_act(state, agent1, obs_packet) do
+    # 2. Plan (eq. 4.14 / B.9)
+    {agent2, _dirs2} = do_plan(state, agent1)
+
+    maybe_publish(
+      "agent.planned",
+      agent2,
+      state,
+      %{
+        f: agent2.state.last_f,
+        g: agent2.state.last_g,
+        policy_posterior: agent2.state.policy_posterior,
+        best_policy_index: agent2.state.last_policy_best_idx,
+        chosen_action: agent2.state.last_action
+      },
+      equation_id: "eq_4_14_policy_posterior"
+    )
+
+    # 3. Act — in :pure mode Episode handles the Emit directive inline;
+    # in :supervised mode the real AgentServer dispatches and this
+    # returns the same agent + action already taken.
+    {agent3, dirs3} = do_act(state, agent2)
+
+    emit = Enum.find(dirs3 || [], &match?(%Jido.Agent.Directive.Emit{}, &1))
+
+    action =
+      case emit do
+        %Jido.Agent.Directive.Emit{signal: %{data: %{action: a}}} -> a
+        _ -> agent3.state.last_action
+      end
+
+    # The Jido.Signal data already carries the full provenance tuple
+    # (Phase 1); lift it verbatim into the WorldModels event.
+    emit_data =
+      case emit do
+        %Jido.Agent.Directive.Emit{signal: %{data: data}} -> data
+        _ -> %{action: action, t: state.steps, agent_id: agent3.state.agent_id}
+      end
+
+    maybe_publish("agent.action_emitted", agent3, state, emit_data,
+      equation_id: "eq_4_14_policy_posterior"
+    )
+
+    action_packet =
+      ActionPacket.new(%{
+        t: state.steps,
+        action: action,
+        agent_id: agent3.state.agent_id,
+        blanket: agent3.state.blanket
+      })
+
+    {:ok, next_obs} = Engine.apply_action(state.world_pid, action_packet)
+
+    # Lego-uplift Phase Ω — run any extra learner/maintainer actions
+    # from the spec after Act. L4's Dirichlet learners live here:
+    # they update α_A / α_B on the live bundle using the step's
+    # (obs, action, new belief) triple so the agent can adjust its
+    # world model online.
+    agent_after_extras = apply_extras(state, agent3)
+
+    entry = %{
+      obs: obs_packet,
+      action: action,
+      terminal?: next_obs.terminal?,
+      policy_posterior: agent3.state.policy_posterior,
+      marginal_state_belief: agent3.state.marginal_state_belief,
+      f: agent3.state.last_f,
+      g: agent3.state.last_g
+    }
+
+    AgentPlane.Telemetry.broadcast(agent3.state.agent_id, entry)
+
+    if next_obs.terminal? do
+      maybe_publish("world.terminal", agent3, state, %{
+        t: next_obs.t,
+        pos: Engine.peek(state.world_pid).pos
+      })
+    end
+
+    new_state = %{
+      state
+      | agent: agent_after_extras,
+        steps: state.steps + 1,
+        history: state.history ++ [entry]
+    }
+
+    reply =
+      if next_obs.terminal? do
+        {:done, summary(new_state)}
+      else
+        {:ok, entry}
+      end
+
+    {:reply, reply, new_state}
   end
 
   # Plan §12 Phase 3 — in `:pure` mode the Episode IS the runtime (cmd/2 on

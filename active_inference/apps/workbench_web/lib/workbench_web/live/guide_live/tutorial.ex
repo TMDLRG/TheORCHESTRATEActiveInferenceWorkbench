@@ -19,10 +19,10 @@ defmodule WorkbenchWeb.GuideLive.Tutorial do
 
   @impl true
   def handle_event("goto", %{"step" => step}, socket) do
-    # Issue #134: a malformed step is ignored, not a crash.
-    case Integer.parse(to_string(step)) do
-      {n, ""} -> {:noreply, assign(socket, step: max(1, min(n, 6)))}
-      _ -> {:noreply, socket}
+    # Issues #134, #225: a malformed step of any type is ignored, not a crash.
+    case WorkbenchWeb.Params.int_in_range(step, 1, 6) do
+      {:ok, n} -> {:noreply, assign(socket, step: n)}
+      :error -> {:noreply, socket}
     end
   end
 
@@ -34,13 +34,14 @@ defmodule WorkbenchWeb.GuideLive.Tutorial do
     <h1>Build your first active-inference agent</h1>
     <p style="color:#9cb0d6;max-width:780px;">
       In ten minutes you'll assemble the canonical POMDP loop — A, B, C, D, perceive,
-      plan, act — and watch it solve a 3×3 maze. No code. Every step maps to a block
-      you drag onto the canvas.
+      plan, act — and run it in a 3×3 maze. No code: every part is a block you add to
+      the canvas.
     </p>
 
-    <nav class="tutorial-nav">
+    <nav class="tutorial-nav" aria-label="Tutorial steps">
       <%= for s <- 1..6 do %>
         <button class={"btn " <> if s == @step, do: "primary", else: ""}
+                aria-current={s == @step && "step"}
                 phx-click="goto" phx-value-step={s}>
           <%= step_label(s) %>
         </button>
@@ -54,8 +55,7 @@ defmodule WorkbenchWeb.GuideLive.Tutorial do
     <div class="card">
       <h3>Shortcut — skip the tutorial</h3>
       <p>
-        Every step of this tutorial produces the same spec the seeded example ships with.
-        If you'd rather jump in:
+        The L1 example ships with the same loop already built. If you'd rather jump in:
       </p>
       <.link navigate={~p"/guide/examples/l1-hello-pomdp"} class="btn">Open L1 walkthrough →</.link>
       <.link navigate={~p"/builder/new"} class="btn">Open Builder →</.link>
@@ -70,101 +70,129 @@ defmodule WorkbenchWeb.GuideLive.Tutorial do
     """
   end
 
-  defp step_label(1), do: "1. Pick a world"
-  defp step_label(2), do: "2. Drop the matrices"
+  # What the reader builds. The steps are rendered from this, and the regression
+  # test builds it in the real Builder (issue #134).
+  @matrices [
+    {"likelihood_matrix", "A", "how hidden states produce observations"},
+    {"transition_matrix", "B", "how each action changes the state"},
+    {"preference_vector", "C", "which observations the agent prefers"},
+    {"prior_vector", "D", "where the agent believes it starts"}
+  ]
+
+  @wires [
+    {"likelihood_matrix", "A", "bundle_assembler", "A"},
+    {"transition_matrix", "B", "bundle_assembler", "B"},
+    {"preference_vector", "C", "bundle_assembler", "C"},
+    {"prior_vector", "D", "bundle_assembler", "D"},
+    {"bundle_assembler", "bundle", "perceive", "bundle"},
+    {"bundle_assembler", "bundle", "plan", "bundle"},
+    {"perceive", "beliefs", "plan", "beliefs"},
+    {"plan", "action", "act", "action"}
+  ]
+
+  @doc "The wires the tutorial tells the reader to make: `{from, port, to, port}`."
+  @spec wires() :: [{String.t(), String.t(), String.t(), String.t()}]
+  def wires, do: @wires
+
+  defp step_label(1), do: "1. Open the Builder"
+  defp step_label(2), do: "2. Add the matrices"
   defp step_label(3), do: "3. Wire the bundle"
   defp step_label(4), do: "4. Add Perceive/Plan/Act"
   defp step_label(5), do: "5. Save & Instantiate"
-  defp step_label(6), do: "6. Watch in Glass"
+  defp step_label(6), do: "6. Run and watch"
 
-  defp render_step(assigns) do
-    case assigns.step do
+  defp render_step(%{step: step} = assigns) do
+    {model, loop} = Enum.split(@wires, 4)
+    assigns = assign(assigns, matrices: @matrices, model_wires: model, loop_wires: loop)
+
+    case step do
       1 ->
         ~H"""
-        <h2>Step 1 — Pick a world</h2>
-        <p>Open the Builder and set the world to <code class="inline">tiny_open_goal</code>.</p>
+        <h2>Step 1 — Open the Builder</h2>
         <ol>
-          <li>Go to <.link navigate={~p"/builder/new"}>Builder</.link>.</li>
-          <li>In the World picker (top-left of the canvas), select <code class="inline">tiny_open_goal (3×3)</code>.</li>
-          <li>This is a single-corridor maze: one east step solves it. Small on purpose — perfect to verify the pipeline.</li>
+          <li>Open the <.link navigate={~p"/builder/new"}>Builder</.link> in a second tab.</li>
+          <li>Under the canvas, next to <strong>Save</strong>, set <strong>World</strong> to the tiny open goal maze.</li>
         </ol>
-        <p><strong>Why it matters:</strong> the world determines the blanket (which channels the agent sees, which actions it can emit). The Builder will auto-size A, B, C, D to match.</p>
+        <p>That maze is a 3×3 corridor: small on purpose, so you can check every step.</p>
+        <p><strong>Why it matters:</strong> the world fixes how many states and observations there are. A, B, C and D are sized for the chosen world when you Instantiate.</p>
         """
 
       2 ->
         ~H"""
-        <h2>Step 2 — Drop the matrices</h2>
-        <p>Drag four blocks from the palette onto the canvas:</p>
+        <h2>Step 2 — Add the matrices</h2>
+        <p>In the palette, under "Generative model", add these four blocks. Drag each one to the canvas or press its <strong>Add</strong> button:</p>
         <ul>
-          <li><code class="inline">likelihood_matrix</code> (A) — maps hidden states to observations.</li>
-          <li><code class="inline">transition_matrix</code> (B) — per-action state dynamics.</li>
-          <li><code class="inline">preference_vector</code> (C) — log-odds preferences over observations. Goal cue gets high preference.</li>
-          <li><code class="inline">prior_vector</code> (D) — starting belief distribution over states.</li>
+          <li :for={{type, slot, why} <- @matrices}>
+            <code class="inline"><%= type %></code> (<%= slot %>) — <%= why %>.
+          </li>
         </ul>
-        <p>Click any matrix to open the Inspector on the right; you can edit cells directly, paste CSV, or click "uniform"/"randomize" helpers.</p>
-        <p><strong>Why four blocks?</strong> A POMDP generative model is exactly A, B, C, D (plus optional E for habit priors). Every learned quantity comes back to these.</p>
+        <p>Leave their settings alone. The defaults build the correct matrices for your world. To use your own numbers, click a block and type them as JSON in the Inspector on the right.</p>
+        <p><strong>Why four blocks?</strong> A POMDP generative model is A, B, C and D (plus an optional habit prior E).</p>
         """
 
       3 ->
         ~H"""
         <h2>Step 3 — Wire the bundle</h2>
-        <p>Drop a <code class="inline">bundle_assembler</code> block. Connect each matrix's output port to the corresponding input on the assembler:</p>
-        <ul>
-          <li>A → <code class="inline">A</code></li>
-          <li>B → <code class="inline">B</code></li>
-          <li>C → <code class="inline">C</code></li>
-          <li>D → <code class="inline">D</code></li>
-        </ul>
-        <p>The assembler produces a single <code class="inline">:bundle</code> output that the downstream blocks consume.</p>
-        <p>The canvas shows <strong>topology ok</strong> in the header when every required port is wired; a red badge appears on any node with a shape mismatch.</p>
+        <p>Add a <code class="inline">bundle_assembler</code> block. Drag from an output dot to an input dot, or use the "Connect blocks" form under the canvas, to make these wires:</p>
+        <.wire_list wires={@model_wires} />
+        <p>The canvas header counts problems while the model is incomplete. The list under the canvas names each one.</p>
         """
 
       4 ->
         ~H"""
         <h2>Step 4 — Add Perceive, Plan, Act</h2>
-        <p>Drop the three action blocks and wire them:</p>
+        <p>Add <code class="inline">perceive</code>, <code class="inline">plan</code> and <code class="inline">act</code>, and make these wires:</p>
+        <.wire_list wires={@loop_wires} />
         <ul>
-          <li><code class="inline">perceive</code> — takes <code class="inline">:bundle</code> and <code class="inline">:obs</code>, emits beliefs. Implements <code class="inline">eq 4.13</code>.</li>
-          <li><code class="inline">plan</code> — takes <code class="inline">:bundle</code> and <code class="inline">:beliefs</code>, emits the policy posterior and chosen action. Implements <code class="inline">eq 4.14</code>.</li>
-          <li><code class="inline">act</code> — takes the action, emits a signal back to the world plane.</li>
+          <li><code class="inline">perceive</code> updates the beliefs (eq 4.13). Its <code class="inline">obs</code> input comes from the world, so it stays unwired.</li>
+          <li><code class="inline">plan</code> scores the policies and picks an action (eq 4.14).</li>
+          <li><code class="inline">act</code> sends that action to the world.</li>
         </ul>
-        <p>Wire: <code class="inline">bundle_assembler → perceive → plan → act</code>.</p>
+        <p>The canvas header should now say <strong>topology ok</strong>.</p>
         """
 
       5 ->
         ~H"""
-        <h2>Step 5 — Save & Instantiate</h2>
-        <p>Click <strong>Save</strong> — the Builder persists a <code class="inline">WorldModels.Spec</code> to Mnesia and shows you its hash.</p>
-        <p>Click <strong>Instantiate</strong>. The server:</p>
+        <h2>Step 5 — Save and Instantiate</h2>
         <ol>
-          <li>Starts a supervised <code class="inline">Jido.AgentServer</code> under <code class="inline">AgentPlane.JidoInstance</code>.</li>
-          <li>Boots a <code class="inline">WorldPlane.Engine</code> for your maze.</li>
-          <li>Attaches them through the shared blanket (<code class="inline">ObservationPacket</code>, <code class="inline">ActionPacket</code>).</li>
-          <li>Navigates you to <code class="inline">/glass/agent/:agent_id</code>.</li>
+          <li>Press <strong>Save</strong>. The Builder stores the composition as a spec and shows its id and hash.</li>
+          <li>Press <strong>Instantiate</strong>. The server builds the matrices for your world, starts the agent, and opens its page in Glass.</li>
         </ol>
+        <p>Instantiate starts the <em>agent only</em>. It is alive but has no world yet, so nothing happens until you start a run in step 6.</p>
         """
 
       6 ->
         ~H"""
-        <h2>Step 6 — Watch it in Glass</h2>
-        <p>The Glass Engine is live. You'll see:</p>
-        <ul>
-          <li>The <strong>signal river</strong> — every <code class="inline">agent.perceived</code>, <code class="inline">agent.planned</code>, <code class="inline">agent.action_emitted</code>, and <code class="inline">equation.evaluated</code> event, timestamped to microseconds.</li>
-          <li>The <strong>primary equations</strong> that produced each signal — click one to jump to the registry.</li>
-          <li>The <strong>spec provenance</strong> that hydrated this agent.</li>
-        </ul>
-        <p>Open <.link navigate={~p"/world"}>/world</.link> in a second tab to see the agent's <code class="inline">@</code> glyph move across the maze in real time (LiveView pushes to both tabs simultaneously).</p>
-        <h3>Now run it</h3>
-        <p>Skip the manual rebuild — the saved L1 spec is already in Mnesia:</p>
+        <h2>Step 6 — Run and watch</h2>
+        <ol>
+          <li>Open <.link navigate={~p"/studio/new"}>Studio → New run</.link> and choose "Attach existing agent".</li>
+          <li>Pick your agent (its name is the spec id) and the tiny open goal maze. The compatibility check should pass.</li>
+          <li>Start the run, then press <strong>Step</strong> and watch the beliefs and the agent move.</li>
+          <li>Open the agent in <.link navigate={~p"/glass"}>Glass</.link> to see each signal and the equation behind it.</li>
+        </ol>
+        <h3>No time to build?</h3>
+        <p>The same loop ships as the L1 example:</p>
         <.link
           navigate={~p"/labs/run?spec_id=example-l1-hello-pomdp&world_id=tiny_open_goal"}
           class="btn primary">
-          Run L1 on tiny_open_goal →
+          Open L1 in Labs →
         </.link>
         <h3>Next</h3>
-        <p>Four more examples teach epistemic drive, sophisticated planning, Dirichlet learning, and hierarchical composition:</p>
+        <p>Four more examples cover epistemic drive, sophisticated planning, Dirichlet learning, and hierarchical composition:</p>
         <.link navigate={~p"/guide/examples"} class="btn primary">See the capability gradient →</.link>
         """
     end
+  end
+
+  attr :wires, :list, required: true
+
+  defp wire_list(assigns) do
+    ~H"""
+    <ul>
+      <li :for={{from, out, to, input} <- @wires}>
+        <code class="inline"><%= from %> · <%= out %></code> → <code class="inline"><%= to %> · <%= input %></code>
+      </li>
+    </ul>
+    """
   end
 end

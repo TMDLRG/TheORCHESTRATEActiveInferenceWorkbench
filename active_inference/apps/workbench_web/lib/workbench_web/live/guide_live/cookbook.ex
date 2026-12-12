@@ -23,7 +23,8 @@ defmodule WorkbenchWeb.GuideLive.Cookbook do
     <h1>How to read a cookbook recipe</h1>
     <p style="color:#9cb0d6;max-width:900px;">
       Every card in <.link navigate={~p"/cookbook"}>the cookbook</.link> is a self-contained
-      mini-experiment that runs end-to-end on real native Jido.  This page explains
+      mini-experiment.  Most run on native Jido agents; recipes about maths outside the
+      Perceive / Plan / Act loop are worked examples and say so.  This page explains
       how the pieces fit together and how to get from reading to running.
     </p>
 
@@ -33,11 +34,12 @@ defmodule WorkbenchWeb.GuideLive.Cookbook do
         <li><strong>Title + Level badge.</strong> Level 1-5 maps to the AI-UMM tier from
           LEVEL UP by Michael Polzin -- a rough orientation, not a gate.</li>
         <li><strong>Run buttons.</strong>
-          <em>Run in Builder</em> drops you on /builder/new with a banner of the target
-          runtime so you can shape the canvas to match.  <em>Run in Labs</em> opens /labs
-          pre-selecting the recipe's world so you can boot an episode in one click.</li>
+          All use the recipe's own horizon, depth, preference, planner and learners.
+          <em>Open in Builder</em> puts its blocks on the canvas.  <em>Open in Labs</em>
+          selects the recipe and its world; press "Create agent + world" there.
+          <em>Run in Studio</em> asks for confirmation and starts a tracked agent.</li>
         <li><strong>Math block.</strong> The canonical equation from the recipe (LaTeX
-          via MathJax in-browser) plus a symbol glossary.</li>
+          typeset by KaTeX; the source is shown when that cannot load) plus a symbol glossary.</li>
         <li><strong>Four audience tiers.</strong> Kid, Real-World, Equation, Derivation.
           Toggle buttons switch the explanation depth.  Matches the suite's learner
           paths (see <.link navigate={~p"/learn"}>the Learn hub</.link>).</li>
@@ -61,7 +63,7 @@ defmodule WorkbenchWeb.GuideLive.Cookbook do
       <table>
         <thead><tr><th>Recipe tier</th><th>Suite learner path</th><th>AI-UMM level</th></tr></thead>
         <tbody>
-          <tr><td>Kid</td><td><code class="inline">story</code></td><td>0-1 (Curious Dabbler -> Skeptical Supervisor)</td></tr>
+          <tr><td>Kid</td><td><code class="inline">kid</code></td><td>0-1 (Curious Dabbler -> Skeptical Supervisor)</td></tr>
           <tr><td>Real-World</td><td><code class="inline">real</code></td><td>2-3 (Quality Controller -> Team Lead)</td></tr>
           <tr><td>Equation</td><td><code class="inline">equation</code></td><td>3-4 (Team Lead -> Strategic Director)</td></tr>
           <tr><td>Derivation</td><td><code class="inline">derivation</code></td><td>4-5 (Strategic Director -> Amplified Human)</td></tr>
@@ -74,7 +76,7 @@ defmodule WorkbenchWeb.GuideLive.Cookbook do
       <ul>
         <li><strong>Wave 1 (10 MVP):</strong> Bayes fundamentals + POMDP full trajectories + VFE / EFE decompositions + planning knobs.  All run on the stock discrete-time runtime.</li>
         <li><strong>Wave 2 (20):</strong> Perception robustness, epistemic planning, preference engineering, multi-modal fusion.  Uses the G6 bundle options and the G2 <code class="inline">frog_pond</code> world.</li>
-        <li><strong>Wave 3 (20):</strong> Dirichlet learning (5), sophisticated planning (5), predictive-coding hierarchy (5), continuous-time (3), hierarchical composition (2).  Uses every new Jido action and skill added in Workstream G.</li>
+        <li><strong>Wave 3 (20):</strong> Dirichlet learning (5), sophisticated planning (5), predictive-coding hierarchy (5), continuous-time (3), hierarchical composition (2).  The predictive-coding and continuous-time recipes are worked examples: their maths has no maze episode.</li>
       </ul>
     </div>
 
@@ -85,8 +87,8 @@ defmodule WorkbenchWeb.GuideLive.Cookbook do
         rejects a recipe whose <code class="inline">runtime.actions_used</code> or
         <code class="inline">runtime.skills_used</code> do not resolve against live modules
         under <code class="inline">AgentPlane.Actions.*</code> and
-        <code class="inline">AgentPlane.Skills.*</code>.  This is the tripwire that keeps
-        "everything runs on real Jido" honest.</p>
+        <code class="inline">AgentPlane.Skills.*</code>.  It also compiles the model of every
+        runnable recipe, exactly as the Run buttons do.</p>
     </div>
     """
   end

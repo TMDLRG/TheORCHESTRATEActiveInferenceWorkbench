@@ -93,17 +93,20 @@ defmodule WorkbenchWeb.LearningLive.Session do
 
   @impl true
   def handle_event("open_lab", %{"slug" => slug, "beat" => beat}, socket) do
-    path = socket.assigns.learning_path
-    file = lab_file(slug)
-
-    {:noreply,
-     push_event(socket, "navigate_external", %{
-       url: "/learninglabs/#{file}?path=#{path}&beat=#{beat}"
-     })}
+    # Issue #223: slug and beat come from the client.
+    with %{file: file} <- is_binary(slug) && WorkbenchWeb.LearningCatalog.find(slug),
+         {:ok, beat} <- WorkbenchWeb.Params.int_in_range(beat, 0, 99) do
+      {:noreply,
+       push_event(socket, "navigate_external", %{
+         url: "/learninglabs/#{file}?path=#{socket.assigns.learning_path}&beat=#{beat}"
+       })}
+    else
+      _ -> {:noreply, put_flash(socket, :error, "That lab link is not valid.")}
+    end
   end
 
   @impl true
-  def handle_event("uber_open", %{"seed" => seed} = params, socket) do
+  def handle_event("uber_open", %{"seed" => seed} = params, socket) when is_binary(seed) do
     session_slug = Map.get(params, "session", socket.assigns.session.slug)
     chapter = socket.assigns.chapter.num
 
@@ -158,6 +161,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
         <div class="session-path-switch">
           <%= for p <- ~w(kid real equation derivation) do %>
             <button
+              aria-pressed={to_string(@learning_path == p)}
               phx-click="set_path"
               phx-value-path={p}
               class={"btn #{if @learning_path == p, do: "active", else: ""}"}
@@ -168,7 +172,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
           <% end %>
         </div>
       </div>
-      <p id="session-narration" style="font-size:15px;line-height:1.6;color:#e8ecf1;margin:0;">
+      <p id="session-narration" role="status" style="font-size:15px;line-height:1.6;color:#e8ecf1;margin:0;">
         <%= path_narration(@session, @learning_path) %>
       </p>
       <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;">
@@ -179,12 +183,15 @@ defmodule WorkbenchWeb.LearningLive.Session do
           class="btn"
           style="background:#d8b56c;border-color:#d8b56c;color:#1b1410;"
         >🔊 Narrate this session</button>
-        <button class="btn" phx-click={JS.toggle(to: "#excerpt-card")}>📖 Show book excerpt</button>
+        <button id="toggle-excerpt" class="btn" phx-hook="Disclosure" aria-expanded="false" aria-controls="excerpt-card"
+                phx-click={JS.toggle(to: "#excerpt-card")}>📖 Book excerpt</button>
         <%= if @session.figures != [] do %>
-          <button class="btn" phx-click={JS.toggle(to: "#figures-card")}>🖼 Figures</button>
+          <button id="toggle-figures" class="btn" phx-hook="Disclosure" aria-expanded="false" aria-controls="figures-card"
+                  phx-click={JS.toggle(to: "#figures-card")}>🖼 Figures</button>
         <% end %>
         <%= if @session.podcast do %>
-          <button class="btn" phx-click={JS.toggle(to: "#podcast-card")}>🎧 Podcast</button>
+          <button id="toggle-podcast" class="btn" phx-hook="Disclosure" aria-expanded="false" aria-controls="podcast-card"
+                  phx-click={JS.toggle(to: "#podcast-card")}>🎧 Podcast</button>
         <% end %>
       </div>
     </div>
@@ -201,7 +208,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
           <%= for fig <- @session.figures do %>
             <figure style="margin:0;background:#0a1226;border:1px solid #263257;padding:10px;border-radius:6px;">
               <img src={"/book/figures/fig_" <> String.replace(fig, ".", "_") <> ".png"}
-                   alt={"Figure " <> fig}
+                   alt={"Book figure #{fig}, from chapter #{@chapter.num}: #{@chapter.title}. The diagram itself has no text version."}
                    loading="lazy"
                    onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
               <div style="display:none;color:#9cb0d6;font-size:12px;padding:20px;text-align:center;">
@@ -216,7 +223,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
 
     <%= if @session.podcast do %>
       <% {file, {start_s, end_s}} = @session.podcast %>
-      <div id="podcast-card" class="card">
+      <div id="podcast-card" class="card" style="display:none;">
         <h3 style="margin:0 0 8px;color:#b1e4ff;">🎧 Podcast segment</h3>
         <div style="font-size:12px;color:#9cb0d6;margin-bottom:6px;">
           <%= file %> · seconds <%= start_s %>–<%= if end_s == :end, do: "end", else: end_s %>
@@ -224,6 +231,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
         <audio
           phx-hook="PodcastSegment"
           id={"podcast-" <> @session.slug}
+          aria-label={"Podcast segment for " <> @session.title}
           data-start={start_s}
           data-end={if end_s == :end, do: "", else: end_s}
           controls preload="none" style="width:100%;">
@@ -285,13 +293,15 @@ defmodule WorkbenchWeb.LearningLive.Session do
           <%= for key <- @session.concepts do %>
             <% entry = Glossary.get(key) %>
             <%= if entry do %>
-              <span
+              <button
+                type="button"
                 class="concept-chip"
-                title={entry.name <> " — hover to read definition; click to ask Qwen"}
+                phx-click="uber_open"
+                phx-value-seed={"Explain the concept \"#{entry.name}\" as it is used in this session."}
                 data-concept={key}
               >
-                <%= entry.name %>
-              </span>
+                <%= entry.name %><span class="sr-only"> (ask Qwen)</span>
+              </button>
             <% else %>
               <span class="concept-chip" style="opacity:0.5;"><%= key %></span>
             <% end %>
@@ -304,14 +314,15 @@ defmodule WorkbenchWeb.LearningLive.Session do
       <div class="card">
         <h3 style="margin:0 0 8px;color:#b1e4ff;">Quick check</h3>
         <%= for {q, qidx} <- Enum.with_index(@session.quiz) do %>
-          <div style="margin-bottom:14px;">
-            <div style="font-weight:600;margin-bottom:6px;"><%= q.q %></div>
+          <div style="margin-bottom:14px;" role="group" aria-labelledby={"quiz-q-#{qidx}"}>
+            <div id={"quiz-q-#{qidx}"} style="font-weight:600;margin-bottom:6px;"><%= q.q %></div>
             <div style="display:flex;flex-direction:column;gap:6px;">
               <%= for {choice, cidx} <- Enum.with_index(q.choices) do %>
                 <% selected = @quiz_state[qidx] == cidx %>
                 <% correct = @show_quiz_feedback and selected and cidx == q.a %>
                 <% wrong = @show_quiz_feedback and selected and cidx != q.a %>
                 <button
+                  aria-pressed={to_string(selected)}
                   phx-click="quiz_answer"
                   phx-value-q={qidx}
                   phx-value-choice={cidx}
@@ -325,13 +336,21 @@ defmodule WorkbenchWeb.LearningLive.Session do
                     end
                   }
                 >
+                  <%= cond do %>
+                    <% correct -> %>✓
+                    <% wrong -> %>✗
+                    <% true -> %>
+                  <% end %>
                   <%= choice %>
                 </button>
               <% end %>
             </div>
-            <%= if @show_quiz_feedback and @quiz_state[qidx] != nil do %>
-              <div style="font-size:12px;color:#9cb0d6;margin-top:6px;"><em><%= q.why %></em></div>
-            <% end %>
+            <div role="status" style="font-size:12px;color:#9cb0d6;margin-top:6px;">
+              <%= if @show_quiz_feedback and @quiz_state[qidx] != nil do %>
+                <strong><%= if @quiz_state[qidx] == q.a, do: "Correct.", else: "Incorrect. The answer is: #{Enum.at(q.choices, q.a)}." %></strong>
+                <em><%= q.why %></em>
+              <% end %>
+            </div>
           </div>
         <% end %>
       </div>
@@ -381,6 +400,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
       .concept-chip { display:inline-block; padding: 4px 10px; border-radius:999px;
         background: rgba(125,211,252,0.10); border:1px solid rgba(125,211,252,0.35);
         color:#b1e4ff; cursor:pointer; font-size:12px; font-family: ui-monospace, monospace; }
+      .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path: inset(50%); white-space:nowrap; }
       .concept-chip:hover { background: rgba(125,211,252,0.22); color: #e3f2ff; }
       .session-path-switch { display: inline-flex; flex-wrap: wrap; gap: 4px; }
       .session-path-switch .btn { font-size: 11px; padding: 4px 8px; }
@@ -410,14 +430,4 @@ defmodule WorkbenchWeb.LearningLive.Session do
       _ -> "(excerpt not yet chunked — run `mix workbench_web.chunk_book`)"
     end
   end
-
-  # Map lab slug → standalone HTML filename under /learninglabs.
-  defp lab_file("bayes-chips"), do: "BayesChips.html"
-  defp lab_file("pomdp-machine"), do: "active_inference_pomdp_machine.html"
-  defp lab_file("free-energy-forge"), do: "free_energy_forge_eq419.html"
-  defp lab_file("laplace-tower"), do: "laplace_tower_predictive_coding_builder.html"
-  defp lab_file("anatomy-studio"), do: "anatomy_of_inference_studio.html"
-  defp lab_file("atlas"), do: "active_inference_atlas_educational_sim.html"
-  defp lab_file("jumping-frog"), do: "jumping_frog_generative_model_lab.html"
-  defp lab_file(_), do: nil
 end
