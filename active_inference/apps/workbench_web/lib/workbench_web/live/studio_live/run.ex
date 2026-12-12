@@ -32,14 +32,9 @@ defmodule WorkbenchWeb.StudioLive.Run do
 
     {summary, episode_alive?} =
       if authorized? do
-        try do
-          {Episode.inspect_state(session_id), true}
-        rescue
-          ArgumentError -> {nil, false}
-        catch
-          # Issue #45: a call that races an Episode stopping (or a very long
-          # step) must not crash the mount.
-          :exit, _ -> {nil, false}
+        case Episode.inspect_state(session_id) do
+          {:error, _} -> {nil, false}
+          summary -> {summary, true}
         end
       else
         {nil, false}
@@ -105,26 +100,28 @@ defmodule WorkbenchWeb.StudioLive.Run do
   end
 
   def handle_event("reset", _params, %{assigns: %{session_id: sid}} = socket) do
-    try do
-      note =
-        case Episode.reset(sid) do
-          {:error, :agent_beliefs_kept} ->
-            "World and step counter reset; the attached agent keeps its beliefs (Stop and start a new run for a fresh agent)."
+    note =
+      case Episode.reset(sid) do
+        {:error, :agent_beliefs_kept} ->
+          "World and step counter reset; the attached agent keeps its beliefs (Stop and start a new run for a fresh agent)."
 
-          _ ->
-            nil
-        end
+        _ ->
+          nil
+      end
 
-      {:noreply,
-       assign(socket,
-         history: [],
-         summary: Episode.inspect_state(sid),
-         auto_running?: false,
-         recent_events: [],
-         error: note
-       )}
-    rescue
-      _ -> {:noreply, assign(socket, error: "Episode no longer running.")}
+    case Episode.inspect_state(sid) do
+      {:error, reason} ->
+        {:noreply, elem(step_failed(socket, reason), 0)}
+
+      summary ->
+        {:noreply,
+         assign(socket,
+           history: [],
+           summary: summary,
+           auto_running?: false,
+           recent_events: [],
+           error: note
+         )}
     end
   end
 
@@ -132,11 +129,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
     sid = socket.assigns.session_id
     aid = socket.assigns.agent_id
 
-    try do
-      Episode.stop_attached(sid)
-    catch
-      _, _ -> :ok
-    end
+    :ok = Episode.stop_attached(sid)
 
     if agent_owner?(socket) do
       _ = AgentPlane.Runtime.stop_tracked(aid)
@@ -146,11 +139,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
   end
 
   def handle_event("detach", _params, socket) do
-    try do
-      Episode.stop_attached(socket.assigns.session_id)
-    catch
-      _, _ -> :ok
-    end
+    :ok = Episode.stop_attached(socket.assigns.session_id)
 
     {:noreply, push_navigate(socket, to: ~p"/studio")}
   end
@@ -171,11 +160,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
     aid = socket.assigns.agent_id
 
     if agent_owner?(socket) do
-      try do
-        Episode.stop_attached(socket.assigns.session_id)
-      catch
-        _, _ -> :ok
-      end
+      :ok = Episode.stop_attached(socket.assigns.session_id)
 
       case fun.(aid) do
         {:ok, _} -> {:noreply, push_navigate(socket, to: ~p"/studio/agents/#{aid}")}
@@ -206,42 +191,44 @@ defmodule WorkbenchWeb.StudioLive.Run do
   # -- Helpers --------------------------------------------------------------
 
   defp do_step(%{assigns: %{session_id: sid}} = socket) do
-    try do
-      case Episode.step(sid) do
-        {:ok, entry} ->
-          summary = Episode.inspect_state(sid)
+    with {:ok, entry} <- Episode.step(sid),
+         %{steps: _} = summary <- Episode.inspect_state(sid) do
+      {assign(socket,
+         history: socket.assigns.history ++ [entry],
+         summary: summary,
+         episode_alive?: true
+       ), false}
+    else
+      {:done, summary} ->
+        {assign(socket, summary: summary, auto_running?: false, episode_alive?: false), true}
 
-          {assign(socket,
-             history: socket.assigns.history ++ [entry],
-             summary: summary,
-             episode_alive?: true
-           ), false}
-
-        {:done, summary} ->
-          {assign(socket,
-             summary: summary,
-             auto_running?: false,
-             episode_alive?: false
-           ), true}
-
-        {:error, _} ->
-          {assign(socket, auto_running?: false, episode_alive?: false), true}
-      end
-    rescue
-      _ ->
-        {assign(socket,
-           auto_running?: false,
-           episode_alive?: false,
-           error: "Episode ended."
-         ), true}
-    catch
-      _, _ ->
-        {assign(socket,
-           auto_running?: false,
-           episode_alive?: false,
-           error: "Episode ended."
-         ), true}
+      {:error, reason} ->
+        step_failed(socket, reason)
     end
+  end
+
+  # A slow step is not a dead episode (issue #183): the controls stay usable.
+  defp step_failed(socket, :timeout) do
+    {assign(socket, auto_running?: false, error: "The step is taking longer than 30 s."), true}
+  end
+
+  defp step_failed(socket, {:agent_unavailable, {:exit, {:timeout, _}}}) do
+    {assign(socket,
+       auto_running?: false,
+       error: "The agent did not finish this step in time. It may need a shorter horizon."
+     ), true}
+  end
+
+  defp step_failed(socket, {:agent_unavailable, _}) do
+    {assign(socket,
+       auto_running?: false,
+       episode_alive?: false,
+       error: "The agent was stopped, so this run cannot continue."
+     ), true}
+  end
+
+  defp step_failed(socket, _reason) do
+    {assign(socket, auto_running?: false, episode_alive?: false, error: "Episode ended."), true}
   end
 
   # -- Render ---------------------------------------------------------------

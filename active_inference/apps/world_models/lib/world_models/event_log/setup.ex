@@ -26,7 +26,7 @@ defmodule WorldModels.EventLog.Setup do
 
   # Studio S2 -- durable agent-lifecycle directory for the /studio subsystem.
   # Record layout: {table, agent_id, spec_id, source, recipe_slug, pid,
-  #                 state, name, started_at_usec, updated_at_usec}
+  #                 state, name, started_at_usec, updated_at_usec, world_id}
   # disc_copies -- state survives Phoenix restart.  `AgentPlane.Instances`
   # reconciles against live pids on boot and demotes orphaned :live rows
   # to :stopped.  Indexed by state + spec_id for dashboard filters.
@@ -40,7 +40,8 @@ defmodule WorldModels.EventLog.Setup do
     :state,
     :name,
     :started_at_usec,
-    :updated_at_usec
+    :updated_at_usec,
+    :world_id
   ]
 
   @spec instances_table() :: atom()

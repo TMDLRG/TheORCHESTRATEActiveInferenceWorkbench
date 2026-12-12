@@ -256,7 +256,7 @@ defmodule WorkbenchWeb.StudioLive.New do
               (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
 
           lifecycle_opts =
-            [source: source, name: "#{flow}: #{spec.id}"]
+            [source: source, name: "#{flow}: #{spec.id}", world_id: maze.id]
             |> then(fn opts ->
               if flow == :recipe,
                 do: Keyword.put(opts, :recipe_slug, socket.assigns.selected_recipe),

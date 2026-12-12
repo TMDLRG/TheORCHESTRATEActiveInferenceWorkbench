@@ -78,7 +78,7 @@ defmodule WorkbenchWeb.Regressions.Issue87And92Test do
     on_exit(fn ->
       if Process.alive?(pid) do
         :sys.resume(pid)
-        catch_exit(Episode.stop(pid))
+        Episode.stop(pid)
       end
     end)
 

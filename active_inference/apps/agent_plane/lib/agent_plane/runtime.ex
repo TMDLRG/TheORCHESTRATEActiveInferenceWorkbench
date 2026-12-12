@@ -19,6 +19,8 @@ defmodule AgentPlane.Runtime do
   alias SharedContracts.ObservationPacket
   alias WorldModels.{AgentRegistry, Bus, Event, EventLog}
 
+  @signal_timeout_ms 28_000
+
   @type spec :: %{
           required(:agent_id) => String.t(),
           required(:bundle) => map(),
@@ -99,7 +101,7 @@ defmodule AgentPlane.Runtime do
     running? = running?(ref)
 
     provenance =
-      case current_state(ref) do
+      case state(ref) do
         {:ok, %{agent: %{state: s}}} ->
           %{
             agent_id: Map.get(s, :agent_id),
@@ -141,23 +143,19 @@ defmodule AgentPlane.Runtime do
     end
   end
 
-  @doc "Fetch the underlying `%Jido.AgentServer.State{}` for inspection."
-  @spec state(String.t() | pid()) :: {:ok, Jido.AgentServer.State.t()} | {:error, term()}
-  def state(ref), do: AgentServer.state(resolve_ref(ref))
+  @doc """
+  Fetch the underlying `%Jido.AgentServer.State{}` for inspection.
 
-  defp current_state(ref) do
-    try do
-      case AgentServer.state(resolve_ref(ref)) do
-        {:ok, state} -> {:ok, state}
-        _ -> :error
-      end
-    catch
-      # A dead-but-still-registered agent (the termination/deregistration
-      # race) makes AgentServer.state's GenServer.call exit with :noproc.
-      # Treat any exit as "state unavailable" so stop_agent/1 falls back to
-      # minimal provenance instead of crashing the caller.
-      :exit, _ -> :error
-    end
+  An agent that is gone (including the dead-but-still-registered moment while it
+  terminates) or does not answer within 5 s is `{:error, :not_found | :timeout}`,
+  never an exit in the caller (issues #40, #184).
+  """
+  @spec state(String.t() | pid()) :: {:ok, Jido.AgentServer.State.t()} | {:error, term()}
+  def state(ref) do
+    AgentServer.state(resolve_ref(ref))
+  catch
+    :exit, {:timeout, _} -> {:error, :timeout}
+    :exit, _ -> {:error, :not_found}
   end
 
   # Plan §11.2 — Jido.AgentServer functions require a pid (or {id, registry})
@@ -181,24 +179,30 @@ defmodule AgentPlane.Runtime do
   @spec perceive(String.t() | pid(), ObservationPacket.t()) :: {:ok, struct()} | {:error, term()}
   def perceive(ref, %ObservationPacket{} = obs), do: perceive(ref, obs, %{})
 
-  @doc "Like `perceive/2` with `Perceive` action params (e.g. `%{n_iters: 8}`)."
-  @spec perceive(String.t() | pid(), ObservationPacket.t(), map()) ::
+  @doc """
+  Like `perceive/2` with `Perceive` action params (e.g. `%{n_iters: 8}`) and a
+  timeout. See "Timeouts" above `call_signal/4`.
+  """
+  @spec perceive(String.t() | pid(), ObservationPacket.t(), map(), timeout()) ::
           {:ok, struct()} | {:error, term()}
-  def perceive(ref, %ObservationPacket{} = obs, params) when is_map(params) do
-    call_signal(ref, "active_inference.perceive", Map.put(params, :observation, obs))
+  def perceive(ref, %ObservationPacket{} = obs, params, timeout \\ @signal_timeout_ms)
+      when is_map(params) do
+    call_signal(ref, "active_inference.perceive", Map.put(params, :observation, obs), timeout)
   end
 
   @doc "Send `Plan` as a JIDO signal."
-  @spec plan(String.t() | pid()) :: {:ok, struct()} | {:error, term()}
-  def plan(ref), do: call_signal(ref, "active_inference.plan", %{})
+  @spec plan(String.t() | pid(), timeout()) :: {:ok, struct()} | {:error, term()}
+  def plan(ref, timeout \\ @signal_timeout_ms),
+    do: call_signal(ref, "active_inference.plan", %{}, timeout)
 
   @doc """
   Send `SophisticatedPlan` as a JIDO signal (issue #153). `params` are the
   spec's planner params (`horizon`, `tree_policy`, `beam_width`, `discount`).
   """
-  @spec sophisticated_plan(String.t() | pid(), map()) :: {:ok, struct()} | {:error, term()}
-  def sophisticated_plan(ref, params) when is_map(params),
-    do: call_signal(ref, "active_inference.sophisticated_plan", params)
+  @spec sophisticated_plan(String.t() | pid(), map(), timeout()) ::
+          {:ok, struct()} | {:error, term()}
+  def sophisticated_plan(ref, params, timeout \\ @signal_timeout_ms) when is_map(params),
+    do: call_signal(ref, "active_inference.sophisticated_plan", params, timeout)
 
   @doc """
   Run a post-Act learner (`DirichletUpdateA` / `DirichletUpdateB`) on the live
@@ -208,19 +212,22 @@ defmodule AgentPlane.Runtime do
   def learn(ref, mod), do: learn(ref, mod, %{})
 
   @doc "Like `learn/2` with the learner's params (`prior_concentration`, `learning_rate`)."
-  @spec learn(String.t() | pid(), module(), map()) :: {:ok, struct()} | {:error, term()}
-  def learn(ref, AgentPlane.Actions.DirichletUpdateA, params) when is_map(params),
-    do: call_signal(ref, "active_inference.dirichlet_update_a", params)
+  @spec learn(String.t() | pid(), module(), map(), timeout()) ::
+          {:ok, struct()} | {:error, term()}
+  def learn(ref, mod, params, timeout \\ @signal_timeout_ms)
 
-  def learn(ref, AgentPlane.Actions.DirichletUpdateB, params) when is_map(params),
-    do: call_signal(ref, "active_inference.dirichlet_update_b", params)
+  def learn(ref, AgentPlane.Actions.DirichletUpdateA, params, timeout) when is_map(params),
+    do: call_signal(ref, "active_inference.dirichlet_update_a", params, timeout)
 
-  def learn(_ref, mod, _params), do: {:error, {:unsupported_learner, mod}}
+  def learn(ref, AgentPlane.Actions.DirichletUpdateB, params, timeout) when is_map(params),
+    do: call_signal(ref, "active_inference.dirichlet_update_b", params, timeout)
+
+  def learn(_ref, mod, _params, _timeout), do: {:error, {:unsupported_learner, mod}}
 
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
-  @spec act(String.t() | pid()) :: {:ok, struct(), atom()} | {:error, term()}
-  def act(ref) do
-    case call_signal(ref, "active_inference.act", %{}) do
+  @spec act(String.t() | pid(), timeout()) :: {:ok, struct(), atom()} | {:error, term()}
+  def act(ref, timeout \\ @signal_timeout_ms) do
+    case call_signal(ref, "active_inference.act", %{}, timeout) do
       {:ok, agent} ->
         {:ok, agent, agent.state.last_action}
 
@@ -229,7 +236,11 @@ defmodule AgentPlane.Runtime do
     end
   end
 
-  defp call_signal(ref, type, data) do
+  # Timeouts (issue #183): `AgentServer.call/2` gives up after 5 s, which killed
+  # every deep-horizon step although the Episode allows 30 s. The default here
+  # suits a direct caller; an Episode passes what is left of its step budget.
+  # A timeout EXITS the caller (the agent keeps computing), as with any call.
+  defp call_signal(ref, type, data, timeout) do
     signal =
       Signal.new!(%{
         type: type,
@@ -237,7 +248,7 @@ defmodule AgentPlane.Runtime do
         data: data
       })
 
-    AgentServer.call(resolve_ref(ref), signal)
+    AgentServer.call(resolve_ref(ref), signal, timeout)
   end
 
   defp signal_source(ref) when is_binary(ref), do: "/runtime/" <> ref
@@ -261,6 +272,8 @@ defmodule AgentPlane.Runtime do
     * `:source` -- one of `:builder | :studio | :labs | :cookbook`
     * `:name` -- user-editable display name (optional; falls back to agent_id)
     * `:recipe_slug` -- optional cookbook slug for provenance
+    * `:world_id` -- the world the bundle was sized for, so Restart can rebuild
+      the same geometry (issue #184)
   """
   @spec start_tracked_agent(spec(), keyword()) ::
           {:ok, Instance.t(), pid()} | {:error, term()}
@@ -273,6 +286,7 @@ defmodule AgentPlane.Runtime do
             spec_id: Map.get(spec, :spec_id) || Map.get(spec.bundle, :spec_id) || "",
             source: Keyword.get(lifecycle_opts, :source, :studio),
             recipe_slug: Keyword.get(lifecycle_opts, :recipe_slug),
+            world_id: Keyword.get(lifecycle_opts, :world_id),
             pid: pid,
             state: :live,
             name: Keyword.get(lifecycle_opts, :name) || agent_id
