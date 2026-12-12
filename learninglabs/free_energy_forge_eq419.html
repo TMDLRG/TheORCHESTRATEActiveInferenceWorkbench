@@ -585,7 +585,9 @@
       vals: {y0:1.0,y1:-0.2,y2:-0.6,mx0:-0.6,mx1:0.4,mx2:0,mv0:1.8,mv1:-0.8,mv2:0.2,eta0:1.4,eta1:-0.5,eta2:0.1,py:1.8,px:1.2,pv:4.4}
     }
   ];
-  let missionIndex = 0;
+  let missionIndex = 0;   // -1 = Random Challenge (open-ended, no target)
+  let missionBase = '';   // mission text without the live "cleared" pill
+  let missionCleared = false;
   let autoTimer = null;
 
   function $(id){ return document.getElementById(id); }
@@ -618,12 +620,13 @@
 
   // Teaching-world generative functions:
   // g(μx,μv) = μx + μv
-  // f(μx,μv) = [ μx1 + μv0,  μx2 + μv1,  μv2 ]
+  // f(μx,μv) = [ μv0,  μv1,  μv2 ]   (predicted flow = the hidden cause; it must NOT contain Dμx,
+  // otherwise εx = Dμx − f cancels μx exactly and Fx can no longer depend on the position belief — issue #30)
   function g(mx,mv){
     return [mx[0]+mv[0], mx[1]+mv[1], mx[2]+mv[2]];
   }
   function f(mx,mv){
-    return [mx[1]+mv[0], mx[2]+mv[1], mv[2]];
+    return [mv[0], mv[1], mv[2]];
   }
 
   function getState(){
@@ -691,8 +694,10 @@
   function loadPreset(ix){
     const p = presets[ix];
     missionIndex = ix;
+    missionCleared = false;
     for(const [k,val] of Object.entries(p.vals)) setVal(k,val);
-    $('missionText').innerHTML = `<strong>${p.name}</strong><br>${p.mission}<br><span class="pill">Target F < ${p.target.toFixed(2)}</span>`;
+    missionBase = `<strong>${p.name}</strong><br>${p.mission}<br><span class="pill">Target F < ${p.target.toFixed(2)}</span>`;
+    $('missionText').innerHTML = missionBase;
     update();
     log(`Loaded preset: ${p.name}`);
   }
@@ -704,7 +709,11 @@
     vals.px = (0.6 + Math.random()*4.0).toFixed(1);
     vals.pv = (0.6 + Math.random()*4.0).toFixed(1);
     Object.entries(vals).forEach(([k,val])=>setVal(k,val));
-    $('missionText').innerHTML = `<strong>Random Challenge</strong><br>Drive the machine as low as you can. Read the ledger to see which term dominates.<br><span class="pill">Open-ended</span>`;
+    // A random challenge has no target: drop the previous preset's target and cleared state (issue #160).
+    missionIndex = -1;
+    missionCleared = false;
+    missionBase = `<strong>Random Challenge</strong><br>Drive the machine as low as you can. Read the ledger to see which term dominates.<br><span class="pill">Open-ended</span>`;
+    $('missionText').innerHTML = missionBase;
     update();
     log('Loaded random challenge.');
   }
@@ -719,7 +728,7 @@
     $(id).innerHTML = vals.map((v,i)=>`
       <div class="cell">
         <div class="name">${labels[i]}</div>
-        <div class="val">${fmt(v)}</div>
+        <div class="val">${typeof v === 'string' ? v : fmt(v)}</div>
       </div>`).join('');
   }
 
@@ -765,7 +774,7 @@
     $('modelEq').textContent =
 `Teaching-world definitions  (tildes mark generalized-coordinate stacks)
 g(μ̃x, μ̃v) = [ μx[0] + μv[0],  μx[1] + μv[1],  μx[2] + μv[2] ]
-f(μ̃x, μ̃v) = [ μx[1] + μv[0],  μx[2] + μv[1],  μv[2] ]
+f(μ̃x, μ̃v) = [ μv[0],  μv[1],  μv[2] ]   (flow is driven by the hidden cause)
 
 So:
 ε̃y = ỹ − g(μ̃x, μ̃v)
@@ -836,14 +845,14 @@ F[μ, y] = ½ ε̃ᵀ Π ε̃ = Fy + Fx + Fv = ${fmt(C.F)}`;
     checkWin(C.F);
   }
 
+  // Mission state is derived from the CURRENT F on every render: the pill appears when F is under
+  // the target and disappears again when F rises above it (issue #63); it is never appended twice.
   function checkWin(F){
     const p = presets[missionIndex];
-    if (p && F < p.target && $('missionText').dataset.won !== '1') {
-      $('missionText').dataset.won = '1';
-      log(`Mission cleared: ${p.name}. Final F = ${fmt(F)}.`);
-      $('missionText').innerHTML += `<br><span class="pill">Mission cleared</span>`;
-    }
-    if (p && F >= p.target) $('missionText').dataset.won = '0';
+    const cleared = !!(p && F < p.target);
+    if (cleared && !missionCleared) log(`Mission cleared: ${p.name}. Final F = ${fmt(F)}.`);
+    missionCleared = cleared;
+    $('missionText').innerHTML = missionBase + (cleared ? `<br><span class="pill">Mission cleared</span>` : '');
   }
 
   function drawMachine(S, C){
