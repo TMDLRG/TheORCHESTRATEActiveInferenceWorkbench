@@ -105,6 +105,42 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
     end
   end
 
+  describe "#66 noisy cue reliability" do
+    test "the conflicting-cues recipe's cue_reliability reaches A: a wrong cue is less likely, not impossible" do
+      recipe = Loader.get("multimodal-conflicting-cues")
+      assert recipe["runtime"]["cue_reliability"] == 0.75
+      {bundle, maze} = compile(recipe)
+      s = 1 * maze.width + 2
+      slots = AgentPlane.ObsAdapter.cue_slots()
+
+      by_cue =
+        for o <- 0..(bundle.dims.n_obs - 1), reduce: %{} do
+          acc ->
+            slot = Enum.at(slots, div(rem(o, 10), 2))
+
+            Map.update(
+              acc,
+              slot,
+              bundle.a |> Enum.at(o) |> Enum.at(s),
+              &(&1 + (bundle.a |> Enum.at(o) |> Enum.at(s)))
+            )
+        end
+
+      assert_in_delta by_cue[:east], 0.75, 1.0e-6
+      assert_in_delta by_cue[:west], 0.25 / 4, 1.0e-6
+    end
+
+    test "an out-of-range cue_reliability is rejected" do
+      for bad <- [0.1, 1.0, "x"] do
+        recipe =
+          put_in(Loader.get("multimodal-conflicting-cues"), ["runtime", "cue_reliability"], bad)
+
+        assert {:error, msg} = Loader.runtime_opts(recipe)
+        assert msg =~ "cue_reliability"
+      end
+    end
+  end
+
   describe "#158 Dirichlet decay" do
     test "the forgetting recipe's decay reaches both learner blocks" do
       recipe = Loader.get("dirichlet-forget-then-relearn")

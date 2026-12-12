@@ -102,8 +102,7 @@ defmodule WorldPlane.WorldRegistry do
         blanket = Keyword.get(opts, :blanket, Blanket.maze_default())
         run_id = Keyword.get(opts, :run_id, "world-#{rand_id()}")
 
-        with :ok <- validate_run_id(run_id),
-             :ok <- validate_blanket(blanket) do
+        with :ok <- WorldPlane.BlanketCheck.validate(run_id, blanket) do
           # Studio fix: unlinked start so the world engine survives LV
           # push_navigate.  Uses the same registry Engine.start_link uses,
           # so subsequent `Engine.apply_action/2` lookups by run_id succeed.
@@ -174,6 +173,41 @@ defmodule WorldPlane.WorldRegistry do
       mod = module_of(pid) -> mod.step(pid, action)
       true -> Engine.apply_action(pid, action)
     end
+  catch
+    :exit, _ -> {:error, :not_running}
+  end
+
+  @doc """
+  The world's current observation without advancing time. Maze engines answer
+  directly; a behaviour world must export `current_observation/1`.
+  """
+  @spec current_observation(pid()) :: SharedContracts.ObservationPacket.t()
+  def current_observation(pid) do
+    case module_of(pid) do
+      nil -> Engine.current_observation(pid)
+      mod -> mod.current_observation(pid)
+    end
+  end
+
+  @doc """
+  A uniform read of a running world for run summaries: `%{terminal?, maze, pos,
+  history, run_id}`. Behaviour worlds report `maze: nil, pos: nil, history: []`.
+  """
+  @spec peek(pid()) :: map()
+  def peek(pid) do
+    case module_of(pid) do
+      nil ->
+        Engine.peek(pid)
+
+      mod ->
+        %{
+          terminal?: mod.terminal?(pid),
+          maze: nil,
+          pos: nil,
+          history: [],
+          run_id: "#{mod.id()}-#{:erlang.phash2(pid)}"
+        }
+    end
   end
 
   @doc "Is this running world instance in a terminal state?"
@@ -235,18 +269,6 @@ defmodule WorldPlane.WorldRegistry do
 
   defp live?(pid) when is_pid(pid), do: Process.alive?(pid)
   defp live?(_), do: false
-
-  defp validate_run_id(id) when is_binary(id) and id != "", do: :ok
-  defp validate_run_id(id), do: {:error, {:invalid_run_id, id}}
-
-  defp validate_blanket(%Blanket{observation_channels: chans}) do
-    case Enum.reject(chans, &(&1 in WorldPlane.ObservationEncoder.supported_channels())) do
-      [] -> :ok
-      bad -> {:error, {:unsupported_channels, bad}}
-    end
-  end
-
-  defp validate_blanket(other), do: {:error, {:invalid_blanket, other}}
 
   defp rand_id, do: :crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false)
 end

@@ -164,7 +164,15 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
     end
 
     test "gets the token, and none when there is none", %{conn: conn} do
-      put_env(:voice_api_token, "qa-voice-token")
+      old = System.get_env("VOICE_API_TOKEN")
+      System.put_env("VOICE_API_TOKEN", "qa-voice-token")
+
+      on_exit(fn ->
+        if old,
+          do: System.put_env("VOICE_API_TOKEN", old),
+          else: System.delete_env("VOICE_API_TOKEN")
+      end)
+
       reply = get(conn, "/speech/voices")
       assert reply.status == 200
       assert Plug.Conn.get_resp_header(reply, "cache-control") == ["private, max-age=300"]
@@ -178,7 +186,7 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
       assert_receive {:request, request}
       assert request =~ ~r/authorization: Bearer qa-voice-token/i
 
-      Application.delete_env(:workbench_web, :voice_api_token)
+      System.delete_env("VOICE_API_TOKEN")
       get(conn, "/speech/voices")
       assert_receive {:request, request}
       refute request =~ ~r/authorization/i

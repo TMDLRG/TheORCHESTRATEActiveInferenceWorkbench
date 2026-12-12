@@ -230,3 +230,99 @@ def test_stop_suite_stops_recorded_pids_on_posix(tmp_path):
     proc.wait(timeout=10)
     assert proc.returncode is not None
     assert not (state / "phoenix.pid").exists()
+
+
+# ---------------------------------------------------------------- #281 Qwen API key in start_suite probes
+
+
+class KeyedQwen(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == "Bearer qwen-key"
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def log_message(self, *a):
+        pass
+
+
+def _keyed_qwen():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), KeyedQwen)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_qwen_state_distinguishes_running_needs_key_and_down():
+    srv = _keyed_qwen()
+    try:
+        lib = (REPO / "scripts/lib/suite_common.sh").as_posix()
+        url = f"http://127.0.0.1:{srv.server_port}/v1/models"
+        out = lambda key: run_bash(["-c", f'source "{lib}"; qwen_state {url} {key}']).stdout.strip()  # noqa: E731
+        assert out("") == "needs_key"        # keyed server, no key
+        assert out("wrong") == "needs_key"
+        assert out("qwen-key") == "running"
+        down = run_bash(["-c", f'source "{lib}"; qwen_state http://127.0.0.1:{free_port()}/ x']).stdout.strip()
+        assert down == "down"
+    finally:
+        srv.shutdown()
+
+
+def _run_start_suite_qwen_only(tmp_path, port, key):
+    root = tmp_path / "repo"
+    shutil.copytree(REPO / "scripts", root / "scripts", ignore=shutil.ignore_patterns("tests", "__pycache__", ".suite"))
+    (root / "Qwen3.6" / "scripts").mkdir(parents=True)
+    marker = root / "second_server_started"
+    (root / "Qwen3.6" / "scripts" / "start_qwen.sh").write_text(f"#!/usr/bin/env bash\ntouch '{marker.as_posix()}'\nexit 1\n", newline="\n")
+    env = {"QWEN_PORT": str(port), "SUITE_STOP_AFTER": "qwen", "SUITE_POLL_SECONDS": "1"}
+    if key:
+        env["QWEN_API_KEY"] = key
+    r = run_bash([str(root / "scripts" / "start_suite.sh")], env=env, timeout=60)
+    return r, marker
+
+
+def test_start_suite_never_starts_a_second_server_behind_a_401(tmp_path):
+    srv = _keyed_qwen()
+    try:
+        r, marker = _run_start_suite_qwen_only(tmp_path, srv.server_port, key="")
+        assert not marker.exists(), "a duplicate llama-server was launched after a 401"
+        assert "401" in r.stdout and "QWEN_API_KEY" in r.stdout
+    finally:
+        srv.shutdown()
+
+
+def test_start_suite_sends_the_key_and_reuses_the_running_server(tmp_path):
+    srv = _keyed_qwen()
+    try:
+        r, marker = _run_start_suite_qwen_only(tmp_path, srv.server_port, key="qwen-key")
+        assert not marker.exists()
+        assert "already running" in r.stdout
+    finally:
+        srv.shutdown()
+
+
+# ---------------------------------------------------------------- #22 voice token secure by default
+
+
+def test_ensure_voice_token_generates_once_keeps_env_and_is_private(tmp_path):
+    lib = (REPO / "scripts/lib/suite_common.sh").as_posix()
+    state = (tmp_path / "state").as_posix()
+    run = lambda env: run_bash(["-c", f'source "{lib}"; ensure_voice_token "{state}"; echo "$VOICE_API_TOKEN"'], env=env).stdout.strip()  # noqa: E731
+    clean = {"VOICE_API_TOKEN": ""}
+    t1 = run(clean)
+    assert len(t1) == 64 and all(c in "0123456789abcdef" for c in t1)
+    assert run(clean) == t1, "token must be stable across runs (it is stored)"
+    assert run({"VOICE_API_TOKEN": "operator-token"}) == "operator-token"  # exported token wins
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(tmp_path / "state" / "voice.token").st_mode) == 0o600
+
+
+def test_compose_requires_the_voice_token_for_voice_and_librechat():
+    overlay = (REPO / "Qwen3.6/compose.librechat-workshop.yml").read_text(encoding="utf-8")
+    assert overlay.count("VOICE_API_TOKEN=${VOICE_API_TOKEN:?") == 2  # voice + api containers
+    assert "VOICE_API_TOKEN=${VOICE_API_TOKEN:-}" not in overlay
+
+
+def test_both_launchers_provision_the_token():
+    assert "ensure_voice_token" in (REPO / "scripts/start_suite.sh").read_text(encoding="utf-8")
+    assert "voice.token" in (REPO / "scripts/start_suite.ps1").read_text(encoding="utf-8")

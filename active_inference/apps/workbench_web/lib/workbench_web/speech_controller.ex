@@ -131,27 +131,36 @@ defmodule WorkbenchWeb.SpeechController do
     "http://#{host}:#{port}#{path}"
   end
 
-  # The voice service asks for this token when `VOICE_API_TOKEN` is set for it.
-  defp auth do
-    case Application.get_env(:workbench_web, :voice_api_token) ||
-           System.get_env("VOICE_API_TOKEN") do
-      token when is_binary(token) and token != "" ->
-        [{~c"authorization", String.to_charlist("Bearer " <> String.trim(token))}]
-
-      _ ->
-        []
-    end
-  end
-
   defp ensure_inets do
     _ = Application.ensure_all_started(:inets)
     _ = Application.ensure_all_started(:ssl)
     :ok
   end
 
+  @doc """
+  Headers sent to the voice service.
+
+  The voice service is secure by default and needs `Authorization: Bearer
+  <VOICE_API_TOKEN>` (#22). The token is read from the environment on every call
+  (never compiled in, logged, or sent to the browser); with no token configured no
+  header is added and the service will answer 503/401.
+  """
+  @spec upstream_headers() :: [{charlist(), charlist()}]
+  def upstream_headers do
+    base = [{~c"content-type", ~c"application/json"}]
+
+    case System.get_env("VOICE_API_TOKEN") do
+      token when is_binary(token) and token != "" ->
+        [{~c"authorization", String.to_charlist("Bearer " <> token)} | base]
+
+      _ ->
+        base
+    end
+  end
+
   defp forward_json(conn, method, url, body) do
     ensure_inets()
-    headers = [{~c"content-type", ~c"application/json"} | auth()]
+    headers = upstream_headers()
 
     request =
       case method do
@@ -181,7 +190,7 @@ defmodule WorkbenchWeb.SpeechController do
 
   defp forward_audio(conn, method, url, body) do
     ensure_inets()
-    headers = [{~c"content-type", ~c"application/json"} | auth()]
+    headers = upstream_headers()
 
     request =
       case method do

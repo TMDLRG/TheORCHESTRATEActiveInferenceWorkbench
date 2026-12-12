@@ -15,7 +15,7 @@
     "policy_depth": 1,
     "preference_strength": 0.0,
     "d_prior": "uniform",
-    "expected_outcome": "The agent's observation index carries the wall signature, a goal-here flag and the wall-hit bit. goal_cue direction and tile start/empty are collapsed by the adapter, and the three interior tiles look identical, so this fixture shows perceptual aliasing as much as fusion."
+    "expected_outcome": "The agent's observation index carries the wall signature, the goal-here flag, the wall-hit bit, the goal-cue direction and the start-tile bit. The cue is noisy in frog_pond, the other channels exact, and the three interior tiles look identical, so this fixture shows perceptual aliasing and a channel that can mislead."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=multimodal-two-channel-frog",
@@ -30,7 +30,7 @@
   },
   "audiences": {
     "kid": "You see and hear at the same time. Both senses help you decide what's in front of you, faster than either alone.",
-    "real": "In the frog_pond world the adapter fuses wall signature, goal-here and wall-hit into one obs index. The goal-cue bearing (always east off the goal) and the start/empty tile identity are discarded, so the three interior tiles cannot be told apart.",
+    "real": "In the frog_pond world the adapter fuses wall signature, goal-here, wall-hit, goal-cue direction and start-tile into one obs index. The cue is noisy (25% wrong) while the rest are exact, and the three interior tiles cannot be told apart by any channel.",
     "equation": "P(o_1:K | s) factorises over channels; log posterior adds log-likelihoods across channels. Multi-modal is multiplicative.",
     "derivation": "Under conditional independence of channels given state, log posterior = log prior + sum_k log P(o_k | s). This is the factor-graph message-passing (Bishop 2006, Ch 8)."
   },

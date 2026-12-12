@@ -96,7 +96,17 @@ defmodule WorldPlane.Engine do
 
   @impl true
   def init(%{maze: maze, blanket: blanket, run_id: run_id}) do
-    state = %{
+    with :ok <- WorldPlane.BlanketCheck.validate(run_id, blanket),
+         {:ok, limit} <- history_limit() do
+      {:ok, initial_state(maze, blanket, run_id, limit)}
+    else
+      {:error, reason} -> {:stop, reason}
+    end
+  end
+
+  defp initial_state(maze, blanket, run_id, limit) do
+    %{
+      history_limit: limit,
       maze: maze,
       pos: maze.start,
       t: 0,
@@ -106,8 +116,6 @@ defmodule WorldPlane.Engine do
       last_action_blocked?: false,
       history: []
     }
-
-    {:ok, state}
   end
 
   @impl true
@@ -165,7 +173,8 @@ defmodule WorldPlane.Engine do
         history:
           cap_history(
             state.history ++
-              [%{action: action, pos_before: pos_before, pos_after: pos_after, t: state.t + 1}]
+              [%{action: action, pos_before: pos_before, pos_after: pos_after, t: state.t + 1}],
+            state.history_limit
           )
     }
 
@@ -177,9 +186,19 @@ defmodule WorldPlane.Engine do
   # Issue #115: keep only the most recent `:history_limit` entries (app env
   # `:world_plane`, default 2_000) so a long episode's per-step append cost and
   # `peek` copy stay bounded instead of growing with the whole run.
-  defp cap_history(history) do
-    limit = Application.get_env(:world_plane, :history_limit, 2_000)
+  defp cap_history(history, limit) do
     if length(history) > limit, do: Enum.take(history, -limit), else: history
+  end
+
+  # Issue #290: `:history_limit` is validated once at boot (non-negative integer;
+  # unset/nil means the 2_000 default) instead of silently disabling or crashing
+  # the cap at the first step.
+  defp history_limit do
+    case Application.get_env(:world_plane, :history_limit) do
+      nil -> {:ok, 2_000}
+      n when is_integer(n) and n >= 0 -> {:ok, n}
+      bad -> {:error, {:invalid_history_limit, bad}}
+    end
   end
 
   defp encode(state) do

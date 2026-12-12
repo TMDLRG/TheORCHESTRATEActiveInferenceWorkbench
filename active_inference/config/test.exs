@@ -10,6 +10,9 @@ config :workbench_web, WorkbenchWeb.Endpoint,
 # a stray schema in the repo root.
 config :world_models, :auto_start_event_log, false
 
+# Fixed port for the stub voice upstream used by speech_controller_token_test.
+config :workbench_web, :voice_http_port, 17712
+
 # The LibreChat grants watcher shells out to Python/Docker; never in tests.
 config :workbench_web, :grants_watcher, false
 

@@ -77,6 +77,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   def peek(pid), do: GenServer.call(pid, :peek)
 
   @doc "Return the current observation without advancing time."
+  @impl WorldPlane.WorldBehaviour
   @spec current_observation(pid()) :: ObservationPacket.t()
   def current_observation(pid), do: GenServer.call(pid, :current_observation)
 
@@ -189,7 +190,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   end
 
   defp observation(state) do
-    tick = current_tick(state)
+    tick = observed_tick(state)
 
     ObservationPacket.new(%{
       t: state.t,
@@ -204,6 +205,16 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
       blanket: state.blanket
     })
   end
+
+  # The packet emitted once the timeline is exhausted (issue #278). Clamping to the
+  # last tick would repeat a `:response_due` tick together with the final
+  # `self_sang_motif` and `:none` fit, which the model cannot produce (B sends
+  # `:response_due` to `:gap`). The terminal packet is the model's successor of that
+  # tick: the call motif held, phase `:gap`, nothing scored.
+  defp observed_tick(%{terminal?: true} = state),
+    do: %{current_tick(state) | turn_phase: :gap}
+
+  defp observed_tick(state), do: current_tick(state)
 
   defp current_tick(%{ticks: []}), do: %{heard_motif: :silence, turn_phase: :call}
 

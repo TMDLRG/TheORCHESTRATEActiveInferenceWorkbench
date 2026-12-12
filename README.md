@@ -34,7 +34,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 - **Model taxonomy** — filterable registry of generative-model archetypes.
 - **Builder** (`/builder/new`) — Lego-style composition canvas with a schema-bound Inspector. Nodes, ports, and type checking come from the topology registry.
 - **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, boots a supervised episode, renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.
-- **Studio** (`/studio`) — flexible workshop. Attach an already-running agent to a maze it fits. Full lifecycle: **live / stopped / archived / trashed**. Soft-delete + restore + empty-trash. Episodes run in mazes; `WorldPlane.WorldRegistry` can boot any `WorldPlane.WorldBehaviour` module, but Studio cannot run one yet.
+- **Studio** (`/studio`) — flexible workshop. Attach an already-running agent to a maze it fits. Full lifecycle: **live / stopped / archived / trashed**. Soft-delete + restore + empty-trash. Episodes run in the registered mazes; `WorkbenchWeb.Episode` also runs any `WorldPlane.WorldBehaviour` module listed under `config :world_plane, :behaviour_worlds` (none by default) through `WorldPlane.WorldRegistry`, while the Studio pages (picker, map) are drawn for mazes. See `WorkbenchWeb.StudioWorlds`.
 - **Glass Engine** (`/glass`) — every signal traced back to the book equation that produced it; per-agent history with Mnesia-backed event log.
 - **Cookbook** (`/cookbook`) — 50 runnable recipes, each with a "Run in Builder / Labs / Studio" button. Validated by `mix cookbook.validate` so every recipe compiles against real Jido actions + skills.
 - **Running sessions chip** — global nav indicator that lists every live episode and lets you return to any in-progress run from anywhere in the app.
@@ -126,7 +126,7 @@ Follow [`Qwen3.6/RUNBOOK.md`](Qwen3.6/RUNBOOK.md) to download the `ggml-org/Qwen
 
 ### 6. Active Inference book text (optional, copyright-safe)
 
-*Active Inference* (Parr, Pezzulo, Friston; MIT Press 2022) is CC BY-NC-ND. If you own a copy and want the full-text search/chunking features, follow [`BOOK_SOURCES.md`](BOOK_SOURCES.md) — the file is gitignored and must stay local-only. The pre-committed derivative extracts in `active_inference/apps/workbench_web/priv/book/` are enough for the curriculum without the full text.
+*Active Inference* (Parr, Pezzulo, Friston; MIT Press 2022) is CC BY-NC-ND. If you own a copy and want the full-text search/chunking features, follow [`BOOK_SOURCES.md`](BOOK_SOURCES.md) — the file is gitignored and must stay local-only. The pre-committed verbatim excerpts in `active_inference/apps/workbench_web/priv/book/` are enough for the curriculum without the full text.
 
 ---
 
@@ -365,7 +365,7 @@ The MIT license applies to the source code only. Third-party content referenced 
 
 1. **THE ORCHESTRATE METHOD™** (Polzin, 2025) — prompt-shaping framework. Commercial; gitignored. [Buy](https://www.amazon.com/ORCHESTRATE-Prompting-Professional-AI-Outputs-ebook/dp/B0G2B9LG6V).
 2. **LEVEL UP — The AI Usage Maturity Model** (Polzin, 2026) — learner-level taxonomy. Commercial; gitignored. [Buy](https://www.amazon.com/Level-Usage-Maturity-Model-Excellence-ebook/dp/B0GS4WDVFZ).
-3. **Active Inference — The Free Energy Principle in Mind, Brain, and Behavior** (Parr, Pezzulo, Friston; MIT Press 2022; CC BY-NC-ND 4.0) — the subject taught. Attributed derivative extracts live in `priv/book/`; the original file is gitignored.
+3. **Active Inference — The Free Energy Principle in Mind, Brain, and Behavior** (Parr, Pezzulo, Friston; MIT Press 2022; CC BY-NC-ND 4.0) — the subject taught. Attributed verbatim excerpts live in `priv/book/`; the original file is gitignored.
 
 See [`BRANDING.md`](BRANDING.md) for canonical citation strings and [`BOOK_SOURCES.md`](BOOK_SOURCES.md) for how contributors supply the book sources locally.
 

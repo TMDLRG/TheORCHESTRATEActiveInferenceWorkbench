@@ -18,14 +18,21 @@ defmodule AgentPlane.Hierarchical do
   the minimal pattern that satisfies Ch 10's "context gates goals"
   interpretation without requiring a full Jido.Pod deployment.
 
-  ## What the "meta" level is (and is not)
+  ## What the "meta" level is
 
-  The only coupling between levels is **context -> base C** (`switch_context/2`).
-  The `:meta_bundle` is NOT a sector/abstraction-level generative model: unless
-  `:meta_opts` says otherwise it is the same tile-level maze model as the base
-  (same A and B) at a shorter horizon, and `WorldPlane.Worlds.sectors_for/1` is
-  not used. There is no inference over sectors yet (issue #65). Recipes that use
-  this module teach *context-gated preferences*, not abstraction hierarchies.
+  Two couplings, both explicit:
+
+    * **context -> base C** (`switch_context/2`): the meta level selects which
+      preference vector the base agent plans with.
+    * **sector -> base goal** (`new/1` with `:sectors`, then `select_sector/2`): the
+      meta bundle is a real sector-level POMDP (`AgentPlane.SectorModel`, states =
+      sectors, actions `:goto_k`, its own A/B/C/D) and a chosen sector retargets the
+      base agent to that sector's subgoal tile. Without `:sectors` the `:meta_bundle`
+      is just the base maze model at a shorter horizon (the pre-#65 behaviour).
+
+  The caller owns the loop: perceive on the base level, aggregate the tile belief with
+  `SectorModel.sector_belief/2` as the meta observation, plan at the meta level, and
+  call `select_sector/2` with `SectorModel.action_sector/1` of the chosen action.
 
   The module is pure -- callers own the actual `Jido.Agent` instances
   and step them via the standard actions. The module exports `new/1`,
@@ -40,7 +47,11 @@ defmodule AgentPlane.Hierarchical do
     :base_bundle,
     :contexts,
     :current_context,
-    steps_in_context: 0
+    steps_in_context: 0,
+    base_opts: [],
+    sectors: nil,
+    subgoals: nil,
+    current_sector: nil
   ]
 
   @type context_id :: atom()
@@ -50,7 +61,11 @@ defmodule AgentPlane.Hierarchical do
           # Context -> per-observation C-preference logits (length n_obs).
           contexts: %{context_id() => [float()]},
           current_context: context_id(),
-          steps_in_context: non_neg_integer()
+          steps_in_context: non_neg_integer(),
+          base_opts: keyword(),
+          sectors: %{non_neg_integer() => non_neg_integer()} | nil,
+          subgoals: %{non_neg_integer() => non_neg_integer()} | nil,
+          current_sector: non_neg_integer() | nil
         }
 
   @doc """
@@ -63,6 +78,12 @@ defmodule AgentPlane.Hierarchical do
     * `:contexts` (required) -- `%{atom() => [float()]}` mapping each
       context to a C-preference-override vector.
     * `:initial_context` (atom) -- key in `:contexts`.
+    * `:sectors` (optional) -- `%{tile_idx => sector_id}`. With it the meta bundle is a
+      real sector-level POMDP (`AgentPlane.SectorModel`: states = sectors, actions
+      `:goto_k`), its A/B differ from the base's, and `select_sector/2` retargets
+      the base agent's goal tile (the sector's subgoal). `:subgoals` overrides the
+      default subgoal tile of a sector (the open tile of that sector closest, in
+      Manhattan distance, to the goal).
   """
   @spec new(keyword()) :: t()
   def new(opts) do
@@ -90,14 +111,82 @@ defmodule AgentPlane.Hierarchical do
       |> Keyword.update(:horizon, 3, fn h -> max(div(h, 2), 2) end)
       |> Keyword.update(:policy_depth, 2, fn d -> max(div(d, 2), 1) end)
 
-    meta_bundle = BundleBuilder.for_maze(meta_opts)
+    sectors = Keyword.get(opts, :sectors)
+
+    meta_bundle =
+      if sectors do
+        sector_meta(base_opts, sectors)
+      else
+        BundleBuilder.for_maze(meta_opts)
+      end
 
     %__MODULE__{
       meta_bundle: meta_bundle,
       base_bundle: base_bundle,
       contexts: contexts,
       current_context: initial,
-      steps_in_context: 0
+      steps_in_context: 0,
+      base_opts: base_opts,
+      sectors: sectors,
+      subgoals: if(sectors, do: subgoals(base_opts, sectors, Keyword.get(opts, :subgoals, %{}))),
+      current_sector: if(sectors, do: Map.fetch!(sectors, Keyword.fetch!(base_opts, :goal_idx)))
+    }
+  end
+
+  defp sector_meta(base_opts, sectors) do
+    AgentPlane.SectorModel.build(
+      width: Keyword.fetch!(base_opts, :width),
+      height: Keyword.fetch!(base_opts, :height),
+      walls: Keyword.get(base_opts, :walls, []),
+      sectors: sectors,
+      start_idx: Keyword.fetch!(base_opts, :start_idx),
+      goal_idx: Keyword.fetch!(base_opts, :goal_idx),
+      preference_strength: Keyword.get(base_opts, :preference_strength, 4.0)
+    )
+  end
+
+  # Default subgoal of a sector: its open tile closest (Manhattan) to the goal tile.
+  defp subgoals(base_opts, sectors, overrides) do
+    w = Keyword.fetch!(base_opts, :width)
+    goal = Keyword.fetch!(base_opts, :goal_idx)
+    {gc, gr} = {rem(goal, w), div(goal, w)}
+
+    sectors
+    |> Enum.group_by(fn {_idx, s} -> s end, fn {idx, _s} -> idx end)
+    |> Map.new(fn {s, tiles} ->
+      best =
+        Enum.min_by(Enum.sort(tiles), fn idx ->
+          abs(rem(idx, w) - gc) + abs(div(idx, w) - gr)
+        end)
+
+      {s, Map.get(overrides, s, best)}
+    end)
+  end
+
+  @doc """
+  Point the base agent at sector `sector`'s subgoal: the base bundle is rebuilt with
+  that tile as the goal (so its goal cue, goal bit and preferences change), keeping
+  the current context's C override. Only for hierarchies built with `:sectors`.
+  """
+  @spec select_sector(t(), non_neg_integer()) :: t()
+  def select_sector(%__MODULE__{sectors: nil}, _sector),
+    do: raise(ArgumentError, "this hierarchy has no sector model (pass :sectors to new/1)")
+
+  def select_sector(%__MODULE__{} = h, sector) do
+    tile =
+      Map.get(h.subgoals, sector) || raise(ArgumentError, "unknown sector #{inspect(sector)}")
+
+    opts =
+      h.base_opts
+      |> Keyword.put(:goal_idx, tile)
+      |> Keyword.put(:c_preference_override, Map.fetch!(h.contexts, h.current_context))
+
+    %__MODULE__{
+      h
+      | base_bundle: BundleBuilder.for_maze(opts),
+        base_opts: Keyword.put(h.base_opts, :goal_idx, tile),
+        current_sector: sector,
+        steps_in_context: 0
     }
   end
 
