@@ -23,14 +23,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from common import extract_groups, lc_curl, load_admin  # noqa: E402
+from common import LC_MONGO_CONTAINER, extract_groups, lc_curl, load_admin  # noqa: E402
 
 INSTANCE_PROJECT = "instance"
 
 
 def _mongo(js: str) -> str:
     res = subprocess.run(
-        ["docker", "exec", "chat-mongodb", "mongosh", "--quiet", "LibreChat", "--eval", js],
+        ["docker", "exec", LC_MONGO_CONTAINER, "mongosh", "--quiet", "LibreChat", "--eval", js],
         capture_output=True,
         text=True,
         timeout=60,

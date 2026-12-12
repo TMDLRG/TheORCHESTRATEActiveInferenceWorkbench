@@ -6,6 +6,7 @@ Piper runs completely offline with no network dependency.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -174,7 +175,11 @@ class PiperTTS:
         logger.debug(f"Synthesizing: voice={voice}, len={len(text)}")
 
         try:
-            piper_voice = self._load_voice(voice)
+            # Model load and every synthesis step are CPU-bound and blocking: run
+            # them on a worker thread so the event loop keeps serving other MCP
+            # requests (a `stop_speaking` used to wait until the whole text had
+            # been synthesized: 5.8 s on a 4-sentence utterance, #46/#128).
+            piper_voice = await asyncio.to_thread(self._load_voice, voice)
             length_scale = self._parse_rate(rate)
             sample_rate = piper_voice.config.sample_rate
             
@@ -185,7 +190,12 @@ class PiperTTS:
             total_ms = 0
             
             # Piper yields audio per sentence
-            for audio_chunk in piper_voice.synthesize(text, syn_config):
+            _done = object()
+            chunk_iter = iter(piper_voice.synthesize(text, syn_config))
+            while True:
+                audio_chunk = await asyncio.to_thread(next, chunk_iter, _done)
+                if audio_chunk is _done:
+                    break
                 audio_bytes = audio_chunk.audio_int16_bytes
                 samples = len(audio_bytes) // 2
                 duration_ms = int(samples * 1000 / sample_rate)

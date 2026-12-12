@@ -353,3 +353,52 @@ def test_piper_voice_name_cannot_escape_the_models_dir(tmp_path):
     for bad in ["../evil", "..\\evil", "/etc/passwd", "C:\\x\\evil", "a/b", "", "x" * 200, "..", None, 5]:
         with pytest.raises(ValueError):
             tts._get_model_path(bad)
+
+
+# ------------------------------------------------------------------ event-loop starvation
+
+
+def test_piper_synthesis_does_not_block_the_event_loop(monkeypatch, tmp_path):
+    """Found with the real stack: synthesize() ran Piper's blocking generator on
+    the event loop, so `stop_speaking` waited for the whole utterance (5.8 s)."""
+    import time
+    import types
+
+    from claude_voice_connector.config import ConnectorConfig
+    from claude_voice_connector.piper_tts import PiperTTS
+
+    fake_cfg = types.ModuleType("piper.config")
+    fake_cfg.SynthesisConfig = lambda **kw: kw
+    monkeypatch.setitem(sys.modules, "piper", types.ModuleType("piper"))
+    monkeypatch.setitem(sys.modules, "piper.config", fake_cfg)
+
+    class SlowVoice:
+        config = types.SimpleNamespace(sample_rate=22050)
+
+        def synthesize(self, text, cfg):
+            for _ in range(3):
+                time.sleep(0.25)  # blocking CPU work per sentence
+                yield types.SimpleNamespace(audio_int16_bytes=b"\x00\x00" * 100)
+
+    tts = PiperTTS(ConnectorConfig(), models_dir=tmp_path)
+    monkeypatch.setattr(tts, "_load_voice", lambda v: SlowVoice())
+
+    async def scenario():
+        ticks = 0
+        stop = False
+
+        async def ticker():
+            nonlocal ticks
+            while not stop:
+                await asyncio.sleep(0.02)
+                ticks += 1
+
+        t = asyncio.create_task(ticker())
+        chunks = [c async for c in tts.synthesize("hello. there. friend.", "en_US-amy-medium")]
+        stop = True
+        await t
+        return ticks, chunks
+
+    ticks, chunks = asyncio.run(scenario())
+    assert len([c for c in chunks if c.data]) == 3
+    assert ticks >= 20, f"event loop starved during synthesis (only {ticks} ticks in ~0.75 s)"

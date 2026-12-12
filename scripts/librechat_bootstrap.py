@@ -7,7 +7,7 @@ Idempotent:
      exit immediately without logging in again.
   2. Else POST `/api/auth/register` with the stored (or default) email +
      password.  Ignores "email exists" / "verify" flows.
-  3. `docker exec chat-mongodb mongosh` → promote the user to ADMIN.
+  3. `docker exec $LC_MONGO_CONTAINER mongosh` (default chat-mongodb) → promote the user to ADMIN.
   4. Login to capture a fresh JWT.
   5. Write the state file.
 
@@ -37,6 +37,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "librechat_seed"))
 from common import (  # noqa: E402
     BROWSER_UA,
     LC_BASE_URL,
+    LC_MONGO_CONTAINER,
     STATE_FILE,
     STATE_DIR,
     AdminState,
@@ -53,7 +54,7 @@ def _promote_to_admin(email: str) -> None:
     cmd = [
         "docker",
         "exec",
-        "chat-mongodb",
+        LC_MONGO_CONTAINER,
         "mongosh",
         "--quiet",
         "LibreChat",
@@ -65,7 +66,7 @@ def _promote_to_admin(email: str) -> None:
         raise RuntimeError(
             "Failed to promote admin via mongosh. "
             "Run manually: "
-            f'docker exec chat-mongodb mongosh --quiet LibreChat --eval \'db.users.updateOne({{email:"{email}"}}, {{$set:{{role:"ADMIN"}}}})\''
+            f'docker exec {LC_MONGO_CONTAINER} mongosh --quiet LibreChat --eval \'db.users.updateOne({{email:"{email}"}}, {{$set:{{role:"ADMIN"}}}})\''
             f"\nstderr: {res.stderr}"
         )
 
