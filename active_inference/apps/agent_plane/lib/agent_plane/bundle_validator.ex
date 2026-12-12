@@ -41,6 +41,46 @@ defmodule AgentPlane.BundleValidator do
      )}
   end
 
+  @required_runnable [:a, :b, :c, :d, :policies, :horizon]
+
+  @doc """
+  `validate/1` plus the keys a bundle needs to be RUN (issue #233): `:a`, `:b`, `:c`,
+  `:d`, `:policies` and an integer `:horizon >= 1` must be present. `validate/1` alone
+  accepts partial bundles (tests, builders mid-construction).
+  """
+  @spec validate_runnable(map()) :: :ok | {:error, Exception.t()}
+  def validate_runnable(bundle) when is_map(bundle) do
+    missing = Enum.reject(@required_runnable, &Map.has_key?(bundle, &1))
+
+    case validate(bundle) do
+      :ok when missing == [] ->
+        :ok
+
+      :ok ->
+        {:error,
+         Jido.Error.validation_error(
+           "invalid bundle: missing required key(s) #{inspect(missing)}",
+           kind: :config,
+           subject: :bundle,
+           details: %{reasons: ["missing #{inspect(missing)}"]}
+         )}
+
+      {:error, _} = err ->
+        err
+    end
+  end
+
+  def validate_runnable(other), do: validate(other)
+
+  @doc "Like `validate_runnable/1` but raises the validation error."
+  @spec validate_runnable!(map()) :: :ok
+  def validate_runnable!(bundle) do
+    case validate_runnable(bundle) do
+      :ok -> :ok
+      {:error, e} -> raise e
+    end
+  end
+
   @doc "Like `validate/1` but raises the validation error."
   @spec validate!(map()) :: :ok
   def validate!(bundle) do
@@ -84,6 +124,7 @@ defmodule AgentPlane.BundleValidator do
       d_reasons(b, a_info),
       c_reasons(b, a_info),
       policy_reasons(b),
+      scalar_reasons(b),
       adapter_reasons(b, a_info)
     ])
   end
@@ -107,18 +148,66 @@ defmodule AgentPlane.BundleValidator do
 
   defp a_reasons(_, _), do: []
 
-  defp dims_reasons(b, {:ok, n_obs, n_states}) do
+  # `dims` must be a map with ATOM keys; every present key is checked on its own, so a
+  # partial `%{n_obs: 3}` is compared with A like the full form (issue #233).
+  defp dims_reasons(b, a_info) do
     case Map.get(b, :dims) do
-      %{n_obs: o, n_states: s} when is_integer(o) and is_integer(s) ->
-        if(o == n_obs, do: [], else: ["dims.n_obs=#{o} but A has #{n_obs} rows"]) ++
-          if s == n_states, do: [], else: ["dims.n_states=#{s} but A has #{n_states} columns"]
+      nil ->
+        []
+
+      %{} = dims ->
+        shape = if match?({:ok, _, _}, a_info), do: a_info, else: nil
+
+        bad_keys =
+          for k <- Map.keys(dims), k not in [:n_obs, :n_states, :width, :height], is_binary(k) do
+            "dims has a string key #{inspect(k)}; use atoms (:n_obs, :n_states)"
+          end
+
+        typed =
+          for k <- [:n_obs, :n_states], Map.has_key?(dims, k), not is_integer(dims[k]) do
+            "dims.#{k} must be an integer, got #{inspect(dims[k])}"
+          end
+
+        compared =
+          case shape do
+            {:ok, n_obs, n_states} ->
+              for {k, expected, what} <- [
+                    {:n_obs, n_obs, "rows"},
+                    {:n_states, n_states, "columns"}
+                  ],
+                  is_integer(dims[k]),
+                  dims[k] != expected do
+                "dims.#{k}=#{dims[k]} but A has #{expected} #{what}"
+              end
+
+            _ ->
+              []
+          end
+
+        bad_keys ++ typed ++ compared
 
       _ ->
-        []
+        ["dims must be a map with :n_obs / :n_states"]
     end
   end
 
-  defp dims_reasons(_, _), do: []
+  defp scalar_reasons(b) do
+    horizon =
+      case Map.fetch(b, :horizon) do
+        :error -> []
+        {:ok, h} when is_integer(h) and h >= 1 -> []
+        {:ok, h} -> ["horizon must be an integer >= 1, got #{inspect(h)}"]
+      end
+
+    depth =
+      case Map.fetch(b, :policy_depth) do
+        :error -> []
+        {:ok, d} when is_integer(d) and d >= 1 -> []
+        {:ok, d} -> ["policy_depth must be an integer >= 1, got #{inspect(d)}"]
+      end
+
+    horizon ++ depth
+  end
 
   defp b_reasons(b, a_info) do
     case Map.get(b, :b) do
@@ -173,8 +262,12 @@ defmodule AgentPlane.BundleValidator do
         []
 
       [first | _] = c when is_list(first) ->
-        for {v, i} <- Enum.with_index(c), n_obs && length(v) != n_obs do
-          "C[#{i}] has #{length(v)} entries, expected n_obs=#{n_obs}"
+        for {v, i} <- Enum.with_index(c),
+            not (is_list(v) and Enum.all?(v, &is_number/1) and
+                   (is_nil(n_obs) or length(v) == n_obs)) do
+          if is_list(v) and Enum.all?(v, &is_number/1),
+            do: "C[#{i}] has #{length(v)} entries, expected n_obs=#{n_obs}",
+            else: "C[#{i}] must be a list of numbers"
         end
 
       [] ->
@@ -197,20 +290,47 @@ defmodule AgentPlane.BundleValidator do
 
     pol_reasons =
       cond do
-        is_nil(pol) -> []
-        pol == [] -> ["policies must not be empty (empty action vocabulary?)"]
-        not is_list(pol) -> ["policies must be a list"]
-        Enum.any?(pol, &(&1 == [])) -> ["a policy must contain at least one action"]
-        true -> unknown_actions(pol, Map.get(b, :b))
+        is_nil(pol) ->
+          []
+
+        pol == [] ->
+          ["policies must not be empty (empty action vocabulary?)"]
+
+        not is_list(pol) ->
+          ["policies must be a list"]
+
+        not Enum.all?(pol, &is_list/1) ->
+          ["each policy must be a list of actions"]
+
+        Enum.any?(pol, &(&1 == [])) ->
+          ["a policy must contain at least one action"]
+
+        not Enum.all?(pol, fn p -> Enum.all?(p, &is_atom/1) end) ->
+          ["policies must be flat lists of action atoms"]
+
+        true ->
+          unknown_actions(pol, Map.get(b, :b))
       end
 
     e_reasons =
       case {Map.get(b, :e), pol} do
-        {e, p} when is_list(e) and is_list(p) and length(e) != length(p) ->
-          ["E (habit prior) has #{length(e)} entries but there are #{length(p)} policies"]
-
-        _ ->
+        {nil, _} ->
           []
+
+        {e, p} when is_list(e) ->
+          cond do
+            not Enum.all?(e, &is_number/1) ->
+              ["E (habit prior) must be a list of numbers"]
+
+            is_list(p) and length(e) != length(p) ->
+              ["E (habit prior) has #{length(e)} entries but there are #{length(p)} policies"]
+
+            true ->
+              []
+          end
+
+        {_, _} ->
+          ["E (habit prior) must be a list of numbers or nil"]
       end
 
     pol_reasons ++ e_reasons

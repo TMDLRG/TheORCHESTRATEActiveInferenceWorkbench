@@ -87,7 +87,7 @@ defmodule AgentPlane.ActiveInferenceAgent do
   def fresh(agent_id, bundle, blanket, opts \\ []) do
     # Issue #18/#28/#49: reject a structurally invalid bundle here, with a clear
     # error, instead of a BadMapError / silent truncation deep inside inference.
-    :ok = AgentPlane.BundleValidator.validate!(bundle)
+    :ok = AgentPlane.BundleValidator.validate_runnable!(bundle)
 
     goal_idx = Keyword.get(opts, :goal_idx, 0)
 
