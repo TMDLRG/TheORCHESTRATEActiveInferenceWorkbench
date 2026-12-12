@@ -1,5 +1,14 @@
 # PR-3 paired benchmark: τ=0 prior wiring (issue #4)
 
+> **CORRECTION (issues #148, #6).** The first version of this benchmark passed
+> `action_selection: :argmax` to `BundleBuilder.for_maze/1`, which silently dropped
+> it, so every run was ONE stochastic sample (not deterministic as claimed below)
+> and the published table/paired counts were sample-dependent. The harness now puts
+> `:argmax` on the bundle explicitly, runs the first config twice and fails if the
+> rows differ, and stamps each row with its commit. All arms were re-run; the
+> corrected results are in **“Verdict (corrected rerun)”** at the bottom. The
+> original verdict is kept below, marked superseded.
+
 Pre-registered **before** any arm was run. Verdict is recorded at the bottom of
 this file next to the gates.
 
@@ -19,7 +28,7 @@ localization and goal-reaching compared with the pre-PR-3 math?
 - Worlds: every maze in `WorldPlane.Worlds.all/0`.
 - Grid per world: `horizon = policy_depth ∈ {1, 2, 3}` × `preference_strength ∈ {2.0, 4.0}`
   (6 configs per world).
-- `action_selection: :argmax` so a run is deterministic. Repeating seeds would add nothing, so the
+- `action_selection: :argmax` (v1 did NOT apply it — see the correction above; v2 asserts it and self-checks determinism) so a run is deterministic. Repeating seeds would add nothing, so the
   independent units are the (world × depth × preference) configs, N = 6 × #worlds (target ≥ 30).
 - Up to 30 steps per run, `mode: :pure` Episode.
 - Logged per run: lag-corrected localization hit (belief argmax at tick t == flat index of the
@@ -44,7 +53,7 @@ localization and goal-reaching compared with the pre-PR-3 math?
 ## Receipt
 Raw per-run JSON: `docs/benchmarks/pr3_<ARM>.json`; harness: `docs/benchmarks/pr3_benchmark_test.exs.txt`.
 
-## Verdict
+## Verdict (ORIGINAL — superseded, measured with stochastic action sampling)
 **PASS** (all four gates; neither FALSIFIES condition). 36 configs per arm (6 worlds × depth {1,2,3} × preference {2.0, 4.0}), 0 failed runs. Receipt: commit f2310ef (FIXED), c4b3973 math (OLD), 036c84b (BROKEN); raw runs in `docs/benchmarks/pr3_{OLD,BROKEN,FIXED}.json`; harness `docs/benchmarks/pr3_benchmark_test.exs.txt`.
 
 | Arm | L (localization) | mean p(true state) | R (goal reached) | steps to goal (reached runs) |
@@ -60,3 +69,24 @@ Paired per config, FIXED vs OLD: localization **32 wins / 0 ties / 4 losses**; g
 - Goal reaching is poor in **every** arm (25-39% within 30 steps; 0% on forked_paths, deceptive_dead_end and hierarchical_maze in all three). This change fixes *where the agent believes it is*; it does not make the planner a good navigator.
 - `frog_pond` reached the goal in 2 of 6 configs under OLD and 0 of 6 under FIXED (L still rose 0.56 → 0.87). Worth a separate look; this benchmark cannot say why.
 - `action_selection: :argmax` makes each run deterministic, so the units are configs (N = 36), not seeds. Localization is lag-corrected to the position at observation time; cells with identical wall signatures are inherently ambiguous in every arm.
+
+## Verdict (corrected rerun, deterministic `:argmax`)
+Harness v2 (`docs/benchmarks/pr3_benchmark_test.exs.txt`), 36 configs per arm, 0 failed runs, determinism self-check passed on every arm. Arms are pinned to commits: OLD = `c4b3973`, BROKEN = `036c84b`, FIXED = `d698f26` (master after PR #103), FIXED2 = `db515c1` (this series: Gauss-Seidel sweep, Perceive/Plan consistency, etc.). Raw rows (with commit stamp): `docs/benchmarks/pr3_{OLD,BROKEN,FIXED,FIXED2}.json` (the v1 stochastic rows are in git history).
+
+| Arm | L (localization) | mean p(true state) | R (goal reached) | steps to goal (reached runs) |
+|---|---|---|---|---|
+| OLD | 0.668 | 0.636 | 0.167 (6/36) | 2.0 |
+| BROKEN | 0.406 | 0.402 | 0.333 (12/36) | 3.0 |
+| FIXED | **0.972** | **0.963** | 0.222 (8/36) | 2.5 |
+| FIXED2 | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
+
+Paired per config (wins/ties/losses): FIXED vs OLD localization **28/7/1**, goal **2/34/0**; FIXED vs BROKEN localization 28/8/0, goal 0/32/4; OLD vs BROKEN localization 20/8/8 (OLD better), goal 0/30/6 (BROKEN better). FIXED2 vs FIXED: 0/36/0 on both — **row-for-row identical**.
+
+Gates (pre-registered above): (1) L(FIXED) 0.972 ≥ 0.648 ✔; (2) R(FIXED) 0.222 ≥ 0.117 ✔; (3) no world where FIXED is worse than OLD on both L (by > 0.10) and R ✔ (every world has dL ≥ 0, dR ≥ 0); (4) L(FIXED) 0.972 > L(BROKEN) 0.406 ✔. Neither FALSIFIES condition holds. **Verdict: PASS** — the PASS conclusion survives the faithful deterministic rerun, but the specific numbers and several caveats in the original were wrong:
+
+- The original table (L 0.885 / R 0.250, paired 32/0/4 and 1/33/2) was one stochastic sample; the deterministic numbers are L 0.972 / R 0.222 with paired 28/7/1 and 2/34/0, matching the auditor's independent rerun.
+- `frog_pond`: OLD reached the goal in **0/6** configs, BROKEN 6/6, FIXED 2/6. The original caveat (“2/6 under OLD, 0/6 under FIXED”) was backwards. The reach improvement over OLD comes entirely from `frog_pond`; goal reaching is still 0% on corridor_turns, forked_paths, deceptive_dead_end and hierarchical_maze in every arm except where noted.
+- Goal reaching is *lower* in FIXED (0.222) than BROKEN (0.333): BROKEN reaches `frog_pond` 6/6. The localization gain does not translate to navigation; R differences (2 wins / 0 losses vs OLD) are small and not distinguishable from noise at N = 36.
+- **Attribution:** `c4b3973..036c84b` contains #4, #10, #11, #50, #51 and the Plan cap, not only #4. “BROKEN” is therefore not “the #4 fix” and the “#4 regression” label is unsupported; separating the arms commit-by-commit was NOT done.
+- The pre-registration named `HEAD`; the FIXED arm here is pinned to `d698f26` and the receipt rows now carry their commit. Per-run RNG seeds are not applicable (argmax, no sampling).
+- **FIXED2 does not differ from FIXED**: this benchmark has sharp wall-signature likelihoods, so the posterior is insensitive to the sweep schedule. It therefore provides no evidence about the Gauss-Seidel change (that is covered by the VFE-monotonicity regression tests instead), only that it does not regress these 36 configs.

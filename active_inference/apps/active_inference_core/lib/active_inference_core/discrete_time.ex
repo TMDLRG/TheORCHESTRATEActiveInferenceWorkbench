@@ -705,7 +705,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end)
   end
 
-  defp do_choose_action(bundle, beliefs, obs_history, _t_now) do
+  defp do_choose_action(bundle, beliefs, obs_history, t_now) do
     # Fold sensory (γ_A) and transition (γ_B) precision into A and B once,
     # here, so every downstream step — fresh_beliefs, the VMP sweep, F and
     # G — sees a single consistent precision-weighted generative model.
@@ -817,7 +817,18 @@ defmodule ActiveInferenceCore.DiscreteTime do
           idx
 
         _ ->
-          sample_index(pi_post)
+          # Issue #6 / #148: `cmd/2` must be pure. The draw is a pure function
+          # of a bundle seed (`:rng_seed`, default 0) and the call's own inputs
+          # (history length, t, the policy posterior), so identical input gives
+          # identical output while distinct ticks / seeds still explore.
+          seed =
+            :erlang.phash2(
+              {Map.get(bundle, :rng_seed, 0), length(obs_history), t_now,
+               Enum.map(pi_post, &Float.round(&1, 9))},
+              4_294_967_296
+            )
+
+          sample_index(pi_post, seed)
       end
 
     best_policy = Enum.at(policies, best_idx)
@@ -982,11 +993,12 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end)
   end
 
-  # Draw one index according to the categorical distribution `p`.
+  # Draw one index according to the categorical distribution `p`, using a pure
+  # (explicitly seeded) RNG state rather than the process-global one.
   # Expects `p` to be non-negative and approximately normalised; we do
   # not re-normalise here (the caller hands us softmaxed output).
-  defp sample_index(p) when is_list(p) do
-    u = :rand.uniform()
+  defp sample_index(p, seed) when is_list(p) do
+    {u, _} = :rand.uniform_s(:rand.seed_s(:exsss, seed))
 
     {idx, _} =
       p
