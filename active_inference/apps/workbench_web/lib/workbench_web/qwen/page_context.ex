@@ -682,12 +682,24 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   defp recipes_citing_equation(id) do
     safe_cookbook_list()
-    |> Enum.filter(fn r -> id in (Map.get(r, "equation_refs") || []) end)
+    |> Enum.filter(fn r ->
+      Enum.any?(Map.get(r, "equation_refs") || [], &ref_matches?(&1, id))
+    end)
     |> Enum.take(4)
     |> Enum.map(fn r ->
       %{url: "/cookbook/#{r["slug"]}", label: "Recipe · #{r["title"]}", kind: :recipe}
     end)
   end
+
+  # Recipes cite equations by their book number ("eq-4-11"); the registry ids are
+  # "eq_4_11_vfe_linear_algebra". Match either exact id or the numeric prefix, so
+  # `nav.related` is not always empty for equation pages (#178).
+  defp ref_matches?(ref, id) when is_binary(ref) do
+    norm = String.replace(ref, "-", "_")
+    id == norm or String.starts_with?(id, norm <> "_")
+  end
+
+  defp ref_matches?(_, _), do: false
 
   defp safe_cookbook_list do
     try do

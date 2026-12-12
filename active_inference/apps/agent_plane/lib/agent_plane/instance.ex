@@ -19,6 +19,8 @@ defmodule AgentPlane.Instance do
             spec_id: nil,
             source: :studio,
             recipe_slug: nil,
+            # The world this agent's bundle was compiled for (issue #184).
+            world_id: nil,
             pid: nil,
             state: :live,
             name: nil,
@@ -33,6 +35,7 @@ defmodule AgentPlane.Instance do
           spec_id: String.t(),
           source: source(),
           recipe_slug: String.t() | nil,
+          world_id: atom() | nil,
           pid: pid() | nil,
           state: state(),
           name: String.t() | nil,

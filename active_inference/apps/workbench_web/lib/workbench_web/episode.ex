@@ -77,7 +77,7 @@ defmodule WorkbenchWeb.Episode do
   def start_detached(opts) do
     session_id = Keyword.get(opts, :session_id, random_id())
     name = {:via, Registry, {WorkbenchWeb.Episode.Registry, session_id}}
-    GenServer.start(__MODULE__, opts, name: name)
+    GenServer.start(__MODULE__, Keyword.put(opts, :detached?, true), name: name)
   end
 
   @doc """
@@ -151,14 +151,6 @@ defmodule WorkbenchWeb.Episode do
     end
   end
 
-  # The Episode may already have stopped itself (its world went down), which
-  # makes GenServer.stop exit with :noproc; that is the outcome we wanted.
-  defp stop_quietly(pid) do
-    GenServer.stop(pid)
-  catch
-    :exit, _ -> :ok
-  end
-
   defp catch_exit_stop(pid) do
     if Process.alive?(pid), do: WorldPlane.WorldRegistry.stop(pid)
   catch
@@ -203,15 +195,18 @@ defmodule WorkbenchWeb.Episode do
 
   Checks:
 
-    * Agent exists in `AgentPlane.Instances` (or at least in Runtime).
+    * The agent is running and answers.
     * World id is registered in `WorldPlane.WorldRegistry`.
     * Bundle dims match world dims (n_obs, n_states).
   """
   @spec check_compatibility(String.t(), atom()) ::
           :ok
           | {:error, {:unknown_agent, String.t()}}
+          | {:error, {:agent_not_running, String.t()}}
+          | {:error, {:agent_busy, String.t()}}
           | {:error, {:unknown_world, atom()}}
           | {:error, {:dims, map()}}
+          | {:error, {:structure, map()}}
   def check_compatibility(agent_id, world_id) do
     with {:ok, srv} <- AgentPlane.Runtime.state(agent_id),
          world_dims when is_map(world_dims) <- WorldPlane.WorldRegistry.dims(world_id) do
@@ -224,9 +219,21 @@ defmodule WorkbenchWeb.Episode do
         {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
       end
     else
-      {:error, :not_found} -> {:error, {:unknown_agent, agent_id}}
-      nil -> {:error, {:unknown_world, world_id}}
-      other -> {:error, other}
+      # Issue #218: a stopped or busy agent is an answer, not a crash.
+      {:error, :timeout} ->
+        {:error, {:agent_busy, agent_id}}
+
+      {:error, :not_found} ->
+        case AgentPlane.Instances.get(agent_id) do
+          {:ok, _} -> {:error, {:agent_not_running, agent_id}}
+          :error -> {:error, {:unknown_agent, agent_id}}
+        end
+
+      nil ->
+        {:error, {:unknown_world, world_id}}
+
+      other ->
+        {:error, other}
     end
   end
 
@@ -287,21 +294,7 @@ defmodule WorkbenchWeb.Episode do
   to `:stopped` / `:archived` / `:trashed` via `AgentPlane.Runtime`.
   """
   @spec stop_attached(pid() | String.t()) :: :ok
-  def stop_attached(ref) do
-    pid = ref_to_pid(ref)
-
-    try do
-      st = :sys.get_state(pid)
-
-      if Map.get(st, :mode) == :attached do
-        if is_pid(st.world_pid), do: WorldPlane.WorldRegistry.stop(st.world_pid)
-      end
-    catch
-      _, _ -> :ok
-    end
-
-    stop_quietly(pid)
-  end
+  def stop_attached(ref), do: stop(ref)
 
   # Per-step compute grows with policy_depth — at depth 5 the pure
   # path does sweep_state_beliefs over 4⁵=1024 policies, which can
@@ -309,14 +302,35 @@ defmodule WorkbenchWeb.Episode do
   # timeout on a cold start. Bump to 30s so deep-horizon bundles work.
   @step_timeout_ms 30_000
 
+  # What one step may spend on the AgentServer: a little less than the caller
+  # waits, so the caller gets the structured error instead of a call timeout.
+  # Overridable as `config :workbench_web, :episode_step_budget_ms`.
+  defp step_budget_ms, do: Application.get_env(:workbench_web, :episode_step_budget_ms, 28_000)
+
+  @typedoc "Why a call could not be answered: the Episode is gone, or too busy."
+  @type call_error :: {:error, :noproc | :timeout}
+
+  # Issue #184: these are public functions with documented return values; a dead
+  # or busy Episode is an `{:error, reason}`, not an exit in the caller.
+  defp call(ref, msg) do
+    case whereis(ref) do
+      nil -> {:error, :noproc}
+      pid -> GenServer.call(pid, msg, @step_timeout_ms)
+    end
+  catch
+    :exit, {:timeout, _} -> {:error, :timeout}
+    :exit, _ -> {:error, :noproc}
+  end
+
   @spec step(pid() | String.t()) :: {:ok, map()} | {:done, map()} | {:error, term()}
-  def step(ref), do: GenServer.call(ref_to_pid(ref), :step, @step_timeout_ms)
+  def step(ref), do: call(ref, :step)
 
-  @spec inspect_state(pid() | String.t()) :: map()
-  def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state, @step_timeout_ms)
+  @spec inspect_state(pid() | String.t()) :: map() | call_error()
+  def inspect_state(ref), do: call(ref, :inspect_state)
 
-  @spec reset(pid() | String.t()) :: :ok | {:error, :agent_beliefs_kept}
-  def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset, @step_timeout_ms)
+  @spec reset(pid() | String.t()) ::
+          :ok | {:error, :agent_beliefs_kept | :already_attached} | call_error()
+  def reset(ref), do: call(ref, :reset)
 
   @doc """
   Reset the world to its starting state but **keep the agent's
@@ -324,27 +338,68 @@ defmodule WorkbenchWeb.Episode do
   the multi-episode run loop: the agent re-enters the same maze and
   should benefit from everything it has already learned.
   """
-  @spec reset_world(pid() | String.t()) :: :ok
-  def reset_world(ref), do: GenServer.call(ref_to_pid(ref), :reset_world, @step_timeout_ms)
+  @spec reset_world(pid() | String.t()) :: :ok | {:error, :already_attached} | call_error()
+  def reset_world(ref), do: call(ref, :reset_world)
 
+  # How long an Episode may finish the step it is in before it is killed.
+  defp stop_grace_ms, do: Application.get_env(:workbench_web, :episode_stop_grace_ms, 5_000)
+
+  @doc """
+  Stop an episode: its world, its registrations and -- in `:supervised` mode --
+  the AgentServer it started. An attached agent stays `:live`. Always `:ok`,
+  also when the episode is already gone.
+
+  An episode still busy after 5 seconds is killed, and what it owned is
+  cleaned up from its registry entry (issue #184: the old cleanup asked the busy
+  process for its state, gave up after 5 s and leaked the world).
+  """
   @spec stop(pid() | String.t()) :: :ok
   def stop(ref) do
-    pid = ref_to_pid(ref)
-    # Stop the supervised AgentServer (if any) before stopping the Episode
-    # so `agent.stopped` events fire cleanly.
-    if state_pid = Process.alive?(pid) && pid do
-      try do
-        st = :sys.get_state(state_pid)
+    with pid when is_pid(pid) <- whereis(ref) do
+      owned = owned_by(pid)
 
-        if st.mode == :supervised and is_binary(st.agent_id) do
-          _ = Runtime.stop_agent(st.agent_id)
-        end
+      try do
+        GenServer.stop(pid, :normal, stop_grace_ms())
       catch
-        _, _ -> :ok
+        :exit, {:timeout, _} -> kill(pid)
+        :exit, _ -> :ok
       end
+
+      # A no-op after a clean stop: `terminate/2` did it.
+      release(owned)
     end
 
-    stop_quietly(pid)
+    :ok
+  end
+
+  defp kill(pid) do
+    ref = Process.monitor(pid)
+    Process.exit(pid, :kill)
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, _} -> :ok
+    end
+  end
+
+  # The Episode publishes what it owns as its registry value, so it can be read
+  # without asking the (possibly busy) process.
+  defp owned_by(pid) do
+    case Registry.keys(WorkbenchWeb.Episode.Registry, pid) do
+      [key | _] ->
+        case Registry.lookup(WorkbenchWeb.Episode.Registry, key) do
+          [{^pid, %{} = owned}] -> owned
+          _ -> %{}
+        end
+
+      [] ->
+        %{}
+    end
+  end
+
+  defp release(owned) do
+    if pid = owned[:agent_pid], do: if(Process.alive?(pid), do: Runtime.stop_agent(pid))
+    if pid = owned[:world_pid], do: catch_exit_stop(pid)
+    :ok
   end
 
   # -- GenServer --------------------------------------------------------------
@@ -358,6 +413,9 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp do_init(opts) do
+    # So `terminate/2` (world + agent cleanup) also runs when the process that
+    # started us goes away.
+    Process.flag(:trap_exit, true)
     mode = Keyword.get(opts, :mode, :pure)
     blanket = Keyword.fetch!(opts, :blanket)
     bundle = Keyword.fetch!(opts, :bundle)
@@ -371,6 +429,9 @@ defmodule WorkbenchWeb.Episode do
       case mode do
         :attached ->
           pid = Keyword.fetch!(opts, :attached_world_pid)
+          # The world was booted for this Episode alone; a crash of the Episode
+          # must take it down.
+          Process.link(pid)
           {pid, Engine.peek(pid).run_id}
 
         _ ->
@@ -410,30 +471,67 @@ defmodule WorkbenchWeb.Episode do
     # Issue #41: one Episode per attached agent. The lease dies with the
     # Episode (Registry unlinks on process exit); a second attach is refused
     # instead of fusing two worlds' observations into one agent.
-    lease =
-      if mode == :attached do
-        Registry.register(WorkbenchWeb.Episode.Leases, agent_id, Keyword.get(opts, :session_id))
-      else
-        {:ok, nil}
-      end
-
-    case lease do
-      {:error, {:already_registered, _}} ->
+    case take_lease(mode, agent_id) do
+      {:error, :already_attached} ->
         # Our own world (booted by attach/1) must not outlive the refusal.
         if is_pid(world_pid), do: WorldPlane.WorldRegistry.stop(world_pid)
         {:error, :already_attached}
 
-      _ ->
-        monitor_all(world_pid, agent_pid, mode)
+      :ok ->
+        monitor_all(world_pid, agent_pid)
+        publish_owned(world_pid, if(mode == :supervised, do: agent_pid))
         {:ok, init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid)}
     end
   end
 
-  defp monitor_all(world_pid, agent_pid, mode) do
-    if is_pid(world_pid), do: Process.monitor(world_pid)
-    if mode == :attached and is_pid(agent_pid), do: Process.monitor(agent_pid)
+  defp publish_owned(world_pid, agent_pid) do
+    for key <- Registry.keys(WorkbenchWeb.Episode.Registry, self()) do
+      Registry.update_value(WorkbenchWeb.Episode.Registry, key, fn _ ->
+        %{world_pid: world_pid, agent_pid: agent_pid}
+      end)
+    end
+
     :ok
   end
+
+  # Both modes watch their AgentServer (issue #220): an Episode left driving an
+  # agent that was stopped and restarted would fuse two runs.
+  defp monitor_all(world_pid, agent_pid) do
+    for pid <- [world_pid, agent_pid], is_pid(pid), do: Process.monitor(pid)
+    :ok
+  end
+
+  defp take_lease(:attached, agent_id) do
+    me = self()
+
+    case Registry.register(WorkbenchWeb.Episode.Leases, agent_id, nil) do
+      {:ok, _} -> :ok
+      {:error, {:already_registered, ^me}} -> :ok
+      {:error, {:already_registered, _}} -> {:error, :already_attached}
+    end
+  end
+
+  defp take_lease(_mode, _agent_id), do: :ok
+
+  # Issue #219: a finished run no longer drives its agent, so it gives the agent
+  # back at once. The result page keeps working; the Episode and its world go
+  # away when nobody has touched them for a while.
+  defp finished(%{mode: mode} = state) do
+    if mode == :attached,
+      do: Registry.unregister(WorkbenchWeb.Episode.Leases, state.agent_id)
+
+    if state.expire_timer, do: Process.cancel_timer(state.expire_timer)
+    timer = if state.detached?, do: Process.send_after(self(), :expire, finished_ttl_ms())
+    %{state | expire_timer: timer}
+  end
+
+  defp resumed(state) do
+    if state.expire_timer, do: Process.cancel_timer(state.expire_timer)
+    %{state | expire_timer: nil}
+  end
+
+  defp finished_ttl_ms,
+    do: Application.get_env(:workbench_web, :episode_finished_ttl_ms, :timer.minutes(30))
 
   defp init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid) do
     planner_mode = Keyword.get(opts, :planner_mode, :naive)
@@ -457,7 +555,10 @@ defmodule WorkbenchWeb.Episode do
       learner_params: Keyword.get(opts, :learner_params, %{}),
       steps: 0,
       max_steps: max_steps,
-      history: []
+      history: [],
+      # Nobody owns a detached Episode's lifetime; see `finished/1`.
+      detached?: mode == :attached or Keyword.get(opts, :detached?, false),
+      expire_timer: nil
     }
 
     state
@@ -465,7 +566,7 @@ defmodule WorkbenchWeb.Episode do
 
   @impl true
   def handle_call(:step, _from, %{steps: s, max_steps: m} = state) when s >= m do
-    {:reply, {:done, summary(state)}, state}
+    {:reply, {:done, summary(state)}, finished(state)}
   end
 
   def handle_call(:step, _from, state) do
@@ -473,7 +574,10 @@ defmodule WorkbenchWeb.Episode do
     # (another tab, Studio Stop). That used to be a MatchError that killed the
     # Episode and leaked its world; now it is a clean `{:error, ...}` reply.
     try do
-      run_step(state)
+      case run_step(Map.put(state, :deadline, now_ms() + step_budget_ms())) do
+        {:reply, {:done, _} = done, state} -> {:reply, done, finished(state)}
+        reply -> reply
+      end
     catch
       {:agent_unavailable, reason} ->
         {:reply, {:error, {:agent_unavailable, reason}}, state}
@@ -502,8 +606,15 @@ defmodule WorkbenchWeb.Episode do
   # (the next step re-reads the live agent). Reset the world and the episode
   # counters and say honestly that the agent's beliefs were kept.
   def handle_call(:reset, _from, %{mode: mode} = state) when mode in [:supervised, :attached] do
-    _ = Engine.reset(state.world_pid)
-    {:reply, {:error, :agent_beliefs_kept}, %{state | steps: 0, history: []}}
+    # A finished run gave its agent back; it can only resume if it is still free.
+    case take_lease(mode, state.agent_id) do
+      :ok ->
+        _ = Engine.reset(state.world_pid)
+        {:reply, {:error, :agent_beliefs_kept}, %{resumed(state) | steps: 0, history: []}}
+
+      {:error, _} = taken ->
+        {:reply, taken, state}
+    end
   end
 
   def handle_call(:reset, _from, state) do
@@ -517,7 +628,7 @@ defmodule WorkbenchWeb.Episode do
         goal_idx: state.agent.state.goal_idx
       )
 
-    {:reply, :ok, %{state | agent: new_agent, steps: 0, history: []}}
+    {:reply, :ok, %{resumed(state) | agent: new_agent, steps: 0, history: []}}
   end
 
   # Multi-episode loop: reset world geometry to the start tile but keep
@@ -525,8 +636,12 @@ defmodule WorkbenchWeb.Episode do
   # or B), beliefs chain, obs_history, t counter. This is the hinge
   # that makes the "Run again" feature show cross-episode learning.
   def handle_call(:reset_world, _from, state) do
-    _ = Engine.reset(state.world_pid)
-    {:reply, :ok, %{state | steps: 0, history: []}}
+    with :ok <- take_lease(state.mode, state.agent_id) do
+      _ = Engine.reset(state.world_pid)
+      {:reply, :ok, %{resumed(state) | steps: 0, history: []}}
+    else
+      taken -> {:reply, taken, state}
+    end
   end
 
   # Issue #41/#23: when the world or the attached AgentServer dies, the Episode
@@ -542,15 +657,26 @@ defmodule WorkbenchWeb.Episode do
     end
   end
 
+  # `resumed/1` may have raced with an already delivered message.
+  def handle_info(:expire, %{expire_timer: nil} = state), do: {:noreply, state}
+  def handle_info(:expire, state), do: {:stop, :normal, state}
+
   def handle_info(_msg, state), do: {:noreply, state}
 
   @impl true
   def terminate(_reason, state) do
     # Issue #23: Engine ignores a :normal exit from its linked Episode, so the
-    # Episode stops its own world explicitly.
-    if is_map(state) and is_pid(Map.get(state, :world_pid)), do: catch_exit_stop(state.world_pid)
-    :ok
+    # Episode stops its own world explicitly -- and the agent it started itself.
+    release(%{
+      world_pid: state.world_pid,
+      agent_pid: if(state.mode == :supervised, do: state.agent_pid)
+    })
   end
+
+  defp now_ms, do: System.monotonic_time(:millisecond)
+
+  # Issue #183: what is left of this step's budget.
+  defp time_left(state), do: max(state.deadline - now_ms(), 1)
 
   # -- Mode-aware agent dispatch ---------------------------------------------
 
@@ -578,7 +704,13 @@ defmodule WorkbenchWeb.Episode do
           "agent.perceived",
           agent1,
           state,
-          %{t: agent1.state.t, obs_history_len: length(agent1.state.obs_history)},
+          %{
+            t: agent1.state.t,
+            obs_history_len: length(agent1.state.obs_history),
+            # Issue #186: the posterior after perceiving, so Glass's timeline
+            # scrub can reconstruct the belief vector it advertises.
+            marginal_state_belief: agent1.state.marginal_state_belief
+          },
           equation_id: "eq_4_13_state_belief_update"
         )
 
@@ -689,7 +821,10 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp do_perceive(%{mode: mode} = state, obs) when mode in [:supervised, :attached] do
-    runtime!(fn -> Runtime.perceive(state.agent_id, obs, state.perceive_params) end)
+    runtime!(fn ->
+      Runtime.perceive(state.agent_id, obs, state.perceive_params, time_left(state))
+    end)
+
     {agent_struct!(state.agent_id), nil}
   end
 
@@ -719,7 +854,7 @@ defmodule WorkbenchWeb.Episode do
   defp do_plan(%{mode: mode, planner_mode: :sophisticated} = state, _agent1)
        when mode in [:supervised, :attached] do
     runtime!(fn ->
-      Runtime.sophisticated_plan(state.agent_id, Map.get(state, :planner_params, %{}))
+      Runtime.sophisticated_plan(state.agent_id, state.planner_params, time_left(state))
     end)
 
     {agent_struct!(state.agent_id), nil}
@@ -731,7 +866,7 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp do_plan(%{mode: mode} = state, _agent1) when mode in [:supervised, :attached] do
-    runtime!(fn -> Runtime.plan(state.agent_id) end)
+    runtime!(fn -> Runtime.plan(state.agent_id, time_left(state)) end)
     {agent_struct!(state.agent_id), nil}
   end
 
@@ -740,7 +875,7 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp do_act(%{mode: mode} = state, _agent2) when mode in [:supervised, :attached] do
-    runtime!(fn -> Runtime.act(state.agent_id) end)
+    runtime!(fn -> Runtime.act(state.agent_id, time_left(state)) end)
     # The AgentServer dispatched the Emit directive itself; we don't replay it.
     {agent_struct!(state.agent_id), []}
   end
@@ -789,7 +924,8 @@ defmodule WorkbenchWeb.Episode do
        when mode in [:supervised, :attached] do
     Enum.each(modules, fn mod ->
       runtime!(fn ->
-        Runtime.learn(state.agent_id, mod, Map.get(state.learner_params, mod, %{}))
+        params = Map.get(state.learner_params, mod, %{})
+        Runtime.learn(state.agent_id, mod, params, time_left(state))
       end)
     end)
 
@@ -860,12 +996,12 @@ defmodule WorkbenchWeb.Episode do
     }
   end
 
-  defp ref_to_pid(pid) when is_pid(pid), do: pid
+  defp whereis(pid) when is_pid(pid), do: pid
 
-  defp ref_to_pid(session_id) when is_binary(session_id) do
+  defp whereis(session_id) when is_binary(session_id) do
     case Registry.lookup(WorkbenchWeb.Episode.Registry, session_id) do
       [{pid, _}] -> pid
-      _ -> raise ArgumentError, "no episode registered for session_id #{inspect(session_id)}"
+      _ -> nil
     end
   end
 
