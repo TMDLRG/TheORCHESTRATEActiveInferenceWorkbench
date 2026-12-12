@@ -90,10 +90,11 @@ defmodule WorkbenchWeb.StudioLive.Agent do
     # Recompile the bundle via SpecCompiler (keeps agent_plane free of the
     # workbench_web dep) for the world the agent was built for, so it can attach
     # to that world again (issue #184). Agents from before that was recorded
-    # fall back to the smallest maze.
+    # fall back to the smallest maze; a recorded world that is gone does not, since
+    # that would change the agent's geometry behind its back (issue #275).
     with {:ok, %Instance{spec_id: spec_id, world_id: world_id}} <-
            Instances.get(socket.assigns.agent_id),
-         maze = Worlds.fetch(world_id) || Worlds.tiny_open_goal(),
+         {:ok, maze} <- restart_world(world_id),
          {:ok, spec} <- WorldModels.AgentRegistry.fetch_spec(spec_id),
          {:ok, blanket} <- SpecCompiler.blanket(spec),
          {:ok, bundle, _opts} <- SpecCompiler.compile(spec, maze),
@@ -110,6 +111,15 @@ defmodule WorkbenchWeb.StudioLive.Agent do
     end
   end
 
+  defp restart_world(nil), do: {:ok, Worlds.tiny_open_goal()}
+
+  defp restart_world(id) do
+    case Worlds.fetch(id) do
+      nil -> {:error, {:unknown_world, id}}
+      maze -> {:ok, maze}
+    end
+  end
+
   defp handle_lifecycle(socket, fun) do
     case fun.(socket.assigns.agent_id) do
       {:ok, _instance} -> {:noreply, assign_instance(socket, socket.assigns.agent_id)}
@@ -119,6 +129,10 @@ defmodule WorkbenchWeb.StudioLive.Agent do
 
   defp humanise(:invalid_transition), do: "That transition is not legal from this state."
   defp humanise(:not_found), do: "Agent no longer tracked."
+
+  defp humanise({:unknown_world, id}),
+    do: "This agent was built for the world #{id}, which no longer exists. It stays stopped."
+
   defp humanise({:invalid_state, s}), do: "Agent is in state #{inspect(s)}."
   defp humanise(other), do: inspect(other)
 

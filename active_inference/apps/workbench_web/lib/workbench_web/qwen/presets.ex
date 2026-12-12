@@ -291,7 +291,7 @@ defmodule WorkbenchWeb.Qwen.Presets do
         "Explain the world",
         "Explain what this world is testing — what would a good agent do?"
       ),
-      c("try", "Try an action", "If I send action :forward, what happens?")
+      c("try", "Try an action", "If the agent moves east from the start, what happens?")
     ]
 
   defp chips(:home, _), do: default_chips()

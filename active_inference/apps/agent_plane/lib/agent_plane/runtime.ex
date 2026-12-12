@@ -111,8 +111,9 @@ defmodule AgentPlane.Runtime do
             verification_status: Map.get(s, :verification_status)
           }
 
+        # Busy: it cannot answer, but the registry knows its id (issue #275).
         _ ->
-          %{agent_id: if(is_binary(ref), do: ref, else: nil)}
+          %{agent_id: if(is_binary(ref), do: ref, else: registered_id(ref))}
       end
 
     _ = JidoInstance.stop_agent(resolve_ref(ref))
@@ -129,6 +130,10 @@ defmodule AgentPlane.Runtime do
     end
 
     :ok
+  end
+
+  defp registered_id(pid) do
+    Enum.find_value(JidoInstance.list_agents(), fn {id, p} -> if p == pid, do: id end)
   end
 
   defp running?(pid) when is_pid(pid), do: Process.alive?(pid)

@@ -63,19 +63,38 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @doc "Catalog for every umbrella app, grouped by app atom."
   @spec all() :: [{atom(), [module_entry()]}]
   def all do
-    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms; the result only
-    # changes when the loaded module set does, so cache it keyed on that (#123).
-    key = :erlang.phash2(Enum.map(@umbrella_apps, &Application.spec(&1, :modules)))
+    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms or more, so the
+    # result is kept until a compiled file changes (#123, #283). One caller builds
+    # it; the others wait for that instead of all doing the same work.
+    key = beam_stamp()
 
-    case :persistent_term.get({__MODULE__, :all}, nil) do
-      {^key, catalog} ->
-        catalog
-
-      _ ->
-        catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
-        :persistent_term.put({__MODULE__, :all}, {key, catalog})
-        catalog
+    with nil <- cached(key) do
+      :global.trans({{__MODULE__, :all}, self()}, fn -> cached(key) || build(key) end, [node()])
     end
+  end
+
+  defp cached(key) do
+    case :persistent_term.get({__MODULE__, :all}, nil) do
+      {^key, catalog} -> catalog
+      _ -> nil
+    end
+  end
+
+  defp build(key) do
+    catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
+    :persistent_term.put({__MODULE__, :all}, {key, catalog})
+    catalog
+  end
+
+  # Docs live outside the code a module's MD5 covers, so look at the files.
+  defp beam_stamp do
+    :erlang.phash2(
+      for app <- @umbrella_apps,
+          dir = Application.app_dir(app, "ebin"),
+          file <- File.ls!(dir),
+          {:ok, stat} <- [File.stat(Path.join(dir, file), time: :posix)],
+          do: {file, stat.mtime, stat.size}
+    )
   end
 
   @doc """

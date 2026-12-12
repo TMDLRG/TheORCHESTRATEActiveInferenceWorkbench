@@ -681,6 +681,24 @@ defmodule WorkbenchWeb.Episode do
       world_pid: state.world_pid,
       agent_pid: if(state.mode == :supervised, do: state.agent_pid)
     })
+
+    if state.mode == :supervised, do: stop_restarted(state.agent_id, 20)
+  end
+
+  # Issue #274: an agent that crashed is restarted by its supervisor under a new
+  # pid, with nobody left to drive it. Asking the supervisor anything makes sure it
+  # has handled the crash; it may hear of it a moment after we do.
+  defp stop_restarted(_agent_id, 0), do: :ok
+
+  defp stop_restarted(agent_id, tries) do
+    _ = DynamicSupervisor.count_children(AgentPlane.JidoInstance.agent_supervisor_name())
+
+    case Runtime.whereis(agent_id) do
+      nil -> stop_restarted(agent_id, tries - 1)
+      _pid -> Runtime.stop_agent(agent_id)
+    end
+  catch
+    :exit, _ -> :ok
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)

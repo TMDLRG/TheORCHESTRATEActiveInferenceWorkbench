@@ -38,6 +38,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
       excerpt_section(packet),
       recipe_section(packet),
       spec_section(packet),
+      world_section(packet),
       equation_section(packet),
       guide_section(packet),
       live_episode_section(packet),
@@ -69,13 +70,23 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     1. Ground every claim in the ON-PAGE block, the LIVE EPISODE block, or a
        named book chapter. If this page has no on-page block, say so in one
        sentence, then point to the closest NAVIGATION entry.
-    2. End with exactly one concrete next step, phrased as a markdown link
-       taken verbatim from the NAVIGATION block. Never invent URLs.
+    2. #{next_step_rule(packet)}
     3. On labs/studio pages, refer to the learner's real numbers (steps,
        action, policy index) rather than generalities.
     4. Under 250 words unless the learner says "deeper" or "derivation".
     5. When citing the book, write "(Ch <n>)" inline.\
     """
+  end
+
+  # Issue #288: do not ask for a link from a block that is not there.
+  defp next_step_rule(%{nav: %{prev: nil, next: nil, related: []}}) do
+    "End with exactly one concrete next step on this page. There is no NAVIGATION\n" <>
+      "       block here, so link only to a page of the ROUTE MAP. Never invent URLs."
+  end
+
+  defp next_step_rule(_) do
+    "End with exactly one concrete next step, phrased as a markdown link\n" <>
+      "       taken verbatim from the NAVIGATION block. Never invent URLs."
   end
 
   defp page_context_section(packet) do
@@ -270,6 +281,32 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
       |> Enum.reject(&(&1 in [nil, false, ""]))
 
     Enum.join(parts, "\n")
+  end
+
+  defp world_section(%{world: %{grid: _} = maze}) do
+    rows =
+      for r <- 0..(maze.height - 1) do
+        "  " <> for(c <- 0..(maze.width - 1), into: "", do: tile(maze, {c, r}))
+      end
+
+    """
+    WORLD (the maze selected on this page)
+    - #{maze.name}: #{maze.description}
+    - Map (# wall, . open, S start, G goal; rows from north to south):
+    #{Enum.join(rows, "\n")}
+    - Actions: move_north, move_south, move_east, move_west. A move into a wall leaves the agent where it is.\
+    """
+  end
+
+  defp world_section(_), do: ""
+
+  defp tile(maze, pos) do
+    case Map.get(maze.grid, pos, :empty) do
+      :wall -> "#"
+      :start -> "S"
+      :goal -> "G"
+      _ -> "."
+    end
   end
 
   defp spec_section(%{spec: %{id: id} = spec}) do

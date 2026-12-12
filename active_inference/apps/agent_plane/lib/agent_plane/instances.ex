@@ -153,14 +153,14 @@ defmodule AgentPlane.Instances do
   # pid, leaving a `:live` row (and the live directory) on the dead one. Reads
   # re-point such a row at the running agent. A row whose agent is simply gone is
   # left to `reconcile_orphans/0` (boot) so reads never change lifecycle state.
+  #
+  # The Jido registry is asked even when the stored pid is alive: after a restart of
+  # the VM an old pid can name an unrelated process (issue #274).
   defp reconcile_pid(%Instance{state: :live, pid: pid} = i) do
-    if is_pid(pid) and node(pid) == node() and Process.alive?(pid) do
-      i
-    else
-      case AgentPlane.Runtime.whereis(i.agent_id) do
-        new when is_pid(new) -> repoint(i, new)
-        nil -> i
-      end
+    case AgentPlane.Runtime.whereis(i.agent_id) do
+      ^pid -> i
+      new when is_pid(new) -> repoint(i, new)
+      nil -> i
     end
   end
 
@@ -384,11 +384,12 @@ defmodule AgentPlane.Instances do
         is_pid(i.pid) and Jido.whereis(AgentPlane.JidoInstance, i.agent_id) == i.pid
       end)
 
+    # A row that somebody else just stopped or deleted needs nothing from us, and
+    # must not end the sweep for the others (issue #274).
     reconciled =
-      for %Instance{agent_id: id} <- orphans do
-        {:ok, _} = transition(id, :stopped, pid: nil)
-        id
-      end
+      for %Instance{agent_id: id} <- orphans,
+          match?({:ok, _}, transition(id, :stopped, pid: nil)),
+          do: id
 
     {:ok, reconciled}
   end
