@@ -21,6 +21,19 @@ up_http() {
   echo "${code:-000}"
 }
 
+# qwen_state URL [API_KEY] -> prints "running" (200), "needs_key" (401/403: a keyed
+# server answered, so the key is missing/wrong and NO second server may be started)
+# or "down". The key is sent as a bearer token (#281).
+qwen_state() {
+  local code
+  code=$(up_http "$1" "${SUITE_PROBE_TIMEOUT:-3}" "${2:-}")
+  case "$code" in
+    200) echo running ;;
+    401|403) echo needs_key ;;
+    *) echo down ;;
+  esac
+}
+
 # wait_until_up NAME URL MAX_SECONDS [EXPECTED_CODE] [WATCH_PID] [BEARER_TOKEN]
 # Fails fast when WATCH_PID (the process we just started) has already exited.
 wait_until_up() {

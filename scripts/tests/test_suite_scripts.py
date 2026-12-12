@@ -230,3 +230,72 @@ def test_stop_suite_stops_recorded_pids_on_posix(tmp_path):
     proc.wait(timeout=10)
     assert proc.returncode is not None
     assert not (state / "phoenix.pid").exists()
+
+
+# ---------------------------------------------------------------- #281 Qwen API key in start_suite probes
+
+
+class KeyedQwen(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.headers.get("Authorization") == "Bearer qwen-key"
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def log_message(self, *a):
+        pass
+
+
+def _keyed_qwen():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), KeyedQwen)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_qwen_state_distinguishes_running_needs_key_and_down():
+    srv = _keyed_qwen()
+    try:
+        lib = (REPO / "scripts/lib/suite_common.sh").as_posix()
+        url = f"http://127.0.0.1:{srv.server_port}/v1/models"
+        out = lambda key: run_bash(["-c", f'source "{lib}"; qwen_state {url} {key}']).stdout.strip()  # noqa: E731
+        assert out("") == "needs_key"        # keyed server, no key
+        assert out("wrong") == "needs_key"
+        assert out("qwen-key") == "running"
+        down = run_bash(["-c", f'source "{lib}"; qwen_state http://127.0.0.1:{free_port()}/ x']).stdout.strip()
+        assert down == "down"
+    finally:
+        srv.shutdown()
+
+
+def _run_start_suite_qwen_only(tmp_path, port, key):
+    root = tmp_path / "repo"
+    shutil.copytree(REPO / "scripts", root / "scripts", ignore=shutil.ignore_patterns("tests", "__pycache__", ".suite"))
+    (root / "Qwen3.6" / "scripts").mkdir(parents=True)
+    marker = root / "second_server_started"
+    (root / "Qwen3.6" / "scripts" / "start_qwen.sh").write_text(f"#!/usr/bin/env bash\ntouch '{marker.as_posix()}'\nexit 1\n", newline="\n")
+    env = {"QWEN_PORT": str(port), "SUITE_STOP_AFTER": "qwen", "SUITE_POLL_SECONDS": "1"}
+    if key:
+        env["QWEN_API_KEY"] = key
+    r = run_bash([str(root / "scripts" / "start_suite.sh")], env=env, timeout=60)
+    return r, marker
+
+
+def test_start_suite_never_starts_a_second_server_behind_a_401(tmp_path):
+    srv = _keyed_qwen()
+    try:
+        r, marker = _run_start_suite_qwen_only(tmp_path, srv.server_port, key="")
+        assert not marker.exists(), "a duplicate llama-server was launched after a 401"
+        assert "401" in r.stdout and "QWEN_API_KEY" in r.stdout
+    finally:
+        srv.shutdown()
+
+
+def test_start_suite_sends_the_key_and_reuses_the_running_server(tmp_path):
+    srv = _keyed_qwen()
+    try:
+        r, marker = _run_start_suite_qwen_only(tmp_path, srv.server_port, key="qwen-key")
+        assert not marker.exists()
+        assert "already running" in r.stdout
+    finally:
+        srv.shutdown()

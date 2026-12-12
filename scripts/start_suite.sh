@@ -37,8 +37,14 @@ source "$ROOT/scripts/lib/suite_common.sh"
 # 1. Qwen 3.6 (llama-server).  Loading 36 GB Q8 weights takes ~2 minutes.
 # ---------------------------------------------------------------------------
 cyan ">> [1/4] Starting Qwen 3.6…"
-if [[ "$(up_http "http://127.0.0.1:$QWEN_PORT/v1/models")" == "200" ]]; then
+QWEN_URL="http://127.0.0.1:$QWEN_PORT/v1/models"
+qwen_now="$(qwen_state "$QWEN_URL" "${QWEN_API_KEY:-}")"
+if [[ "$qwen_now" == "running" ]]; then
   green "  ✓ Qwen already running on :$QWEN_PORT"
+elif [[ "$qwen_now" == "needs_key" ]]; then
+  # A keyed llama-server is already there; starting another one would fight it for
+  # the port and 36 GB of RAM (#281). Tell the operator instead.
+  red "  ✗ Qwen on :$QWEN_PORT answered 401/403: set QWEN_API_KEY to the key it was started with. Not starting a second server."
 else
   if [[ -f "$ROOT/Qwen3.6/scripts/start_qwen.sh" ]]; then
     # start_qwen.sh is cross-platform, records the real llama-server PID in
@@ -48,11 +54,14 @@ else
     qwen_wrapper=$!
     echo "$qwen_wrapper" > "$STATE_DIR/qwen.pid"
     yellow "  … Qwen starting (see $LOG_DIR/qwen.log). Loading 36 GB weights may take ~2 minutes."
-    wait_until_up "Qwen" "http://127.0.0.1:$QWEN_PORT/v1/models" 240 200 "$qwen_wrapper" || { red "  Qwen did not start (tail of $LOG_DIR/qwen.log):"; tail -n 5 "$LOG_DIR/qwen.log" 2>/dev/null || true; red "  Suite continues but uber-help will be offline."; }
+    wait_until_up "Qwen" "$QWEN_URL" 240 200 "$qwen_wrapper" "${QWEN_API_KEY:-}" || { red "  Qwen did not start (tail of $LOG_DIR/qwen.log):"; tail -n 5 "$LOG_DIR/qwen.log" 2>/dev/null || true; red "  Suite continues but uber-help will be offline."; }
   else
     yellow "  Qwen start script not found at Qwen3.6/scripts/start_qwen.sh — skipping."
   fi
 fi
+
+# Test hook (scripts/tests): stop after step 1 so the Qwen branch can be exercised alone.
+[[ "${SUITE_STOP_AFTER:-}" == "qwen" ]] && exit 0
 
 # ---------------------------------------------------------------------------
 # 2. (removed) — the voice service now lives inside the LibreChat Docker stack
