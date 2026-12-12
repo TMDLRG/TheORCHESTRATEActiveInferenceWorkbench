@@ -106,6 +106,13 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   defp recipe_hint(_), do: nil
 
+  defp milestone(%{terminal?: true, steps: n}), do: "Goal reached after #{n} steps."
+
+  defp milestone(%{steps: n, max_steps: max}) when n >= max,
+    do: "Stopped after #{n} steps without reaching the goal."
+
+  defp milestone(_), do: ""
+
   defp recipe_error({:error, why}), do: "This recipe cannot run in Labs: " <> why
   defp recipe_error(_), do: nil
 
@@ -499,7 +506,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
                 &nbsp; <span class="tag verified">goal reached</span>
               <% end %>
             </p>
-            <p role="status">Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
+            <p>Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
+            <%!-- Only what matters is announced; the counter changes every 150 ms (#269). --%>
+            <p id="labs-milestone" role="status"><%= milestone(@summary) %></p>
           </div>
 
           <div class="card">

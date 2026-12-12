@@ -287,31 +287,34 @@ defmodule AgentPlane.Instances do
 
   @doc "Update the user-editable display name of an instance."
   @spec rename(String.t(), String.t()) :: {:ok, Instance.t()} | {:error, :not_found}
-  def rename(agent_id, name) when is_binary(agent_id) and is_binary(name) do
-    case get(agent_id) do
-      {:ok, %Instance{} = instance} ->
-        persist(%Instance{instance | name: name, updated_at_usec: now_usec()})
-
-      :error ->
-        {:error, :not_found}
-    end
-  end
+  def rename(agent_id, name) when is_binary(agent_id) and is_binary(name),
+    do: update(agent_id, &%{&1 | name: name})
 
   @doc "Update just the pid for a live instance (after restart)."
   @spec set_pid(String.t(), pid() | nil) :: {:ok, Instance.t()} | {:error, :not_found}
-  def set_pid(agent_id, pid) when is_binary(agent_id) do
-    case get(agent_id) do
-      {:ok, %Instance{} = instance} ->
-        persist(%Instance{instance | pid: pid, updated_at_usec: now_usec()})
+  def set_pid(agent_id, pid) when is_binary(agent_id),
+    do: update(agent_id, &%{&1 | pid: pid})
 
-      :error ->
-        {:error, :not_found}
-    end
-  end
+  # Read and write in one transaction, like `transition/3`: a rename must not bring
+  # back the state that a concurrent archive just changed (issue #29).
+  defp update(agent_id, fun) do
+    ensure_table!()
 
-  defp persist(%Instance{} = instance) do
-    case :mnesia.sync_transaction(fn -> :mnesia.write(record_from(instance)) end) do
-      {:atomic, :ok} -> {:ok, instance}
+    result =
+      :mnesia.sync_transaction(fn ->
+        case :mnesia.read(@table, agent_id, :write) do
+          [row] ->
+            updated = row |> instance_from() |> fun.() |> Map.put(:updated_at_usec, now_usec())
+            :ok = :mnesia.write(record_from(updated))
+            {:ok, updated}
+
+          [] ->
+            {:error, :not_found}
+        end
+      end)
+
+    case result do
+      {:atomic, reply} -> reply
       {:aborted, reason} -> {:error, reason}
     end
   end

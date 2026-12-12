@@ -34,7 +34,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 - **Model taxonomy** — filterable registry of generative-model archetypes.
 - **Builder** (`/builder/new`) — Lego-style composition canvas with a schema-bound Inspector. Nodes, ports, and type checking come from the topology registry.
 - **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, boots a supervised episode, renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.
-- **Studio** (`/studio`) — flexible workshop. Attach an already-running agent to any world. Full lifecycle: **live / stopped / archived / trashed**. Soft-delete + restore + empty-trash. Forward-compatible with the custom world builder via the `WorldPlane.WorldBehaviour` contract.
+- **Studio** (`/studio`) — flexible workshop. Attach an already-running agent to a maze it fits. Full lifecycle: **live / stopped / archived / trashed**. Soft-delete + restore + empty-trash. Episodes run in mazes; `WorldPlane.WorldRegistry` can boot any `WorldPlane.WorldBehaviour` module, but Studio cannot run one yet.
 - **Glass Engine** (`/glass`) — every signal traced back to the book equation that produced it; per-agent history with Mnesia-backed event log.
 - **Cookbook** (`/cookbook`) — 50 runnable recipes, each with a "Run in Builder / Labs / Studio" button. Validated by `mix cookbook.validate` so every recipe compiles against real Jido actions + skills.
 - **Running sessions chip** — global nav indicator that lists every live episode and lets you return to any in-progress run from anywhere in the app.

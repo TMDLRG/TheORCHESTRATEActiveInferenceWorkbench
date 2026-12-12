@@ -63,6 +63,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
           glossary_terms: [String.t()],
           recipe: map() | nil,
           spec: map() | nil,
+          world: map() | nil,
           equation: map() | nil,
           lab: map() | nil,
           guide_topic: atom() | nil,
@@ -107,6 +108,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
       glossary_terms: [],
       recipe: nil,
       spec: nil,
+      world: nil,
       equation: nil,
       lab: nil,
       guide_topic: nil,
@@ -473,8 +475,15 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     })
   end
 
-  defp build_specific(:world, _params, base) do
-    Map.put(base, :nav, %{prev: nil, next: nil, related: [link("/labs", "Labs index", :labs)]})
+  # Issue #287: the maze on screen, and this browser's run in it.
+  defp build_specific(:world, params, base) do
+    id = to_string(Map.get(params, "page_key") || "")
+    world = Enum.find(WorldPlane.Worlds.all(), &(Atom.to_string(&1.id) == id))
+
+    base
+    |> Map.put(:world, world)
+    |> Map.put(:episode, own_episode(Map.get(params, "session_id"), base.owner_id))
+    |> Map.put(:nav, %{prev: nil, next: nil, related: [link("/labs", "Labs index", :labs)]})
   end
 
   defp build_specific(:home, _params, base) do
