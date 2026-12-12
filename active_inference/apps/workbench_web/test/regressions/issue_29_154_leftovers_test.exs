@@ -5,8 +5,7 @@ defmodule WorkbenchWeb.Regressions.Issue29LeftoversTest do
   """
   use WorldModels.MnesiaCase, async: false
 
-  alias AgentPlane.Actions.SophisticatedPlan
-  alias AgentPlane.{ActiveInferenceAgent, BundleBuilder, Instances, Runtime}
+  alias AgentPlane.{BundleBuilder, Instances, Runtime}
   alias SharedContracts.Blanket
   alias WorkbenchWeb.SpecCompiler
   alias WorldModels.{AgentRegistry, Seeds, Spec}
@@ -86,19 +85,20 @@ defmodule WorkbenchWeb.Regressions.Issue29LeftoversTest do
     assert {:error, :not_found} = Instances.rename("nobody", "x")
   end
 
-  test "#154 a beam is at least one policy wide", %{bundle: bundle} do
-    agent = ActiveInferenceAgent.fresh("beam", bundle, Blanket.maze_default())
-    params = %{horizon: 2, tree_policy: "beam", discount: 0.95}
+  test "#154 a beam on the canvas is at least one policy wide", %{maze: maze} do
+    {:ok, spec} = AgentRegistry.fetch_spec("example-l3-sophisticated-planner")
 
-    plan = fn width ->
-      {:ok, out} =
-        SophisticatedPlan.run(Map.put(params, :beam_width, width), %{state: agent.state})
+    for width <- [0, -1, -100] do
+      nodes =
+        for n <- spec.topology.nodes do
+          if n.type == "sophisticated_planner",
+            do: %{n | params: Map.put(n.params, "beam_width", width)},
+            else: n
+        end
 
-      out.last_policies
+      spec = %{spec | topology: %{spec.topology | nodes: nodes}}
+      {:ok, _, opts} = SpecCompiler.compile(spec, maze)
+      assert SpecCompiler.episode_opts(opts)[:planner_params].beam_width == 1
     end
-
-    best = plan.(1)
-    assert length(best) == 1
-    for width <- [0, -1, -100], do: assert(plan.(width) == best)
   end
 end

@@ -39,9 +39,7 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     # Horizon must be at least one step (a zero/negative request would build an
     # empty policy set).
     horizon = max(params.horizon, 1)
-    # Issue #154: a beam of 0 keeps no policy at all and a negative one keeps the
-    # WORST prefixes (`Enum.take/2` counts from the end).
-    params = %{params | horizon: horizon, beam_width: max(params.beam_width, 1)}
+    params = %{params | horizon: horizon}
 
     # Issue #91: the same workload guard the builders use (depth and
     # policies * (horizon + 1) * n_states), applied to the REQUESTED horizon

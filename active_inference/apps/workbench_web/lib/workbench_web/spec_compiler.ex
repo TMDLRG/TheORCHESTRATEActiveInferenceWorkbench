@@ -342,6 +342,8 @@ defmodule WorkbenchWeb.SpecCompiler do
         %{}
         |> put_int(params, "horizon", :horizon)
         |> put_int(params, "beam_width", :beam_width)
+        # Issue #154: a beam of 0 keeps no policy and a negative one the worst.
+        |> Map.replace_lazy(:beam_width, &max(&1, 1))
         |> put_float(params, "discount", :discount)
         |> put_string(params, "tree_policy", :tree_policy)
     end
