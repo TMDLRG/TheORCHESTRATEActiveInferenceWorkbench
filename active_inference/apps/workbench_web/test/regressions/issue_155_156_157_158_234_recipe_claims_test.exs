@@ -88,14 +88,14 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
   end
 
   describe "#158 temperature" do
-    test "softmax_beta reaches the compiled bundle (T = beta, the engine's inverse temperature)" do
+    test "softmax_beta reaches the compiled bundle (the engine divides by T = 1/beta)" do
       recipe = Loader.get("planning-softmax-temperature")
       assert recipe["runtime"]["softmax_beta"] == 2.0
       {bundle, _} = compile(recipe)
-      assert_in_delta bundle.softmax_temperature, 2.0, 1.0e-9
+      assert_in_delta bundle.softmax_temperature, 0.5, 1.0e-9
 
       {b4, _} = compile(put_in(recipe, ["runtime", "softmax_beta"], 4.0))
-      assert_in_delta b4.softmax_temperature, 4.0, 1.0e-9
+      assert_in_delta b4.softmax_temperature, 0.25, 1.0e-9
     end
 
     test "a non-positive beta is rejected" do

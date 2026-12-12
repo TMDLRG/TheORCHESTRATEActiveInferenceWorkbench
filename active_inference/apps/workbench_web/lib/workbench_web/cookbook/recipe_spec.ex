@@ -163,8 +163,8 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
                 params: Map.put(@beam, "horizon", opts[:horizon])
             }
 
-          # The engine's softmax_temperature is the inverse temperature beta;
-          # the Plan block's `temperature` is its reciprocal (SpecCompiler).
+          # beta is the inverse of the Plan block's `temperature`, by which the
+          # engine divides.
           {"plan", _} when is_number(beta) ->
             %{n | params: Map.put(BlockSchema.defaults("plan"), "temperature", 1.0 / beta)}
 

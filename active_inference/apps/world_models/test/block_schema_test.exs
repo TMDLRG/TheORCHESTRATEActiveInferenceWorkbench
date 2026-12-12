@@ -3,21 +3,21 @@ defmodule WorldModels.Spec.BlockSchemaTest do
   alias WorldModels.Spec.BlockSchema
 
   test "defaults/1 returns string-keyed defaults, empty for unknown types" do
-    assert %{"temperature" => 0.5} = BlockSchema.defaults("plan")
+    assert %{"temperature" => 2.0} = BlockSchema.defaults("plan")
     assert BlockSchema.defaults("nope") == %{}
   end
 
   test "validate/2 coerces numeric strings and applies defaults" do
-    assert {%{"temperature" => 2.0}, errs} = BlockSchema.validate("plan", %{"temperature" => "2"})
+    assert {%{"temperature" => 3.0}, errs} = BlockSchema.validate("plan", %{"temperature" => "3"})
     assert errs == %{}
-    assert {%{"temperature" => 0.5}, %{}} = BlockSchema.validate("plan", %{})
+    assert {%{"temperature" => 2.0}, %{}} = BlockSchema.validate("plan", %{})
   end
 
   test "validate/2 reports bound violations and non-numeric input per field" do
     assert {_ok, %{"temperature" => _}} = BlockSchema.validate("plan", %{"temperature" => "100"})
     assert {_ok, %{"temperature" => _}} = BlockSchema.validate("plan", %{"temperature" => "0"})
 
-    assert {%{"temperature" => 0.5}, %{"temperature" => "expected number"}} =
+    assert {%{"temperature" => 2.0}, %{"temperature" => "expected number"}} =
              BlockSchema.validate("plan", %{"temperature" => "hot"})
   end
 

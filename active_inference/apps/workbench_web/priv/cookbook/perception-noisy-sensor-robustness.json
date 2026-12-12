@@ -14,6 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
+    "d_prior": "uniform",
     "expected_outcome": "With a precision_vector set, each observation code's accuracy message in the state sweep is scaled by its weight: a weight below 1 softens the update from that code and above 1 sharpens it. A and the expected free energy are unchanged."
   },
   "runnable": {
