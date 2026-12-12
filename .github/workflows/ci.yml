@@ -6,6 +6,16 @@ on:
   pull_request:
     branches: [master, main]
 
+# Least privilege + cancel superseded runs (#84). Third-party actions are still
+# referenced by mutable major tags; pinning to commit SHAs needs a Dependabot
+# policy and is left open.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Compile + fast suite

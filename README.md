@@ -4,7 +4,7 @@
 
 > *Built with wisdom from [THE ORCHESTRATE METHOD™](https://www.amazon.com/ORCHESTRATE-Prompting-Professional-AI-Outputs-ebook/dp/B0G2B9LG6V) and [LEVEL UP](https://www.amazon.com/Level-Usage-Maturity-Model-Excellence-ebook/dp/B0GS4WDVFZ) by [Michael Polzin](https://www.linkedin.com/in/mpolzin/) — running on pure [Jido](https://github.com/agentjido/jido) on the BEAM, teaching Active Inference from Parr, Pezzulo & Friston (2022, MIT Press, CC BY-NC-ND).*
 
-A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with mean-field variational message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus a 10-chapter curriculum with 39 sessions, 7 browser-based Learning Labs, a 50-recipe cookbook, and an integrated chat UI with 27 custom tutors. Every agent is a real `Jido.AgentServer` running on Elixir/OTP — no external agent runtimes, no Python orchestration.
+A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with mean-field variational message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus a 10-chapter curriculum with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 50-recipe cookbook, and an integrated chat UI with 27 custom tutors. Every agent is a real `Jido.AgentServer` running on Elixir/OTP — no external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
 
 > **Scope honesty.** The mathematical content here implements one derivation under Friston's free-energy principle: discrete-time, finite-state, mean-field VMP, EFE policy posterior. Other derivations (continuous-time, hierarchical, particle-based, sampling-based) are not implemented. The framework is broader than what runs here. Operational ceilings (per-action timeout, depth-vs-substrate limits) and the planned Nx port are documented in [OPS.md](OPS.md). Reviewer findings drive ongoing remediation; see [_local_guides/](_local_guides/) for ADRs.
 
@@ -43,7 +43,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 
 - **Learn hub** (`/learn`) — 11-chapter grid + four learning paths (`kid`, `real`, `equation`, `derivation` — mapped to AI-UMM levels 0–5 from *LEVEL UP*).
 - **Sessions** (`/learn/session/:num/:slug`) — path-specific narration, attributed book excerpt, figures, podcast segment, linked labs and Workbench deep-links, concept list, quiz.
-- **Learning Labs** (`/learninglabs/*.html`) — 7 standalone interactive simulations (BayesChips, POMDP Machine, Free-Energy Forge, Laplace Tower, Jumping Frog, Atlas, Anatomy). Launch params `?path=...&beat=...` are honored by the Shell.
+- **Learning Labs** (`/learninglabs/*.html`) — 15 standalone files: 7 interactive simulations (BayesChips, POMDP Machine, Free-Energy Forge, Laplace Tower, Jumping Frog, Atlas, Anatomy). Launch params `?path=...&beat=...` are honored by the Shell.
 - **Progress** (`/learn/progress`) — heatmap of completed sessions, cookie-persisted.
 - **Uber-help** — context-aware tutor drawer in the bottom-right corner of every page; injects the on-page book excerpt + glossary + chapter metadata into every request.
 - **Narrator** — Piper-backed WAV generation per session, with browser Web Speech API fallback.
@@ -53,7 +53,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 - Every agent is seeded with an ORCHESTRATE-shaped system prompt (O-R-C foundation + per-letter sub-structures). See [tools/librechat_seed/PROMPT_DESIGN.md](tools/librechat_seed/PROMPT_DESIGN.md).
 - **Global agents** shared with every LibreChat user (no auth juggling): path coaches, chapter specialists, quiz writers, explainers, code reviewers.
 - **Chat bridge** — a session page's starter prompt is URL-encoded and pre-filled into the LibreChat composer via `?prompt=...`.
-- **MCP integration** — `claude_speak` (voice) + `orchestrate` MCP servers registered in `librechat.yaml`; tool-calling works end-to-end.
+- **MCP integration** — the `voice` MCP server (Piper/XTTS, SSE on :7711) is registered for LibreChat; the `orchestrate` MCP server is documented as rejected by LibreChat's schema validation in `Qwen3.6/RUNBOOK.md` (`invalid_union`), so end-to-end `orchestrate` tool-calling is **not** working. The LibreChat compose stack lives in the gitignored `Qwen3.6/librechat/` and is not part of a fresh clone; `start_suite` skips it when absent.
 - **BYO LLM** — wire any OpenAI, Anthropic, Google, Groq, Bedrock, or OpenAI-compatible endpoint in LibreChat's admin UI; no code changes.
 
 ---
@@ -78,8 +78,8 @@ No Node.js / esbuild / Tailwind pipeline — the Workbench UI is inline CSS over
 ### 1. Clone
 
 ```bash
-git clone --recurse-submodules https://github.com/TMDLRG/ORCWorkbench.git
-cd ORCWorkbench
+git clone --recurse-submodules https://github.com/TMDLRG/TheORCHESTRATEActiveInferenceWorkbench.git
+cd TheORCHESTRATEActiveInferenceWorkbench
 ```
 
 If you already cloned without `--recurse-submodules`:
@@ -156,7 +156,7 @@ mix phx.server
 # open http://localhost:4000
 ```
 
-This is the smallest possible run: the Phoenix Workbench with no LLM, no voice, no LibreChat. Chat links show a styled offline page; every non-chat feature works.
+This is the smallest possible run: the Phoenix Workbench with no LLM, no voice, no LibreChat. Chat links open `localhost:3080`; with LibreChat down the browser shows its own connection error (there is no styled offline page). Every non-chat feature works.
 
 ### Docker (production release)
 
@@ -304,7 +304,7 @@ The launcher is tolerant. If any service is unavailable, the UI still works:
 | Qwen local LLM | Ask-Qwen drawer shows **"Start Qwen: ..."** message with exact command |
 | Speech HTTP (Piper) | Narrator falls back to browser Web Speech API |
 | Speech MCP (SSE) | `claude_speak` shows as disconnected in LibreChat; voice tools unavailable |
-| LibreChat | "Full chat" link shows a styled offline page with `docker compose up` hint |
+| LibreChat | "Full chat" link opens `localhost:3080` and the browser shows a connection error (no offline page is implemented) |
 | Docker | Launcher prints a yellow warning and continues without LibreChat |
 
 ---
