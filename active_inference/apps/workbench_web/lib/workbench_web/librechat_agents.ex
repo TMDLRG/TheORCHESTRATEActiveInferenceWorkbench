@@ -49,11 +49,36 @@ defmodule WorkbenchWeb.LibreChatAgents do
   def lab_short(s) when is_binary(s), do: s
   def lab_short(_), do: ""
 
-  @doc "Return the full slug → agent_id map (loaded fresh from disk)."
+  @doc """
+  Return the full slug → agent_id map. Read again only when the file changed; a
+  half-written or otherwise invalid file keeps the last good map (issue #123).
+  """
   def all do
-    case File.read(path()) do
-      {:ok, body} -> Jason.decode!(body)
-      _ -> %{}
+    path = path()
+    {stamp, agents} = :persistent_term.get({__MODULE__, path}, {nil, %{}})
+
+    case File.stat(path, time: :posix) do
+      {:ok, %{mtime: mtime, size: size}} when {mtime, size} == stamp ->
+        agents
+
+      {:ok, %{mtime: mtime, size: size}} ->
+        with {:ok, body} <- File.read(path),
+             {:ok, %{} = fresh} <- Jason.decode(body) do
+          # File times have whole seconds: a file written just now may be written
+          # again without looking different, so it is not trusted yet.
+          settled? = System.os_time(:second) - mtime > 2
+          stamp = if settled?, do: {mtime, size}
+
+          if {stamp, fresh} != :persistent_term.get({__MODULE__, path}, nil),
+            do: :persistent_term.put({__MODULE__, path}, {stamp, fresh})
+
+          fresh
+        else
+          _ -> agents
+        end
+
+      _ ->
+        %{}
     end
   end
 
@@ -73,6 +98,7 @@ defmodule WorkbenchWeb.LibreChatAgents do
   def agent_for_lab(_), do: nil
 
   defp path do
-    Path.join([Application.app_dir(:workbench_web, "priv"), "librechat", "agents.json"])
+    Application.get_env(:workbench_web, :librechat_agents_path) ||
+      Path.join([Application.app_dir(:workbench_web, "priv"), "librechat", "agents.json"])
   end
 end

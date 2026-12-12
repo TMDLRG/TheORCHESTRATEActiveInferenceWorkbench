@@ -243,8 +243,13 @@ defmodule WorkbenchWeb.SpecCompiler do
     saved = visible_params(spec.bundle_params || %{}, nodes)
 
     optional =
-      for {key, value} <- [wall_hit_penalty: saved[:wall_hit_penalty]],
-          is_number(value),
+      for key <- [
+            :wall_hit_penalty,
+            :c_preference_override,
+            :precision_vector,
+            :learning_enabled
+          ],
+          value = saved[key],
           do: {key, value}
 
     {:ok,

@@ -32,6 +32,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   alias WorkbenchWeb.Book.{Chapters, Sessions, Glossary}
   alias WorkbenchWeb.Cookbook.Loader, as: Cookbook
+  alias WorkbenchWeb.Cookbook.{RecipeSpec, Refs}
   alias WorkbenchWeb.LearningCatalog
   alias ActiveInferenceCore.Equations
 
@@ -645,44 +646,34 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     }
   end
 
-  defp linked_equations(recipe) do
-    (Map.get(recipe, "equation_refs") || [])
-    |> Enum.map(fn id ->
-      %{url: "/equations/#{id}", label: "Equation · #{id}", kind: :equation}
-    end)
-  end
+  # Issue #38: only pages that exist (these used to be built from the shorthand
+  # and were nearly all dead), and Run links that run the recipe in its world.
+  defp linked_equations(recipe), do: ref_links(Refs.for_recipe(recipe).equations, :equation)
+  defp linked_labs(recipe), do: ref_links(Refs.for_recipe(recipe).labs, :lab)
+  defp linked_recipe_sessions(recipe), do: ref_links(Refs.for_recipe(recipe).sessions, :session)
 
-  defp linked_labs(recipe) do
-    (Map.get(recipe, "labs") || [])
-    |> Enum.map(fn slug ->
-      case LearningCatalog.find(slug) do
-        nil ->
-          %{url: "/learninglabs/#{slug}.html", label: "Lab · #{slug}", kind: :lab}
+  defp ref_links(refs, kind),
+    do: for(%{path: path, label: label} when is_binary(path) <- refs, do: link(path, label, kind))
 
-        lab ->
-          %{url: "/learninglabs/#{lab.file}", label: "Lab · #{lab.title}", kind: :lab}
-      end
-    end)
-  end
+  defp recipe_run_links(slug, recipe) do
+    case RecipeSpec.from_recipe(recipe) do
+      {:ok, %{world: world}} ->
+        [
+          link("/studio/run_recipe?recipe=#{slug}&world=#{world}", "Run in Studio", :studio_run),
+          link("/labs?recipe=#{slug}&world=#{world}", "Open in Labs", :labs_run),
+          link("/builder/new?recipe=#{slug}", "Open in Builder", :builder)
+        ]
 
-  defp linked_recipe_sessions(recipe) do
-    (Map.get(recipe, "session_refs") || [])
-    |> Enum.map(fn ref ->
-      %{url: "/learn", label: "Session · #{ref}", kind: :session}
-    end)
-  end
-
-  defp recipe_run_links(slug, _recipe) do
-    [
-      %{url: "/studio/run_recipe?recipe=#{slug}", label: "Run in Studio", kind: :studio_run},
-      %{url: "/labs?recipe=#{slug}", label: "Run in Labs", kind: :labs_run},
-      %{url: "/builder/new?recipe=#{slug}", label: "Open in Builder", kind: :builder}
-    ]
+      {:error, _} ->
+        []
+    end
   end
 
   defp recipes_citing_equation(id) do
     safe_cookbook_list()
-    |> Enum.filter(fn r -> id in (Map.get(r, "equation_refs") || []) end)
+    |> Enum.filter(fn r ->
+      Enum.any?(List.wrap(r["equation_refs"]), &match?(%{id: ^id}, Refs.equation_record(&1)))
+    end)
     |> Enum.take(4)
     |> Enum.map(fn r ->
       %{url: "/cookbook/#{r["slug"]}", label: "Recipe · #{r["title"]}", kind: :recipe}

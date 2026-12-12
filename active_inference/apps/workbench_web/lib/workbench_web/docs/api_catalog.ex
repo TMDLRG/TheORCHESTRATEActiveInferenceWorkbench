@@ -67,6 +67,38 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   end
 
   @doc """
+  What the apps page shows: per app, each module with its number of public
+  functions and whether it is documented. Reading the docs of every module takes
+  about 100 ms, so the result is kept until a module is recompiled (issue #123).
+  """
+  @spec summary() :: [
+          {atom(), [%{module: module(), functions: non_neg_integer(), doc?: boolean()}]}
+        ]
+  def summary do
+    build = :erlang.phash2(for app <- @umbrella_apps, m <- modules(app), do: m.module_info(:md5))
+
+    case :persistent_term.get({__MODULE__, :summary}, nil) do
+      {^build, summary} ->
+        summary
+
+      _ ->
+        summary =
+          for {app, modules} <- all() do
+            {app,
+             for(
+               m <- modules,
+               do: %{module: m.module, functions: length(m.functions), doc?: m.doc != nil}
+             )}
+          end
+
+        :persistent_term.put({__MODULE__, :summary}, {build, summary})
+        summary
+    end
+  end
+
+  defp modules(app), do: Application.spec(app, :modules) || []
+
+  @doc """
   Fetch a single module_entry by module name. Accepts atoms or strings
   (`"ActiveInferenceCore.DiscreteTime"` or
   `"Elixir.ActiveInferenceCore.DiscreteTime"`). Returns `nil` if the module is

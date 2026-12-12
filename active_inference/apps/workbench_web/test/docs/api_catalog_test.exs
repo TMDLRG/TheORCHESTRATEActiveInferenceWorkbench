@@ -57,6 +57,8 @@ defmodule WorkbenchWeb.Docs.ApiCatalogTest do
     handle_call
     handle_cast
     handle_async
+    exception
+    message
     handle_continue
     terminate
     controller

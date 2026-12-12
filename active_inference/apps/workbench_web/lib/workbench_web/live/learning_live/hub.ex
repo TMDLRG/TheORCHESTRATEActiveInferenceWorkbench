@@ -126,8 +126,16 @@ defmodule WorkbenchWeb.LearningLive.Hub do
           <%= if lab.equations != [] do %>
             <div style="font-size:11px;color:#9cb0d6;margin-bottom:10px;">
               <span style="color:#b1e4ff;">Equations:</span>
-              <%= for eq <- lab.equations do %>
-                <span style="color:#c4b5fd;">&nbsp;<%= eq %></span>
+              <%= for id <- lab.equations, eq = ActiveInferenceCore.Equations.fetch(id) do %>
+                <.link navigate={~p"/equations/#{id}"} style="color:#c4b5fd;">&nbsp;<%= eq.equation_number %></.link>
+              <% end %>
+            </div>
+          <% end %>
+          <%= if lab.examples != [] do %>
+            <div style="font-size:11px;color:#9cb0d6;margin-bottom:10px;">
+              <span style="color:#b1e4ff;">Worked examples:</span>
+              <%= for slug <- lab.examples do %>
+                <.link navigate={~p"/guide/examples/#{slug}"}>&nbsp;<%= slug %></.link>
               <% end %>
             </div>
           <% end %>
