@@ -219,8 +219,15 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
     # Plan §7.1 — auto-register a Spec so Glass Engine can resolve any
     # event back to the composition that produced it. A content hash
-    # dedupes reruns with identical parameters.
-    spec_id = "spec-world-" <> short_id()
+    # dedupes reruns with identical parameters (issue #185: the id used to be
+    # random, so every Start grew the specs table).
+    spec_id =
+      "spec-world-" <>
+        spec_key(
+          {world.id, socket.assigns.horizon, socket.assigns.policy_depth,
+           socket.assigns.preference_strength, Enum.sort(blanket.observation_channels),
+           Enum.sort(blanket.action_vocabulary)}
+        )
 
     spec =
       Spec.new(%{
@@ -864,5 +871,12 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   defp short_id do
     :crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false)
+  end
+
+  defp spec_key(term) do
+    :sha256
+    |> :crypto.hash(:erlang.term_to_binary(term, [:deterministic]))
+    |> Base.encode16(case: :lower)
+    |> binary_part(0, 16)
   end
 end
