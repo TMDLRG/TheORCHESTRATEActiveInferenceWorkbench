@@ -131,7 +131,7 @@ if ((Test-Http "http://127.0.0.1:$QwenPort/v1/models") -eq 200) {
     $qwenErr = Join-Path $logs "qwen.err"
     try {
       # Hidden: stdout/stderr go to log files; a visible window would look blank.
-      Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File",$qwenScript -WorkingDirectory (Join-Path $root "Qwen3.6") -RedirectStandardOutput $qwenLog -RedirectStandardError $qwenErr -PassThru | ForEach-Object { $_.Id } | Out-File (Join-Path $state "qwen.pid")
+      Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$qwenScript`"" -WorkingDirectory (Join-Path $root "Qwen3.6") -RedirectStandardOutput $qwenLog -RedirectStandardError $qwenErr -PassThru | ForEach-Object { $_.Id } | Out-File (Join-Path $state "qwen.pid")
     } catch {
       Write-Red "  x could not start Qwen helper process: $($_.Exception.Message)"
       exit 1

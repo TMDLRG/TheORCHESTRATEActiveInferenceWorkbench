@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# Bash/WSL equivalent of start_qwen.ps1. Prefer the PowerShell version on Windows.
+# Bash equivalent of start_qwen.ps1 (Linux, macOS, WSL, Git Bash).
+#
+# Binary lookup: $LLAMA_SERVER_BIN, then llama.cpp-bin/llama-server[.exe], then
+# `llama-server` on PATH. The server binds loopback unless QWEN_HOST is set; set
+# QWEN_API_KEY to require a bearer key (the model endpoint is otherwise open to
+# anything that can reach the port). Exits non-zero if the server dies or does
+# not become healthy within QWEN_START_TIMEOUT seconds (default 600).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,20 +22,29 @@ NO_YARN="${NO_YARN:-0}"
 KV_OFFLOAD="${KV_OFFLOAD:-0}"
 
 MODEL="$ROOT/models/Qwen3.6-35B-A3B-${QUANT}.gguf"
-BIN="$ROOT/llama.cpp-bin/llama-server.exe"
-[[ -f "$MODEL" ]] || { echo "Missing model: $MODEL"; exit 1; }
-[[ -f "$BIN"   ]] || { echo "Missing llama-server.exe: $BIN"; exit 1; }
+QWEN_HOST="${QWEN_HOST:-127.0.0.1}"
+QWEN_START_TIMEOUT="${QWEN_START_TIMEOUT:-600}"
+
+BIN="${LLAMA_SERVER_BIN:-}"
+if [[ -z "$BIN" ]]; then
+    for cand in "$ROOT/llama.cpp-bin/llama-server" "$ROOT/llama.cpp-bin/llama-server.exe"; do
+        [[ -f "$cand" ]] && { BIN="$cand"; break; }
+    done
+fi
+[[ -z "$BIN" ]] && BIN="$(command -v llama-server || true)"
+[[ -f "$MODEL" ]] || { echo "Missing model: $MODEL (run scripts/download_model.sh)"; exit 1; }
+[[ -n "$BIN" && -e "$BIN" ]] || { echo "Missing llama-server binary (set LLAMA_SERVER_BIN or place it in $ROOT/llama.cpp-bin/)"; exit 1; }
+
+# True when something already listens on 127.0.0.1:$1 (pure bash, no powershell).
+port_busy() {
+    (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
 
 port="$START_PORT"
-while :; do
-    # Windows PowerShell port probe (works from Git Bash too).
-    if powershell.exe -Command "if (Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" >/dev/null 2>&1; then
-        echo "Port $port busy; trying $((port+1))"
-        port=$((port+1))
-        [[ $port -gt $((START_PORT+50)) ]] && { echo "No free port found"; exit 1; }
-    else
-        break
-    fi
+while port_busy "$port"; do
+    echo "Port $port busy; trying $((port+1))"
+    port=$((port+1))
+    [[ $port -gt $((START_PORT+50)) ]] && { echo "No free port found"; exit 1; }
 done
 echo -n "$port" > .qwen_port
 echo "Selected port: $port"
@@ -42,7 +57,7 @@ mkdir -p "$ROOT/logs"
 
 args=(
   -m "$MODEL"
-  --host 0.0.0.0
+  --host "$QWEN_HOST"
   --port "$port"
   --ctx-size "$CTX_SIZE"
   --parallel 1
@@ -58,6 +73,7 @@ args=(
 )
 
 [[ "$KV_OFFLOAD" == "0" ]] && args+=(--no-kv-offload)
+[[ -n "${QWEN_API_KEY:-}" ]] && args+=(--api-key "$QWEN_API_KEY")
 
 if [[ "$NO_YARN" == "0" && "$CTX_SIZE" -gt "$YARN_ORIG_CTX" ]]; then
   scale=$(awk -v a="$CTX_SIZE" -v b="$YARN_ORIG_CTX" 'BEGIN { printf "%.4f", a/b }')
@@ -69,16 +85,25 @@ nohup "$BIN" "${args[@]}" \
   > "$ROOT/logs/llama-server.stdout.log" \
   2> "$ROOT/logs/llama-server.stderr.log" &
 
-echo "$!" > .qwen_pid
-echo "llama-server PID $(cat .qwen_pid); waiting for /v1/models..."
+pid=$!
+echo "$pid" > .qwen_pid
+echo "llama-server PID $pid; waiting for /v1/models (up to ${QWEN_START_TIMEOUT}s)..."
 
-for _ in $(seq 1 120); do
-    if curl -sf "http://127.0.0.1:$port/v1/models" >/dev/null 2>&1; then
+curl_auth=()
+[[ -n "${QWEN_API_KEY:-}" ]] && curl_auth=(-H "Authorization: Bearer $QWEN_API_KEY")
+
+deadline=$((SECONDS + QWEN_START_TIMEOUT))
+while (( SECONDS < deadline )); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo "llama-server exited before becoming healthy. See logs/llama-server.stderr.log"
+        rm -f .qwen_pid
+        exit 1
+    fi
+    if curl -sf "${curl_auth[@]}" "http://127.0.0.1:$port/v1/models" >/dev/null 2>&1; then
         echo "llama-server is healthy on http://127.0.0.1:$port"
-        curl -s "http://127.0.0.1:$port/v1/models"
         exit 0
     fi
-    sleep 5
+    sleep "${QWEN_POLL_SECONDS:-2}"
 done
-echo "llama-server did not become healthy. See logs/llama-server.stderr.log"
+echo "llama-server did not become healthy within ${QWEN_START_TIMEOUT}s. See logs/llama-server.stderr.log"
 exit 1
