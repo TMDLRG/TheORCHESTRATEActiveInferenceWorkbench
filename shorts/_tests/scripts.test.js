@@ -25,7 +25,7 @@ for (const name of ['build.sh', 'upload.sh']) {
 
 test('build.sh derives the repo root and fails clearly without a browser/ffmpeg', { skip: process.platform === 'win32' }, () => {
   const r = spawnSync('bash', [path.join(SHORTS, 'build.sh'), '01'], {
-    env: { PATH: '/usr/bin:/bin', CHROME: '', FF: '' }, encoding: 'utf8',
+    env: { PATH: '/usr/bin:/bin', CHROME: '/nonexistent/chrome', FF: '/nonexistent/ffmpeg' }, encoding: 'utf8',
   });
   assert.notStrictEqual(r.status, 0);
   assert.match(r.stdout + r.stderr, /set CHROME|set FF/);
