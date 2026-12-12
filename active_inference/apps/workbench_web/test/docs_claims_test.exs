@@ -83,4 +83,56 @@ defmodule WorkbenchWeb.DocsClaimsTest do
       File.rm_rf!(tmp)
     end
   end
+
+  # ---- #176 / #177: operational + status claims are derived from code ----------
+
+  @repo Path.expand("../../../..", __DIR__)
+
+  defp doc(rel), do: File.read!(Path.join(@repo, rel))
+
+  test "ComplexBird shapes quoted in OPS.md are the real ones (#177)" do
+    # Building the 8x8 bundle takes ~20 s; its state count follows the same
+    # n_pos * tokens * presence formula the builder uses.
+    bundle = AgentPlane.BundleBuilder.Meadow.complex(width: 4, height: 4, preferred_token: :t1)
+    assert bundle.dims.n_states == 160
+    assert length(bundle.a) == bundle.dims.n_obs
+    per_pos = div(bundle.dims.n_states, 16)
+    assert 8 * 8 * per_pos == 640
+
+    ops = doc("OPS.md")
+    assert ops =~ "160-state"
+    assert ops =~ "640-state"
+    refute ops =~ "1152-state"
+    refute ops =~ ~r/60\s?s(econd)? (per-action )?timeout/i
+  end
+
+  test "the documented Jido per-attempt timeout is the effective default (#177)" do
+    exec =
+      File.read!(Path.join(Mix.Project.deps_paths()[:jido_action], "lib/jido_action/exec.ex"))
+
+    assert exec =~ "@default_timeout 30_000"
+    assert doc("OPS.md") =~ "30 s default"
+  end
+
+  test "DELIVERABLE.md counts match the code (#176)" do
+    actions =
+      Path.join(@repo, "active_inference/apps/agent_plane/lib/agent_plane/actions/*.ex")
+      |> Path.wildcard()
+      |> length()
+
+    deliverable = doc("active_inference/DELIVERABLE.md")
+    assert deliverable =~ "#{actions} action modules"
+    assert deliverable =~ "#{length(WorldPlane.Worlds.all())} prebuilt worlds"
+    assert deliverable =~ "#{length(ActiveInferenceCore.Equations.all())} records"
+    refute deliverable =~ "4 prebuilt"
+    refute deliverable =~ "38 tests"
+  end
+
+  test "README does not claim every agent is a real AgentServer or blanket 'Verified' (#176)" do
+    readme = doc("README.md")
+    refute readme =~ "Every agent is a real"
+    assert readme =~ "mode: :pure"
+    refute readme =~ "- **Verified**:"
+    refute readme =~ "(verified / scaffolded / uncertain)"
+  end
 end

@@ -1,6 +1,6 @@
 {
   "slug": "sophisticated-plan-partial-observability",
-  "title": "Sophisticated Planning Under Partial Observability",
+  "title": "Deep Policy Search Under Noisy Observations",
   "level": 5,
   "tier_label": "Amplified Human",
   "minutes": 13,
@@ -14,33 +14,33 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 2.5,
-    "expected_outcome": "Under noisy A, sophisticated planning still finds the detour because its recursive min considers the best follow-up given each possible observation."
+    "expected_outcome": "With an imprecise likelihood the agent still scores whole policies from its belief, but ambiguity is higher for every policy, so G separates them less sharply. Imagined observations are averaged inside G; they are not branched on."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-partial-observability",
     "labs_url": "/labs?recipe=sophisticated-plan-partial-observability&world=deceptive_dead_end"
   },
   "math": {
-    "latex": "G_{\\text{soph}}(\\pi_t) = G_t(\\pi_t) + \\mathbb{E}_{q(o_t|\\pi_t)}[\\min_{\\pi_{t+1}} G_{\\text{soph}}(\\pi_{t+1}|o_t)]",
+    "latex": "G(\\pi) = \\sum_{\\tau}\\Big(\\underbrace{D_{KL}[q(o_\\tau|\\pi)\\,\\|\\,p(o_\\tau)]}_{\\text{risk}} + \\underbrace{\\mathbb{E}_{q(s_\\tau|\\pi)}\\,H[P(o|s_\\tau)]}_{\\text{ambiguity}}\\Big)",
     "symbols": {
-      "q(o_t|pi_t)": "predictive obs distribution",
-      "G_soph(pi_{t+1}|o_t)": "sophisticated EFE conditioned on the imagined obs"
+      "q(o_tau|pi)": "predicted observation distribution under the policy",
+      "ambiguity": "expected observation entropy; larger when A is imprecise"
     }
   },
   "audiences": {
-    "kid": "The agent imagines what it might see, then figures out the best next plan for each case, then picks what to do now.",
-    "real": "Under partial observability, sophisticated planning conditions its lookahead on imagined observations, giving robust plans even when the agent is currently uncertain.",
-    "equation": "Recursion is over (pi_t, o_t) pairs: for each imagined o_t, pick the best pi_{t+1}. Average over q(o_t|pi_t).",
-    "derivation": "Belief-MDP formulation of the POMDP: the agent plans over beliefs, not states. Sophisticated EFE is the information-theoretic analog of POMDP value iteration (Kaelbling et al. 1998; Friston et al. 2021)."
+    "kid": "When your eyes are blurry, the agent still lines up whole plans and rates each one, but it is less sure which plan is best.",
+    "real": "Under a noisy likelihood the predicted observations are blurrier, so the ambiguity term rises and policy scores sit closer together. The planner averages over predicted observations; it does not work out a different follow-up plan for each observation it might see.",
+    "equation": "G(pi) = sum_tau [ risk_tau + ambiguity_tau ]. Observations are marginalised, not branched on.",
+    "derivation": "Risk is the divergence between predicted and preferred observations; ambiguity is the expected entropy of the likelihood. With an imprecise A the ambiguity term rises for every policy. A belief-MDP style recursion (one follow-up policy per imagined observation) would be the sophisticated scheme; it is not implemented in this runtime."
   },
   "equation_refs": ["eq-b-22", "eq-4-14"],
   "figure_refs": [],
   "session_refs": ["high-road/s4"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Show sophisticated planning's robustness under partial observability.",
-    "role": "POMDP + sophisticated-planning tutor.",
-    "context": "deceptive_dead_end with noisy A (lower precision); run SophisticatedPlan with depth=4."
+    "objective": "See how an imprecise likelihood changes the policy scores of deep policy search.",
+    "role": "POMDP + planning tutor.",
+    "context": "deceptive_dead_end; the maze bundle's own wall-signature likelihood is deliberately imprecise (0.55 on the true signature); run SophisticatedPlan with depth 4."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), App B.",

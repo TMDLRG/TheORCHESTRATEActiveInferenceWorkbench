@@ -258,7 +258,8 @@ defmodule WorkbenchWeb.SpecCompiler do
             :wall_hit_penalty,
             :c_preference_override,
             :precision_vector,
-            :learning_enabled
+            :learning_enabled,
+            :d_prior
           ],
           value = saved[key],
           do: {key, value}

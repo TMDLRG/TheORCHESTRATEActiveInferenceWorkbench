@@ -14,6 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
+    "d_prior": "uniform",
     "expected_outcome": "After one observation the agent's belief mass concentrates near the tile whose wall signature matches the obs; posterior is recognisably non-uniform."
   },
   "runnable": {
@@ -43,7 +44,7 @@
   "orchestrate": {
     "objective": "Show a single Bayes update in the POMDP bundle's perceive action, producing a recognisably non-uniform posterior over tiles.",
     "role": "Concept tutor and sanity-check for the simplest belief update.",
-    "context": "A tiny 3x3 maze where the agent has a uniform prior and updates it once on the wall-signature observation at the start tile."
+    "context": "A tiny 3x3 maze where the agent starts from a uniform prior over tiles (runtime d_prior = uniform) and updates it once on the wall-signature observation at the start tile."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 2."

@@ -36,14 +36,31 @@ def _list_groups(token: str) -> dict[str, dict]:
     return {g["name"]: g for g in extract_groups(r.json()) if "name" in g}
 
 
-def _list_prompts_in_group(token: str, group_id: str) -> set[str]:
-    """Prompt texts already in the group. A failed listing raises: treating it
-    as "no prompts" re-created every prompt (#120)."""
+def _list_prompt_items(token: str, group_id: str) -> list[dict]:
+    """Prompts in the group. A failed listing raises: treating it as "no
+    prompts" re-created every prompt (#120)."""
     r = lc_curl("GET", f"/api/prompts?groupId={group_id}", token=token)
     r.raise_for_status()
     body = r.json()
     items = body if isinstance(body, list) else body.get("prompts", [])
-    return {p.get("prompt") for p in items if p.get("prompt")}
+    return [p for p in items if isinstance(p, dict) and p.get("prompt")]
+
+
+def _list_prompts_in_group(token: str, group_id: str) -> set[str]:
+    return {p["prompt"] for p in _list_prompt_items(token, group_id)}
+
+
+def stale_prompt_ids(items: list[dict], wanted: list[str]) -> list[str]:
+    """Ids of server prompts whose text is no longer in the catalogue.
+
+    Seeding used to be append-only, so editing a prompt left the old text next to
+    the new one in every learner's library (#181). Never returns every prompt of
+    a group (a group must keep at least one)."""
+    wanted_set = set(wanted)
+    stale = [p["_id"] for p in items if p.get("_id") and p["prompt"] not in wanted_set]
+    if len(stale) >= len(items):
+        return []
+    return stale
 
 
 def expand_groups(cfg: dict) -> list[dict]:
@@ -151,6 +168,7 @@ def main() -> int:
 
     created_groups = 0
     created_prompts = 0
+    removed_prompts = 0
     for g in expand_groups(cfg):
         prompts = g.get("prompts") or []
         if not prompts:
@@ -176,13 +194,22 @@ def main() -> int:
             _add_prompt_to_group(admin.token, group_id, p)
             created_prompts += 1
 
+        # Reconcile: drop prompts whose text was edited/removed in the catalogue.
+        for pid in stale_prompt_ids(_list_prompt_items(admin.token, group_id), [p["prompt"] for p in prompts]):
+            d = lc_curl("DELETE", f"/api/prompts/{pid}", token=admin.token, params={"groupId": group_id})
+            if d.status_code in (200, 204, 404):
+                removed_prompts += 1
+            else:
+                print(f"  [{g['name']}] could not delete stale prompt {pid}: HTTP {d.status_code}", file=sys.stderr)
+                return 1
+
         # Make every group visible to every learner, not only the seeder admin.
         _share_group_public(admin.token, group_id)
         managed[g["name"]] = group_id
 
     # Remember which groups the seeder owns so purge never deletes learner groups.
     atomic_write_text(MANAGED_STATE, json.dumps(managed, indent=2))
-    print(f"[prompts] groups created: {created_groups}; prompts created: {created_prompts}")
+    print(f"[prompts] groups created: {created_groups}; prompts created: {created_prompts}; stale removed: {removed_prompts}")
     return 0
 
 

@@ -31,8 +31,8 @@
   "audiences": {
     "kid": "A leader tells the worker which snack is best; when the leader changes their mind, the worker chases a different snack.",
     "real": "Hierarchical composition: the meta-agent picks a context; the base agent runs under that context's C vector. Switching context mid-episode reshapes behaviour.",
-    "equation": "Base bundle.c = softmax(contexts[current_context]); switch_context mutates it.",
-    "derivation": "Two-level factorisation of the generative model: p(o, s_base, s_meta) = p(o|s_base) p(s_base|s_meta) p(s_meta). Meta state acts as a prior on base-level parameters (Friston et al. 2022)."
+    "equation": "Base bundle.c = log softmax(contexts[current_context]); switch_context replaces it. The meta level only selects the context.",
+    "derivation": "In this runtime the coupling between levels is a context-gated preference vector: the meta level picks which C the base agent plans with. There is no sector-level generative model and no inference over the meta state; a full two-level factorisation p(o, s_base, s_meta) is not implemented."
   },
   "equation_refs": ["eq-4-10", "eq-b-22"],
   "figure_refs": [],

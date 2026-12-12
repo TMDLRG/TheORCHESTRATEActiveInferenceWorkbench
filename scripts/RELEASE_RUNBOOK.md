@@ -76,7 +76,7 @@ Manual (see plan §9):
 
 | Artifact | Count / note |
 |----------|----------------|
-| Agents | 11 (4 path tutors + 7 lab coaches) from `agents.yaml` |
+| Agents | 27 from `tools/librechat_seed/agents.generated.yaml` (the seeder prefers it over the 11-agent `agents.yaml`; a test keeps this number in sync) |
 | Prompt groups | ≥ 13 from `prompts.yaml` |
 | Memories | 5 starter keys for admin user |
 | `agents.json` | One LibreChat `agent_id` per slug for Phoenix deep-links |

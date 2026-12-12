@@ -66,7 +66,11 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
           archetype_id: archetype.id,
           family_id: archetype.family_id,
           primary_equation_ids: archetype.primary_equation_ids,
-          bundle_params: Map.new(opts),
+          # `d_prior` (issue #155) is a bundle parameter: the default D is a point
+          # mass no observation can move, so a recipe about belief updating from
+          # a uniform prior says so. `softmax_beta` becomes the Plan block's
+          # temperature in `topology/3` (and is not a bundle parameter).
+          bundle_params: opts |> Keyword.delete(:softmax_beta) |> Map.new(),
           blanket: blanket(),
           topology: topology(archetype, actions, opts),
           created_by: "/cookbook/#{slug}"
@@ -143,6 +147,7 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
   defp topology(archetype, actions, opts) do
     seed = Archetypes.seed_topology(archetype)
     keep = ["bundle", "perceive", "plan", "act"] ++ learners(actions)
+    beta = opts[:softmax_beta]
 
     nodes =
       for n <- seed.nodes, n.type in keep do
@@ -157,6 +162,11 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
               | type: "sophisticated_planner",
                 params: Map.put(@beam, "horizon", opts[:horizon])
             }
+
+          # The engine's softmax_temperature is the inverse temperature beta;
+          # the Plan block's `temperature` is its reciprocal (SpecCompiler).
+          {"plan", _} when is_number(beta) ->
+            %{n | params: Map.put(BlockSchema.defaults("plan"), "temperature", 1.0 / beta)}
 
           {type, _} ->
             %{n | params: Map.merge(BlockSchema.defaults(type), stringify(n.params))}
