@@ -77,6 +77,26 @@ defmodule WorkbenchWeb.SpeechControllerTokenTest do
     assert_received {:upstream, "/speak", [], _body}
   end
 
+  # The voice list may be kept by the browser for a few minutes; the server itself
+  # caches nothing, and a refusal must never be kept anywhere.
+  test "only a successful voice list may be cached" do
+    voices = fn ->
+      build_conn()
+      |> Plug.Test.init_test_session(%{"owner_id" => @owner})
+      |> get("/speech/voices")
+    end
+
+    System.put_env("VOICE_API_TOKEN", "s3cret")
+    ok = voices.()
+    assert ok.status == 200
+    assert Plug.Conn.get_resp_header(ok, "cache-control") == ["private, max-age=300"]
+
+    System.delete_env("VOICE_API_TOKEN")
+    refused = voices.()
+    assert refused.status == 401
+    assert Plug.Conn.get_resp_header(refused, "cache-control") == ["no-store"]
+  end
+
   test "the token never reaches the browser" do
     System.put_env("VOICE_API_TOKEN", "s3cret-never-leak")
     conn = speak()
