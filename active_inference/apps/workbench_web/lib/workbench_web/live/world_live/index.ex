@@ -627,7 +627,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
             Reset (fresh agent)
           </button>
           <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid) or @stepping?}>Stop</button>
-          <span role="status"><%= @stepping? && "Computing the step…" %></span>
+          <span role="status"><%= if @stepping?, do: "Computing the step…" %></span>
           <p style="color:#7a8cb3; font-size: 11px; margin: 8px 0 0;">
             <strong>Run</strong> keeps all of the agent's learning across episodes;
             <strong>Reset (fresh agent)</strong> wipes beliefs and Dirichlet counts.

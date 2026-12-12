@@ -58,6 +58,19 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
     assert has_element?(v, "button[phx-click=reset][disabled]")
   end
 
+  test "pages do not print a bare true or false", %{conn: conn} do
+    for path <- ["/labs", "/world", "/labs/meadow", "/studio/new", "/builder/new"] do
+      {:ok, _, html} = live(conn, path)
+      refute html =~ ~r/>\s*(true|false)\s*</, path
+    end
+
+    {:ok, v, _} = live(conn, "/studio/new?recipe=pomdp-tiny-corridor")
+    render_click(v, "start_from_recipe", %{})
+    {path, _} = assert_redirect(v)
+    {:ok, _, html} = live(conn, path)
+    refute html =~ ~r/>\s*(true|false)\s*</
+  end
+
   describe "a plan that takes too long" do
     defp episode(id, depth \\ 3) do
       maze = Worlds.hierarchical_maze()

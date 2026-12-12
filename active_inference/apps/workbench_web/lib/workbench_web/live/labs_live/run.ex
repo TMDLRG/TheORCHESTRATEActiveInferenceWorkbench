@@ -498,7 +498,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
           <button class="btn" phx-click="pause" disabled={not @auto_running?}>Pause</button>
           <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid) or @stepping?}>Reset</button>
           <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid) or @stepping?}>Stop</button>
-          <span role="status"><%= @stepping? && "Computing the step…" %></span>
+          <span role="status"><%= if @stepping?, do: "Computing the step…" %></span>
         </div>
 
         <%= if @agent_id do %>
