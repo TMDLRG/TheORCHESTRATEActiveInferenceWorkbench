@@ -73,7 +73,8 @@ defmodule WorkbenchWeb.Cookbook.Loader do
              :ok <- obs_vector(rt["c_preference_override"], "c_preference_override"),
              :ok <- obs_vector(rt["precision_vector"], "precision_vector"),
              {:ok, d_prior} <- d_prior(rt["d_prior"]),
-             {:ok, beta} <- positive_number(rt["softmax_beta"], "softmax_beta") do
+             {:ok, beta} <- positive_number(rt["softmax_beta"], "softmax_beta"),
+             {:ok, decay} <- decay(rt["dirichlet_decay"]) do
           opts = [horizon: horizon, policy_depth: policy_depth, preference_strength: pref]
 
           # Issue #155 / #158: the prior on the first state and the policy
@@ -81,6 +82,7 @@ defmodule WorkbenchWeb.Cookbook.Loader do
           # `RecipeSpec` turns them into canvas blocks (prior_vector / plan).
           opts = if d_prior == :uniform, do: Keyword.put(opts, :d_prior, :uniform), else: opts
           opts = if beta, do: Keyword.put(opts, :softmax_beta, beta), else: opts
+          opts = if decay, do: Keyword.put(opts, :dirichlet_decay, decay), else: opts
 
           # Optional bundle-builder knobs (G6).
           opts =
@@ -121,6 +123,11 @@ defmodule WorkbenchWeb.Cookbook.Loader do
 
   defp d_prior(bad),
     do: {:error, ~s(d_prior must be "start_tile" or "uniform", got #{inspect(bad)})}
+
+  # Dirichlet forgetting factor gamma in (0, 1] (issue #158).
+  defp decay(nil), do: {:ok, nil}
+  defp decay(g) when is_number(g) and g > 0 and g <= 1, do: {:ok, g * 1.0}
+  defp decay(bad), do: {:error, "dirichlet_decay must be in (0, 1], got #{inspect(bad)}"}
 
   defp positive_number(nil, _), do: {:ok, nil}
   defp positive_number(n, _) when is_number(n) and n > 0, do: {:ok, n * 1.0}
@@ -311,8 +318,6 @@ defmodule WorkbenchWeb.Cookbook.Loader do
      "perception is a filter; there is no backward message (issue #156)"},
     {~r/recursive lookahead|best next-step policy given|conditioned on the imagined obs|commit in \{|execute k actions before replanning|min_\{pi_\{t\+1\}\}/i,
      "SophisticatedPlan is deep policy enumeration with an optional beam: no recursion over imagined observations, no commit-k (issue #157)"},
-    {~r/a\(t\+1\) = gamma|a := gamma|gamma \* a\(t\)|Dirichlet decay gamma/i,
-     "the Dirichlet learners have no decay/forgetting factor (issue #158)"},
     {~r/C = softmax\(logits\)|bundle\.c = softmax\(/i,
      "the stored C is log softmax(logits) (issue #158)"},
     {~r/epistemic \(info-gain\) and pragmatic \(preference\) columns/i,
