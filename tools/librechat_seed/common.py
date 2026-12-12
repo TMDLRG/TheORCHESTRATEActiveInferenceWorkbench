@@ -19,6 +19,7 @@ import requests  # noqa: F401  (re-exported for seeders)
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 STATE_DIR = REPO_ROOT / "scripts" / ".suite" / "state"
 STATE_FILE = STATE_DIR / "librechat.admin.json"
+PROMPTS_STATE = STATE_DIR / "librechat.prompts.json"
 
 LC_BASE_URL = os.environ.get("LC_BASE_URL", "http://localhost:3080")
 BROWSER_UA = (

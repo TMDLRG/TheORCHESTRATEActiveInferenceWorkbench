@@ -62,10 +62,45 @@ def _workshop_agent_oids(token: str) -> list[str]:
     return oids
 
 
+def seeded_group_ids(groups: list[dict], managed: dict[str, str], names: set[str]) -> list[str]:
+    """Only the groups this seeder created are shared with every user.
+
+    Selected by the ids recorded by prompts.py, falling back to the catalogue's
+    group names when no state file exists. Learner-created groups are never
+    published (#228)."""
+    managed_ids = set(managed.values())
+    return [
+        g["_id"]
+        for g in groups
+        if g.get("_id") and (g["_id"] in managed_ids or (not managed_ids and g.get("name") in names))
+    ]
+
+
+def _catalogue_group_names() -> set[str]:
+    import yaml
+    from prompts import expand_groups
+
+    for fname in ("prompts.generated.yaml", "prompts.yaml"):
+        path = HERE / fname
+        if path.exists():
+            return {g["name"] for g in expand_groups(yaml.safe_load(path.read_text(encoding="utf-8")) or {})}
+    return set()
+
+
 def _workshop_prompt_group_oids(token: str) -> list[str]:
+    import json as _json
+
+    from common import PROMPTS_STATE
+
     r = lc_curl("GET", "/api/prompts/groups?pageSize=200", token=token)
     r.raise_for_status()
-    return [g["_id"] for g in extract_groups(r.json()) if g.get("_id")]
+    managed: dict[str, str] = {}
+    if PROMPTS_STATE.exists():
+        try:
+            managed = _json.loads(PROMPTS_STATE.read_text(encoding="utf-8"))
+        except ValueError:
+            managed = {}
+    return seeded_group_ids(extract_groups(r.json()), managed, _catalogue_group_names())
 
 
 LEARNER_AGENT_ROLE = "agent_viewer"

@@ -149,7 +149,6 @@ defmodule WorkbenchWeb.Router do
   scope "/speech", WorkbenchWeb do
     pipe_through :media
 
-    get "/healthz", SpeechController, :healthz
     get "/voices", SpeechController, :voices
   end
 

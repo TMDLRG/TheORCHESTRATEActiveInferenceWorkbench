@@ -70,6 +70,18 @@ defmodule WorkbenchWeb.Origin do
         scheme <> "://" <> host <> ":" <> Integer.to_string(port)
       end
 
+    # Behind a TLS terminator (Cloudflare, nginx, a load balancer) browsers send
+    # `Origin: https://PHX_HOST` with the default port while Phoenix listens on
+    # 4000, so the configured public host is also trusted on 80/443 (#232). Only
+    # the configured host, never an arbitrary request Host.
+    default_port_origins =
+      for host <- List.wrap(url[:host]), is_binary(host), host not in @loopback do
+        ["http://" <> host <> ":80", "https://" <> host <> ":443"]
+      end
+      |> List.flatten()
+
+    derived = derived ++ default_port_origins
+
     Enum.uniq(configured ++ derived)
   end
 
