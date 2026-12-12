@@ -23,6 +23,9 @@ defmodule Mix.Tasks.Cookbook.Validate do
 
   use Mix.Task
 
+  alias WorkbenchWeb.Cookbook.{Loader, RecipeSpec, Refs}
+  alias WorkbenchWeb.SpecCompiler
+
   @shortdoc "Validate cookbook JSON recipes against schema + runtime"
 
   @required_keys ~w(slug title level tier_label minutes tags runtime runnable math audiences orchestrate credits)a
@@ -92,6 +95,8 @@ defmodule Mix.Tasks.Cookbook.Validate do
       |> check_world(data)
       |> check_credits(data)
       |> check_types(data)
+      |> check_display(data)
+      |> check_refs(data)
       |> check_dry_run(data)
 
     case errs do
@@ -265,7 +270,13 @@ defmodule Mix.Tasks.Cookbook.Validate do
     |> check_string(rt, "bundle")
     |> check_runnable(data)
     |> check_math(data)
+    |> check_claims(data)
   end
+
+  # Issue #37/#155-#158: teaching text that describes behaviour the runtime does
+  # not have (smoothing, recursive search, commit-k, decay, ...) fails the build.
+  defp check_claims(errs, data),
+    do: Enum.map(Loader.claim_errors(data), &"unsupported claim: #{&1}") ++ errs
 
   defp check_pos_int(errs, %{} = rt, key) do
     case Map.fetch(rt, key) do
@@ -313,46 +324,40 @@ defmodule Mix.Tasks.Cookbook.Validate do
 
   defp check_math(errs, _), do: errs
 
-  # Dry-run: build the recipe's bundle the way the runtime would. A recipe that
-  # cannot even construct a bundle (policy space too large, bad override, ...)
-  # must not ship. Only maze worlds; continuous worlds have no bundle builder yet.
-  defp check_dry_run(errs, %{"runtime" => %{"world" => w} = rt}) when is_binary(w) do
-    with %{} = maze <- Enum.find(WorldPlane.Worlds.all(), &(Atom.to_string(&1.id) == w)),
-         h when is_integer(h) and h >= 1 <- rt["horizon"],
-         d when is_integer(d) and d >= 1 <- rt["policy_depth"],
-         p when is_number(p) <- rt["preference_strength"] do
-      walls =
-        maze.grid
-        |> Enum.filter(fn {_, t} -> t == :wall end)
-        |> Enum.map(fn {{c, r}, _} -> r * maze.width + c end)
+  # Issue #221: everything the pages print must be printable.
+  defp check_display(errs, data), do: Loader.display_errors(data) ++ errs
 
-      {sc, sr} = maze.start
-      {gc, gr} = maze.goal
+  # Issue #38: sessions and labs must exist. (An equation outside the registry is
+  # allowed -- the page names it without a link.)
+  defp check_refs(errs, data) do
+    refs = Refs.for_recipe(data)
 
-      try do
-        AgentPlane.BundleBuilder.for_maze(
-          width: maze.width,
-          height: maze.height,
-          start_idx: sr * maze.width + sc,
-          goal_idx: gr * maze.width + gc,
-          walls: walls,
-          blanket: SharedContracts.Blanket.maze_default(),
-          horizon: h,
-          policy_depth: d,
-          preference_strength: p * 1.0
-        )
-        |> AgentPlane.BundleValidator.validate!()
+    for(%{path: nil, label: l} <- refs.sessions ++ refs.labs, do: "#{l} does not exist") ++ errs
+  end
 
-        errs
-      rescue
-        e -> ["dry-run bundle build failed: #{Exception.message(e)}" | errs]
-      end
+  # Dry-run: compile the recipe exactly the way its Run buttons do (issue #37).
+  # Recipes about actions outside the episode loop have no run to check.
+  defp check_dry_run(errs, %{"slug" => slug, "runtime" => %{}} = data) when is_binary(slug) do
+    with :ok <- dry_runnable(data),
+         {:ok, %{spec: spec, world: world}} <- RecipeSpec.from_recipe(data),
+         {:ok, _bundle, _opts} <- SpecCompiler.compile(spec, WorldPlane.Worlds.fetch(world)) do
+      errs
     else
-      _ -> errs
+      :skip -> errs
+      {:error, reason} when is_binary(reason) -> ["dry-run bundle build failed: #{reason}" | errs]
+      {:error, reason} -> ["dry-run bundle build failed: #{inspect(reason)}" | errs]
     end
   end
 
   defp check_dry_run(errs, _), do: errs
+
+  defp dry_runnable(%{"runtime" => %{"actions_used" => actions}}) when is_list(actions) do
+    if Enum.any?(actions, &(&1 in ["predictive_coding_pass", "continuous_step"])),
+      do: :skip,
+      else: :ok
+  end
+
+  defp dry_runnable(_), do: :skip
 
   defp cookbook_dir do
     Path.join([

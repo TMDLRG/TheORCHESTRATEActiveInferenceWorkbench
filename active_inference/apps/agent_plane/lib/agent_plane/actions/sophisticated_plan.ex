@@ -39,7 +39,9 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     # Horizon must be at least one step (a zero/negative request would build an
     # empty policy set).
     horizon = max(params.horizon, 1)
-    params = %{params | horizon: horizon}
+    # Issue #154: a beam keeps at least one prefix (0 kept none; a negative width made
+    # `Enum.take` keep the WORST prefixes), whatever a direct caller sends.
+    params = %{params | horizon: horizon, beam_width: max(params.beam_width, 1)}
 
     # Issue #91: the same workload guard the builders use (depth and
     # policies * (horizon + 1) * n_states), applied to the REQUESTED horizon
@@ -143,12 +145,17 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   defp warm_start(state, bundle_override, policies) do
     prev = Map.get(state, :beliefs) || %{}
 
+    bundle_policies = state.bundle.policies
+
     cond do
-      map_size(prev) > 0 and policies == state.bundle.policies ->
+      # Reuse only a map that covers exactly these policies at the requested horizon.
+      policies == bundle_policies and
+          AgentPlane.Prior.beliefs_cover?(prev, length(policies), bundle_override.horizon) ->
         prev
 
-      map_size(prev) > 0 and
-          Enum.all?(prev, fn {_, chain} -> is_list(chain) and match?([_ | _], chain) end) ->
+      # Warm-start from Perceive's tau = 0 posterior, averaging ONLY the chains Perceive
+      # just swept: the bundle's own policies at the bundle horizon (#239).
+      AgentPlane.Prior.beliefs_cover?(prev, length(bundle_policies), state.bundle.horizon) ->
         # Perceive's tau = 0 slot is the posterior over the current state for every
         # policy; their average is the policy-independent current belief.
         current =

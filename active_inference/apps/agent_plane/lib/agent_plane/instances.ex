@@ -27,7 +27,8 @@ defmodule AgentPlane.Instances do
     :state,
     :name,
     :started_at_usec,
-    :updated_at_usec
+    :updated_at_usec,
+    :world_id
   ]
 
   @doc """
@@ -42,13 +43,32 @@ defmodule AgentPlane.Instances do
 
     if table_exists?() do
       # Issue #73: never read/write a table that is still loading from disc.
-      Setup.wait_for_tables!([@table])
+      :ok = Setup.wait_for_tables!([@table])
+      upgrade_table!()
     else
       create_table!()
     end
   end
 
   defp table_exists?, do: @table in :mnesia.system_info(:tables)
+
+  # Tables written before issue #184 have no `world_id` column; add it in place
+  # (nil = unknown) so existing agents are kept.
+  defp upgrade_table! do
+    if :mnesia.table_info(@table, :attributes) == @instances_attributes do
+      :ok
+    else
+      add_world = fn
+        row when tuple_size(row) == 10 -> :erlang.append_element(row, nil)
+        row -> row
+      end
+
+      case :mnesia.transform_table(@table, add_world, @instances_attributes) do
+        {:atomic, :ok} -> :ok
+        {:aborted, reason} -> raise "AgentPlane.Instances upgrade failed: #{inspect(reason)}"
+      end
+    end
+  end
 
   defp create_table! do
     opts = [
@@ -88,7 +108,7 @@ defmodule AgentPlane.Instances do
 
   Required keys: `:agent_id`, `:spec_id`.  Optional: `:source`
   (default `:studio`), `:recipe_slug`, `:pid`, `:state`
-  (default `:live`), `:name`.
+  (default `:live`), `:name`, `:world_id`.
   """
   @spec create(keyword() | map()) :: {:ok, Instance.t()} | {:error, term()}
   def create(fields) when is_list(fields), do: create(Map.new(fields))
@@ -102,6 +122,7 @@ defmodule AgentPlane.Instances do
       spec_id: fetch!(fields, :spec_id),
       source: Map.get(fields, :source, :studio),
       recipe_slug: Map.get(fields, :recipe_slug),
+      world_id: Map.get(fields, :world_id),
       pid: Map.get(fields, :pid),
       state: Map.get(fields, :state, :live),
       name: Map.get(fields, :name),
@@ -123,10 +144,50 @@ defmodule AgentPlane.Instances do
     ensure_table!()
 
     case :mnesia.dirty_read(@table, agent_id) do
-      [record] -> {:ok, instance_from(record)}
+      [record] -> {:ok, record |> instance_from() |> reconcile_pid()}
       _ -> :error
     end
   end
+
+  # Issue #29 item 10: the supervisor restarts a killed AgentServer under a new
+  # pid, leaving a `:live` row (and the live directory) on the dead one. Reads
+  # re-point such a row at the running agent. A row whose agent is simply gone is
+  # left to `reconcile_orphans/0` (boot) so reads never change lifecycle state.
+  defp reconcile_pid(%Instance{state: :live, pid: pid} = i) do
+    if is_pid(pid) and node(pid) == node() and Process.alive?(pid) do
+      i
+    else
+      case AgentPlane.Runtime.whereis(i.agent_id) do
+        new when is_pid(new) -> repoint(i, new)
+        nil -> i
+      end
+    end
+  end
+
+  defp reconcile_pid(%Instance{} = i), do: i
+
+  defp repoint(%Instance{} = i, new_pid) do
+    updated = %Instance{i | pid: new_pid, updated_at_usec: now_usec()}
+
+    case persist(updated) do
+      {:ok, saved} ->
+        refresh_live_directory(saved)
+        saved
+
+      _ ->
+        i
+    end
+  end
+
+  defp refresh_live_directory(%Instance{spec_id: spec_id, agent_id: agent_id, pid: pid})
+       when is_binary(spec_id) and spec_id != "" do
+    WorldModels.AgentRegistry.attach_live(agent_id, spec_id, pid)
+    :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp refresh_live_directory(_), do: :ok
 
   @doc """
   List instances.  Filter options:
@@ -144,7 +205,7 @@ defmodule AgentPlane.Instances do
     all_records =
       :mnesia.dirty_all_keys(@table)
       |> Enum.flat_map(fn key -> :mnesia.dirty_read(@table, key) end)
-      |> Enum.map(&instance_from/1)
+      |> Enum.map(&(&1 |> instance_from() |> reconcile_pid()))
 
     all_records
     |> filter_state(opts)
@@ -266,7 +327,7 @@ defmodule AgentPlane.Instances do
   Permanently delete every `:trashed` instance.  Returns the list of
   deleted agent_ids.  Called by the Empty-trash UI confirm flow.
   """
-  @spec empty_trash() :: {:ok, [String.t()]}
+  @spec empty_trash() :: {:ok, [String.t()]} | {:error, term()}
   def empty_trash, do: empty_trash(Enum.map(list(states: [:trashed]), & &1.agent_id))
 
   @doc """
@@ -276,7 +337,7 @@ defmodule AgentPlane.Instances do
   ids actually deleted.  Used by `/studio/trash` so one browser's "Empty
   trash" cannot touch another's agents (issue #86).
   """
-  @spec empty_trash([String.t()]) :: {:ok, [String.t()]}
+  @spec empty_trash([String.t()]) :: {:ok, [String.t()]} | {:error, term()}
   def empty_trash(agent_ids) when is_list(agent_ids) do
     ensure_table!()
 
@@ -292,22 +353,27 @@ defmodule AgentPlane.Instances do
 
     case result do
       {:atomic, ids} -> {:ok, ids}
-      {:aborted, _} -> {:ok, []}
+      # A failed transaction deleted nothing; say so instead of {:ok, []} (#29).
+      {:aborted, reason} -> {:error, reason}
     end
   end
 
   # -- Boot reconciliation --------------------------------------------------
 
   @doc """
-  On Phoenix boot, any `:live` row whose pid is no longer alive is
-  demoted to `:stopped`.  Returns the list of reconciled agent_ids.
+  On Phoenix boot, any `:live` row that is not the AgentServer registered
+  under its agent id is demoted to `:stopped`.  Returns the list of reconciled
+  agent_ids.  "Some process has that pid" is not enough (issue #220): pid
+  numbers are reused after a restart, so a dead agent could look alive.
   Called from `WorkbenchWeb.Application.start/2` after Mnesia is ready.
   """
   @spec reconcile_orphans() :: {:ok, [String.t()]}
   def reconcile_orphans do
     orphans =
       list(states: [:live])
-      |> Enum.reject(fn i -> is_pid(i.pid) and Process.alive?(i.pid) end)
+      |> Enum.reject(fn i ->
+        is_pid(i.pid) and Jido.whereis(AgentPlane.JidoInstance, i.agent_id) == i.pid
+      end)
 
     reconciled =
       for %Instance{agent_id: id} <- orphans do
@@ -322,18 +388,19 @@ defmodule AgentPlane.Instances do
 
   defp record_from(%Instance{} = i) do
     {@table, i.agent_id, i.spec_id, i.source, i.recipe_slug, i.pid, i.state, i.name,
-     i.started_at_usec, i.updated_at_usec}
+     i.started_at_usec, i.updated_at_usec, i.world_id}
   end
 
   defp instance_from(
          {@table, agent_id, spec_id, source, recipe_slug, pid, state, name, started_at_usec,
-          updated_at_usec}
+          updated_at_usec, world_id}
        ) do
     %Instance{
       agent_id: agent_id,
       spec_id: spec_id,
       source: source,
       recipe_slug: recipe_slug,
+      world_id: world_id,
       pid: pid,
       state: state,
       name: name,

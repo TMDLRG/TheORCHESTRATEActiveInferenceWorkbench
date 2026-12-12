@@ -13,8 +13,18 @@ import Config
 #   * active_inference/config/prod.exs   — compile-time prod config (kept minimal)
 # ---------------------------------------------------------------------------
 
-if origin = System.get_env("PHX_PUBLIC_ORIGIN") do
+# Compose passes unset variables as "".
+if (origin = System.get_env("PHX_PUBLIC_ORIGIN")) not in [nil, ""] do
   config :workbench_web, :public_origin, String.trim_trailing(origin, "/")
+end
+
+# Redirect http to https. Only with an https PHX_PUBLIC_ORIGIN and a proxy that
+# sets X-Forwarded-Proto.
+config :workbench_web, :force_ssl, System.get_env("PHX_FORCE_SSL") in ["true", "1"]
+
+# The header in which YOUR proxy reports the client address (rate limits).
+if (header = System.get_env("PHX_CLIENT_IP_HEADER")) not in [nil, ""] do
+  config :workbench_web, :client_ip_header, header
 end
 
 if config_env() == :prod do

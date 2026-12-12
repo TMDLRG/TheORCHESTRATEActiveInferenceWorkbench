@@ -229,9 +229,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
         n_iters \\ 3,
         opts \\ []
       ) do
-    with_span(:sweep_state_beliefs, 7, fn ->
-      do_sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, n_iters, opts)
-    end)
+    with_span(
+      :sweep_state_beliefs,
+      7,
+      fn ->
+        do_sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, n_iters, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, n_iters, opts) do
@@ -244,23 +249,25 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # When A is being *learned*, `opts[:ln_a]` carries the Dirichlet expected
     # log E[ln A] = ψ(α) − ψ(Σα); inference must use that, NOT ln of the
     # Dirichlet mean held in `a`. Absent it, log the fixed likelihood `a`.
-    log_a_t = M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a))
-    log_b_per_action = Map.new(b_per_action, fn {k, m} -> {k, M.log_eps_mat(m)} end)
+    log_b_per_action = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     log_b_t_per_action =
-      Map.new(b_per_action, fn {k, m} -> {k, M.transpose(M.log_eps_mat(m))} end)
+      Map.new(b_per_action, fn {k, m} -> {k, sparse_log(M.transpose(m))} end)
 
     # Issue #141: the likelihood message ln A^T · o_0 depends only on the latest
-    # observation, NOT on the policy or the pass — compute the (dense n_states x n_obs)
-    # matvec once per sweep instead of once per policy per pass.
+    # observation, NOT on the policy or the pass — compute it once per sweep. For a
+    # one-hot observation it is just the (log of the) matching row of A, so neither
+    # the dense transpose of ln A nor a n_states x n_obs matvec is needed.
     ll0 =
       case List.last(obs_history) do
-        nil -> nil
-        o -> M.matvec(log_a_t, o)
+        nil ->
+          nil
+
+        o ->
+          likelihood_message(a, Keyword.get(opts, :ln_a), o, Keyword.get(opts, :precision_vector))
       end
 
     cache = %{
-      log_a_t: log_a_t,
       log_b: log_b_per_action,
       log_b_t: log_b_t_per_action,
       ll0: ll0
@@ -287,6 +294,65 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end)
   end
 
+  # Sparse representation of ln B (issue #141). `M.log_eps` floors ln 0 at the constant
+  # `c = ln eps`, so ln B = c·1·1^T + Δ with Δ nonzero only where B > eps. Then
+  # (ln B) s = c·Σs + Δ s — exact, but O(nnz(B)) instead of O(n²) (the meadow B
+  # matrices are overwhelmingly zeros).
+  defp sparse_log(m) do
+    c = hd(M.log_eps([0.0]))
+
+    # Entries at or below the floor contribute exactly c, so they are skipped without
+    # taking a log (the same 1.0e-16 floor `Math.log_eps/1` uses).
+    rows =
+      Enum.map(m, fn row ->
+        for {x, j} <- Enum.with_index(row), x > 1.0e-16, do: {j, :math.log(x) - c}
+      end)
+
+    %{c: c, rows: rows}
+  end
+
+  defp sparse_mv(%{c: c, rows: rows}, s) do
+    base = c * Enum.sum(s)
+    st = List.to_tuple(s)
+
+    Enum.map(rows, fn row ->
+      Enum.reduce(row, base, fn {j, v}, acc -> acc + v * elem(st, j) end)
+    end)
+  end
+
+  # Likelihood (accuracy) message  (ln A)^T o  for the latest observation, optionally
+  # weighted per observation by `precision` (the bundle's `:precision_vector`, issue
+  # #28 §6). One-hot observations take a fast path: the message is the matching row
+  # of ln A (times that observation's precision) — O(n_states), not O(n_obs·n_states).
+  # `ln_a` is the learned expected log E[ln A] when A is being learned, else nil.
+  defp likelihood_message(a, ln_a, obs, precision) do
+    case one_hot_index(obs) do
+      {i, x} ->
+        row = if ln_a, do: Enum.at(ln_a, i), else: M.log_eps(Enum.at(a, i))
+        w = x * precision_at(precision, i)
+        if w == 1.0, do: row, else: M.scale(row, w)
+
+      nil ->
+        weighted =
+          if precision,
+            do: Enum.zip_with(obs, precision, &(&1 * &2)),
+            else: obs
+
+        M.matvec(M.transpose(ln_a || M.log_eps_mat(a)), weighted)
+    end
+  end
+
+  defp precision_at(nil, _i), do: 1.0
+  defp precision_at(precision, i), do: Enum.at(precision, i, 1.0)
+
+  # `{index, value}` when exactly one entry of `obs` is non-zero, else nil.
+  defp one_hot_index(obs) do
+    case for({x, i} <- Enum.with_index(obs), x != 0.0, do: {i, x}) do
+      [{_, _} = hit] -> hit
+      _ -> nil
+    end
+  end
+
   defp max_belief_change(before, after_) do
     for {pi, chain} <- after_,
         {s_new, s_old} <- Enum.zip(chain, Map.fetch!(before, pi)),
@@ -296,15 +362,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end
   end
 
-  defp sweep_one_policy(chain, policy, b_per_action, a, obs_history, d, cache) do
+  defp sweep_one_policy(chain, policy, _b_per_action, a, obs_history, d, cache) do
     len = length(chain)
-
-    # Precompute the expensive log-space transforms once per sweep when
-    # no cache was threaded in. Every τ update previously re-computed
-    # log(A)^T and log(B[a]) on the fly — dominant cost on the 64-obs
-    # A matrix. Reused across the mean-field iterations too.
-    log_a_t =
-      if cache, do: cache.log_a_t, else: M.transpose(M.log_eps_mat(a))
 
     _ = a
 
@@ -325,8 +384,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
       likelihood_msg =
         cond do
           is_nil(obs) -> nil
-          cache && tau == 0 && Map.has_key?(cache, :ll0) -> cache.ll0
-          true -> M.matvec(log_a_t, obs)
+          tau == 0 -> cache.ll0
+          true -> nil
         end
 
       log_b_curr =
@@ -335,9 +394,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else
           action = policy_action(policy, tau - 1)
 
-          if cache,
-            do: Map.get(cache.log_b, action),
-            else: M.log_eps_mat(Map.get(b_per_action, action))
+          Map.get(cache.log_b, action)
         end
 
       log_b_t_next =
@@ -346,9 +403,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else
           action = policy_action(policy, tau)
 
-          if cache,
-            do: Map.get(cache.log_b_t, action),
-            else: M.transpose(M.log_eps_mat(Map.get(b_per_action, action)))
+          Map.get(cache.log_b_t, action)
         end
 
       # Issue #4: at tau = 0 the prior message is ln D (the same term the VFE
@@ -390,13 +445,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
       cond do
         not is_nil(ln_prior) -> ln_prior
         is_nil(s_prev) or is_nil(log_b_curr) -> List.duplicate(0.0, length(s_curr))
-        true -> M.matvec(log_b_curr, s_prev)
+        true -> sparse_mv(log_b_curr, s_prev)
       end
 
     future_msg =
       if is_nil(s_next) or is_nil(log_b_t_next),
         do: List.duplicate(0.0, length(s_curr)),
-        else: M.matvec(log_b_t_next, s_next)
+        else: sparse_mv(log_b_t_next, s_next)
 
     log_s = M.log_eps(s_curr)
 
@@ -421,9 +476,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
   @spec variational_free_energy(belief(), [atom], map(), M.mat(), [M.vec()], M.vec(), keyword()) ::
           float()
   def variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts \\ []) do
-    with_span(:variational_free_energy, 6, fn ->
-      do_variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts)
-    end)
+    with_span(
+      :variational_free_energy,
+      6,
+      fn ->
+        do_variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts) do
@@ -439,10 +499,20 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # Issue #141: callers evaluating many policies pass the tau = 0 likelihood
     # message once as `:ll0` (it is policy independent) so the dense
     # transpose + matvec over n_obs happens once, not per policy.
-    ll0 = Keyword.get(opts, :ll0)
+    ll0 =
+      Keyword.get(opts, :ll0) ||
+        case last_obs do
+          nil ->
+            nil
 
-    log_a_t =
-      if ll0, do: nil, else: M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a))
+          o ->
+            likelihood_message(
+              a,
+              Keyword.get(opts, :ln_a),
+              o,
+              Keyword.get(opts, :precision_vector)
+            )
+        end
 
     chain
     |> Enum.with_index()
@@ -452,8 +522,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       log_likelihood =
         case Enum.at(obs_window, tau) do
           nil -> List.duplicate(0.0, length(s_tau))
-          _ when tau == 0 and not is_nil(ll0) -> ll0
-          o -> M.matvec(log_a_t || M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a)), o)
+          _ when tau == 0 -> ll0
         end
 
       log_prior =
@@ -467,7 +536,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
           # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
           # NOT ln(B s). Using ln(B s) here would blend a marginal/Bethe term
           # into the mean-field path (build-gate #4 forbids the blend).
-          M.matvec(M.log_eps_mat(b), s_prev)
+          case Keyword.get(opts, :sparse_log_b) do
+            nil -> M.matvec(M.log_eps_mat(b), s_prev)
+            cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
+          end
         end
 
       contribution =
@@ -499,9 +571,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
           risk_per_tau: [float()]
         }
   def expected_free_energy(chain, a, c_log, t_now \\ -1, opts \\ []) do
-    with_span(:expected_free_energy, 4, fn ->
-      do_expected_free_energy(chain, a, c_log, t_now, opts)
-    end)
+    with_span(
+      :expected_free_energy,
+      4,
+      fn ->
+        do_expected_free_energy(chain, a, c_log, t_now, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_expected_free_energy(chain, a, c_log, t_now, opts) do
@@ -574,9 +651,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec policy_posterior([float()], [float()], M.vec() | nil, keyword()) :: M.vec()
   def policy_posterior(f_vec, g_vec, e_vec \\ nil, opts \\ []) do
-    with_span(:policy_posterior, 3, fn ->
-      do_policy_posterior(f_vec, g_vec, e_vec, opts)
-    end)
+    with_span(
+      :policy_posterior,
+      3,
+      fn ->
+        do_policy_posterior(f_vec, g_vec, e_vec, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_policy_posterior(f_vec, g_vec, e_vec, opts) do
@@ -649,7 +731,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec apply_precision(map()) :: map()
   def apply_precision(bundle) do
-    with_span(:apply_precision, 1, fn -> do_apply_precision(bundle) end)
+    with_span(:apply_precision, 1, fn -> do_apply_precision(bundle) end, provenance_of(bundle))
   end
 
   defp do_apply_precision(bundle) do
@@ -745,9 +827,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec choose_action(map(), %{non_neg_integer() => belief()}, [M.vec()], integer()) :: map()
   def choose_action(bundle, beliefs, obs_history, t_now) do
-    with_span(:choose_action, 4, fn ->
-      do_choose_action(bundle, beliefs, obs_history, t_now)
-    end)
+    with_span(
+      :choose_action,
+      4,
+      fn ->
+        do_choose_action(bundle, beliefs, obs_history, t_now)
+      end,
+      provenance_of(bundle)
+    )
   end
 
   defp do_choose_action(bundle, beliefs, obs_history, t_now) do
@@ -801,6 +888,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
         d,
         if(cold?, do: @inference_max_iters, else: 3),
         ln_a: ln_a,
+        precision_vector: Map.get(bundle, :precision_vector),
+        provenance: provenance_of(bundle),
         tol: @inference_tol
       )
 
@@ -815,10 +904,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
     ll0 =
       case List.last(obs_history) do
         nil -> nil
-        o -> M.matvec(M.transpose(ln_a || M.log_eps_mat(a)), o)
+        o -> likelihood_message(a, ln_a, o, Map.get(bundle, :precision_vector))
       end
 
-    ambiguity_h = M.ambiguity_vector(a)
+    provenance = provenance_of(bundle)
+
+    # Issue #235: a LEARNED A uses the Dirichlet-expected entropy (the same E[ln A] model
+    # the sweep and VFE use); a fixed A keeps H(A). With gamma_a != 1 the counts' precision
+    # weighting is not representable here, so the mean-based vector is kept (documented).
+    ambiguity_h =
+      case Map.get(bundle, :dirichlet_a_counts) do
+        counts when ln_a != nil and counts != nil -> M.dirichlet_expected_entropy(counts)
+        _ -> M.ambiguity_vector(a)
+      end
+
+    sparse_log_b = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     f_vec =
       policies
@@ -832,7 +932,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
           obs_history,
           d,
           ln_a: ln_a,
-          ll0: ll0
+          ll0: ll0,
+          provenance: provenance,
+          sparse_log_b: sparse_log_b,
+          precision_vector: Map.get(bundle, :precision_vector)
         )
       end)
 
@@ -846,6 +949,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       |> Enum.map(fn {_policy, pi} ->
         expected_free_energy(Map.fetch!(beliefs, pi), a, c_log, t_now_eff,
           ambiguity: efe_ambiguity,
+          provenance: provenance,
           ambiguity_h: ambiguity_h
         )
       end)
@@ -860,7 +964,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # Policy precision γ on G (curriculum spec). Defaults to 1.0 — identity —
     # so existing bundles are unchanged; the Week-10 lab sweeps :gamma_g.
     gamma_g = Map.get(bundle, :gamma_g, 1.0)
-    pi_post = policy_posterior(f_vec, g_vec, e, gamma: gamma_g, temperature: temperature)
+
+    pi_post =
+      policy_posterior(f_vec, g_vec, e,
+        gamma: gamma_g,
+        temperature: temperature,
+        provenance: provenance
+      )
 
     # Receding-horizon controller: **always take the first action of the
     # selected policy**. Re-planning happens every step, so indexing into
@@ -935,7 +1045,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       # chain[0] IS "now" under receding-horizon semantics — the
       # heatmap reads belief at τ=0 (current position estimate), not
       # the rollout endpoint.
-      marginal_state_belief: marginal_over_policies(beliefs, pi_post, 0),
+      marginal_state_belief: marginal_over_policies_p(beliefs, pi_post, 0, provenance),
       best_policy_chain: best_chain,
       # Marginal action posterior Q(uₜ) — the gate-6 readout the action came from.
       action_marginal: action_marginal,
@@ -996,10 +1106,16 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
   @doc "Marginalise state beliefs over the policy posterior at a given time-step."
   @spec marginal_over_policies(%{non_neg_integer() => belief()}, M.vec(), integer()) :: M.vec()
-  def marginal_over_policies(beliefs, pi_post, t_now) do
-    with_span(:marginal_over_policies, 3, fn ->
-      do_marginal_over_policies(beliefs, pi_post, t_now)
-    end)
+  def marginal_over_policies(beliefs, pi_post, t_now),
+    do: marginal_over_policies_p(beliefs, pi_post, t_now, nil)
+
+  defp marginal_over_policies_p(beliefs, pi_post, t_now, provenance) do
+    with_span(
+      :marginal_over_policies,
+      3,
+      fn -> do_marginal_over_policies(beliefs, pi_post, t_now) end,
+      provenance
+    )
   end
 
   defp do_marginal_over_policies(beliefs, pi_post, t_now) do
@@ -1039,21 +1155,33 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec fresh_beliefs(map()) :: %{non_neg_integer() => belief()}
   def fresh_beliefs(bundle) do
-    with_span(:fresh_beliefs, 1, fn -> do_fresh_beliefs(bundle) end)
+    with_span(:fresh_beliefs, 1, fn -> do_fresh_beliefs(bundle) end, provenance_of(bundle))
   end
 
   defp do_fresh_beliefs(bundle) do
     %{d: d, horizon: h, b: b_per_action, policies: policies} = bundle
 
+    prov = provenance_of(bundle)
+
     policies
     |> Enum.with_index()
-    |> Enum.into(%{}, fn {policy, pi} -> {pi, rollout_forward(d, policy, b_per_action, h)} end)
+    |> Enum.into(%{}, fn {policy, pi} ->
+      {pi, rollout_span(d, policy, b_per_action, h, prov)}
+    end)
   end
 
   @doc "Pure forward predictive rollout: s^π_0 = D, s^π_{τ+1} = B^π_τ s^π_τ."
   @spec rollout_forward(M.vec(), [atom()], map(), non_neg_integer()) :: belief()
-  def rollout_forward(d, policy, b_per_action, horizon) do
-    with_span(:rollout_forward, 4, fn -> do_rollout_forward(d, policy, b_per_action, horizon) end)
+  def rollout_forward(d, policy, b_per_action, horizon),
+    do: rollout_span(d, policy, b_per_action, horizon, nil)
+
+  defp rollout_span(d, policy, b_per_action, horizon, provenance) do
+    with_span(
+      :rollout_forward,
+      4,
+      fn -> do_rollout_forward(d, policy, b_per_action, horizon) end,
+      provenance
+    )
   end
 
   # Issue #5: ONE rule for every place that indexes a policy by time step.
@@ -1080,13 +1208,43 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # the AgentPlane.Telemetry.Bus forwarder via Process.get/1, so no
   # equation registry or agent-plane concerns leak into this pure module.
   # ---------------------------------------------------------------------------
-  defp with_span(fn_name, arity, body_fn) do
-    meta = %{fn: fn_name, arity: arity}
+  # Issue #29 item 11: provenance belongs to the CALL. The bundle-derived keys ride in the
+  # span metadata (the Bus prefers them over the ambient process-dictionary context, which
+  # is wrong when one agent's context is active while another's bundle is evaluated).
+  defp provenance_of(bundle) when is_map(bundle) do
+    case Map.take(bundle, [:bundle_id, :spec_id, :family_id, :verification_status]) do
+      empty when map_size(empty) == 0 -> nil
+      prov -> prov
+    end
+  end
 
-    :telemetry.span(@telemetry_event, meta, fn ->
-      result = body_fn.()
-      {result, meta}
-    end)
+  defp provenance_of(_), do: nil
+
+  defp with_span(fn_name, arity, body_fn, provenance \\ nil) do
+    meta =
+      if provenance,
+        do: %{fn: fn_name, arity: arity, provenance: provenance},
+        else: %{fn: fn_name, arity: arity}
+
+    # While the body of a bundle-bearing call runs, its provenance is published
+    # in the process dict so the inner spans (sweep, EFE, ... -- which take no
+    # bundle) inherit the CALL's model identity rather than an unrelated ambient
+    # agent context (issue #29 item 11).
+    previous = Process.get(:wm_dt_provenance)
+    if provenance, do: Process.put(:wm_dt_provenance, provenance)
+
+    try do
+      :telemetry.span(@telemetry_event, meta, fn ->
+        result = body_fn.()
+        {result, meta}
+      end)
+    after
+      if provenance do
+        if previous,
+          do: Process.put(:wm_dt_provenance, previous),
+          else: Process.delete(:wm_dt_provenance)
+      end
+    end
   end
 
   # Draw one index according to the categorical distribution `p`, using a pure

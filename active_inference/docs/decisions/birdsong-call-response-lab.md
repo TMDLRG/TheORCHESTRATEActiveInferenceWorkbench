@@ -426,6 +426,7 @@ where:
   motif.
 - `p_t in P = {call, gap, response_due, refractory}` is the inferred turn phase.
 - `z_t in Z = {echo, complement, withhold}` is interaction mode.
+  **Superseded (issue #53):** the mode factor was removed from the shipped model, world and bundle. The agent could not identify it (the mean-field sweep leaves an unobserved persistent factor at its prior), so the lab scores complement responses only and the state space is 6 x 4 x 5 = 120.
 - `x_t in X = {none, a, b, c, d}` is previous self song.
 
 `|S| = 6 * 4 * 3 * 5 = 360`.

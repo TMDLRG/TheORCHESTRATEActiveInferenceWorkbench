@@ -14,6 +14,7 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
+    "d_prior": "uniform",
     "expected_outcome": "With a uniform D prior over the 11x11 maze, early exploration is necessary; a peaked D cuts this cost dramatically."
   },
   "runnable": {
@@ -30,7 +31,7 @@
   "audiences": {
     "kid": "If you start with no idea where you are, you have to look around a lot. If you already have a guess, you can go faster.",
     "real": "The D vector encodes prior belief about the start state. A uniform D forces wide exploration; a peaked D concentrates policy near the informed start.",
-    "equation": "BundleBuilder default: D_i = 1 at start_idx, 0 elsewhere. Override with uniform D to see the epistemic cost.",
+    "equation": "BundleBuilder default: D_i = 1 at start_idx, 0 elsewhere. This recipe sets runtime d_prior = uniform, so D_i = 1/N.",
     "derivation": "Initial entropy H[q(s_0)] bounds the total info gain required. Under uniform D, the agent must work log N nats of entropy down; under peaked D, zero."
   },
   "equation_refs": ["eq-4-13"],
@@ -40,7 +41,7 @@
   "orchestrate": {
     "objective": "Quantify how prior entropy (D) maps to exploration cost.",
     "role": "Prior-engineering tutor.",
-    "context": "hierarchical_maze 11x11; toggle D between peaked (default) and uniform."
+    "context": "hierarchical_maze 11x11; this recipe runs with a uniform D (a prior_vector block). Delete that block in the Builder, or run any other recipe on this maze, for the peaked default."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), App B.",

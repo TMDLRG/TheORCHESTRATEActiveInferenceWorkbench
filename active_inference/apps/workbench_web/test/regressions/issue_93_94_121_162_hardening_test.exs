@@ -93,12 +93,15 @@ defmodule WorkbenchWeb.Regressions.TransportHardeningTest do
     test "CDN scripts have SRI" do
       html = html_response(get(session_conn(), "/learn"), 200)
 
-      for needle <- [
-            "phoenix.min.js",
-            "phoenix_live_view.min.js",
-            "litegraph.min.js",
-            "litegraph.css"
-          ] do
+      # Phoenix + LiveView clients are vendored (same origin, byte-compared with
+      # deps/ in live_client_assets_test); only third-party CDN assets need SRI.
+      for needle <- ["phoenix.min.js", "phoenix_live_view.min.js"] do
+        [tag] = Regex.run(~r/<script[^>]*#{Regex.escape(needle)}[^>]*>/s, html)
+        assert tag =~ ~s(src="/assets/), needle
+        refute tag =~ "cdn.jsdelivr.net", needle
+      end
+
+      for needle <- ["litegraph.core.min.js", "litegraph.css"] do
         [tag] = Regex.run(~r/<(?:script|link)[^>]*#{Regex.escape(needle)}[^>]*>/s, html)
         assert tag =~ ~s(integrity="sha384-), needle
       end
@@ -186,6 +189,41 @@ defmodule WorkbenchWeb.Regressions.TransportHardeningTest do
       assert length(Regex.scan(~r/<td>/, html)) == 4
       refute html =~ "<b>x</b>"
       assert html =~ "<p>after</p>"
+    end
+  end
+
+  describe "#232 proxy hardening" do
+    test "voice and rate are length-capped" do
+      conn =
+        session_conn()
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Plug.Conn.put_req_header("origin", "http://localhost:4002")
+
+      big = String.duplicate("v", 1_000_000)
+      assert post(conn, "/speech/speak", Jason.encode!(%{text: "hi", voice: big})).status == 400
+
+      assert post(
+               conn,
+               "/speech/speak",
+               Jason.encode!(%{text: "hi", rate: String.duplicate("9", 100)})
+             ).status == 400
+    end
+
+    test "the unused /speech/healthz proxy is gone" do
+      refute Enum.any?(WorkbenchWeb.Router.__routes__(), &(&1.path == "/speech/healthz"))
+    end
+
+    test "the configured public host is trusted on default TLS ports" do
+      prev = Application.get_env(:workbench_web, WorkbenchWeb.Endpoint)
+      url = Keyword.merge(Keyword.get(prev, :url, []), host: "workbench.example.com")
+      Application.put_env(:workbench_web, WorkbenchWeb.Endpoint, Keyword.put(prev, :url, url))
+
+      try do
+        assert "https://workbench.example.com:443" in Origin.allowed_origins()
+        refute "https://evil.example.com:443" in Origin.allowed_origins()
+      after
+        Application.put_env(:workbench_web, WorkbenchWeb.Endpoint, prev)
+      end
     end
   end
 end

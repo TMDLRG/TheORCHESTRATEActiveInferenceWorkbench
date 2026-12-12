@@ -47,7 +47,9 @@ defmodule AgentPlane.Actions.Act do
   defp do_act(state, dispatch) do
     packet =
       ActionPacket.new(%{
-        t: state.t + 1,
+        # Issue #28 section 9: the tick index the action was chosen at (state.t after
+        # Perceive), matching the Episode-applied packet (t = steps), not state.t + 1.
+        t: state.t,
         action: state.last_action,
         agent_id: state.agent_id,
         blanket: state.blanket
@@ -78,6 +80,19 @@ defmodule AgentPlane.Actions.Act do
       Signal.new!(%{
         type: "active_inference.action",
         source: "/agent/#{state.agent_id}",
+        # Issue #6: id and time are PURE functions of the inputs (a random UUID and the wall
+        # clock made two identical cmd/2 calls differ). The time is logical (epoch + tick);
+        # real timestamps are applied downstream by the dispatcher / event log.
+        id:
+          "act-" <>
+            Integer.to_string(
+              :erlang.phash2(
+                {state.agent_id, Map.get(state, :bundle_id), packet.t, packet.action},
+                4_294_967_296
+              ),
+              16
+            ),
+        time: DateTime.from_unix!(max(packet.t, 0)) |> DateTime.to_iso8601(),
         data: %{
           action: packet.action,
           t: packet.t,

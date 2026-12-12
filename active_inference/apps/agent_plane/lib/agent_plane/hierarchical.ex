@@ -18,9 +18,18 @@ defmodule AgentPlane.Hierarchical do
   the minimal pattern that satisfies Ch 10's "context gates goals"
   interpretation without requiring a full Jido.Pod deployment.
 
+  ## What the "meta" level is (and is not)
+
+  The only coupling between levels is **context -> base C** (`switch_context/2`).
+  The `:meta_bundle` is NOT a sector/abstraction-level generative model: unless
+  `:meta_opts` says otherwise it is the same tile-level maze model as the base
+  (same A and B) at a shorter horizon, and `WorldPlane.Worlds.sectors_for/1` is
+  not used. There is no inference over sectors yet (issue #65). Recipes that use
+  this module teach *context-gated preferences*, not abstraction hierarchies.
+
   The module is pure -- callers own the actual `Jido.Agent` instances
-  and step them via the standard actions; `Hierarchical.step/2` is a
-  convenience that sequences one upper tick + one lower tick.
+  and step them via the standard actions. The module exports `new/1`,
+  `switch_context/2` and `tick/1` only -- there is no `step/2` (issue #29 item 1).
   """
 
   alias AgentPlane.BundleBuilder
@@ -64,6 +73,11 @@ defmodule AgentPlane.Hierarchical do
     unless Map.has_key?(contexts, initial),
       do: raise(ArgumentError, "initial_context #{inspect(initial)} missing from contexts map")
 
+    # Issue #237: every context C must match the base model's n_obs; a short vector made
+    # the EFE risk silently truncate. n_obs comes from the base builder's dims.
+    n_obs = BundleBuilder.for_maze(base_opts).dims.n_obs
+    Enum.each(contexts, fn {id, c} -> check_context!(id, c, n_obs) end)
+
     # Lower bundle starts under the initial context.
     lower_opts =
       Keyword.put(base_opts, :c_preference_override, Map.fetch!(contexts, initial))
@@ -100,6 +114,7 @@ defmodule AgentPlane.Hierarchical do
       do: raise(ArgumentError, "unknown context #{inspect(target)}")
 
     new_c = Map.fetch!(ctxs, target)
+    check_context!(target, new_c, length(h.base_bundle.a))
     updated_base = update_bundle_c(h.base_bundle, new_c)
 
     %__MODULE__{h | base_bundle: updated_base, current_context: target, steps_in_context: 0}
@@ -109,6 +124,20 @@ defmodule AgentPlane.Hierarchical do
   @spec tick(t()) :: t()
   def tick(%__MODULE__{steps_in_context: n} = h),
     do: %__MODULE__{h | steps_in_context: n + 1}
+
+  defp check_context!(id, c, n_obs) do
+    unless is_list(c) and length(c) == n_obs do
+      raise ArgumentError,
+            "context #{inspect(id)}: C must have n_obs=#{n_obs} entries, got " <>
+              if(is_list(c), do: "#{length(c)}", else: inspect(c))
+    end
+
+    unless Enum.all?(c, &(is_number(&1) and abs(&1) < 1.0e300)) do
+      raise ArgumentError, "context #{inspect(id)}: C must contain finite numbers"
+    end
+
+    :ok
+  end
 
   # Replace the C vector on a bundle in place.  Mirrors BundleBuilder's
   # softmax+log normalization so the downstream actions see C in the same

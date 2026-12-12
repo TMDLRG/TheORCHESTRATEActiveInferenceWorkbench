@@ -28,7 +28,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
 
   @doc "Flat POMDP observation/state dimensionality expected by the matching bundle."
   @impl WorldPlane.WorldBehaviour
-  def dims, do: %{n_obs: 360, n_states: 360}
+  def dims, do: %{n_obs: 360, n_states: 120}
 
   @doc "Boot a new birdsong call-response world process."
   @impl WorldPlane.WorldBehaviour
@@ -50,7 +50,15 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   @impl WorldPlane.WorldBehaviour
   def stop(pid), do: GenServer.stop(pid)
 
-  @doc "Start a birdsong call-response world from `:motifs`, `:ticks`, or `:wav`."
+  @doc """
+  Start a birdsong call-response world from `:motifs`, `:ticks`, or `:wav`.
+
+  A response is scored `:good_fit` when it is the complementary motif
+  (`:a`<->`:b`, `:c`<->`:d`) of the call that was audible when the agent sang
+  (phase `:call` or `:gap`), otherwise `:poor_fit`; the score is reported on the
+  next observation. (Echo/withhold scoring modes were removed with the agent's
+  unidentifiable mode factor, issue #53.)
+  """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts)
@@ -119,29 +127,17 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   end
 
   def handle_call({:step, %ActionPacket{action: action}}, _from, state) do
-    self_token = action_to_token(action)
-    current = current_tick(state)
-    fit = response_fit(current.heard_motif, self_token)
+    cond do
+      action not in state.blanket.action_vocabulary ->
+        {:reply, {:error, {:invalid_action, action}}, state}
 
-    event =
-      if self_token in @motifs do
-        [%{t: state.t, action: action, token: self_token}]
-      else
-        []
-      end
+      # Terminal is absorbing: a completed trial cannot be stepped past (#101).
+      state.terminal? ->
+        {:reply, {:error, :terminal}, state}
 
-    next_t = state.t + 1
-
-    new_state = %{
-      state
-      | t: next_t,
-        last_self: self_token,
-        last_fit: fit,
-        response_events: state.response_events ++ event,
-        terminal?: next_t >= length(state.ticks) and event != []
-    }
-
-    {:reply, {:ok, observation(new_state)}, new_state}
+      true ->
+        do_step(action, state)
+    end
   end
 
   def handle_call(:terminal?, _from, state), do: {:reply, state.terminal?, state}
@@ -158,6 +154,38 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
          response_events: [],
          terminal?: false
      }}
+  end
+
+  defp do_step(action, state) do
+    self_token = action_to_token(action)
+    current = current_tick(state)
+
+    # Scored only while a call is audible; reported on the next observation.
+    fit =
+      if current.turn_phase in [:call, :gap],
+        do: response_fit(current.heard_motif, self_token),
+        else: :none
+
+    event =
+      if self_token in @motifs do
+        [%{t: state.t, action: action, token: self_token}]
+      else
+        []
+      end
+
+    next_t = state.t + 1
+
+    new_state = %{
+      state
+      | t: next_t,
+        last_self: self_token,
+        last_fit: fit,
+        response_events: state.response_events ++ event,
+        # the timeline is exhausted: the interaction is over (#17)
+        terminal?: next_t >= length(state.ticks)
+    }
+
+    {:reply, {:ok, observation(new_state)}, new_state}
   end
 
   defp observation(state) do

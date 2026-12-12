@@ -42,65 +42,9 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   end
 
   @doc """
-  Map a recipe to the closest seeded example spec_id.  Used by
-  "Run in Builder" / "Run in Labs" to hydrate the five pre-seeded
-  example specs (L1-L5) with a spec that best matches the recipe's
-  runtime requirements.
-
-  Heuristic:
-
-    * hierarchical or hierarchy tag            -> L5
-    * dirichlet_update_a or _b in actions      -> L4
-    * sophisticated_plan in actions            -> L3
-    * zero preference_strength                 -> L2 (epistemic)
-    * default                                  -> L1 (hello POMDP)
-  """
-  @spec spec_id_for(String.t()) :: String.t()
-  def spec_id_for(slug) when is_binary(slug) do
-    case get(slug) do
-      nil ->
-        "example-l1-hello-pomdp"
-
-      recipe ->
-        rt = Map.get(recipe, "runtime") || %{}
-        actions = rt["actions_used"] || []
-        tags = recipe["tags"] || []
-        pref = rt["preference_strength"]
-
-        cond do
-          "hierarchical" in tags or "hierarchy" in tags ->
-            "example-l5-hierarchical-composition"
-
-          "dirichlet_update_a" in actions or "dirichlet_update_b" in actions ->
-            "example-l4-dirichlet-learner"
-
-          "sophisticated_plan" in actions ->
-            "example-l3-sophisticated-planner"
-
-          is_number(pref) and pref == 0 ->
-            "example-l2-epistemic-explorer"
-
-          true ->
-            "example-l1-hello-pomdp"
-        end
-    end
-  end
-
-  @doc """
-  Like `spec_id_for/1` but `nil` for a slug that is not a recipe (issue #95):
-  a typo or stale link must not silently run the default L1 spec.
-  """
-  @spec known_spec_id_for(term()) :: String.t() | nil
-  def known_spec_id_for(slug) when is_binary(slug) do
-    if get(slug), do: spec_id_for(slug)
-  end
-
-  def known_spec_id_for(_), do: nil
-
-  @doc """
-  Return the runnable spec for a recipe: a keyword list suitable for
-  `AgentPlane.BundleBuilder.for_maze/1` plus the world id.  Used by the
-  "Run in Builder" and "Run in Labs" buttons (D5 / D6 / G8).
+  Return a recipe's runtime settings: a keyword list suitable for
+  `AgentPlane.BundleBuilder.for_maze/1` plus the world id.  The Run buttons go
+  through `WorkbenchWeb.Cookbook.RecipeSpec`, which builds on this.
   """
   @spec spec_for(String.t()) ::
           {:ok, %{world: atom(), opts: keyword()}} | {:error, String.t()}
@@ -110,16 +54,33 @@ defmodule WorkbenchWeb.Cookbook.Loader do
         {:error, "unknown recipe: #{slug}"}
 
       recipe ->
-        rt = Map.get(recipe, "runtime") || %{}
+        runtime_opts(recipe)
+    end
+  end
 
+  @doc "`spec_for/1` for a recipe map."
+  @spec runtime_opts(map()) :: {:ok, %{world: atom(), opts: keyword()}} | {:error, String.t()}
+  def runtime_opts(recipe) do
+    case Map.get(recipe, "runtime") || %{} do
+      rt ->
         # Issue #49: recipe JSON is data. Coerce ordinary JSON numbers, look the
         # world up in the registered catalogue (never String.to_atom/1), and
         # return an error tuple for anything else instead of crashing later.
         with {:ok, world} <- fetch_world(rt["world"] || "tiny_open_goal"),
              {:ok, horizon} <- pos_int(rt["horizon"], 4, "horizon"),
              {:ok, policy_depth} <- pos_int(rt["policy_depth"], horizon, "policy_depth"),
-             {:ok, pref} <- number(rt["preference_strength"], 4.0, "preference_strength") do
+             {:ok, pref} <- number(rt["preference_strength"], 4.0, "preference_strength"),
+             :ok <- obs_vector(rt["c_preference_override"], "c_preference_override"),
+             :ok <- obs_vector(rt["precision_vector"], "precision_vector"),
+             {:ok, d_prior} <- d_prior(rt["d_prior"]),
+             {:ok, beta} <- positive_number(rt["softmax_beta"], "softmax_beta") do
           opts = [horizon: horizon, policy_depth: policy_depth, preference_strength: pref]
+
+          # Issue #155 / #158: the prior on the first state and the policy
+          # softmax's inverse temperature are runtime knobs a recipe may declare.
+          # `RecipeSpec` turns them into canvas blocks (prior_vector / plan).
+          opts = if d_prior == :uniform, do: Keyword.put(opts, :d_prior, :uniform), else: opts
+          opts = if beta, do: Keyword.put(opts, :softmax_beta, beta), else: opts
 
           # Optional bundle-builder knobs (G6).
           opts =
@@ -153,6 +114,33 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   end
 
   defp fetch_world(other), do: {:error, "world must be a string, got #{inspect(other)}"}
+
+  defp d_prior(nil), do: {:ok, :start_tile}
+  defp d_prior("start_tile"), do: {:ok, :start_tile}
+  defp d_prior("uniform"), do: {:ok, :uniform}
+
+  defp d_prior(bad),
+    do: {:error, ~s(d_prior must be "start_tile" or "uniform", got #{inspect(bad)})}
+
+  defp positive_number(nil, _), do: {:ok, nil}
+  defp positive_number(n, _) when is_number(n) and n > 0, do: {:ok, n * 1.0}
+
+  defp positive_number(bad, name),
+    do: {:error, "#{name} must be a positive number, got #{inspect(bad)}"}
+
+  # Issue #234: one number per observation code, checked before it reaches the
+  # bundle builder (which raises) or the maths (which crashes).
+  defp obs_vector(nil, _), do: :ok
+
+  defp obs_vector(list, name) when is_list(list) do
+    n = AgentPlane.ObsAdapter.n_obs()
+
+    if length(list) == n and Enum.all?(list, &is_number/1),
+      do: :ok,
+      else: {:error, "#{name} must be a list of #{n} numbers"}
+  end
+
+  defp obs_vector(_, name), do: {:error, "#{name} must be a list of numbers"}
 
   defp pos_int(nil, default, _), do: {:ok, default}
   defp pos_int(n, _, _) when is_integer(n) and n >= 1, do: {:ok, n}
@@ -254,13 +242,103 @@ defmodule WorkbenchWeb.Cookbook.Loader do
     end
   end
 
-  # Runtime check is lighter than mix cookbook.validate: only slug + level +
-  # runtime block.  The heavy check is a build-time gate, not a boot-time one.
-  defp minimal_check(%{"slug" => s, "level" => l, "runtime" => rt})
-       when is_binary(s) and is_integer(l) and is_map(rt),
-       do: :ok
+  # Runtime check is lighter than mix cookbook.validate: slug + level + runtime
+  # block, and that everything the pages print is printable.  The heavy check is
+  # a build-time gate, not a boot-time one.
+  defp minimal_check(%{"slug" => s, "level" => l, "runtime" => rt} = recipe)
+       when is_binary(s) and is_integer(l) and is_map(rt) do
+    case display_errors(recipe) do
+      [] -> :ok
+      [first | _] -> {:error, first}
+    end
+  end
 
   defp minimal_check(_), do: {:error, "missing slug / level / runtime"}
+
+  @doc """
+  Problems with the fields the cookbook pages render (issue #221): a map where a
+  string belongs used to pass the validator and crash the page. Shared by the
+  loader (skips the recipe) and `mix cookbook.validate` (fails the build).
+  """
+  @spec display_errors(map()) :: [String.t()]
+  def display_errors(r) do
+    text? = &is_binary/1
+    number_or_text? = &(is_binary(&1) or is_number(&1))
+    texts? = fn v -> is_list(v) and Enum.all?(v, &is_binary/1) end
+    text_map? = fn v -> is_map(v) and Enum.all?(Map.values(v), &is_binary/1) end
+
+    checks = [
+      {["title"], text?, "a string"},
+      {["tier_label"], text?, "a string"},
+      {["minutes"], number_or_text?, "a number"},
+      {["tags"], texts?, "a list of strings"},
+      {["credits"], texts?, "a list of strings"},
+      {["equation_refs"], texts?, "a list of strings"},
+      {["figure_refs"], texts?, "a list of strings"},
+      {["session_refs"], texts?, "a list of strings"},
+      {["labs"], texts?, "a list of strings"},
+      {["audiences"], text_map?, "a map of strings"},
+      {["orchestrate"], text_map?, "a map of strings"},
+      {["math", "latex"], text?, "a string"},
+      {["math", "symbols"], text_map?, "a map of strings"},
+      {["runtime", "expected_outcome"], text?, "a string"},
+      {["runtime", "actions_used"], texts?, "a list of strings"},
+      {["runtime", "skills_used"], texts?, "a list of strings"}
+    ]
+
+    for {path, ok?, wanted} <- checks,
+        {:ok, value} <- [fetch_path(r, path)],
+        not ok?.(value),
+        do: "#{Enum.join(path, ".")} must be #{wanted}"
+  end
+
+  # Missing keys are the validator's business; an explicit null is a bad value.
+  defp fetch_path(map, [key]) when is_map(map), do: Map.fetch(map, key)
+
+  defp fetch_path(map, [key | rest]) when is_map(map) do
+    case Map.fetch(map, key) do
+      {:ok, %{} = inner} -> fetch_path(inner, rest)
+      {:ok, other} -> {:ok, {:not_a_map, other}}
+      :error -> :error
+    end
+  end
+
+  # Phrases that described behaviour the runtime does NOT implement. A recipe
+  # that brings one back fails `mix cookbook.validate`; to teach the feature,
+  # implement it first.
+  @unsupported_claims [
+    {~r/is a forward-backward smoother|smoothing effect|retrospectively sharpen/i,
+     "perception is a filter; there is no backward message (issue #156)"},
+    {~r/recursive lookahead|best next-step policy given|conditioned on the imagined obs|commit in \{|execute k actions before replanning|min_\{pi_\{t\+1\}\}/i,
+     "SophisticatedPlan is deep policy enumeration with an optional beam: no recursion over imagined observations, no commit-k (issue #157)"},
+    {~r/a\(t\+1\) = gamma|a := gamma|gamma \* a\(t\)|Dirichlet decay gamma/i,
+     "the Dirichlet learners have no decay/forgetting factor (issue #158)"},
+    {~r/C = softmax\(logits\)|bundle\.c = softmax\(/i,
+     "the stored C is log softmax(logits) (issue #158)"},
+    {~r/epistemic \(info-gain\) and pragmatic \(preference\) columns/i,
+     "the engine reports risk and ambiguity columns; ambiguity is not information gain (issue #158)"},
+    {~r/prune policies with q\(pi\) < 1e-3|Skip expansion when q\(pi\)/i,
+     "the beam prunes by ambiguity, not by policy probability (issue #157)"}
+  ]
+
+  @doc """
+  Problems with what a recipe's teaching text *claims* the runtime does (issues
+  #156-#158): each entry names a feature the code does not implement. Shared by
+  `mix cookbook.validate` and the regression tests.
+  """
+  @spec claim_errors(map()) :: [String.t()]
+  def claim_errors(recipe) do
+    text = recipe |> collect_strings() |> Enum.join("\n")
+    for {re, why} <- @unsupported_claims, Regex.match?(re, text), do: why
+  end
+
+  defp collect_strings(v) when is_binary(v), do: [v]
+
+  defp collect_strings(v) when is_map(v),
+    do: v |> Map.values() |> Enum.flat_map(&collect_strings/1)
+
+  defp collect_strings(v) when is_list(v), do: Enum.flat_map(v, &collect_strings/1)
+  defp collect_strings(_), do: []
 
   defp cookbook_dir do
     Path.join([:code.priv_dir(:workbench_web) |> to_string(), "cookbook"])

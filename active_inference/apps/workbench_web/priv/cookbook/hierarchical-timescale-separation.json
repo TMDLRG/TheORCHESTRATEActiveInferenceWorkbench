@@ -32,7 +32,7 @@
     "kid": "The boss checks in occasionally; the worker moves a lot in between.",
     "real": "Hierarchical active inference naturally separates timescales -- meta runs slow (strategic), base runs fast (tactical). Using steps_in_context to gate context switches.",
     "equation": "Switch context when steps_in_context >= k, or when a meta-level prediction error exceeds a threshold.",
-    "derivation": "Timescale separation is emergent from the hierarchical generative model: slower dynamics at higher levels reflect slower-varying environmental statistics (Parr et al. 2022, Ch 7)."
+    "derivation": "In this runtime the timescale separation is imposed by the caller: a steps_in_context counter decides when to call switch_context. It does not emerge from a generative model with slower dynamics at the upper level."
   },
   "equation_refs": ["eq-4-10"],
   "figure_refs": [],

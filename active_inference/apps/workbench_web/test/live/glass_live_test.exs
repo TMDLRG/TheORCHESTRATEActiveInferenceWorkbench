@@ -115,22 +115,23 @@ defmodule WorkbenchWeb.GlassLiveTest do
 
       all_events = EventLog.query(agent_id: agent_id, order: :asc)
 
-      # Scrub to 25% of the run and confirm we get strictly fewer events.
-      scrub_ts = all_events |> Enum.at(div(length(all_events), 4)) |> Map.fetch!(:ts_usec)
+      # Scrub to 60% of the run and confirm we get strictly fewer events.
+      scrub_ts = all_events |> Enum.at(div(length(all_events) * 3, 5)) |> Map.fetch!(:ts_usec)
 
       snap = EventLog.snapshot_at(agent_id, scrub_ts)
 
+      # `%{events: []}` used to satisfy this test (#75); require real content.
+      assert snap.events != []
       assert length(snap.events) < length(all_events)
       assert Enum.all?(snap.events, &(&1.ts_usec <= scrub_ts))
 
-      # The reconstructed state must have at least `last_action` populated
-      # if at least one planned event has occurred before scrub_ts.
-      planned_in_window =
-        Enum.filter(snap.events, &(&1.type == "agent.planned"))
-
-      if planned_in_window != [] do
-        assert is_atom(snap.state.chosen_action) or is_nil(snap.state.chosen_action)
-      end
+      # The state is the fold of the planned events up to scrub_ts: it must equal
+      # the LAST planned event in the window, field for field.
+      planned_in_window = Enum.filter(snap.events, &(&1.type == "agent.planned"))
+      assert planned_in_window != []
+      last = List.last(planned_in_window)
+      assert snap.state.chosen_action == last.data.chosen_action
+      assert snap.state.best_policy_index == last.data.best_policy_index
     end
   end
 

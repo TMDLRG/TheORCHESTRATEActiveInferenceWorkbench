@@ -115,8 +115,7 @@ See [20-testing.md](20-testing.md).
 
 ## Release Checklist (from `jido/AGENTS.md`)
 
-- `mix test` (default excludes `:flaky`)
-- `mix test --include flaky` (full suite)
+- `mix test` (default excludes `:flaky`; no test is tagged `:flaky` today)
 - `mix test --cover`
 - `mix q` (alias for `mix quality` — format, compile with warnings-as-errors, credo, dialyzer)
 - Update `CHANGELOG.md`, guides, examples for API/behavior changes

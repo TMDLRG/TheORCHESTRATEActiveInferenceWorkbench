@@ -9,7 +9,7 @@ Use this after merging to `master` or tagging a release. Aligns with [LIBRECHAT_
 ## 2. Sync configuration
 
 - **LibreChat**: Copy or merge [`Qwen3.6/librechat/.env`](../Qwen3.6/librechat/.env) from `.env.example` on the target host. See plan §10.1 (`ENDPOINTS=agents,custom`, agents capabilities), §10.2 (full RAG image + HuggingFace embeddings), §10.3 (seeder-friendly UA / ban settings for local workshop).
-- **Phoenix** (optional behind a proxy): Set `PHX_PUBLIC_ORIGIN` to the public base URL (no trailing slash) so the voice-autoplay bookmarklet on `/learn/voice-autoplay` loads the correct `/assets/voice-autoplay.js`.
+- **Phoenix** (required behind a TLS proxy or tunnel): Set `PHX_PUBLIC_ORIGIN` to the public base URL (no trailing slash). Without it cookies are not `Secure`, HSTS is off, and any address other than `https://PHX_HOST` is refused by `/live`, `/api/uber-help` and `/speech/*`. Also consider `PHX_FORCE_SSL` and `PHX_CLIENT_IP_HEADER` (see `.env.example`). It also makes sure the voice-autoplay bookmarklet on `/learn/voice-autoplay` loads the correct `/assets/voice-autoplay.js`.
 
 ## 3. Build and start Docker
 
@@ -76,7 +76,7 @@ Manual (see plan §9):
 
 | Artifact | Count / note |
 |----------|----------------|
-| Agents | 11 (4 path tutors + 7 lab coaches) from `agents.yaml` |
+| Agents | 27 from `tools/librechat_seed/agents.generated.yaml` (the seeder prefers it over the 11-agent `agents.yaml`; a test keeps this number in sync) |
 | Prompt groups | ≥ 13 from `prompts.yaml` |
 | Memories | 5 starter keys for admin user |
 | `agents.json` | One LibreChat `agent_id` per slug for Phoenix deep-links |

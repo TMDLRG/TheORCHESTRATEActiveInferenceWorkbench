@@ -53,6 +53,25 @@ defmodule AgentPlane.Prior do
     end
   end
 
+  @doc """
+  True iff `beliefs` is a usable per-policy chain map for `n_policies` policies at
+  `horizon`: exactly the keys `0..n_policies-1`, each a list of `horizon + 1` state
+  vectors. Anything else (a shallow map from a shorter plan, 30 stale keys left by a
+  deeper one, chains of another horizon) must not be reused (issues #238 / #239).
+  """
+  @spec beliefs_cover?(map(), non_neg_integer(), non_neg_integer()) :: boolean()
+  def beliefs_cover?(beliefs, n_policies, horizon) when is_map(beliefs) do
+    map_size(beliefs) == n_policies and
+      Enum.all?(0..(n_policies - 1)//1, fn k ->
+        case Map.get(beliefs, k) do
+          chain when is_list(chain) -> length(chain) == horizon + 1
+          _ -> false
+        end
+      end)
+  end
+
+  def beliefs_cover?(_, _, _), do: false
+
   defp propagate(bundle, prev, action) do
     b = DiscreteTime.apply_precision(bundle).b
 

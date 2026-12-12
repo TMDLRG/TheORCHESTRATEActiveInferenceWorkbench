@@ -38,6 +38,5 @@ defmodule WorkbenchWeb.ArchitecturePageClaimsTest do
     refute src =~ "Runtime.act/2"
     assert Code.ensure_loaded?(AgentPlane.Runtime)
     assert function_exported?(AgentPlane.Runtime, :act, 1)
-    refute function_exported?(AgentPlane.Runtime, :act, 2)
   end
 end

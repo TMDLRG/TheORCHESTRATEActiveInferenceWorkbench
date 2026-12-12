@@ -6,6 +6,7 @@ Piper runs completely offline with no network dependency.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import AsyncIterator, Optional
@@ -94,9 +95,21 @@ class PiperTTS:
         
         logger.info(f"PiperTTS initialized, models: {self.models_dir}")
 
+    _VOICE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
+
     def _get_model_path(self, voice: str) -> Path:
-        """Get path to voice model file."""
-        return self.models_dir / f"{voice}.onnx"
+        """Path to a voice model, confined to ``models_dir`` (#182).
+
+        ``voice`` arrives from MCP tool arguments; ``../outside/evil`` or an
+        absolute path used to load any ``.onnx`` on disk. Only plain model names
+        are accepted and the resolved path must stay inside the models dir."""
+        if not isinstance(voice, str) or not self._VOICE_NAME.match(voice) or ".." in voice:
+            raise ValueError(f"invalid voice name: {voice!r}")
+        base = Path(self.models_dir).resolve()
+        path = (base / f"{voice}.onnx").resolve()
+        if base not in path.parents:
+            raise ValueError(f"invalid voice name: {voice!r}")
+        return path
 
     def _load_voice(self, voice: str):
         """Load a PiperVoice model with caching."""

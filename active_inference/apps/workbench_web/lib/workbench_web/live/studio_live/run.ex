@@ -21,7 +21,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.Instances
-  alias WorkbenchWeb.Components.PolicyVisual
+  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
   alias WorkbenchWeb.Episode
   alias WorldModels.Bus
 
@@ -32,14 +32,9 @@ defmodule WorkbenchWeb.StudioLive.Run do
 
     {summary, episode_alive?} =
       if authorized? do
-        try do
-          {Episode.inspect_state(session_id), true}
-        rescue
-          ArgumentError -> {nil, false}
-        catch
-          # Issue #45: a call that races an Episode stopping (or a very long
-          # step) must not crash the mount.
-          :exit, _ -> {nil, false}
+        case Episode.inspect_state(session_id) do
+          {:error, _} -> {nil, false}
+          summary -> {summary, true}
         end
       else
         {nil, false}
@@ -105,26 +100,31 @@ defmodule WorkbenchWeb.StudioLive.Run do
   end
 
   def handle_event("reset", _params, %{assigns: %{session_id: sid}} = socket) do
-    try do
-      note =
-        case Episode.reset(sid) do
-          {:error, :agent_beliefs_kept} ->
-            "World and step counter reset; the attached agent keeps its beliefs (Stop and start a new run for a fresh agent)."
+    note =
+      case Episode.reset(sid) do
+        {:error, :already_attached} ->
+          "This run has finished and its agent is now used by another run, so it cannot be reset."
 
-          _ ->
-            nil
-        end
+        {:error, :agent_beliefs_kept} ->
+          "World and step counter reset; the attached agent keeps its beliefs (Stop and start a new run for a fresh agent)."
 
-      {:noreply,
-       assign(socket,
-         history: [],
-         summary: Episode.inspect_state(sid),
-         auto_running?: false,
-         recent_events: [],
-         error: note
-       )}
-    rescue
-      _ -> {:noreply, assign(socket, error: "Episode no longer running.")}
+        _ ->
+          nil
+      end
+
+    case Episode.inspect_state(sid) do
+      {:error, reason} ->
+        {:noreply, elem(step_failed(socket, reason), 0)}
+
+      summary ->
+        {:noreply,
+         assign(socket,
+           history: [],
+           summary: summary,
+           auto_running?: false,
+           recent_events: [],
+           error: note
+         )}
     end
   end
 
@@ -132,11 +132,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
     sid = socket.assigns.session_id
     aid = socket.assigns.agent_id
 
-    try do
-      Episode.stop_attached(sid)
-    catch
-      _, _ -> :ok
-    end
+    :ok = Episode.stop_attached(sid)
 
     if agent_owner?(socket) do
       _ = AgentPlane.Runtime.stop_tracked(aid)
@@ -146,11 +142,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
   end
 
   def handle_event("detach", _params, socket) do
-    try do
-      Episode.stop_attached(socket.assigns.session_id)
-    catch
-      _, _ -> :ok
-    end
+    :ok = Episode.stop_attached(socket.assigns.session_id)
 
     {:noreply, push_navigate(socket, to: ~p"/studio")}
   end
@@ -171,11 +163,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
     aid = socket.assigns.agent_id
 
     if agent_owner?(socket) do
-      try do
-        Episode.stop_attached(socket.assigns.session_id)
-      catch
-        _, _ -> :ok
-      end
+      :ok = Episode.stop_attached(socket.assigns.session_id)
 
       case fun.(aid) do
         {:ok, _} -> {:noreply, push_navigate(socket, to: ~p"/studio/agents/#{aid}")}
@@ -206,42 +194,44 @@ defmodule WorkbenchWeb.StudioLive.Run do
   # -- Helpers --------------------------------------------------------------
 
   defp do_step(%{assigns: %{session_id: sid}} = socket) do
-    try do
-      case Episode.step(sid) do
-        {:ok, entry} ->
-          summary = Episode.inspect_state(sid)
+    with {:ok, entry} <- Episode.step(sid),
+         %{steps: _} = summary <- Episode.inspect_state(sid) do
+      {assign(socket,
+         history: socket.assigns.history ++ [entry],
+         summary: summary,
+         episode_alive?: true
+       ), false}
+    else
+      {:done, summary} ->
+        {assign(socket, summary: summary, auto_running?: false, episode_alive?: false), true}
 
-          {assign(socket,
-             history: socket.assigns.history ++ [entry],
-             summary: summary,
-             episode_alive?: true
-           ), false}
-
-        {:done, summary} ->
-          {assign(socket,
-             summary: summary,
-             auto_running?: false,
-             episode_alive?: false
-           ), true}
-
-        {:error, _} ->
-          {assign(socket, auto_running?: false, episode_alive?: false), true}
-      end
-    rescue
-      _ ->
-        {assign(socket,
-           auto_running?: false,
-           episode_alive?: false,
-           error: "Episode ended."
-         ), true}
-    catch
-      _, _ ->
-        {assign(socket,
-           auto_running?: false,
-           episode_alive?: false,
-           error: "Episode ended."
-         ), true}
+      {:error, reason} ->
+        step_failed(socket, reason)
     end
+  end
+
+  # A slow step is not a dead episode (issue #183): the controls stay usable.
+  defp step_failed(socket, :timeout) do
+    {assign(socket, auto_running?: false, error: "The step is taking longer than 30 s."), true}
+  end
+
+  defp step_failed(socket, {:agent_unavailable, {:exit, {:timeout, _}}}) do
+    {assign(socket,
+       auto_running?: false,
+       error: "The agent did not finish this step in time. It may need a shorter horizon."
+     ), true}
+  end
+
+  defp step_failed(socket, {:agent_unavailable, _}) do
+    {assign(socket,
+       auto_running?: false,
+       episode_alive?: false,
+       error: "The agent was stopped, so this run cannot continue."
+     ), true}
+  end
+
+  defp step_failed(socket, _reason) do
+    {assign(socket, auto_running?: false, episode_alive?: false, error: "Episode ended."), true}
   end
 
   # -- Render ---------------------------------------------------------------
@@ -331,7 +321,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
         <%= if @summary do %>
           <div class="card">
             <h2>World state</h2>
-            <.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
+            <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
               <%= if @summary.terminal? do %>
@@ -343,7 +333,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
 
           <div class="card">
             <h2>Agent beliefs (marginal over policies)</h2>
-            <.belief_heatmap maze={@summary.world.maze}
+            <MazeView.belief_heatmap maze={@summary.world.maze}
                               beliefs={@summary.agent.marginal_state_belief} />
           </div>
 
@@ -388,74 +378,6 @@ defmodule WorkbenchWeb.StudioLive.Run do
     <span style={"display:inline-block;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,0.2);color:#{@color};border:1px solid #{@color};font-size:11px;font-weight:600;"}>
       <%= @state %>
     </span>
-    """
-  end
-
-  attr :maze, :any, required: true
-  attr :pos, :any, required: true
-
-  defp maze_view(assigns) do
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.cell tile={Map.get(@maze.grid, {c, r}, :empty)} agent?={@pos == {c, r}} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :tile, :atom, required: true
-  attr :agent?, :boolean, required: true
-
-  defp cell(assigns) do
-    ~H"""
-    <div class={"maze-cell " <> Atom.to_string(@tile) <> if @agent? do " agent" else "" end}>
-      <%= cell_glyph(@tile, @agent?) %>
-    </div>
-    """
-  end
-
-  defp cell_glyph(_, true), do: "@"
-  defp cell_glyph(:wall, _), do: ""
-  defp cell_glyph(:start, _), do: "S"
-  defp cell_glyph(:goal, _), do: "G"
-  defp cell_glyph(_, _), do: ""
-
-  attr :maze, :any, required: true
-  attr :beliefs, :list, required: true
-
-  defp belief_heatmap(assigns) do
-    peak = assigns.beliefs |> Enum.max(fn -> 0.0 end) |> max(1.0e-6)
-    assigns = assign(assigns, :peak, peak)
-
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.belief_cell
-           p={Enum.at(@beliefs, r * @maze.width + c, 0.0)}
-           peak={@peak}
-           tile={Map.get(@maze.grid, {c, r}, :empty)} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :p, :float, required: true
-  attr :peak, :float, required: true
-  attr :tile, :atom, required: true
-
-  defp belief_cell(assigns) do
-    rel = assigns.p / max(assigns.peak, 1.0e-6)
-
-    assigns =
-      assigns
-      |> assign(:alpha, min(1.0, max(0.04, rel)))
-      |> assign(:rel, rel)
-
-    ~H"""
-    <div class="maze-cell" style={"background: rgba(52,211,153,#{@alpha});"}>
-      <%= if @tile == :wall, do: "", else: (if @rel > 0.25, do: "\u25CF", else: "") %>
-    </div>
     """
   end
 

@@ -59,7 +59,8 @@ defmodule WorkbenchWeb.Regressions.Issue87And92Test do
 
     # Process (and its ETS table) gone: deny/lookup must not raise.
     assert is_boolean(RunOwners.owner?("sess-i92-a", @owner_a))
-    assert RunOwners.session_ids_for(@owner_a) == []
+    # The durable copy still answers (issue #220).
+    assert "sess-i92-a" in RunOwners.session_ids_for(@owner_a)
     assert :ok = RunOwners.claim("sess-i92-b", @owner_a)
 
     {:ok, _} = Supervisor.restart_child(WorkbenchWeb.Supervisor, RunOwners)
@@ -75,12 +76,8 @@ defmodule WorkbenchWeb.Regressions.Issue87And92Test do
     :ok = RunOwners.claim("sess-i92-slow", @owner_a)
     :sys.suspend(pid)
 
-    on_exit(fn ->
-      if Process.alive?(pid) do
-        :sys.resume(pid)
-        catch_exit(Episode.stop(pid))
-      end
-    end)
+    # Suspended, so it cannot shut down by itself.
+    on_exit(fn -> Process.exit(pid, :kill) end)
 
     # Old code called :inspect_state (1 s timeout) on EVERY run before filtering.
     {us, runs} = :timer.tc(fn -> ActiveRuns.list_for(@owner_b) end)

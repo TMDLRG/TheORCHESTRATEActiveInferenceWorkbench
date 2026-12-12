@@ -8,6 +8,7 @@ defmodule WorkbenchWeb.Router do
     plug :put_root_layout, html: {WorkbenchWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug WorkbenchWeb.Plugs.PageCsp
     plug WorkbenchWeb.Plugs.LearningPath
     plug WorkbenchWeb.Plugs.OwnerId
   end
@@ -102,7 +103,7 @@ defmodule WorkbenchWeb.Router do
     # Birdsong Call-Response -- separate Jido Active Inference lab.
     live "/labs/birdsong-call-response", BirdsongCallResponseLive.Index, :index
 
-    # ORCHESTRATE Workbench uplift -- cookbook (50 runnable recipes).
+    # ORCHESTRATE Workbench uplift -- cookbook (50 recipes).
     live "/cookbook", CookbookLive.Index, :index
     live "/cookbook/:slug", CookbookLive.Show, :show
     live "/guide/cookbook", GuideLive.Cookbook, :index
@@ -149,7 +150,6 @@ defmodule WorkbenchWeb.Router do
   scope "/speech", WorkbenchWeb do
     pipe_through :media
 
-    get "/healthz", SpeechController, :healthz
     get "/voices", SpeechController, :voices
   end
 

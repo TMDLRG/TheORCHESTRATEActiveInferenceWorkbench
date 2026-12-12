@@ -11,11 +11,11 @@ This is a **pedagogical Elixir reference implementation** of discrete-time POMDP
 What works at the current scale:
 - Single-agent maze episodes with policy depth ≤ 3.
 - Multi-agent Bird Meadow with **ConvergentBird at policy depth 1** (the bird tier introduced specifically to fit within the per-action timeout — see §3).
-- All 5 audit-anchor tests against brute-force forward-backward ground truth.
+- The audit-anchor tests: two (`vfe_bound`, `elbo_bound`) check bounds against a brute-force forward algorithm; the other three are a source scan, a replay/contract test and a textual lint.
 - The full LiveView UI at `/labs/meadow` for interactive demonstration.
 
 What does **not** work at the current scale:
-- ComplexBird at policy depth ≥ 2 on the meadow's 1000-dim observation space hits the Jido per-action timeout (60 s default). The integration test passes at depth 1; the call-response hypothesis at depth 2 is documented as unsolved without an Nx-backed math path.
+- ComplexBird at policy depth ≥ 2 on the meadow's 1000-dim observation space hits the Jido per-attempt action timeout (30 s default; ~60 s observed because a timed-out attempt is retried once). The integration test passes at depth 1; the call-response hypothesis at depth 2 is documented as unsolved without an Nx-backed math path.
 - Long-horizon multi-bird simulations (>200 ticks across multiple seeds) exceed wall-clock budget on a developer machine and require either smaller alphabets or a substrate change.
 
 The README's first paragraph names this scope explicitly. If you find a claim in the codebase that contradicts this, it's a bug — file an issue.
@@ -53,7 +53,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 
 | Limit | Symptom | Root cause | Mitigation |
 |---|---|---|---|
-| **Per-action 60s timeout** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on 1000-dim observation × 1152-state hidden space at depth 2 = ~1.5G ops/Plan | Use ConvergentBird (5-state) or stay at depth 1 until Nx port |
+| **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird (5-state) or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
 | **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3; increase only with explicit horizon configuration |
 | **Mnesia disc tables on rename** | If you rename app atoms, on-disk tables get orphaned | Mnesia stores by atom; rename leaves old data | See ADR-001: rename strategy keeps Mnesia atoms unchanged |
@@ -72,7 +72,7 @@ Minimum-viable Nx port: re-implement `ActiveInferenceCore.Math.matvec/2` and `so
 
 ### 4.2 What we proved
 
-**Primitive-level numerical equivalence to `1.0e-9`** (the 1000×1152 matvec case asserts `1.0e-7`). `apps/active_inference_core/test/math_nx_test.exs` asserts that `Math.Nx.matvec/2` and `Math.Nx.softmax/1` produce the same results as the pure-Elixir reference on random inputs across edge cases, meadow-scale (1000×64 and 1000×1152) matrices, sharply-peaked softmax inputs, and 1000-dim policy logits.
+**Primitive-level numerical equivalence to `1.0e-9`** (the 1000×1152 matvec case asserts `1.0e-7`). `apps/active_inference_core/test/math_nx_test.exs` asserts that `Math.Nx.matvec/2` and `Math.Nx.softmax/1` produce the same results as the pure-Elixir reference on random inputs across edge cases, meadow-scale (1000×64 and 1000×1152) matrices (the 1000×1152 shape is a stress size in the test; real ComplexBird A matrices are 1000×160 on 4×4 and 1000×640 on 8×8), sharply-peaked softmax inputs, and 1000-dim policy logits.
 
 This artifact stands. It is the foundation a future redesign builds on.
 
@@ -105,10 +105,10 @@ This is **multi-week work**, tracked as `v2.1` and not part of the v1.x remediat
 |---|---|---|
 | ConvergentBird depth 1 | sub-second | ✅ Live demo, integration test, both pass |
 | ComplexBird depth 1, 4×4 meadow | seconds | ✅ Within Jido per-action timeout |
-| ComplexBird depth 2, 4×4 meadow | ~26 s | 🟡 Within 60s Jido timeout, exceeds 5s comfort gate |
+| ComplexBird depth 2, 4×4 meadow | ~26 s | 🟡 Within the 30 s Jido per-attempt timeout (little margin), exceeds 5s comfort gate |
 | ComplexBird depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
 
-The 5s acceptance gate originally written into this OPS.md targets the `v2.1` redesigned Nx path, **not** the pure-Elixir reference. Pure-Elixir clears the Jido 60s per-action timeout at 4×4 meadow scale; that is the gate that matters for the workbench shipping today.
+The 5s acceptance gate originally written into this OPS.md targets the `v2.1` redesigned Nx path, **not** the pure-Elixir reference. Pure-Elixir clears the Jido 30 s per-attempt timeout at 4×4 meadow scale; that is the gate that matters for the workbench shipping today.
 
 ---
 

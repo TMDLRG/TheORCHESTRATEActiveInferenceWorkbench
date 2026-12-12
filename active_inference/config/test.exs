@@ -10,5 +10,12 @@ config :workbench_web, WorkbenchWeb.Endpoint,
 # a stray schema in the repo root.
 config :world_models, :auto_start_event_log, false
 
+# The LibreChat grants watcher shells out to Python/Docker; never in tests.
+config :workbench_web, :grants_watcher, false
+
 config :logger, level: :warning
 config :phoenix, :plug_init_mode, :runtime
+
+# LiveView 1.x warns about forms with phx-change but no id (form recovery).
+# Treat as an error so a new form cannot reintroduce it (#104).
+config :phoenix_live_view, :test_warnings, missing_form_id: :raise

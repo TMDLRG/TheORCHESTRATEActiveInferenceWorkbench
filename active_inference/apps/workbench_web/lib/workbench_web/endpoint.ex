@@ -18,6 +18,7 @@ defmodule WorkbenchWeb.Endpoint do
     longpoll: [connect_info: [session: @session_options], check_origin: @origin_check]
 
   plug WorkbenchWeb.Plugs.SecurityHeaders
+  plug :force_https
 
   plug Plug.Static,
     at: "/",
@@ -58,6 +59,22 @@ defmodule WorkbenchWeb.Endpoint do
     case Application.get_env(:workbench_web, :public_origin) do
       "https://" <> _ -> true
       _ -> false
+    end
+  end
+
+  # Issue #94: `PHX_FORCE_SSL=true` redirects http to https. It needs a proxy that
+  # sets `X-Forwarded-Proto` (without one it would redirect for ever), so it is a
+  # choice of the deployment. Loopback requests (health checks) are left alone.
+  defp force_https(conn, _opts) do
+    if Application.get_env(:workbench_web, :force_ssl, false) and secure_cookies?() do
+      %URI{authority: host} = URI.parse(Application.get_env(:workbench_web, :public_origin))
+
+      Plug.SSL.call(
+        conn,
+        Plug.SSL.init(rewrite_on: [:x_forwarded_proto], host: host, hsts: false, log: false)
+      )
+    else
+      conn
     end
   end
 

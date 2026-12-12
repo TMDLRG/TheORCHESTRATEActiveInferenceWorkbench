@@ -21,6 +21,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
   alias AgentPlane.{Instance, Instances, Runtime}
   alias SharedContracts.Blanket
+  alias WorkbenchWeb.Cookbook.RecipeSpec
   alias WorkbenchWeb.{Cookbook.Loader, Episode, SpecCompiler}
   alias WorldModels.AgentRegistry
   alias WorldPlane.{Worlds, WorldRegistry}
@@ -36,18 +37,13 @@ defmodule WorkbenchWeb.StudioLive.New do
       if WorkbenchWeb.RunOwners.agent_owner?(params["agent"], owner_id),
         do: params["agent"]
 
-    default_world =
-      case params["world"] do
-        w when is_binary(w) ->
-          try do
-            String.to_existing_atom(w)
-          rescue
-            ArgumentError -> nil
-          end
-
-        _ ->
-          nil
+    recipe_world =
+      case default_recipe && RecipeSpec.build(default_recipe) do
+        {:ok, %{world: world}} -> world
+        _ -> nil
       end
+
+    default_world = world_id(params["world"]) || recipe_world
 
     specs = AgentRegistry.list_specs()
     mazes = Worlds.all()
@@ -56,12 +52,17 @@ defmodule WorkbenchWeb.StudioLive.New do
     agents =
       Enum.filter(Instances.list(states: [:live, :stopped]), &MapSet.member?(mine, &1.agent_id))
 
+    # Issue #222: a stopped agent has no process to drive, so it is not offered.
+    {attachable, stopped} =
+      Enum.split_with(agents, &(&1.state == :live and is_pid(Runtime.whereis(&1.agent_id))))
+
     recipes = Loader.list()
 
     # If the URL names an agent, switch to the :attach flow and preselect.
     # The common origin is Builder -> post-Instantiate flash link, but any
     # /studio/agents/:id "New run with this agent" link lands here too.
     flow = initial_flow(default_recipe, default_agent)
+    attachable? = Enum.any?(attachable, &(&1.agent_id == default_agent))
 
     {:ok,
      socket
@@ -71,25 +72,33 @@ defmodule WorkbenchWeb.StudioLive.New do
        worlds: WorldRegistry.all(),
        mazes: mazes,
        specs: specs,
-       agents: agents,
+       agents: attachable,
+       stopped_agents: stopped,
        recipes: recipes,
-       selected_agent_id: default_agent,
-       selected_spec_id:
-         cond do
-           default_recipe -> Loader.known_spec_id_for(default_recipe)
-           true -> (List.first(specs) || %{id: nil}).id
-         end,
+       selected_agent_id: if(attachable?, do: default_agent),
+       selected_spec_id: (List.first(specs) || %{id: nil}).id,
        selected_recipe: default_recipe,
        selected_world_id: default_world || (List.first(mazes) || %{id: nil}).id,
        compile_preview: nil,
        preflight: nil,
-       error: nil,
+       error:
+         if(default_agent && !attachable?,
+           do: "Agent #{default_agent} is not running, so it cannot be attached."
+         ),
        qwen_page_type: :studio_new,
        qwen_page_key: default_recipe || default_agent,
        qwen_page_title: "Studio · New run"
      )
      |> refresh_preview()
      |> maybe_run_preflight()}
+  end
+
+  # World ids are resolved against the catalogue by name, never by atom.
+  defp world_id(name) do
+    case Enum.find(Worlds.all(), &(Atom.to_string(&1.id) == name)) do
+      nil -> nil
+      world -> world.id
+    end
   end
 
   defp initial_flow(_recipe, agent) when is_binary(agent), do: :attach
@@ -114,46 +123,36 @@ defmodule WorkbenchWeb.StudioLive.New do
   end
 
   def handle_event("select_agent", %{"agent_id" => id}, socket) do
-    id = if id == "", do: nil, else: id
-    {:noreply, socket |> assign(selected_agent_id: id) |> maybe_run_preflight()}
+    # Issue #222: only agents the picker offers as attachable.
+    id = if Enum.any?(socket.assigns.agents, &(&1.agent_id == id)), do: id
+    {:noreply, socket |> assign(selected_agent_id: id, error: nil) |> maybe_run_preflight()}
   end
 
   def handle_event("select_spec", %{"spec_id" => id}, socket) do
     id = if id == "", do: nil, else: id
-    {:noreply, socket |> assign(selected_spec_id: id) |> refresh_preview()}
+    {:noreply, socket |> assign(selected_spec_id: id, error: nil) |> refresh_preview()}
   end
 
   def handle_event("select_recipe", %{"recipe" => slug}, socket) do
     slug = if slug == "", do: nil, else: slug
 
-    spec_id =
-      if is_binary(slug) do
-        Loader.known_spec_id_for(slug)
-      else
-        socket.assigns.selected_spec_id
+    # The recipe's own world, unless it has none to run in.
+    world =
+      case RecipeSpec.build(slug) do
+        {:ok, %{world: world}} -> world
+        _ -> socket.assigns.selected_world_id
       end
 
     {:noreply,
      socket
-     |> assign(selected_recipe: slug, selected_spec_id: spec_id)
+     |> assign(selected_recipe: slug, selected_world_id: world, error: nil)
      |> refresh_preview()}
   end
 
   def handle_event("select_world", %{"world_id" => w}, socket) do
-    atom =
-      if w == "" do
-        nil
-      else
-        try do
-          String.to_existing_atom(w)
-        rescue
-          ArgumentError -> nil
-        end
-      end
-
     {:noreply,
      socket
-     |> assign(selected_world_id: atom)
+     |> assign(selected_world_id: world_id(w), error: nil)
      |> maybe_run_preflight()
      |> refresh_preview()}
   end
@@ -210,20 +209,9 @@ defmodule WorkbenchWeb.StudioLive.New do
   def handle_event("start_from_recipe", _, socket) do
     Logger.info("[studio.new] start_from_recipe slug=#{inspect(socket.assigns.selected_recipe)}")
 
-    slug = socket.assigns.selected_recipe
-
-    cond do
-      not is_binary(slug) ->
-        {:noreply, assign(socket, error: "Pick a recipe.")}
-
-      true ->
-        spec_id = Loader.known_spec_id_for(slug)
-
-        socket
-        |> assign(selected_spec_id: spec_id)
-        |> refresh_preview()
-        |> do_start_from_spec(:recipe)
-    end
+    if is_binary(socket.assigns.selected_recipe),
+      do: socket |> assign(flow: :recipe) |> refresh_preview() |> do_start_from_spec(:recipe),
+      else: {:noreply, assign(socket, error: "Pick a recipe.")}
   end
 
   def handle_event(_, _, socket), do: {:noreply, socket}
@@ -256,7 +244,7 @@ defmodule WorkbenchWeb.StudioLive.New do
               (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
 
           lifecycle_opts =
-            [source: source, name: "#{flow}: #{spec.id}"]
+            [source: source, name: "#{flow}: #{spec.id}", world_id: maze.id]
             |> then(fn opts ->
               if flow == :recipe,
                 do: Keyword.put(opts, :recipe_slug, socket.assigns.selected_recipe),
@@ -307,14 +295,20 @@ defmodule WorkbenchWeb.StudioLive.New do
     end
   end
 
-  defp refresh_preview(%{assigns: %{selected_spec_id: nil}} = socket),
-    do: assign(socket, compile_preview: nil)
+  # Issue #222: the preview is always of what Start would run in THIS flow: the
+  # chosen spec, or the chosen recipe's own spec.
+  defp chosen_spec(%{flow: :spec, selected_spec_id: id}) when is_binary(id),
+    do: AgentRegistry.fetch_spec(id)
 
-  defp refresh_preview(
-         %{assigns: %{selected_spec_id: spec_id, selected_world_id: world_id}} = socket
-       )
-       when is_binary(spec_id) and not is_nil(world_id) do
-    with {:ok, spec} <- AgentRegistry.fetch_spec(spec_id),
+  defp chosen_spec(%{flow: :recipe, selected_recipe: slug}) when is_binary(slug) do
+    with {:ok, %{spec: spec}} <- RecipeSpec.register(slug), do: {:ok, spec}
+  end
+
+  defp chosen_spec(_), do: :none
+
+  defp refresh_preview(%{assigns: %{selected_world_id: world_id}} = socket)
+       when not is_nil(world_id) do
+    with {:ok, spec} <- chosen_spec(socket.assigns),
          maze when not is_nil(maze) <- Worlds.fetch(world_id),
          {:ok, bundle, agent_opts} <-
            SpecCompiler.compile(spec, maze, blanket: Blanket.maze_default()) do
@@ -328,8 +322,11 @@ defmodule WorkbenchWeb.StudioLive.New do
         extra_actions: Keyword.get(agent_opts, :extra_actions, [])
       }
 
-      assign(socket, compile_preview: preview, error: nil)
+      assign(socket, compile_preview: preview)
     else
+      :none ->
+        assign(socket, compile_preview: nil)
+
       {:error, reason} ->
         assign(socket, compile_preview: %{status: :error, reason: reason})
 
@@ -361,6 +358,19 @@ defmodule WorkbenchWeb.StudioLive.New do
   end
 
   defp humanise({:unknown_agent, _}), do: "Selected agent is not registered."
+
+  defp humanise({:agent_not_running, _}),
+    do: "This agent is stopped. Restart it from its Studio page first."
+
+  defp humanise({:agent_busy, _}),
+    do: "This agent is busy computing and did not answer. Try again in a moment."
+
+  defp humanise(:already_attached),
+    do: "Another run is using this agent. Stop or detach that run first."
+
+  defp humanise({:structure, _}),
+    do: "The agent was built for a maze with a different wall layout."
+
   defp humanise({:unknown_world, _}), do: "World is not registered."
 
   defp humanise({:dims, %{agent: a, world: w}}),
@@ -385,25 +395,27 @@ defmodule WorkbenchWeb.StudioLive.New do
       as <.link navigate={~p"/labs"}>/labs</.link>.
     </p>
 
-    <div class="card">
-      <p>
-        <button phx-click="set_flow" phx-value-flow="attach" class={"btn #{if @flow == :attach, do: "primary"}"}>
-          1. Attach existing agent
-        </button>
-        <button phx-click="set_flow" phx-value-flow="spec" class={"btn #{if @flow == :spec, do: "primary"}"}>
-          2. Instantiate from spec
-        </button>
-        <button phx-click="set_flow" phx-value-flow="recipe" class={"btn #{if @flow == :recipe, do: "primary"}"}>
-          3. Build from cookbook recipe
-        </button>
-      </p>
+    <div class="card" role="group" aria-label="How to start the run">
+      <button
+        :for={{flow, label} <- [
+          attach: "1. Attach existing agent",
+          spec: "2. Instantiate from spec",
+          recipe: "3. Build from cookbook recipe"
+        ]}
+        phx-click="set_flow"
+        phx-value-flow={flow}
+        aria-pressed={to_string(@flow == flow)}
+        class={["btn", @flow == flow && "primary"]}
+      >
+        <%= label %>
+      </button>
     </div>
 
-    <%= if @error do %>
-      <div class="card" style="border-color:#fb7185;background:#2a1619;">
-        <p style="color:#fb7185;"><%= @error %></p>
+    <div id="studio-new-error" role="alert">
+      <div :if={@error} class="card" style="border-color:#fb7185;background:#2a1619;">
+        <p style="color:#fb7185;margin:0;"><%= @error %></p>
       </div>
-    <% end %>
+    </div>
 
     <div class="grid-2">
       <div>
@@ -417,24 +429,32 @@ defmodule WorkbenchWeb.StudioLive.New do
                   first, or see <.link navigate={~p"/builder/new"}>the Builder</.link>.
                 </p>
               <% else %>
-                <form phx-change="select_agent">
-                  <select name="agent_id">
+                <form id="studio-new-select-agent" phx-change="select_agent">
+                  <label for="studio-agent">Tracked agent</label>
+                  <select id="studio-agent" name="agent_id">
                     <option value="">(select)</option>
                     <%= for a <- @agents do %>
                       <option value={a.agent_id} selected={a.agent_id == @selected_agent_id}>
-                        <%= (a.name || a.agent_id) %> &middot; <%= a.state %> &middot; <%= a.spec_id %>
+                        <%= (a.name || a.agent_id) %> &middot; <%= a.spec_id %>
                       </option>
                     <% end %>
                   </select>
                 </form>
               <% end %>
+              <p :if={@stopped_agents != []} style="font-size:12px;color:#9cb0d6;margin-top:8px;">
+                Stopped agents cannot be attached. Restart one first:
+                <%= for a <- @stopped_agents do %>
+                  <.link navigate={~p"/studio/agents/#{a.agent_id}"}><%= a.name || a.agent_id %></.link>
+                <% end %>
+              </p>
             </div>
 
           <% :spec -> %>
             <div class="card">
               <h2>1. Pick agent spec</h2>
-              <form phx-change="select_spec">
-                <select name="spec_id">
+              <form id="studio-new-select-spec" phx-change="select_spec">
+                <label for="studio-spec">Agent spec</label>
+                <select id="studio-spec" name="spec_id">
                   <option value="">(select)</option>
                   <%= for s <- @specs do %>
                     <option value={s.id} selected={s.id == @selected_spec_id}>
@@ -448,8 +468,9 @@ defmodule WorkbenchWeb.StudioLive.New do
           <% :recipe -> %>
             <div class="card">
               <h2>1. Pick cookbook recipe</h2>
-              <form phx-change="select_recipe">
-                <select name="recipe">
+              <form id="studio-new-select-recipe" phx-change="select_recipe">
+                <label for="studio-recipe">Recipe</label>
+                <select id="studio-recipe" name="recipe">
                   <option value="">(select)</option>
                   <%= for r <- @recipes do %>
                     <option value={r["slug"]} selected={r["slug"] == @selected_recipe}>
@@ -458,18 +479,14 @@ defmodule WorkbenchWeb.StudioLive.New do
                   <% end %>
                 </select>
               </form>
-              <%= if @selected_spec_id do %>
-                <p style="font-size:12px;color:#9cb0d6;margin-top:8px;">
-                  Resolves to spec: <code class="inline"><%= @selected_spec_id %></code>
-                </p>
-              <% end %>
             </div>
         <% end %>
 
         <div class="card">
           <h2>2. Pick world</h2>
-          <form phx-change="select_world">
-            <select name="world_id">
+          <form id="studio-new-select-world" phx-change="select_world">
+            <label for="studio-world">World</label>
+            <select id="studio-world" name="world_id">
               <option value="">(select)</option>
               <%= for m <- @mazes do %>
                 <option value={Atom.to_string(m.id)} selected={m.id == @selected_world_id}>
@@ -481,7 +498,7 @@ defmodule WorkbenchWeb.StudioLive.New do
         </div>
 
         <%= if @flow != :attach do %>
-          <div class="card">
+          <div class="card" role="status">
             <h2>3. Compilation preview</h2>
             <%= case @compile_preview do %>
               <% %{status: :ok} = p -> %>
@@ -512,7 +529,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
               <% %{status: :error, reason: reason} -> %>
                 <p style="color:#fb7185;">
-                  Compile failed: <code class="inline"><%= inspect(reason) %></code>
+                  <%= if is_binary(reason), do: reason, else: "Compile failed: " <> inspect(reason) %>
                 </p>
 
               <% _ -> %>
@@ -520,7 +537,7 @@ defmodule WorkbenchWeb.StudioLive.New do
             <% end %>
           </div>
         <% else %>
-          <div class="card">
+          <div class="card" role="status">
             <h2>3. Compatibility preflight</h2>
             <%= case @preflight do %>
               <% :ok -> %>
@@ -594,6 +611,7 @@ defmodule WorkbenchWeb.StudioLive.New do
         String.starts_with?(id, "example-l3") -> "Example — L3 Sophisticated planner"
         String.starts_with?(id, "example-l4") -> "Example — L4 Dirichlet learner"
         String.starts_with?(id, "example-l5") -> "Example — L5 Hierarchical"
+        slug = RecipeSpec.slug(id) -> "Recipe — " <> slug
         true -> id
       end
 

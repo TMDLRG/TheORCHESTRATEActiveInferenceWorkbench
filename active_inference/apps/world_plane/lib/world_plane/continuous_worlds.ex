@@ -8,8 +8,9 @@ defmodule WorldPlane.ContinuousWorlds do
   module.  The continuous worlds here are *generative processes* only --
   time-indexed scalar trajectories + additive sensor noise.  The agent
   maintains beliefs over position + velocity (2 orders of motion) via the
-  generalized filter and closes the loop by emitting a control signal that
-  nudges the process.
+  generalized filter. The fixtures are open-loop: `signal_fn` is a function of
+  time only and exposes no control input (issue #115); `dt` is the suggested
+  integration step for callers, not something `sample/3` reads.
 
   Shape is intentionally narrow: 1 hidden state, 1 sensor, 2 orders.  Wide
   enough to reproduce eq 8.1 dynamics for the cookbook's 3 continuous-time
@@ -46,14 +47,14 @@ defmodule WorldPlane.ContinuousWorlds do
   end
 
   @doc """
-  Canonical continuous-time fixture: sin(t) at 1 Hz, sensor noise 0.1,
-  integration step 0.05s.  Used by the Continuous-Time Forge recipes and by
+  Canonical continuous-time fixture: x(t) = sin(t) -- angular frequency 1 rad/s,
+  i.e. a 2π s period (≈ 0.159 Hz) -- sensor noise 0.1, integration step 0.05s.  Used by the Continuous-Time Forge recipes and by
   unit tests of the generalized filter.
   """
   def sinusoid_tracker do
     %__MODULE__{
       id: :sinusoid_tracker,
-      name: "Sinusoid Tracker (1 Hz)",
+      name: "Sinusoid Tracker (sin t, 1 rad/s)",
       signal_fn: &:math.sin/1,
       sensor_noise: 0.1,
       dt: 0.05,

@@ -19,6 +19,7 @@ import requests  # noqa: F401  (re-exported for seeders)
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 STATE_DIR = REPO_ROOT / "scripts" / ".suite" / "state"
 STATE_FILE = STATE_DIR / "librechat.admin.json"
+PROMPTS_STATE = STATE_DIR / "librechat.prompts.json"
 
 LC_BASE_URL = os.environ.get("LC_BASE_URL", "http://localhost:3080")
 BROWSER_UA = (
@@ -72,6 +73,10 @@ def atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
 def _write_state(state: AdminState) -> None:
     """Persist admin credentials + JWT; owner-only (0600) because it holds a password."""
     atomic_write_text(STATE_FILE, json.dumps(state.as_dict(), indent=2), mode=0o600)
+    try:
+        os.chmod(STATE_DIR, 0o700)  # holds a plaintext password + JWT
+    except OSError:  # pragma: no cover - non-POSIX filesystems
+        pass
 
 
 def generate_password() -> str:

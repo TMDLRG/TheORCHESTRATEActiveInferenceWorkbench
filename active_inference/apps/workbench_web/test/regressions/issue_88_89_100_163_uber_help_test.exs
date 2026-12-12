@@ -175,7 +175,7 @@ defmodule WorkbenchWeb.Regressions.UberHelpHardeningTest do
       sid = "sess-i88-#{System.unique_integer([:positive])}"
       {:ok, pid} = start_episode(sid)
       :ok = RunOwners.claim(sid, @owner)
-      on_exit(fn -> if Process.alive?(pid), do: catch_exit(Episode.stop(pid)) end)
+      on_exit(fn -> if Process.alive?(pid), do: Episode.stop(pid) end)
       %{sid: sid}
     end
 

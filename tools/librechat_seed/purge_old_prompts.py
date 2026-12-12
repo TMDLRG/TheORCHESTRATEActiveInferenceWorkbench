@@ -49,7 +49,9 @@ def main() -> int:
     keep: set[str] = set()
     if source.exists():
         cfg = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
-        keep = {g["name"] for g in cfg.get("groups", []) if g.get("name")}
+        from prompts import expand_groups
+
+        keep = {g["name"] for g in expand_groups(cfg) if g.get("name")}
     if not keep:
         print(f"[purge] {source} has no groups; refusing to purge everything", file=sys.stderr)
         return 1
@@ -60,6 +62,7 @@ def main() -> int:
     managed = managed_ids()
 
     removed = 0
+    failed = 0
     for g in stale_groups(groups, keep, managed):
         print(f"  removing stale seed-managed group: {g['name']}")
         d = lc_curl("DELETE", f"/api/prompts/groups/{g['_id']}", token=admin.token)
@@ -67,11 +70,15 @@ def main() -> int:
             removed += 1
             managed.pop(g["name"], None)
         else:
-            print(f"  delete failed {d.status_code}", file=sys.stderr)
+            failed += 1
+            print(f"  delete of {g['name']} failed: HTTP {d.status_code}", file=sys.stderr)
     from common import atomic_write_text
 
     atomic_write_text(MANAGED_STATE, json.dumps(managed, indent=2))
     print(f"[purge] removed {removed} stale prompt groups")
+    if failed:
+        print(f"[purge] {failed} delete(s) failed", file=sys.stderr)
+        return 1
     return 0
 
 

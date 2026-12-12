@@ -252,7 +252,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
       state
       | agents: new_agents,
         steps: state.steps + 1,
-        history: state.history ++ populated_entries
+        history: cap_history(state.history ++ populated_entries)
     }
 
     _ = next_obs_map
@@ -281,11 +281,24 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
       steps: state.steps,
       max_steps: state.max_steps,
       terminal?: state.steps >= state.max_steps,
-      agent: %{agent_id: first_agent_id || "meadow:#{bird_count}"}
+      agent: %{agent_id: first_agent_id || "meadow:#{bird_count}"},
+      birds:
+        for {agent_id, ab} <- state.agents do
+          %{
+            agent_id: agent_id,
+            last_action: ab.agent.state.last_action,
+            last_f: ab.agent.state.last_f,
+            last_g: ab.agent.state.last_g
+          }
+        end
     }
 
     {:reply, summary, state}
   end
+
+  # For `WorkbenchWeb.ActiveRuns`: a meadow ends with its page, so there is no run
+  # to return to and nothing for the "Running" chip.
+  def handle_call(:brief, _from, state), do: {:reply, nil, state}
 
   def handle_call(:reset, _from, state) do
     :ok = BirdMeadow.reset(state.meadow_pid)
@@ -395,6 +408,14 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
   end
 
   # -- Helpers ----------------------------------------------------------------
+
+  # Issue #29 item 7: the history is a bounded window (app env
+  # `:workbench_web, :meadow_history_limit`, default 400 entries = 200 two-bird
+  # steps), not an ever-growing list copied on every tick and snapshot.
+  defp cap_history(history) do
+    limit = Application.get_env(:workbench_web, :meadow_history_limit, 400)
+    if length(history) > limit, do: Enum.take(history, -limit), else: history
+  end
 
   defp ref_to_pid(pid) when is_pid(pid), do: pid
 

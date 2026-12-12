@@ -36,7 +36,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Data do
           </tr>
           <tr>
             <td><code class="inline">SharedContracts.Blanket.t/0</code></td>
-            <td><code class="inline">:observation_channels :: [atom], :action_vocabulary :: [atom], :channel_specs :: %{atom =&gt; channel_spec}</code></td>
+            <td><code class="inline" phx-no-curly-interpolation>:observation_channels :: [atom], :action_vocabulary :: [atom], :channel_specs :: %{atom =&gt; channel_spec}</code></td>
             <td><code class="inline">apps/shared_contracts/lib/shared_contracts/blanket.ex:33</code></td>
           </tr>
         </tbody>
@@ -74,7 +74,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Data do
           </tr>
           <tr>
             <td><code class="inline">WorldPlane.Maze.t/0</code></td>
-            <td><code class="inline">:id, :name, :width, :height, :grid :: %{coord =&gt; tile}, :start, :goal, :description</code></td>
+            <td><code class="inline" phx-no-curly-interpolation>:id, :name, :width, :height, :grid :: %{coord =&gt; tile}, :start, :goal, :description</code></td>
             <td><code class="inline">apps/world_plane/lib/world_plane/maze.ex:19</code></td>
           </tr>
           <tr>
@@ -126,7 +126,7 @@ defmodule WorkbenchWeb.GuideLive.Technical.Data do
             <td><code class="inline">:world_models_events</code></td>
             <td><code class="inline">ordered_set</code></td>
             <td><code class="inline">disc_copies</code></td>
-            <td><code class="inline">{ts_usec, id}</code></td>
+            <td><code class="inline" phx-no-curly-interpolation>{ts_usec, id}</code></td>
             <td><code class="inline">:agent_id, :type</code></td>
             <td>Append-only event log</td>
           </tr>

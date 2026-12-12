@@ -18,15 +18,17 @@ defmodule WorkbenchWeb.LabsLive.Run do
   use WorkbenchWeb, :live_view
 
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Components.PolicyVisual
+  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
+  alias WorkbenchWeb.Cookbook.RecipeSpec
   alias WorkbenchWeb.{Episode, SpecCompiler}
   alias WorldModels.{AgentRegistry, Bus}
   alias WorldPlane.Worlds
 
   @impl true
   def mount(params, _session, socket) do
-    specs = AgentRegistry.list_specs()
     mazes = Worlds.all()
+    recipe = params["recipe"] && RecipeSpec.register(params["recipe"])
+    specs = AgentRegistry.list_specs()
 
     # D6 / G8 -- accept `?recipe=<slug>` and `?world=<id>` so the cookbook
     # "Run in Labs" button boots a recipe directly.  Also show a banner so
@@ -38,11 +40,14 @@ defmodule WorkbenchWeb.LabsLive.Run do
         is_binary(params["spec_id"]) ->
           params["spec_id"]
 
-        # D6 -- when `?recipe=` is present, auto-select the closest seeded
-        # spec for that recipe so the learner can immediately hit
-        # "Create agent + world" and see a real Jido run + /glass traces.
-        is_binary(params["recipe"]) ->
-          WorkbenchWeb.Cookbook.Loader.spec_id_for(params["recipe"])
+        # D6 -- `?recipe=` selects the recipe's own spec (issue #37), so the
+        # learner can immediately hit "Create agent + world". A recipe that
+        # cannot run selects nothing and says why.
+        match?({:ok, _}, recipe) ->
+          elem(recipe, 1).spec.id
+
+        recipe != nil ->
+          nil
 
         true ->
           (List.first(specs) || %{id: nil}).id
@@ -50,22 +55,15 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
     selected_world_id =
       cond do
-        is_binary(params["world"]) ->
-          # `?world=<id>` is the cookbook-friendly form; force-load mazes
-          # so the atom exists.
-          _ = Worlds.all()
-
-          try do
-            String.to_existing_atom(params["world"])
-          rescue
-            ArgumentError -> (List.first(mazes) || %{id: nil}).id
-          end
-
-        is_binary(params["world_id"]) ->
-          case Enum.find(mazes, &(Atom.to_string(&1.id) == params["world_id"])) do
+        # `?world=<id>` is the cookbook-friendly form.
+        wanted = params["world"] || params["world_id"] ->
+          case Enum.find(mazes, &(Atom.to_string(&1.id) == wanted)) do
             nil -> (List.first(mazes) || %{id: nil}).id
             world -> world.id
           end
+
+        match?({:ok, _}, recipe) ->
+          elem(recipe, 1).world
 
         true ->
           (List.first(mazes) || %{id: nil}).id
@@ -90,7 +88,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
        history: [],
        recent_events: [],
        recipe_banner: recipe_banner,
-       error: nil,
+       error: recipe_error(recipe),
        qwen_page_type: :labs_run,
        qwen_page_key: (recipe_banner && recipe_banner["slug"]) || selected_spec_id,
        qwen_page_title:
@@ -108,18 +106,24 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   defp recipe_hint(_), do: nil
 
+  defp recipe_error({:error, why}), do: "This recipe cannot run in Labs: " <> why
+  defp recipe_error(_), do: nil
+
   # -- Events ----------------------------------------------------------------
 
   @impl true
   def handle_event("select_spec", %{"spec_id" => id}, socket) do
-    {:noreply, socket |> assign(selected_spec_id: id) |> refresh_preview()}
+    {:noreply, socket |> assign(selected_spec_id: id, error: nil) |> refresh_preview()}
   end
 
   def handle_event("select_world", %{"world_id" => id}, socket) when is_binary(id) do
     # Issue #97: resolve against the catalogue by string, never by atom.
     case Enum.find(Worlds.all(), &(Atom.to_string(&1.id) == id)) do
-      nil -> {:noreply, socket}
-      world -> {:noreply, socket |> assign(selected_world_id: world.id) |> refresh_preview()}
+      nil ->
+        {:noreply, socket}
+
+      world ->
+        {:noreply, socket |> assign(selected_world_id: world.id, error: nil) |> refresh_preview()}
     end
   end
 
@@ -151,16 +155,19 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
-    Episode.reset(pid)
-
-    {:noreply,
-     assign(socket,
-       history: [],
-       summary: Episode.inspect_state(pid),
-       running?: true,
-       auto_running?: false,
-       recent_events: []
-     )}
+    with :ok <- Episode.reset(pid),
+         %{} = summary <- fresh_summary(pid) do
+      {:noreply,
+       assign(socket,
+         history: [],
+         summary: summary,
+         running?: true,
+         auto_running?: false,
+         recent_events: []
+       )}
+    else
+      {:error, reason} -> {:noreply, episode_lost(socket, reason)}
+    end
   end
 
   def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
@@ -171,11 +178,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
       do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
 
     {:noreply,
-     assign(socket,
-       episode_pid: nil,
-       running?: false,
-       auto_running?: false
-     )}
+     socket
+     |> assign(episode_pid: nil, session_id: nil, running?: false, auto_running?: false)
+     |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
 
   def handle_event(_, _, socket), do: {:noreply, socket}
@@ -219,22 +224,16 @@ defmodule WorkbenchWeb.LabsLive.Run do
         episode_opts: SpecCompiler.episode_opts(agent_opts)
       }
 
-      assign(socket, compile_preview: preview, error: nil)
+      assign(socket, compile_preview: preview)
     else
       {:error, reason} ->
-        assign(socket, compile_preview: %{status: :error, reason: reason}, error: nil)
+        assign(socket, compile_preview: %{status: :error, reason: reason})
 
       :error ->
-        assign(socket,
-          compile_preview: %{status: :error, reason: :unknown_spec},
-          error: nil
-        )
+        assign(socket, compile_preview: %{status: :error, reason: :unknown_spec})
 
       nil ->
-        assign(socket,
-          compile_preview: %{status: :error, reason: :unknown_world},
-          error: nil
-        )
+        assign(socket, compile_preview: %{status: :error, reason: :unknown_world})
     end
   end
 
@@ -274,31 +273,62 @@ defmodule WorkbenchWeb.LabsLive.Run do
     if mode == :pure, do: _ = AgentRegistry.attach_live(agent_id, spec.id)
 
     {:noreply,
-     assign(socket,
+     socket
+     |> assign(
+       qwen_page_key: RecipeSpec.slug(spec.id) || spec.id,
        episode_pid: pid,
        session_id: session_id,
        agent_id: agent_id,
        spec_id: spec.id,
+       error: nil,
        running?: true,
        auto_running?: false,
        history: [],
        recent_events: [],
        summary: Episode.inspect_state(pid)
-     )}
+     )
+     |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
 
   defp do_step(%{assigns: %{episode_pid: pid}} = socket) do
     case Episode.step(pid) do
       {:ok, entry} ->
-        summary = Episode.inspect_state(pid)
-        {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
+        case fresh_summary(pid) do
+          %{} = summary ->
+            {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
+
+          {:error, reason} ->
+            {episode_lost(socket, reason), true}
+        end
 
       {:done, summary} ->
         {assign(socket, summary: summary, auto_running?: false, running?: false), true}
 
-      {:error, _} ->
-        {assign(socket, auto_running?: false), true}
+      {:error, reason} ->
+        {episode_lost(socket, reason), true}
     end
+  end
+
+  # A summary map carries `:steps`; everything else is `{:error, reason}`.
+  defp fresh_summary(pid), do: Episode.inspect_state(pid)
+
+  # Issue #184: a crashed or stuck Episode used to take the page down with it.
+  # The last state stays on screen; a dead Episode is let go of.
+  defp episode_lost(socket, :timeout) do
+    assign(socket, auto_running?: false, error: "The episode is still busy with a long step.")
+  end
+
+  defp episode_lost(socket, _reason) do
+    if is_binary(socket.assigns[:session_id]),
+      do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
+
+    assign(socket,
+      auto_running?: false,
+      running?: false,
+      episode_pid: nil,
+      session_id: nil,
+      error: "The episode ended unexpectedly. Create a new one to continue."
+    )
   end
 
   defp max_steps(maze), do: maze.width * maze.height * 4
@@ -326,6 +356,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
         </p>
       </div>
     <% end %>
+
+    <div :if={@error} role="alert" class="card" style="border-color:#fb7185;background:#2a1619;">
+      <p style="color:#fb7185;margin:0;"><%= @error %></p>
+    </div>
 
     <p style="color:#9cb0d6; max-width:780px;">
       Open a dedicated Workbench lab, or use the matrix runner below to pick a
@@ -368,8 +402,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
       <div>
         <div class="card">
           <h2>1. Pick agent spec</h2>
-          <form phx-change="select_spec">
-            <select name="spec_id">
+          <form id="labs-run-select-spec" phx-change="select_spec">
+            <label for="labs-spec">Agent spec</label>
+            <select id="labs-spec" name="spec_id">
+              <option :if={is_nil(@selected_spec_id)} value="" selected>(select)</option>
               <%= for s <- @specs do %>
                 <option value={s.id} selected={@selected_spec_id == s.id}>
                   <%= spec_label(s) %>
@@ -381,8 +417,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
         <div class="card">
           <h2>2. Pick world</h2>
-          <form phx-change="select_world">
-            <select name="world_id">
+          <form id="labs-run-select-world" phx-change="select_world">
+            <label for="labs-world">World</label>
+            <select id="labs-world" name="world_id">
               <%= for m <- @mazes do %>
                 <option value={m.id} selected={@selected_world_id == m.id}>
                   <%= m.name %>
@@ -455,19 +492,19 @@ defmodule WorkbenchWeb.LabsLive.Run do
         <%= if @summary do %>
           <div class="card">
             <h2>World state</h2>
-            <.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
+            <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
               <%= if @summary.terminal? do %>
                 &nbsp; <span class="tag verified">goal reached</span>
               <% end %>
             </p>
-            <p>Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
+            <p role="status">Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
           </div>
 
           <div class="card">
             <h2>Agent beliefs (marginal over policies)</h2>
-            <.belief_heatmap maze={@summary.world.maze}
+            <MazeView.belief_heatmap maze={@summary.world.maze}
                               beliefs={@summary.agent.marginal_state_belief} />
           </div>
 
@@ -505,6 +542,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
         String.starts_with?(id, "example-l3") -> "Example — L3 Sophisticated planner"
         String.starts_with?(id, "example-l4") -> "Example — L4 Dirichlet learner"
         String.starts_with?(id, "example-l5") -> "Example — L5 Hierarchical"
+        slug = RecipeSpec.slug(id) -> "Recipe — " <> slug
         true -> id
       end
 
@@ -514,74 +552,6 @@ defmodule WorkbenchWeb.LabsLive.Run do
   defp planner_tag(:sophisticated), do: "verified"
   defp planner_tag(:naive), do: "discrete"
   defp planner_tag(_), do: "uncertain"
-
-  attr :maze, :any, required: true
-  attr :pos, :any, required: true
-
-  defp maze_view(assigns) do
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.cell tile={Map.get(@maze.grid, {c, r}, :empty)} agent?={@pos == {c, r}} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :tile, :atom, required: true
-  attr :agent?, :boolean, required: true
-
-  defp cell(assigns) do
-    ~H"""
-    <div class={"maze-cell " <> Atom.to_string(@tile) <> if @agent? do " agent" else "" end}>
-      <%= cell_glyph(@tile, @agent?) %>
-    </div>
-    """
-  end
-
-  defp cell_glyph(_, true), do: "@"
-  defp cell_glyph(:wall, _), do: ""
-  defp cell_glyph(:start, _), do: "S"
-  defp cell_glyph(:goal, _), do: "G"
-  defp cell_glyph(_, _), do: ""
-
-  attr :maze, :any, required: true
-  attr :beliefs, :list, required: true
-
-  defp belief_heatmap(assigns) do
-    peak = assigns.beliefs |> Enum.max(fn -> 0.0 end) |> max(1.0e-6)
-    assigns = assign(assigns, :peak, peak)
-
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.belief_cell
-           p={Enum.at(@beliefs, r * @maze.width + c, 0.0)}
-           peak={@peak}
-           tile={Map.get(@maze.grid, {c, r}, :empty)} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :p, :float, required: true
-  attr :peak, :float, required: true
-  attr :tile, :atom, required: true
-
-  defp belief_cell(assigns) do
-    rel = assigns.p / max(assigns.peak, 1.0e-6)
-
-    assigns =
-      assigns
-      |> assign(:alpha, min(1.0, max(0.04, rel)))
-      |> assign(:rel, rel)
-
-    ~H"""
-    <div class="maze-cell" style={"background: rgba(52,211,153,#{@alpha});"}>
-      <%= if @tile == :wall do "" else (if @rel > 0.25, do: "●", else: "") end %>
-    </div>
-    """
-  end
 
   defp fmt(x) when is_float(x), do: :erlang.float_to_binary(x, decimals: 3)
   defp fmt(x), do: to_string(x)

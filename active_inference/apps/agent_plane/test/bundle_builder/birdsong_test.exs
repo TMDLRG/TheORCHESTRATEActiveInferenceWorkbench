@@ -11,7 +11,7 @@ defmodule AgentPlane.BundleBuilder.BirdsongTest do
     bundle = Birdsong.build(action_selection: :argmax)
 
     assert bundle.dims.n_obs == BirdsongObsAdapter.n_obs()
-    assert bundle.dims.n_states == 360
+    assert bundle.dims.n_states == 120
     assert bundle.actions == [:listen, :sing_a, :sing_b, :sing_c, :sing_d]
     assert length(bundle.policies) == 25
     assert bundle.obs_adapter == BirdsongObsAdapter
@@ -19,12 +19,12 @@ defmodule AgentPlane.BundleBuilder.BirdsongTest do
     assert bundle.birdsong_meta.representation == :symbolic_motif_sequence
 
     assert length(bundle.a) == 360
-    assert Enum.all?(bundle.a, &(length(&1) == 360))
+    assert Enum.all?(bundle.a, &(length(&1) == 120))
     assert columns_sum_to_one?(bundle.a)
 
     Enum.each(bundle.b, fn {_action, mat} ->
-      assert length(mat) == 360
-      assert Enum.all?(mat, &(length(&1) == 360))
+      assert length(mat) == 120
+      assert Enum.all?(mat, &(length(&1) == 120))
       assert columns_sum_to_one?(mat)
     end)
 
@@ -97,8 +97,8 @@ defmodule AgentPlane.BundleBuilder.BirdsongTest do
   end
 
   test "state encoding is reversible" do
-    idx = Birdsong.state_index(:a, :response_due, :complement, :b)
-    assert Birdsong.decode_state(idx) == {:a, :response_due, :complement, :b}
+    idx = Birdsong.state_index(:a, :response_due, :b)
+    assert Birdsong.decode_state(idx) == {:a, :response_due, :b}
   end
 
   defp columns_sum_to_one?(matrix) do
