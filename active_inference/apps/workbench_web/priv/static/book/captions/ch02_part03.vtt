@@ -1,0 +1,382 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:09.320
+Welcome back. Part 3 of Chapter 2 and the final part of The Low Road. In Part 2 we introduced
+
+00:00:09.320 --> 00:00:15.840
+variational free energy and showed how perception and action, together, minimize it. Today we
+
+00:00:15.840 --> 00:00:21.840
+turn to the future, planning, policies, and expected free energy.
+
+00:00:21.840 --> 00:00:27.800
+Which is where active inference gets its most distinctive and, I think, most beautiful
+
+00:00:27.800 --> 00:00:32.360
+feature, the way it dissolves the exploration versus exploitation dilemma
+
+00:00:32.360 --> 00:00:35.480
+that has haunted reinforcement learning for decades.
+
+00:00:35.480 --> 00:00:43.000
+Chapter 2.7. Expected free energy and planning as inference. The authors open
+
+00:00:43.000 --> 00:00:48.200
+with a distinction that's easy to miss, but really matters. An action versus a
+
+00:00:48.200 --> 00:00:52.960
+policy. An action is something that directly influences the outside world.
+
+00:00:52.960 --> 00:00:58.400
+You flex your arm, you turn your head. A policy is a hypothesis about a way of
+
+00:00:58.400 --> 00:01:04.000
+behaving. A whole sequence of actions you might pursue. Planning, inactive
+
+00:01:04.000 --> 00:01:08.800
+inference, is inferring which policy you're pursuing. Which puts planning
+
+00:01:08.800 --> 00:01:14.160
+squarely inside the Bayesian inference framework. You specify priors and
+
+00:01:14.160 --> 00:01:18.600
+likelihoods over policies, the same way you specified priors and likelihoods
+
+00:01:18.600 --> 00:01:23.880
+over frogs and apples. The hypotheses just happen to be about behavioral policies
+
+00:01:23.880 --> 00:01:28.520
+instead of objects in the world. To score a policy you need to predict its
+
+00:01:28.520 --> 00:01:32.920
+consequences. And the book shows how to do that by chaining two components of the
+
+00:01:32.920 --> 00:01:38.440
+generative model. Component 1. Beliefs about how hidden states change as a
+
+00:01:38.440 --> 00:01:44.440
+function of the policy you pursue. Written p of x tilde in pi, where x tilde
+
+00:01:44.440 --> 00:01:48.440
+is a trajectory of hidden states over time and pi is the policy.
+
+00:01:48.440 --> 00:01:53.800
+Component 2. The usual likelihood. The probability of each observation given each
+
+00:01:53.800 --> 00:01:58.680
+hidden state. Chain those two and you can run counterfactual
+
+00:01:58.680 --> 00:02:04.280
+simulations. What if I went to the pond? What if I went to the orchard?
+
+00:02:04.280 --> 00:02:07.720
+For each policy you marginalize over the trajectories and obtain the
+
+00:02:07.720 --> 00:02:11.480
+probability of a sequence of observations under that policy.
+
+00:02:11.480 --> 00:02:17.800
+Or a free energy approximation to it. Which is essentially vicarious trial and
+
+00:02:17.800 --> 00:02:23.880
+error. Imagine the future under each policy, grade it, pick the best one.
+
+00:02:23.880 --> 00:02:26.920
+Exactly the thing the authors quoted Dawkins about
+
+00:02:26.920 --> 00:02:31.880
+at the start of Chapter 3. Survival machines that can simulate the future
+
+00:02:31.880 --> 00:02:37.800
+have a huge advantage over ones that can only learn by overt trial and error.
+
+00:02:37.800 --> 00:02:42.120
+Active inference decomposes planning into two successive operations.
+
+00:02:42.120 --> 00:02:49.000
+First, computer score for each policy. Second, form a posterior belief over which
+
+00:02:49.000 --> 00:02:52.520
+policy to pursue. The score defines the prior over
+
+00:02:52.520 --> 00:02:58.040
+policies. Under active inference, that score is the
+
+00:02:58.040 --> 00:03:04.040
+negative expected free energy of the policy. Low expected free energy. High
+
+00:03:04.040 --> 00:03:07.560
+probability of being the policy you should pursue.
+
+00:03:07.560 --> 00:03:12.600
+So the key thing to understand, expected free energy is not the same quantity as
+
+00:03:12.600 --> 00:03:17.160
+variational free energy. Variational free energy is a function of
+
+00:03:17.160 --> 00:03:22.440
+past and present observations. Expected free energy is a function of imagined
+
+00:03:22.440 --> 00:03:26.600
+future observations conditioned on a candidate policy.
+
+00:03:26.600 --> 00:03:30.200
+And because policies unfold over multiple time steps,
+
+00:03:30.200 --> 00:03:34.040
+expected free energy for a policy integrates over the full future
+
+00:03:34.040 --> 00:03:40.760
+horizon of that policy. Section 2.8 opens up expected free energy,
+
+00:03:40.760 --> 00:03:45.640
+often denoted g, and gives three equivalent decompositions,
+
+00:03:45.640 --> 00:03:49.800
+just like variational free energy had three decompositions.
+
+00:03:49.800 --> 00:03:57.640
+Priya, speak them all. First, decomposition. J of pi equals minus
+
+00:03:57.640 --> 00:04:01.640
+the expected value under q of x tilde and y tilde,
+
+00:04:01.640 --> 00:04:05.720
+given pi of the ql divergence between two distributions,
+
+00:04:05.720 --> 00:04:09.400
+a divergence that functions as information gain.
+
+00:04:09.400 --> 00:04:14.120
+Minus the expected value under q of y tilde, given pi of the log probability of
+
+00:04:14.120 --> 00:04:19.400
+y tilde, given the preference parameter c, which is pragmatic value.
+
+00:04:19.400 --> 00:04:25.320
+In plain English, g decomposes into information gain plus pragmatic value.
+
+00:04:25.320 --> 00:04:29.800
+Information gain is the epistemic term, how much resolving uncertainty this
+
+00:04:29.800 --> 00:04:34.600
+policy is expected to buy you. Pragmatic value is the preference term,
+
+00:04:34.600 --> 00:04:39.800
+how much this policy's outcomes are expected to match your priors about what you want.
+
+00:04:39.800 --> 00:04:44.360
+And this is the piece that dissolves the exploration-exploitation dilemma.
+
+00:04:44.360 --> 00:04:49.080
+Classical reinforcement learning treats exploration and exploitation as separate
+
+00:04:49.080 --> 00:04:52.840
+objectives. You have to pick a bonus for exploration,
+
+00:04:52.840 --> 00:04:58.120
+tune an epsilon, decide how greedy to be. In active inference they live in the
+
+00:04:58.120 --> 00:05:02.040
+same quantity, measured in the same units, gnats.
+
+00:05:02.040 --> 00:05:06.600
+Whichever is locally bigger drives behavior. You get explore dominant or
+
+00:05:06.600 --> 00:05:10.600
+exploit dominant phases for free without hand-tuning.
+
+00:05:10.600 --> 00:05:15.400
+The authors give a tiny example. Imagine you want an espresso.
+
+00:05:15.400 --> 00:05:20.600
+You know two cafes. One opens Monday to Friday the other weekend only.
+
+00:05:20.600 --> 00:05:25.720
+But you don't know what day it is. If you run purely on pragmatic value,
+
+00:05:25.720 --> 00:05:31.640
+the policy is to guess. You miss your espresso more than half the time.
+
+00:05:31.640 --> 00:05:36.280
+Active inference notices that the calendar observation has epistemic value.
+
+00:05:36.280 --> 00:05:39.960
+It resolves the uncertainty about which cafe will be open.
+
+00:05:39.960 --> 00:05:44.680
+So the agent first does the epistemic action, look at the calendar.
+
+00:05:44.680 --> 00:05:50.120
+Only then does the pragmatic action, walk to the correct cafe, become high value.
+
+00:05:50.120 --> 00:05:54.600
+Which is exactly what humans do and which purely reward seeking systems
+
+00:05:54.600 --> 00:06:00.680
+can't do without an ad hoc exploration bonus. Second, decomposition.
+
+00:06:01.400 --> 00:06:07.560
+Expected free energy also decomposes into expected ambiguity plus risk.
+
+00:06:08.840 --> 00:06:12.200
+Ambiguity is the expected entropy of the likelihood.
+
+00:06:12.200 --> 00:06:15.560
+If there's a many-to-one mapping from states to observations,
+
+00:06:15.560 --> 00:06:19.960
+the likelihood is wide and you can't distinguish states from observations.
+
+00:06:20.840 --> 00:06:26.520
+A maximally ambiguous mapping, the probability of heads or tails in a coin flip,
+
+00:06:26.520 --> 00:06:30.520
+given that it's sunny or rain, completely uninformative.
+
+00:06:31.160 --> 00:06:33.960
+Observing tails tells you nothing about the weather.
+
+00:06:35.240 --> 00:06:39.960
+Risk is the keel divergence between the expected outcome distribution under a policy
+
+00:06:40.520 --> 00:06:44.440
+and the preferred outcome distribution. Risk in the economic sense,
+
+00:06:45.080 --> 00:06:48.840
+same policy, same action, different outcomes by chance.
+
+00:06:49.640 --> 00:06:52.280
+A slot machine is a classic risky scenario.
+
+00:06:53.400 --> 00:06:55.560
+And the beautiful thing about risk here,
+
+00:06:55.560 --> 00:06:59.720
+risk is just the forward-looking version of complexity from Chapter 2, Part 2.
+
+00:07:00.280 --> 00:07:04.520
+Complexity measured how much you had to move from prior to posterior
+
+00:07:04.520 --> 00:07:10.520
+to explain past data. Risk measures how much the expected outcomes of a policy
+
+00:07:10.520 --> 00:07:12.520
+will move from your prior preferences.
+
+00:07:12.760 --> 00:07:19.000
+Third decomposition, more technical, rewrites risk as a divergence
+
+00:07:19.000 --> 00:07:24.440
+over states rather than outcomes. Useful mathematically because it lets you split
+
+00:07:24.440 --> 00:07:28.840
+g into an expected energy term and an entropy term,
+
+00:07:28.840 --> 00:07:33.880
+in direct analogy to the energy minus entropy form of variational free energy.
+
+00:07:33.880 --> 00:07:37.720
+The trade-off is you have to assume the state space is known in advance.
+
+00:07:38.680 --> 00:07:42.040
+Usually not the form you work with, but it's there if you need it.
+
+00:07:43.160 --> 00:07:50.200
+And Figure 2.6 has a really nice payoff. By removing terms from expected free energy,
+
+00:07:50.200 --> 00:07:57.480
+you recover many classical decision schemes. Remove prior preferences, and all action is
+
+00:07:57.480 --> 00:08:04.120
+driven by epistemic affordance. That's Bayesian surprise, intrinsic motivation,
+
+00:08:04.760 --> 00:08:10.440
+the informax principle. Remove ambiguity and you get risk-sensitive control,
+
+00:08:10.440 --> 00:08:16.600
+which is TL control in the control theory literature. Remove both ambiguity and preferences,
+
+00:08:16.600 --> 00:08:20.520
+and you get pure uncertainty sampling, keeping your options open.
+
+00:08:21.320 --> 00:08:25.880
+Keep everything and you get Bayesian decision theory plus expected utility theory.
+
+00:08:27.000 --> 00:08:31.400
+Which is a strong subsumption claim. Classical decision schemes are corner
+
+00:08:31.400 --> 00:08:36.760
+cases of the active inference framework. Take away terms and you recover the classics.
+
+00:08:37.480 --> 00:08:44.600
+Section 2.9 is the punchline of the whole low road journey. Having introduced variational free
+
+00:08:44.600 --> 00:08:49.560
+energy and expected free energy, the authors stand back and look at what the two of them achieved
+
+00:08:49.560 --> 00:08:55.640
+together. Variational free energy measures the fit between the internal generative model
+
+00:08:55.640 --> 00:09:01.080
+and past and present observations. Minimizing, it gives you perception and current action
+
+00:09:01.160 --> 00:09:08.120
+selection. Expected free energy scores alternative policies for planning. Minimizing, it gives you
+
+00:09:08.120 --> 00:09:13.880
+planning and perspective action selection. And there's a nested loop's picture the authors offer.
+
+00:09:14.440 --> 00:09:20.840
+An outer loop, variational free energy minimization, handles perception and beliefs about which
+
+00:09:20.840 --> 00:09:27.160
+policy you're pursuing right now. And in a loop, expected free energy evaluation,
+
+00:09:27.160 --> 00:09:32.440
+handles the counterfactual simulation of future consequences that tells the outer loop
+
+00:09:32.440 --> 00:09:39.480
+which policy to prefer. Zo chapter 2 ends with a complete computational picture. Perception,
+
+00:09:40.120 --> 00:09:46.520
+action and planning all reduce to free energy minimization, the master imperative.
+
+00:09:47.720 --> 00:09:55.880
+Section 2.1 is the chapter summary. The authors underline a crucial reformulation
+
+00:09:55.960 --> 00:10:00.680
+in active inference. The priors of the generative model are not just statistical,
+
+00:10:01.240 --> 00:10:07.480
+they're existential. Expected states are preferred states. They include the organism's
+
+00:10:07.480 --> 00:10:14.920
+conditions for survival, niche specific goal states. Which leads to a provocative formulation
+
+00:10:14.920 --> 00:10:21.880
+the authors put plainly. In active inference, the identity of an agent is isomorphic with its
+
+00:10:21.880 --> 00:10:29.160
+priors. What you expect to be is what you are. And one more reminder the authors want us to carry
+
+00:10:29.160 --> 00:10:34.680
+forward. Surprise in this book is always the formal information-theoretic construct,
+
+00:10:34.680 --> 00:10:39.560
+negative log probability of an observation. It is not the same as the folk psychology
+
+00:10:39.560 --> 00:10:43.880
+surprise of being startled. Keep those two senses separate when you read.
+
+00:10:45.080 --> 00:10:50.920
+Next up, well, technically, the next chapter is chapter 3. But we already did that one out
+
+00:10:50.920 --> 00:10:57.000
+of order because it's the high road counterpart to this chapter. So, the listener who's following
+
+00:10:57.000 --> 00:11:03.720
+along can pick up a chapter 4, where the authors move from motivation to specific formal structures.
+
+00:11:04.760 --> 00:11:09.720
+The generative models of active inference in both discrete and continuous time.

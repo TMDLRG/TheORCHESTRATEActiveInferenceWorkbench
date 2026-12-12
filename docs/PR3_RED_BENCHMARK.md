@@ -103,6 +103,9 @@ Gates (pre-registered above): (1) L(FIXED) 0.972 ≥ 0.648 ✔; (2) R(FIXED) 0.2
 - The pre-registration named `HEAD`; the FIXED arm here is pinned to `d698f26` and the receipt rows now carry their commit. Per-run RNG seeds are not applicable (argmax, no sampling).
 - **FIXED2 does not differ from FIXED**: this benchmark has sharp wall-signature likelihoods, so the posterior is insensitive to the sweep schedule. It therefore provides no evidence about the Gauss-Seidel change (that is covered by the VFE-monotonicity regression tests instead), only that it does not regress these 36 configs.
 
+## Re-run after redesigning `deceptive_dead_end` (issue #67)
+The fixture is now a real Manhattan-local-minimum trap (see `Worlds.deceptive_dead_end/0`). Same harness and 36 configs; receipt `docs/benchmarks/pr3_after_67.json`. Overall L = 0.972 and R = 0.222, per-world L and goal counts are unchanged from the previous run (`deceptive_dead_end`: L 1.000, 0/6 reach the goal within 30 steps, as before). The agent's C rewards only the goal observation, so the trap does not change its measured localization or goal reaching in this grid; it is a property of the world for recipes and policies that follow the goal bearing.
+
 ## Re-run after widening the maze observation (issue #52)
 The maze observation grew from 64 to 640 codes (goal-cue direction and the start-tile bit are now observed and modelled in A). Same harness, same 36 configs, `:argmax`, FIXED code on both sides; the only variable is the #52 change. Receipts: `docs/benchmarks/pr3_after_master_before52.json` (before) and `docs/benchmarks/pr3_after_52.json` (after).
 
@@ -112,6 +115,21 @@ The maze observation grew from 64 to 640 codes (goal-cue direction and the start
 | after #52 | 0.972 | 0.968 | 0.222 | 2.5 |
 
 Per-config paired comparison on L: 0 wins / 36 ties / 0 losses; on R: no config gained or lost the goal. Only the mean probability on the true state moves (+0.007). The low R is not new (it is the same before and after); it comes from the harness's 30-step/`:argmax` setup on the larger mazes.
+
+## Current master vs the corrected table (all six worlds, after #52 and #67)
+Same harness, same 36 configs, `:argmax`. Left of each arrow: the corrected rerun (`pr3_FIXED2.json`); right: current code (`pr3_after_67.json`: 640-code observation + the redesigned deceptive maze).
+
+| world | runs | L (localization) | mean p(true) | goal reached |
+|---|---|---|---|---|
+| ALL | 36 | 0.972 -> 0.972 | 0.963 -> 0.963 | 8 -> 8 of 36 |
+| corridor_turns | 6 | 1.000 -> 1.000 | 0.972 -> 0.952 | 0 -> 0 of 6 |
+| deceptive_dead_end | 6 | 1.000 -> 1.000 | 0.991 -> 1.000 | 0 -> 0 of 6 |
+| forked_paths | 6 | 1.000 -> 1.000 | 0.997 -> 0.997 | 0 -> 0 of 6 |
+| frog_pond | 6 | 0.833 -> 0.833 | 0.828 -> 0.834 | 2 -> 2 of 6 |
+| hierarchical_maze | 6 | 1.000 -> 1.000 | 0.997 -> 0.997 | 0 -> 0 of 6 |
+| tiny_open_goal | 6 | 1.000 -> 1.000 | 0.994 -> 0.996 | 6 -> 6 of 6 |
+
+Localization and goal reaching are unchanged in every world; only p(true state) moves slightly (corridor_turns 0.972 -> 0.952 is the one decrease; deceptive_dead_end 0.991 -> 1.000 the largest gain).
 
 ## Addendum: the exact filtering path (`:marginal_message_passing`, issue #28 item 7)
 The mean-field sweep sends messages from future slots that carry no observation back into tau = 0 (an echo through a near-identity B), which over-sharpens any factor the observation does not constrain. The exact path computes tau = 0 as `softmax(ln D + ln A[o])`, later slots as the exact predictive `B s_prev`, and uses the matching marginal VFE term. Same harness (argmax, 36 configs, 0 failures, commit-stamped rows in `docs/benchmarks/pr3_MARGINAL.json`), arm selected with `BENCH_PATH=marginal_message_passing`:

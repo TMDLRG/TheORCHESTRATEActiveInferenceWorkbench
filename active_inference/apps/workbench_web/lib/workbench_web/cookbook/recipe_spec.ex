@@ -70,7 +70,7 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
           # mass no observation can move, so a recipe about belief updating from
           # a uniform prior says so. `softmax_beta` becomes the Plan block's
           # temperature in `topology/3` (and is not a bundle parameter).
-          bundle_params: opts |> Keyword.delete(:softmax_beta) |> Map.new(),
+          bundle_params: opts |> Keyword.drop([:softmax_beta, :dirichlet_decay]) |> Map.new(),
           blanket: blanket(),
           topology: topology(archetype, actions, opts),
           created_by: "/cookbook/#{slug}"
@@ -148,6 +148,7 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
     seed = Archetypes.seed_topology(archetype)
     keep = ["bundle", "perceive", "plan", "act"] ++ learners(actions)
     beta = opts[:softmax_beta]
+    decay = opts[:dirichlet_decay]
 
     nodes =
       for n <- seed.nodes, n.type in keep do
@@ -167,6 +168,12 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
           # the Plan block's `temperature` is its reciprocal (SpecCompiler).
           {"plan", _} when is_number(beta) ->
             %{n | params: Map.put(BlockSchema.defaults("plan"), "temperature", 1.0 / beta)}
+
+          # A recipe's forgetting factor (issue #158) goes to the learner blocks.
+          {type, _}
+          when type in ["dirichlet_a_learner", "dirichlet_b_learner"] and is_number(decay) ->
+            params = Map.merge(BlockSchema.defaults(type), stringify(n.params))
+            %{n | params: Map.put(params, "decay", decay)}
 
           {type, _} ->
             %{n | params: Map.merge(BlockSchema.defaults(type), stringify(n.params))}

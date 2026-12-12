@@ -75,15 +75,17 @@ defmodule WorldPlane.Worlds do
       "Deceptive Dead End (7×6)",
       [
         "#######",
-        "#S.#..#",
-        "#..#..#",
-        "##...##",
-        "#....G#",
+        "#.....#",
+        "#.###.#",
+        "#S..#G#",
+        "#.###.#",
         "#######"
       ],
-      "A pocket (top right) off the shortest path next to the route to the goal. NOT a greedy-distance trap: " <>
-        "no Manhattan local minimum exists, so a one-step greedy planner is not fooled; the pocket only tempts " <>
-        "an agent that explores it. Cue/bearing channels never point into walls."
+      "A real greedy trap: from the start, every step along the straight line toward the goal " <>
+        "(east) reduces the Manhattan distance, but the corridor ends in a pocket at {3,3} " <>
+        "whose only distance-reducing neighbour is a wall (a Manhattan local minimum). The route " <>
+        "to the goal first moves AWAY (north, then east along the top). The goal-cue bearing " <>
+        "never points into a wall, but at the start it points east, into the pocket."
     )
   end
 
