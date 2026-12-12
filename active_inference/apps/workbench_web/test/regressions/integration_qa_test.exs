@@ -27,8 +27,15 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
   end
 
   defp put_env(key, value) do
+    old = Application.fetch_env(:workbench_web, key)
     Application.put_env(:workbench_web, key, value)
-    on_exit(fn -> Application.delete_env(:workbench_web, key) end)
+
+    on_exit(fn ->
+      case old do
+        {:ok, v} -> Application.put_env(:workbench_web, key, v)
+        :error -> Application.delete_env(:workbench_web, key)
+      end
+    end)
   end
 
   defp assigns(view), do: :sys.get_state(view.pid).socket.assigns
