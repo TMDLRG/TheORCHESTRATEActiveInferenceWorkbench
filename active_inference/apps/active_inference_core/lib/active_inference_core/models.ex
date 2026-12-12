@@ -171,8 +171,8 @@ defmodule ActiveInferenceCore.Models do
       %Model{
         model_name: "Hybrid (mixed discrete/continuous)",
         source_basis: [
-          "eq_B_40_bmr_free_energy_change",
-          "eq_B_41_bmr_reduced_posterior",
+          "eq_B_40_bmr_gaussian",
+          "eq_B_41_bmr_dirichlet",
           "eq_B_42_laplace_free_energy_continuous"
         ],
         type: :hybrid,

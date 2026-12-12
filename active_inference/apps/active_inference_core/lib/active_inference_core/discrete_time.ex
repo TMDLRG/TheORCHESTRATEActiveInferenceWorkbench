@@ -1226,10 +1226,25 @@ defmodule ActiveInferenceCore.DiscreteTime do
         do: %{fn: fn_name, arity: arity, provenance: provenance},
         else: %{fn: fn_name, arity: arity}
 
-    :telemetry.span(@telemetry_event, meta, fn ->
-      result = body_fn.()
-      {result, meta}
-    end)
+    # While the body of a bundle-bearing call runs, its provenance is published
+    # in the process dict so the inner spans (sweep, EFE, ... -- which take no
+    # bundle) inherit the CALL's model identity rather than an unrelated ambient
+    # agent context (issue #29 item 11).
+    previous = Process.get(:wm_dt_provenance)
+    if provenance, do: Process.put(:wm_dt_provenance, provenance)
+
+    try do
+      :telemetry.span(@telemetry_event, meta, fn ->
+        result = body_fn.()
+        {result, meta}
+      end)
+    after
+      if provenance do
+        if previous,
+          do: Process.put(:wm_dt_provenance, previous),
+          else: Process.delete(:wm_dt_provenance)
+      end
+    end
   end
 
   # Draw one index according to the categorical distribution `p`, using a pure
