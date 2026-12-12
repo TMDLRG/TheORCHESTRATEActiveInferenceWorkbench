@@ -163,14 +163,24 @@ defmodule WorldPlane.Engine do
         terminal?: terminal?,
         last_action_blocked?: blocked?,
         history:
-          state.history ++
-            [%{action: action, pos_before: pos_before, pos_after: pos_after, t: state.t + 1}]
+          cap_history(
+            state.history ++
+              [%{action: action, pos_before: pos_before, pos_after: pos_after, t: state.t + 1}]
+          )
     }
 
     {:reply, {:ok, encode(new_state)}, new_state}
   end
 
   # -- Helpers ----------------------------------------------------------------
+
+  # Issue #115: keep only the most recent `:history_limit` entries (app env
+  # `:world_plane`, default 2_000) so a long episode's per-step append cost and
+  # `peek` copy stay bounded instead of growing with the whole run.
+  defp cap_history(history) do
+    limit = Application.get_env(:world_plane, :history_limit, 2_000)
+    if length(history) > limit, do: Enum.take(history, -limit), else: history
+  end
 
   defp encode(state) do
     ObservationEncoder.encode(
