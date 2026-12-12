@@ -91,9 +91,9 @@ defmodule AgentPlane.BuildGateTest do
                :marginal_message_passing
              ]
 
-      # Default stays the UNI-ruled mean-field path (2026-05-25); the exact marginal path
-      # is opt-in per bundle (issue #28 item 7) and has its own consistent VFE (next test).
-      assert DiscreteTime.inference_path() == :mean_field_vmp
+      # Default is the exact marginal path (issue #28 item 7); the mean-field path stays
+      # selectable per bundle and keeps its own consistent expected-log VFE (next test).
+      assert DiscreteTime.inference_path() == :marginal_message_passing
     end
 
     test "VFE transition term is the expected log (ln B)s, not ln(B s) — no blend (UNI 2026-05-25)" do
