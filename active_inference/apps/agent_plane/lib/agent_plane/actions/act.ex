@@ -8,7 +8,8 @@ defmodule AgentPlane.Actions.Act do
 
   Post-conditions:
 
-    * Telemetry for the current step is prepended to `:telemetry`.
+    * Telemetry for the current step is prepended to `:telemetry` (a bounded ring,
+      see issue #108).
     * A `Jido.Signal` of type `"active_inference.action"` is emitted.
   """
 
@@ -65,7 +66,11 @@ defmodule AgentPlane.Actions.Act do
       emitted_packet: packet
     }
 
-    new_state = %{telemetry: [telemetry_entry | state.telemetry]}
+    # Issue #108: bounded ring (most recent first), not an ever-growing list. The
+    # full history lives in the event log; size via
+    # `config :agent_plane, :agent_telemetry_ring` (default 5).
+    ring = Application.get_env(:agent_plane, :agent_telemetry_ring, 5)
+    new_state = %{telemetry: Enum.take([telemetry_entry | state.telemetry], max(ring, 1))}
 
     # Plan §10.4 — every action emission carries the provenance tuple so
     # Glass Engine can trace: signal → agent_id → bundle_id → family_id

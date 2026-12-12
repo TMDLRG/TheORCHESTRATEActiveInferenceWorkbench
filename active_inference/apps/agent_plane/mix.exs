@@ -29,9 +29,13 @@ defmodule AgentPlane.MixProject do
       {:world_models, in_umbrella: true},
       # Native JIDO — from the local worktree in this workspace so the
       # workbench is pinned to the exact JIDO code in `../../jido`.
-      {:jido, path: "../../../jido"}
-      # NOTE: No dependency on :world_plane. The agent plane never imports
-      # world-plane types or modules.
+      {:jido, path: "../../../jido"},
+      # NOTE: lib/ has NO dependency on :world_plane -- the agent plane never
+      # imports world-plane types or modules (plane_separation_test enforces it).
+      # Its *tests* build worlds (WorldPlane.Worlds / BirdMeadow), so the
+      # dependency exists in :test only; without it `cd apps/agent_plane && mix test`
+      # fails with UndefinedFunctionError (issue #74).
+      {:world_plane, in_umbrella: true, only: :test}
     ]
   end
 end

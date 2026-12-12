@@ -103,39 +103,59 @@ defmodule WorldModels.EventLog do
   def snapshot_at(agent_id, ts_usec) when is_binary(agent_id) and is_integer(ts_usec) do
     events = prefix_events(agent_id, ts_usec)
 
-    state =
-      Enum.reduce(events, %{}, fn e, acc ->
-        case e.type do
-          "agent.planned" ->
-            Map.merge(
-              acc,
-              safe_take(e.data, [
-                :f,
-                :g,
-                :policy_posterior,
-                :best_policy_index,
-                :chosen_action
-              ])
-            )
-
-          "agent.action_emitted" ->
-            Map.merge(acc, safe_take(e.data, [:action, :t, :best_policy_index]))
-
-          "agent.perceived" ->
-            Map.merge(acc, safe_take(e.data, [:t, :obs_history_len]))
-
-          "world.observation" ->
-            Map.put(acc, :last_obs_channels, Map.get(e.data, :channels))
-
-          "world.terminal" ->
-            Map.put(acc, :terminal?, true)
-
-          _ ->
-            acc
-        end
-      end)
+    state = Enum.reduce(events, %{}, &fold_state/2)
 
     %{events: events, state: state}
+  end
+
+  @doc """
+  One step of the `snapshot_at/2` fold: the state after `event`. Lets a viewer
+  that follows the bus keep the reconstructed state current without re-reading
+  the log (issue #70).
+  """
+  @spec fold_state(Event.t(), map()) :: map()
+  def fold_state(%Event{} = e, acc) do
+    case e.type do
+      "agent.planned" ->
+        Map.merge(
+          acc,
+          safe_take(e.data, [:f, :g, :policy_posterior, :best_policy_index, :chosen_action])
+        )
+
+      "agent.action_emitted" ->
+        Map.merge(acc, safe_take(e.data, [:action, :t, :best_policy_index]))
+
+      "agent.perceived" ->
+        Map.merge(acc, safe_take(e.data, [:t, :obs_history_len]))
+
+      "world.observation" ->
+        Map.put(acc, :last_obs_channels, Map.get(e.data, :channels))
+
+      "world.terminal" ->
+        Map.put(acc, :terminal?, true)
+
+      _ ->
+        acc
+    end
+  end
+
+  @doc """
+  Every agent that appears in the log as `{agent_id, spec_id, last_ts_usec}`,
+  most recently seen first. Reads only the key columns, never an event body.
+  """
+  @spec agents_seen() :: [{String.t(), String.t() | nil, integer()}]
+  def agents_seen do
+    @table
+    |> :mnesia.dirty_select([
+      {{@table, {:"$1", :_}, :"$2", :_, :"$3", :_, :_}, [{:"=/=", :"$2", nil}],
+       [{{:"$2", :"$3", :"$1"}}]}
+    ])
+    # Rows come in ascending time order, so the last write per agent wins.
+    |> Enum.reduce(%{}, fn {aid, sid, ts}, acc ->
+      Map.update(acc, aid, {aid, sid, ts}, fn {_, old_sid, _} -> {aid, sid || old_sid, ts} end)
+    end)
+    |> Map.values()
+    |> Enum.sort_by(&elem(&1, 2), :desc)
   end
 
   @doc """

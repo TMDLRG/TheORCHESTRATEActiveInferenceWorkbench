@@ -137,6 +137,23 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
       "    Arm 2 (greedy) vs Arm 3 (random): median diff = #{Float.round(a2.median_final - a3.median_final, 2)}"
     )
 
+    # Sanity bounds on the measurement itself (a distance on an 8x8 grid between
+    # two birds that start 14 apart) -- these cannot fail for a working world and
+    # say nothing about the hypothesis; they only guard the harness.
+    Enum.each(arms, fn arm ->
+      s = summary[arm]
+      assert s.median_final >= 0 and s.median_final <= 14, "#{arm}: median #{s.median_final}"
+    end)
+
+    # The one hard claim: with every random draw controlled (per-seed `:rng_seed`
+    # for the AI arm's policy sampling, `:rand.seed` for the random arm) the
+    # result is reproducible, so "Active Inference performs worse than a random
+    # walk by more than 2 tiles" is a real, repeatable failure -- not noise.
+    # Nothing is printed as a finding unless this holds.
+    assert a1.median_final <= a3.median_final + 2.0,
+           "Active Inference performed worse than random walk by more than 2 tiles. " <>
+             "AI: #{a1.median_final}, Random: #{a3.median_final}. Bundle structure may be broken."
+
     publishable_finding =
       cond do
         abs(a1.median_final - a2.median_final) < 1.5 and a1.median_final < a3.median_final - 1.5 ->
@@ -152,28 +169,27 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
           "MIXED: see numbers above; arm differences are intermediate. May need full-scale run for statistical power."
       end
 
-    IO.puts("\n  PUBLISHABLE FINDING:")
+    IO.puts("\n  OBSERVED OUTCOME (informational, reproducible at this scale):")
     IO.puts("    " <> publishable_finding)
+
+    if a1.median_final > a3.median_final - 1.5 do
+      IO.puts(
+        "    CAVEAT: Arm 1 is not clearly better than the random walk " <>
+          "(median diff #{Float.round(a1.median_final - a3.median_final, 2)}); " <>
+          "any advantage over Arm 2 may only reflect that arm's failure to move."
+      )
+    end
+
     IO.puts(String.duplicate("=", 70))
+  end
 
-    # Test assertions are deliberately weak — the experiment's purpose is
-    # to surface the empirical relationship between arms, not to enforce
-    # a specific outcome. The published finding is whatever the data says.
-    Enum.each(arms, fn arm ->
-      s = summary[arm]
+  @tag :slow_experiment
+  @tag timeout: 600_000
+  test "a seed fully determines the Active Inference arm (no uncontrolled randomness)" do
+    first = run_seed(:active_inference, 3, ticks: 6)
+    second = run_seed(:active_inference, 3, ticks: 6)
 
-      assert s.median_final >= 0,
-             "Arm #{arm} median should be non-negative; got #{s.median_final}"
-
-      assert s.median_final <= 14,
-             "Arm #{arm} median should not exceed initial distance; got #{s.median_final}"
-    end)
-
-    # Random walk should not perform better than Active Inference on average
-    # — if it does, something is fundamentally wrong with the bundle.
-    assert a1.median_final <= a3.median_final + 2.0,
-           "Active Inference performed worse than random walk by more than 2 tiles. " <>
-             "AI: #{a1.median_final}, Random: #{a3.median_final}. Bundle structure may be broken."
+    assert first == second
   end
 
   # -- Per-arm runners --------------------------------------------------------
@@ -195,8 +211,15 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
     :rand.seed(:exsss, {seed, seed * 7, seed * 13})
 
     {:ok, meadow} = BirdMeadow.start_link(width: 8, height: 8)
-    bundle_a = Meadow.convergent(width: 8, height: 8, preferred_token: :t1)
-    bundle_b = Meadow.convergent(width: 8, height: 8, preferred_token: :t1)
+    # `:rng_seed` makes the planner's policy sampling a pure function of
+    # (seed, history, t, posterior) -- #148 -- so the seed controls the AI arm
+    # (`:rand.seed` above does not reach it; the draw is not process-random).
+    bundle_a =
+      Meadow.convergent(width: 8, height: 8, preferred_token: :t1) |> Map.put(:rng_seed, seed)
+
+    bundle_b =
+      Meadow.convergent(width: 8, height: 8, preferred_token: :t1)
+      |> Map.put(:rng_seed, seed + 10_000)
 
     :ok = BirdMeadow.add_bird(meadow, "alice", {0, 0})
     :ok = BirdMeadow.add_bird(meadow, "bob", {7, 7})

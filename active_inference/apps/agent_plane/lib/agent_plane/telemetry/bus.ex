@@ -12,9 +12,11 @@ defmodule AgentPlane.Telemetry.Bus do
 
   alias ActiveInferenceCore.DiscreteTime
   alias AgentPlane.EquationMap
+  alias AgentPlane.Telemetry.Context
   alias WorldModels.{Bus, Event, EventLog}
 
   @handler_id __MODULE__
+  @scope_key :wm_telemetry_scope
   @dt_call_stop [:active_inference_core, :discrete_time, :call, :stop]
 
   @events [
@@ -40,46 +42,27 @@ defmodule AgentPlane.Telemetry.Bus do
   def detach, do: :telemetry.detach(@handler_id)
 
   @doc false
-  # Plan §8.4 — DiscreteTime span: turn it into an equation.evaluated event
-  # and enrich with the agent-side provenance context stashed in the
-  # calling process's dict by Perceive/Plan/Act.
+  # Plan §8.4 -- DiscreteTime span. Issues #99 / #29-9: one Mnesia row per span
+  # is O(#policies) per planning tick, so by default spans are *aggregated* per
+  # `{fn, arity}` within the enclosing `Context.with_agent_context/2` scope and
+  # flushed as one `equation.evaluated` event per equation when the scope ends
+  # (`flush_scope/2`). Provenance is kept: every event carries the equation id
+  # (#24) and the span count/total duration in its data.
+  #
+  # Configure with `config :agent_plane, :equation_telemetry, mode: ..., ...`:
+  #
+  #   * `mode: :aggregate` (default) -- described above. Spans outside any
+  #     agent-context scope have no provenance and are dropped.
+  #   * `mode: :full` -- emit every span as before (debug), capped at
+  #     `:max_full_spans_per_scope` (default 1000) individual events per scope;
+  #     the remainder is aggregated.
+  #   * `mode: :off` -- no equation events.
   def handle(@dt_call_stop, measurements, metadata, _config) do
-    unless Bus.running?() do
-      :ok
-    else
-      ctx = Process.get(:wm_telemetry_context, %{})
-      fn_name = Map.get(metadata, :fn)
-      arity = Map.get(metadata, :arity)
-      equation_id = EquationMap.lookup(DiscreteTime, fn_name, arity)
-
-      event =
-        Event.new(%{
-          type: "equation.evaluated",
-          provenance: %{
-            agent_id: Map.get(ctx, :agent_id),
-            spec_id: Map.get(ctx, :spec_id),
-            bundle_id: Map.get(ctx, :bundle_id),
-            family_id: Map.get(ctx, :family_id),
-            world_run_id: Map.get(ctx, :world_run_id),
-            equation_id: equation_id,
-            verification_status: Map.get(ctx, :verification_status)
-          },
-          data: %{
-            module: "ActiveInferenceCore.DiscreteTime",
-            fn_name: fn_name,
-            arity: arity,
-            duration_native: Map.get(measurements, :duration, 0),
-            duration_us:
-              System.convert_time_unit(
-                Map.get(measurements, :duration, 0),
-                :native,
-                :microsecond
-              )
-          }
-        })
-
-      safe_append(event)
+    if Bus.running?() do
+      record_span(Context.current(), measurements, metadata)
     end
+
+    :ok
   end
 
   # Default handler: every JIDO built-in event becomes a runtime.* event.
@@ -107,6 +90,121 @@ defmodule AgentPlane.Telemetry.Bus do
 
       safe_append(event)
     end
+  end
+
+  defp record_span(ctx, measurements, metadata) do
+    cfg = Application.get_env(:agent_plane, :equation_telemetry, [])
+    mode = Keyword.get(cfg, :mode, :aggregate)
+    duration = Map.get(measurements, :duration, 0)
+    key = {Map.get(metadata, :fn), Map.get(metadata, :arity)}
+
+    case {mode, ctx} do
+      {:off, _} ->
+        :ok
+
+      {:full, nil} ->
+        emit_equation(
+          %{},
+          key,
+          %{count: 1, duration_native: duration, max_native: duration},
+          false
+        )
+
+      {:full, ctx} ->
+        cap = Keyword.get(cfg, :max_full_spans_per_scope, 1000)
+        scope = scope()
+
+        if scope.full < cap do
+          put_scope(%{scope | full: scope.full + 1})
+
+          emit_equation(
+            ctx,
+            key,
+            %{count: 1, duration_native: duration, max_native: duration},
+            false
+          )
+        else
+          aggregate(scope, key, duration)
+        end
+
+      {:aggregate, nil} ->
+        :ok
+
+      {:aggregate, _ctx} ->
+        aggregate(scope(), key, duration)
+    end
+  end
+
+  defp aggregate(scope, key, duration) do
+    eq =
+      Map.update(scope.eq, key, %{count: 1, duration_native: duration, max_native: duration}, fn
+        %{count: c, duration_native: d, max_native: m} ->
+          %{count: c + 1, duration_native: d + duration, max_native: max(m, duration)}
+      end)
+
+    put_scope(%{scope | eq: eq})
+  end
+
+  defp scope, do: Process.get(@scope_key) || %{full: 0, eq: %{}}
+  defp put_scope(scope), do: Process.put(@scope_key, scope)
+
+  @doc """
+  Reset the per-scope span accumulator and return the previous one. Called by
+  `AgentPlane.Telemetry.Context.with_agent_context/2` on scope entry.
+  """
+  @spec enter_scope() :: map() | nil
+  def enter_scope do
+    previous = Process.get(@scope_key)
+    Process.delete(@scope_key)
+    previous
+  end
+
+  @doc """
+  Emit the aggregated `equation.evaluated` events accumulated since
+  `enter_scope/0` under `ctx`'s provenance, then restore the `previous` scope.
+  """
+  @spec flush_scope(map(), map() | nil) :: :ok
+  def flush_scope(ctx, previous) do
+    scope = scope()
+    if previous, do: put_scope(previous), else: Process.delete(@scope_key)
+
+    if Bus.running?() do
+      scope.eq
+      |> Enum.sort()
+      |> Enum.each(fn {key, agg} -> emit_equation(ctx, key, agg, true) end)
+    end
+
+    :ok
+  end
+
+  defp emit_equation(ctx, {fn_name, arity}, agg, aggregated?) do
+    equation_id = EquationMap.lookup(DiscreteTime, fn_name, arity)
+
+    event =
+      Event.new(%{
+        type: "equation.evaluated",
+        provenance: %{
+          agent_id: Map.get(ctx, :agent_id),
+          spec_id: Map.get(ctx, :spec_id),
+          bundle_id: Map.get(ctx, :bundle_id),
+          family_id: Map.get(ctx, :family_id),
+          world_run_id: Map.get(ctx, :world_run_id),
+          equation_id: equation_id,
+          verification_status: Map.get(ctx, :verification_status)
+        },
+        data: %{
+          module: "ActiveInferenceCore.DiscreteTime",
+          fn_name: fn_name,
+          arity: arity,
+          count: agg.count,
+          aggregated: aggregated?,
+          duration_native: agg.duration_native,
+          duration_us: System.convert_time_unit(agg.duration_native, :native, :microsecond),
+          max_duration_us: System.convert_time_unit(agg.max_native, :native, :microsecond)
+        }
+      })
+
+    safe_append(event)
   end
 
   defp safe_append(event) do

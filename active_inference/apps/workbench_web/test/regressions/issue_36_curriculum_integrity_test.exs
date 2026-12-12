@@ -45,10 +45,13 @@ defmodule WorkbenchWeb.Regressions.Issue36CurriculumIntegrityTest do
     end
   end
 
-  test "the hub copy no longer claims every session has a micro-quiz" do
-    assert Enum.any?(Sessions.all(), &(&1.quiz == []))
+  test "every session ships a micro-quiz, as the hub promises" do
+    for s <- Sessions.all() do
+      assert s.quiz != [], "#{s.chapter}/#{s.slug} has no quiz"
+    end
+
     src = File.read!(Path.expand("../../lib/workbench_web/live/learning_live/hub.ex", __DIR__))
-    refute src =~ "concept chips, micro-quiz, and"
+    assert src =~ "micro-quiz"
   end
 
   test "chapter count is derived: 10 numbered chapters + preface, ranges monotone" do

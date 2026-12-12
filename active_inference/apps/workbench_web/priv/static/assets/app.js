@@ -251,7 +251,7 @@
     } catch (err) {
       // Fallback: fetch chapter text and use browser TTS.
       try {
-        const txtRes = await fetch(`/book/chapters/ch${String(num).padStart(2, "0")}.txt`);
+        const txtRes = await fetch(num === 0 ? "/book/chapters/preface.txt" : `/book/chapters/ch${String(num).padStart(2, "0")}.txt`);
         const txt = txtRes.ok ? await txtRes.text() : "";
         const u = new SpeechSynthesisUtterance(txt.slice(0, 4000) || "Chapter text unavailable.");
         window.speechSynthesis.speak(u);
