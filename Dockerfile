@@ -109,7 +109,10 @@ ENV MNESIA_DIR=/data/mnesia \
     # tables in the /data volume become unreadable (wait_for_tables
     # timeout). `none` means no distribution — node() returns
     # :nonode@nohost, which is stable.
-    RELEASE_DISTRIBUTION=none
+    RELEASE_DISTRIBUTION=none \
+    # Fail the boot (instead of serving an empty /guide/jido) if the knowledgebase
+    # or Jido guides copied below are not found (#138).
+    WORKBENCH_STRICT_KB=true
 
 VOLUME ["/data"]
 EXPOSE 4000

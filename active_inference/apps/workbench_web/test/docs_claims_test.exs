@@ -1,6 +1,6 @@
 defmodule WorkbenchWeb.DocsClaimsTest do
   @moduledoc "Docs that state facts derived from code are compared with the code (#79 #112 #159)."
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias WorkbenchWeb.Book.Sessions
   alias WorkbenchWeb.Docs.EventCatalog
@@ -51,5 +51,36 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     blocks = WorkbenchWeb.GuideLive.ExampleCatalog.all() |> Enum.flat_map(& &1.blocks)
     refute Enum.any?(blocks, &String.contains?(&1, "signal_broker"))
     refute Enum.any?(blocks, &String.contains?(&1, "composition_wire"))
+  end
+
+  test "KbPaths finds the knowledgebase and guides, and the boot guard is silent (#138)" do
+    assert :ok = WorkbenchWeb.KbPaths.check()
+    assert :ok = WorkbenchWeb.KbPaths.assert_available!()
+  end
+
+  test "KbPaths.check/0 reports what is missing and strict mode raises (#138)" do
+    cwd = File.cwd!()
+    tmp = Path.join(System.tmp_dir!(), "no_kb_#{System.unique_integer([:positive])}")
+    File.mkdir_p!(tmp)
+
+    try do
+      File.cd!(tmp)
+      # Resolution walks up from cwd, and tmp has no knowledgebase above it, but
+      # __DIR__-independent candidates only look at cwd ancestors.
+      case WorkbenchWeb.KbPaths.check() do
+        {:error, missing} -> assert Enum.any?(missing, &String.contains?(&1, "MASTER-INDEX.md"))
+        :ok -> flunk("expected a missing knowledgebase from #{tmp}")
+      end
+
+      System.put_env("WORKBENCH_STRICT_KB", "true")
+
+      assert_raise RuntimeError, ~r/knowledgebase/, fn ->
+        WorkbenchWeb.KbPaths.assert_available!()
+      end
+    after
+      System.delete_env("WORKBENCH_STRICT_KB")
+      File.cd!(cwd)
+      File.rm_rf!(tmp)
+    end
   end
 end
