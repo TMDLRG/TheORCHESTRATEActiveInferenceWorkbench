@@ -48,9 +48,11 @@ class Mock(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         e = self.eol
-        Mock.write_frame(self.wfile, f"event: endpoint{e}data: /messages/?s=1{e}{e}".encode())
+        # Register the stream BEFORE announcing the endpoint: the client may POST as soon
+        # as the first bytes arrive (slow/split writes made this race visible).
         Mock.sessions["wfile"] = self.wfile
         Mock.sessions["done"] = threading.Event()
+        Mock.write_frame(self.wfile, f"event: endpoint{e}data: /messages/?s=1{e}{e}".encode())
         Mock.sessions["done"].wait(15)
 
     def do_POST(self):
@@ -73,7 +75,7 @@ class Mock(http.server.BaseHTTPRequestHandler):
         Mock.write_frame(Mock.sessions["wfile"], f"event: message{e}data: {json.dumps(reply)}{e}{e}".encode())
 
 
-def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="3000", split=False):
+def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="3000", split=False):  # noqa
     Mock.eol, Mock.broken_tools_list, Mock.split = eol, broken, split
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
