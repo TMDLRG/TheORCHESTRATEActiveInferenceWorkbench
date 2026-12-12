@@ -58,6 +58,11 @@ class Mock(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         msg = json.loads(self.rfile.read(n) or b"{}")
+        if not self.path.startswith("/messages/?s=1"):  # a corrupted endpoint must not "work by luck"
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.send_response(202)
         self.send_header("Content-Length", "0")
         self.end_headers()
