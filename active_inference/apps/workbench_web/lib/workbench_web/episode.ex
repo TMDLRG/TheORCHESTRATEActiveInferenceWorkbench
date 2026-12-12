@@ -704,7 +704,13 @@ defmodule WorkbenchWeb.Episode do
           "agent.perceived",
           agent1,
           state,
-          %{t: agent1.state.t, obs_history_len: length(agent1.state.obs_history)},
+          %{
+            t: agent1.state.t,
+            obs_history_len: length(agent1.state.obs_history),
+            # Issue #186: the posterior after perceiving, so Glass's timeline
+            # scrub can reconstruct the belief vector it advertises.
+            marginal_state_belief: agent1.state.marginal_state_belief
+          },
           equation_id: "eq_4_13_state_belief_update"
         )
 
