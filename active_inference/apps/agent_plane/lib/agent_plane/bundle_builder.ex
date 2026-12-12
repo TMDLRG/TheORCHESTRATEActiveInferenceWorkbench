@@ -41,9 +41,10 @@ defmodule AgentPlane.BundleBuilder do
     * `:preference_strength` — scalar for the log-preference on the goal tile (default 4.0).
     * `:habit_prior` — optional vector `E` over policies; nil ⇒ uniform.
     * `:precision_vector` — optional list of per-observation precision
-      multipliers (length `n_obs`). **Reserved:** it is validated and stored on
-      the bundle but no inference code reads it yet (issue #28 §6). The
-      working precision knobs are `:gamma_a` / `:gamma_b` (see
+      multipliers (length `n_obs`). It weights each observation's accuracy
+      (likelihood) message in the state sweep and the VFE: `π_o · ln A[o, :]` for
+      the observed `o` (issue #28 §6). Not read by the EFE. The separate
+      `:gamma_a` / `:gamma_b` knobs sharpen A and B themselves (see
       `ActiveInferenceCore.DiscreteTime.apply_precision/1`).
     * `:c_preference_override` — optional list of per-observation log-preferences
       (length `n_obs`).  If given, replaces the default goal/hit C entirely.
