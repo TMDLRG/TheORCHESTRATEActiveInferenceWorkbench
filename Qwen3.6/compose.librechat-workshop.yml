@@ -45,8 +45,10 @@ services:
     # network as http://voice:7711/sse. Set VOICE_API_TOKEN (and send it from
     # LibreChat's mcpServers.voice.headers) to require a bearer token.
     ports:
-      - "127.0.0.1:7711:7711"
-      - "127.0.0.1:7712:7712"
+      # Host ports are overridable (start_suite exports SPEECH_MCP_PORT /
+      # SPEAK_PORT); the container-side ports stay fixed (#227).
+      - "127.0.0.1:${SPEECH_MCP_PORT:-7711}:7711"
+      - "127.0.0.1:${SPEAK_PORT:-7712}:7712"
     environment:
       - SPEECH_MCP_PORT=7711
       - CLAUDE_SPEAK_PORT=7712
