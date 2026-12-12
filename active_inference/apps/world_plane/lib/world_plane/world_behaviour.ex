@@ -8,11 +8,12 @@ defmodule WorldPlane.WorldBehaviour do
   `WorldPlane.WorldRegistry` lists, describes, boots (in a holder process that
   outlives the caller), steps, resets and stops it like a maze.
 
-  What this does NOT give you yet: `WorkbenchWeb.Episode` still special-cases
-  the maze `Engine`, and the Bird Meadow / Birdsong worlds run through their own
-  episode runners (`MeadowEpisode`, `BirdsongEpisode`). A new behaviour world is
-  therefore dispatchable through the registry, but needs its own episode adapter
-  to appear in `/studio/run`.
+  A single-agent behaviour world that also implements the optional
+  `current_observation/1` runs in `WorkbenchWeb.Episode` (attach mode), which goes
+  through the registry for observe / step / terminal? / reset / stop. The Episode
+  snapshot has no maze or position for such a world (`maze: nil, pos: nil`). The
+  multi-agent Bird Meadow keeps its own runner (`MeadowEpisode`), and Birdsong its
+  own (`BirdsongEpisode`).
 
   The contract is intentionally world-agnostic: it cares about dims, a
   blanket, and the generative-process step interface.  Mazes, continuous
@@ -74,5 +75,12 @@ defmodule WorldPlane.WorldBehaviour do
   """
   @callback observe(pid(), String.t()) :: {:ok, ObservationPacket.t()} | {:error, term()}
 
-  @optional_callbacks multi_step: 2, observe: 2
+  @doc """
+  Optional: the current observation without advancing time. Single-agent worlds that
+  implement it can be driven by `WorkbenchWeb.Episode` through
+  `WorldPlane.WorldRegistry.current_observation/1`.
+  """
+  @callback current_observation(pid()) :: ObservationPacket.t()
+
+  @optional_callbacks multi_step: 2, observe: 2, current_observation: 1
 end

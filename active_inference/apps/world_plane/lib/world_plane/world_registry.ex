@@ -177,6 +177,39 @@ defmodule WorldPlane.WorldRegistry do
     :exit, _ -> {:error, :not_running}
   end
 
+  @doc """
+  The world's current observation without advancing time. Maze engines answer
+  directly; a behaviour world must export `current_observation/1`.
+  """
+  @spec current_observation(pid()) :: SharedContracts.ObservationPacket.t()
+  def current_observation(pid) do
+    case module_of(pid) do
+      nil -> Engine.current_observation(pid)
+      mod -> mod.current_observation(pid)
+    end
+  end
+
+  @doc """
+  A uniform read of a running world for run summaries: `%{terminal?, maze, pos,
+  history, run_id}`. Behaviour worlds report `maze: nil, pos: nil, history: []`.
+  """
+  @spec peek(pid()) :: map()
+  def peek(pid) do
+    case module_of(pid) do
+      nil ->
+        Engine.peek(pid)
+
+      mod ->
+        %{
+          terminal?: mod.terminal?(pid),
+          maze: nil,
+          pos: nil,
+          history: [],
+          run_id: "#{mod.id()}-#{:erlang.phash2(pid)}"
+        }
+    end
+  end
+
   @doc "Is this running world instance in a terminal state?"
   @spec terminal?(pid()) :: boolean()
   def terminal?(pid) do

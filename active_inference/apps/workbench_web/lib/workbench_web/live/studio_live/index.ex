@@ -53,8 +53,8 @@ defmodule WorkbenchWeb.StudioLive.Index do
     ~H"""
     <h1>Studio</h1>
     <p style="color:#9cb0d6;max-width:900px;">
-      Run any agent in a maze it fits, track its lifecycle, archive what you want to keep,
-      trash the rest.  Complements <.link navigate={~p"/labs"}>/labs</.link> -- Labs stays
+      Run any agent in a world it fits (<%= WorkbenchWeb.StudioWorlds.sentence() %>), track its
+      lifecycle, archive what you want to keep, trash the rest.  Complements <.link navigate={~p"/labs"}>/labs</.link> -- Labs stays
       the stable "fresh agent + fresh world per click" runner; Studio is the flexible
       workshop.  Both run on real native Jido.
     </p>

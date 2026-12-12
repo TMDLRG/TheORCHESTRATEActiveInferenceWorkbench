@@ -438,7 +438,7 @@ defmodule WorkbenchWeb.Episode do
           # The world was booted for this Episode alone; a crash of the Episode
           # must take it down.
           Process.link(pid)
-          {pid, Engine.peek(pid).run_id}
+          {pid, WorldPlane.WorldRegistry.peek(pid).run_id}
 
         _ ->
           maze = Keyword.fetch!(opts, :maze)
@@ -607,7 +607,8 @@ defmodule WorkbenchWeb.Episode do
       agent_id: state.agent.state.agent_id,
       steps: state.steps,
       max_steps: state.max_steps,
-      terminal?: state.steps >= state.max_steps or Engine.peek(state.world_pid).terminal?
+      terminal?:
+        state.steps >= state.max_steps or WorldPlane.WorldRegistry.terminal?(state.world_pid)
     }
 
     {:reply, brief, state}
@@ -621,7 +622,7 @@ defmodule WorkbenchWeb.Episode do
     # A finished run gave its agent back; it can only resume if it is still free.
     case take_lease(mode, state.agent_id) do
       :ok ->
-        _ = Engine.reset(state.world_pid)
+        _ = WorldPlane.WorldRegistry.reset(state.world_pid)
         {:reply, {:error, :agent_beliefs_kept}, %{resumed(state) | steps: 0, history: []}}
 
       {:error, _} = taken ->
@@ -630,7 +631,7 @@ defmodule WorkbenchWeb.Episode do
   end
 
   def handle_call(:reset, _from, state) do
-    _ = Engine.reset(state.world_pid)
+    _ = WorldPlane.WorldRegistry.reset(state.world_pid)
 
     new_agent =
       ActiveInferenceAgent.fresh(
@@ -649,7 +650,7 @@ defmodule WorkbenchWeb.Episode do
   # that makes the "Run again" feature show cross-episode learning.
   def handle_call(:reset_world, _from, state) do
     with :ok <- take_lease(state.mode, state.agent_id) do
-      _ = Engine.reset(state.world_pid)
+      _ = WorldPlane.WorldRegistry.reset(state.world_pid)
 
       # Issue #236: the agent is back at the start tile, so the B learner's memory of the
       # last transition (marginal + action from the previous episode's final tick) must not
@@ -726,7 +727,7 @@ defmodule WorkbenchWeb.Episode do
   # -- Mode-aware agent dispatch ---------------------------------------------
 
   defp run_step(state) do
-    obs_packet = Engine.current_observation(state.world_pid)
+    obs_packet = WorldPlane.WorldRegistry.current_observation(state.world_pid)
 
     cond do
       obs_packet.terminal? ->
@@ -835,7 +836,7 @@ defmodule WorkbenchWeb.Episode do
         blanket: agent3.state.blanket
       })
 
-    {:ok, next_obs} = Engine.apply_action(state.world_pid, action_packet)
+    {:ok, next_obs} = WorldPlane.WorldRegistry.step(state.world_pid, action_packet)
 
     # Lego-uplift Phase Ω — run any extra learner/maintainer actions
     # from the spec after Act. L4's Dirichlet learners live here:
@@ -859,7 +860,7 @@ defmodule WorkbenchWeb.Episode do
     if next_obs.terminal? do
       maybe_publish("world.terminal", agent3, state, %{
         t: next_obs.t,
-        pos: Engine.peek(state.world_pid).pos
+        pos: WorldPlane.WorldRegistry.peek(state.world_pid).pos
       })
     end
 
@@ -1037,7 +1038,7 @@ defmodule WorkbenchWeb.Episode do
   # -- Helpers ----------------------------------------------------------------
 
   defp summary(state) do
-    world_peek = Engine.peek(state.world_pid)
+    world_peek = WorldPlane.WorldRegistry.peek(state.world_pid)
 
     %{
       steps: state.steps,
