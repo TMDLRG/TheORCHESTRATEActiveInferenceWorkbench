@@ -62,6 +62,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
           excerpt_truncated?: boolean(),
           glossary_terms: [String.t()],
           recipe: map() | nil,
+          spec: map() | nil,
           equation: map() | nil,
           lab: map() | nil,
           guide_topic: atom() | nil,
@@ -105,6 +106,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
       excerpt_truncated?: false,
       glossary_terms: [],
       recipe: nil,
+      spec: nil,
       equation: nil,
       lab: nil,
       guide_topic: nil,
@@ -232,12 +234,12 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   end
 
   defp build_specific(:labs_run, params, base) do
-    recipe_slug = Map.get(params, "recipe") || Map.get(params, "page_key")
-    recipe = recipe_slug && Cookbook.get(to_string(recipe_slug))
-    episode = episode_snapshot(Map.get(params, "session_id"))
+    {recipe, spec} = recipe_or_spec(params)
+    episode = own_episode(Map.get(params, "session_id"), base.owner_id)
 
     base
     |> Map.put(:recipe, recipe)
+    |> Map.put(:spec, spec)
     |> Map.put(:episode, episode)
     |> Map.put(:nav, %{
       prev: nil,
@@ -259,9 +261,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
     # Issue #88: a live snapshot (agent id, steps, last action, policy) is only
     # for the run's owner.
-    episode =
-      if WorkbenchWeb.RunOwners.owner?(session_id, base.owner_id),
-        do: episode_snapshot(session_id)
+    episode = own_episode(session_id, base.owner_id)
 
     instance = instance_lookup(episode && episode.agent_id, base.owner_id)
 
@@ -375,8 +375,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   end
 
   defp build_specific(:builder, params, base) do
-    recipe_slug = Map.get(params, "recipe") || Map.get(params, "page_key")
-    recipe = recipe_slug && Cookbook.get(to_string(recipe_slug))
+    {recipe, spec} = recipe_or_spec(params)
 
     related =
       [link("/cookbook", "Pick a recipe", :recipe), link("/labs", "Labs index", :labs)] ++
@@ -386,6 +385,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
     base
     |> Map.put(:recipe, recipe)
+    |> Map.put(:spec, spec)
     |> Map.put(:nav, %{prev: nil, next: nil, related: related})
   end
 
@@ -537,16 +537,24 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   # Issue #100: resolved from a static table, never from "does the atom happen
   # to be loaded yet", so the answer is the same on the first and later requests.
-  @guide_topics ~w(blocks cookbook studio labs learning jido orchestrate level_up features voice chat creator credits)a
+  @guide_topics ~w(blocks cookbook studio labs learning jido orchestrate level_up features voice chat creator credits technical tutorial examples workbench)a
   @guide_topic_map Map.new(@guide_topics, &{Atom.to_string(&1), &1})
 
   @doc "Guide topic atom for a page key (`\"level-up\"` -> `:level_up`), or nil."
   @spec guide_topic(term()) :: atom() | nil
   def guide_topic(s) when is_binary(s),
-    do: Map.get(@guide_topic_map, String.replace(s, "-", "_"))
+    do: Map.get(@guide_topic_map, s |> guide_root() |> String.replace("-", "_"))
 
   def guide_topic(a) when is_atom(a), do: if(a in @guide_topics, do: a)
   def guide_topic(_), do: nil
+
+  # "examples/l1-hello-pomdp" and "jido-docs/agents.md" are pages of a topic.
+  defp guide_root(key) do
+    case key |> String.split("/") |> hd() do
+      "jido-docs" -> "jido"
+      root -> root
+    end
+  end
 
   defp atomize_topic(v), do: guide_topic(v)
 
@@ -698,8 +706,34 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     end
   end
 
-  defp episode_snapshot(nil), do: nil
-  defp episode_snapshot(""), do: nil
+  # The Builder and Labs key their page by recipe slug or by spec id (issue #174).
+  defp recipe_or_spec(params) do
+    key = to_string(Map.get(params, "recipe") || Map.get(params, "page_key") || "")
+
+    case Cookbook.get(RecipeSpec.slug(key) || key) do
+      nil -> {nil, spec_lookup(key)}
+      recipe -> {recipe, nil}
+    end
+  end
+
+  defp spec_lookup(""), do: nil
+
+  defp spec_lookup(id) do
+    case WorldModels.AgentRegistry.fetch_spec(id) do
+      {:ok, spec} -> Map.take(spec, [:id, :archetype_id, :family_id, :bundle_params])
+      _ -> nil
+    end
+  catch
+    _, _ -> nil
+  end
+
+  # Issues #88, #229: every live snapshot goes through this check. The session id
+  # comes from the client; the owner id from the signed session.
+  defp own_episode(session_id, owner_id) when is_binary(session_id) and session_id != "" do
+    if WorkbenchWeb.RunOwners.owner?(session_id, owner_id), do: episode_snapshot(session_id)
+  end
+
+  defp own_episode(_, _), do: nil
 
   defp episode_snapshot(session_id) when is_binary(session_id) do
     try do

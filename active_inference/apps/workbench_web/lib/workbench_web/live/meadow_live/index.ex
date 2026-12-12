@@ -29,6 +29,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     {:ok,
      socket
      |> assign(:meadow_id, :bird_meadow_8x8)
+     |> assign(:session_id, nil)
      |> assign(:meadow_pid, nil)
      |> assign(:episode_pid, nil)
      |> assign(:tier, :convergent)
@@ -145,8 +146,11 @@ defmodule WorkbenchWeb.MeadowLive.Index do
         %{agent_id: b.agent_id, position: b.position, bundle: bundle}
       end)
 
+    session_id = "meadow-" <> Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false)
+
     {:ok, ep_pid} =
       MeadowEpisode.start_link(
+        session_id: session_id,
         meadow_pid: meadow_pid,
         birds: birds,
         max_steps: 1_000_000
@@ -154,8 +158,13 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
     Process.send_after(self(), :tick, socket.assigns.tick_ms)
 
+    # So that Qwen may look at this browser's own meadow (issues #61, #229).
+    :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
+
     {:noreply,
      socket
+     |> assign(:session_id, session_id)
+     |> WorkbenchWeb.Qwen.Hook.refresh()
      |> assign(:meadow_pid, meadow_pid)
      |> assign(:episode_pid, ep_pid)
      |> assign(:auto_running?, true)
@@ -193,8 +202,12 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     safe_stop(socket.assigns.episode_pid)
     safe_stop(socket.assigns.meadow_pid)
 
+    if socket.assigns.session_id, do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
+
     {:noreply,
      socket
+     |> assign(:session_id, nil)
+     |> WorkbenchWeb.Qwen.Hook.refresh()
      |> assign(:meadow_pid, nil)
      |> assign(:episode_pid, nil)
      |> assign(:auto_running?, false)

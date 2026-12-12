@@ -359,6 +359,7 @@
       const el = this.el;
       if (p.page_type !== undefined) el.dataset.pageType = p.page_type || "unknown";
       if (p.page_key !== undefined) el.dataset.pageKey = p.page_key || "";
+      if (p.session_id !== undefined) el.dataset.sessionId = p.session_id || "";
       if (p.page_title !== undefined) el.dataset.pageTitle = p.page_title || "";
       if (p.route !== undefined) el.dataset.route = p.route || "";
       if (p.path !== undefined) el.dataset.path = p.path || "real";
@@ -463,6 +464,7 @@
         page_title: this.el.dataset.pageTitle || document.title,
         path: cookiePath || this.el.dataset.path || "real",
         seed: this.el.dataset.seed || "",
+        session_id: this.el.dataset.sessionId || null,
       };
       try {
         const res = await fetch("/api/uber-help", {
