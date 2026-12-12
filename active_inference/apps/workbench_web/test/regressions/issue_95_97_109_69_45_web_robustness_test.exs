@@ -176,5 +176,12 @@ defmodule WorkbenchWeb.Regressions.WebRobustnessTest do
         assert html =~ "from 1 to 100"
       end
     end
+
+    test "an upload cannot be much larger than the longest legal clip" do
+      {:ok, v, _} = live(conn(), "/labs/birdsong-call-response")
+      wav = %{name: "big.wav", content: String.duplicate("a", 600_000), type: "audio/wav"}
+      upload = file_input(v, "form[phx-submit=load_upload]", :birdsong, [wav])
+      assert {:error, [[_, :too_large]]} = render_upload(upload, "big.wav")
+    end
   end
 end
