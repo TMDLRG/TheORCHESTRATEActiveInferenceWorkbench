@@ -138,6 +138,9 @@ jobs:
       - name: Script + Docker-context tests
         run: python -m pytest scripts/tests -q
 
+      - name: Figure extractor unit tests (pure helpers, no PDF)
+        run: python -m unittest discover -s active_inference/apps/workbench_web/priv/book -p "test_*.py"
+
       - name: LibreChat seed tooling tests
         run: python -m pytest tools/librechat_seed/tests -q
 

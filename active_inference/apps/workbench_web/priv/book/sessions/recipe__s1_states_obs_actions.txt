@@ -1,255 +1,274 @@
+6.1 Introduction
+This chapter provides a four-step recipe to construct an Active Inference
+model, discussing the most important design choices one has to make to
+realize a model and providing some guidelines for those choices. It serves as
+an introduction to the second part of the book, which will illustrate several
+specific computational models using Active Inference and their applications in a variety of cognitive domains.
+As Active Inference is a normative approach, it tries to explain as much as
+possible about behavior, cognitive, and neural processes from first principles.
+Consistently, the design philosophy of Active Inference is top-down. Unlike
+many other approaches to computational neuroscience, the challenge is
+not to emulate a brain, piece by piece, but to find the generative model that
+describes the problem the brain is trying to solve. Once the problem is appropriately formalized in terms of a generative model, the solution to the problem emerges under Active Inference—with accompanying predictions about
+brains and minds. In other words, the generative model provides a complete
+description of a system of interest. The resulting behavior, inference, and
+neural dynamics can all be derived from a model by minimizing free energy.
+The generative modeling approach is used in several disciplines for the realization of cognitive models, statistical modeling, experimental data analysis,
+
+and machine learning (Hinton 2007b; Lee and Wagenmakers 2014; Pezzulo,
+Rigoli, and Friston 2015; Allen et al. 2019; Foster 2019). H
+ ere, we are primarily interested in designing generative models that engender cognitive
+processes of interest. We have seen this design methodology in previous
+chapters. For example, using a generative model for predictive coding, perception was cast as an inference about the most likely cause of sensations;
+using a generative model that evolves in discrete time, planning was cast
+as an inference about the most likely course of action. Depending on the
+problem of interest (e.g., planning during spatial navigation or planning
+saccades during visual search), one can adapt the form of these generative
+models to equip them with different structures (e.g., shallow or hierarchical) and variables (e.g., beliefs about allocentric or egocentric spatial locations). Importantly, Active Inference may take on many different guises
+under different assumptions about the form of the generative model being
+optimized. For example, assumptions about models that evolve in discrete
+or continuous time influence the form of the message passing (see chapter 4). This implies that the choice of a generative model corresponds to
+specific predictions about both behavior and neurobiology.
+This flexibility is useful as it allows us to use the same language to describe
+processes in multiple domains. However, it can also be confusing from a
+practical perspective, as there are a number of choices that must be made
+to find the appropriate level of description for the system of interest. In
+the second part of this book, we w
+ ill try to resolve this confusion through
+a series of illustrative examples of Active Inference in silico. This chapter
+introduces a general recipe for the design of Active Inference models, highlighting some of the key design choices, distinctions, and dichotomies that
+will appear in the numerical analysis of computational models described in
+subsequent chapters.
+6.2 Designing an Active Inference Model: A R
+ ecipe in Four Steps
+Designing an Active Inference model requires four foundational steps, each
+resolving a specific design question:
+1. Which system are we modeling? The first choice to make is always the
+system of interest. This may not be as simple as it seems; it rests on
+the identification of the boundaries (i.e., Markov blanket) of that system. What counts as an Active Inference agent (generative model), what
+
+counts as the external environment (generative process), and what is the
+interface (sensory data and actions) between them?
+2. What is the most appropriate form for the generative model? The first
+of the next three practical challenges is deciding whether it is appropriate to think of a process more in terms of categorical (discrete) inferences
+or continuous inferences, motivating the choice between discrete or
+continuous-time implementations (or a hybrid) of Active Inference. Then
+we need to select the most appropriate hierarchical depth, motivating
+the choice between shallow versus deep models. Finally, we need to consider w
+ hether it is necessary to endow generative models with temporal
+depth and the ability to predict action-contingent observations to support
+planning.
+3. How to set up the generative model? What are the generative model’s
+most appropriate variables and priors? Which parts are fixed and what
+must be learned? We emphasize the importance of choosing the right
+sort of variables and prior beliefs; furthermore, we emphasize a separation in timescales between the (faster) update of state variables that
+occurs during inference and the (slower) update of model parameters
+that occurs during learning.
+4. How to set up the generative process? What are the elements of the
+generative process (and how do they differ from the generative model)?
+These four steps (in most cases) suffice to design an Active Inference
+model. Once completed, the behavior of the system is determined by the
+standard schemes of Active Inference: the descent of the active and internal
+states on the free energy functional associated with the model. From a more
+practical perspective, once one has specified the generative model and generative process, one can use standard Active Inference software routines to
+obtain numerical results, as well as to perform data visualization, analysis,
+and fitting (e.g., model-based data analysis). In what follows, we w
+ ill review
+the four design choices in order.
+6.3 What System Are We Modeling?
+A useful first step in applying the formalism of Active Inference is to identify the boundaries of the system of interest b
+ ecause we are interested in
+characterizing the interaction between what is internal to a system and the
+external world via sensory receptors and effectors (e.g., muscles or glands). As
+
+discussed in chapter 3, a formal way to characterize the distinction between
+internal states of a system and external variables (and intermediate variables that mediate their interactions) is in terms of a Markov blanket (Pearl
+1988). To reiterate the argument, a Markov blanket may be subdivided into
+two sorts of variables (Friston 2013): those that mediate the influence of
+the external world on internal states of the system of interest (i.e., sensory
+states) and those that mediate the influence of internal states of the system
+of interest on the external world (i.e., active states). See figure 6.1.
+Importantly, there are many ways in which a boundary between internal
+and external may be defined. In most of the simulations we will discuss in
+the second part of this book, there w
+ ill be a (Markov blanket) separation
+between an agent (roughly, a living organism) and its environment. This corresponds to the usual setup of cognitive models, where an agent implements
+cognitive processes such as perception and action selection on the basis of its
+internal (e.g., brain) states and is provided with sensors and effectors.
+
+GENERATIVE PROCESS
+
+GENERATIVE MODEL
+Active states
+u
+
+Internal states
+µ
+
+External states
+x
+
+Sensory states
+y
+
+Blanket states
+b = (u, y)
+Figure 6.1
+Action-perception loop between an adaptive system (here, the brain) and the environment, along with the Markov blanket (composed of active states and sensory
+states) that mediates their interaction. The figure implies that the adaptive system
+only affects the environment by performing actions (via active states) and that the
+environment only affects the adaptive system by producing observations (via sensory
+states). The figure exemplifies the distinction between the adaptive system’s generative model and the (external) generative process that produces its observations.
+
+However, this is not the only possibility. From the perspective of neurobiology, we could draw a Markov blanket around a single neuron, around
+the brain, or around the entire body. In the first case, sensory states include
+postsynaptic receptor occupancies, and active states include the rate at
+which vesicles containing neurotransmitters fuse with the presynaptic
+membrane. The internal states of the neuron (e.g., membrane potentials,
+calcium concentrations) can then be thought of as inferring the causes of its
+sensory states according to some (implicit) generative model (Palacios, Isomura et al. 2019). This setup treats the external states (that are being modeled) as including the neuronal network in which our neuron participates.
+This is very different from the inference taking place when we assume our
+entire network is internal to the Markov blanket. For example, if we take a
+system whose sensory states are the photoreceptors in the retina and whose
+active states are the oculomotor muscles, the inferences performed by the
+internal states are about things outside the brain. This speaks to the importance of scale, as the internal states of this Markov blanket include the
+internal states from the perspective of a single neuron. The latter internal
+states appear to make inferences about things within the brain when the
 Markov blanket is drawn around a single neuron but not when the blanket
-is drawn around the ner­vous system.
+is drawn around the nervous system.
 The above is particularly relevant when dealing with embodied or
-extended perspectives on cognition (Clark and Chal­mers 1998; Barsalou
+extended perspectives on cognition (Clark and Chalmers 1998; Barsalou
 2008; Pezzulo, Lw et al. 2011). For example, if we draw the blanket around
-the ner­vous system, the rest of the body becomes an external state, about
+the nervous system, the rest of the body becomes an external state, about
 which we must make inferences from interoceptive sensory states (Allen
 et al. 2019). Alternatively, we could draw our blanket around the entire
-organism. This would make it look as if organs other than the brain ­were
+organism. This would make it look as if organs other than the brain were
 making inferences about their environment. For example, depression of
 the skin in response to an external pressure could be framed as an inference
 about the source of the external pressure. The extended cognition perspective takes this further and says that objects external to the body may be
 incorporated into the Markov blanket (e.g., the use of a calculator to assist
-in inference implies that the calculator is part of the internal state-­space
-of the inferring system). Fi­nally, we could have multiple Markov blankets,
+in inference implies that the calculator is part of the internal state-space
+of the inferring system). Finally, we could have multiple Markov blankets,
 nested within one another (e.g., brains, organisms, communities).
 In sum, defining the Markov blanket ensures we know what is being inferred
-(external states) and what is ­doing the inferring. Indeed, minimization of ­free
+(external states) and what is doing the inferring. Indeed, minimization of free
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-110
-
-energy with re­spect to a generative model only involves the internal and
-active states of a system: t­hese only see the sensory states, so they can only
+energy with respect to a generative model only involves the internal and
+active states of a system: these only see the sensory states, so they can only
 infer the external state of the world vicariously.
 6.4 What Is the Most Appropriate Form for the Generative Model?
-Once we have de­cided on the internal states of a system and the states that
+Once we have decided on the internal states of a system and the states that
 mediate their interaction with the world outside, we need to specify the
 generative model that explains how external states influence sensory states.
-As discussed in previous chapters, Active Inference can operate on dif­
-fer­ent kinds of generative models. Therefore, we need to specify the most
-appropriate form of the generative model for the prob­lem at hand. This
+As discussed in previous chapters, Active Inference can operate on different kinds of generative models. Therefore, we need to specify the most
+appropriate form of the generative model for the problem at hand. This
 implies making three main design choices. The first is a choice between
 models that include continuous or discrete variables (or both). The second is a choice between shallow models, in which inference operates on a
-single timescale (i.e., all variables evolve at the same timescale), and hierarchical or deep models, in which inference operates on multiple timescales (i.e., dif­fer­ent variables evolve at dif­fer­ent timescales). The third is
-a choice between models that only consider pre­sent observations versus
+single timescale (i.e., all variables evolve at the same timescale), and hierarchical or deep models, in which inference operates on multiple timescales (i.e., different variables evolve at different timescales). The third is
+a choice between models that only consider present observations versus
 models having some temporal depth, which consider the consequences of
 actions or plans.
 6.4.1 Discrete or Continuous Variables (or Both)?
 The first design choice is to consider w
-­ hether generative models that use discrete or continuous variables are more appropriate. The former include object
-identities, alternative action plans, and discretized repre­sen­ta­tions of continuous variables. ­These are modeled through expressing the ­probability—at each
+ hether generative models that use discrete or continuous variables are more appropriate. The former include object
+identities, alternative action plans, and discretized representations of continuous variables. These are modeled through expressing the probability—at each
 time step—of one variable transitioning into another type. The latter include
-­things like position, velocity, muscle length, and luminance and require a
+things like position, velocity, muscle length, and luminance and require a
 generative model expressed in terms of rates of change.
-Computationally, the distinction between the two may not be clear-­cut
-­because a continuous variable may be discretized, and a discrete variable
+Computationally, the distinction between the two may not be clear-cut
+because a continuous variable may be discretized, and a discrete variable
 may be expressed through continuous variables. However, this distinction
-is impor­tant conceptually, as it underlies specific hypotheses about the
-time course (discrete or continuous) of the cognitive pro­cesses of interest.1
-In most current implementations of Active Inference, high-­level decision
-pro­cesses, such as the choice between alternative courses of actions, are
+is important conceptually, as it underlies specific hypotheses about the
+time course (discrete or continuous) of the cognitive processes of interest.1
+In most current implementations of Active Inference, high-level decision
+processes, such as the choice between alternative courses of actions, are
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-A ­Recipe for Designing Active Inference Models
-
-111
-
-modeled using discrete variables, whereas more fine-­grained perception and
+modeled using discrete variables, whereas more fine-grained perception and
 action dynamics are implemented using continuous variables; we w
-­ ill provide examples of both in chapters 7 and 8, respectively.
+ ill provide examples of both in chapters 7 and 8, respectively.
 Furthermore, the choice between discrete and continuous variables is
-relevant for neurobiology. While each style of modeling appeals to ­free
-energy minimization, the message passing t­ hese imply take dif­fer­ent forms.
-To the extent that one considers message passing relevant for a pro­cess theory (see chapter 5), this implies that the neural dynamics that realize this
-minimization are dif­fer­ent u
-­ nder each sort of model. Continuous schemes
-underwrite predictive coding—­a theory of neural pro­cessing that relies on
-top-­down predictions corrected by bottom-up prediction errors. However,
-the analogous pro­cess theories for discrete inferences involve messages of a
-dif­fer­ent form. Fi­nally, the two types of model may be combined such that
+relevant for neurobiology. While each style of modeling appeals to free
+energy minimization, the message passing these imply take different forms.
+To the extent that one considers message passing relevant for a process theory (see chapter 5), this implies that the neural dynamics that realize this
+minimization are different u
+ nder each sort of model. Continuous schemes
+underwrite predictive coding—a theory of neural processing that relies on
+top-down predictions corrected by bottom-up prediction errors. However,
+the analogous process theories for discrete inferences involve messages of a
+different form. Finally, the two types of model may be combined such that
 discrete states are associated with continuous variables. This means we can
 specify a generative model wherein a discrete state (e.g., object identity)
-generates some pattern of continuous variables (e.g., luminance). We ­will
+generates some pattern of continuous variables (e.g., luminance). We will
 discuss an example of a hybrid or mixed generative model that includes
 both discrete and continuous variables in chapter 8.
 6.4.2 Timescales of Inference: Shallow versus Hierarchical Models
 The second design choice concerns the timescales of Active Inference.
-One can select ­either (shallow) generative models, in which all the variables evolve at the same timescale, or (hierarchical or deep) models, which
-include variables that evolve at dif­fer­ent timescales: slower for higher levels
+One can select either (shallow) generative models, in which all the variables evolve at the same timescale, or (hierarchical or deep) models, which
+include variables that evolve at different timescales: slower for higher levels
 and faster for lower levels.
-While many s­ imple cognitive models only require shallow models, t­ hese
-are not sufficient when ­there is a clear separation of timescales between dif­
-fer­ent aspects of a cognitive pro­cess of interest. One example of this is in language pro­cessing, in which short sequences of phonemes are contextualized
+While many simple cognitive models only require shallow models, these
+are not sufficient when there is a clear separation of timescales between different aspects of a cognitive process of interest. One example of this is in language processing, in which short sequences of phonemes are contextualized
 by the word that is spoken and short sequences of words are contextualized
 by the current sentence. Crucially, the duration of the word transcends that
-of any one phoneme in the sequence and the duration of the sentence transcends that of any one word in the sequence. Hence, to model language pro­
-cessing, one can consider a hierarchical model in which sentences, words,
-and phonemes appear at dif­fer­ent (higher to lower) hierarchical levels and
-evolve over (slower to faster) timescales that are approximately in­de­pen­
-dent of one another. This is only an approximate separation, as levels must
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-112
+of any one phoneme in the sequence and the duration of the sentence transcends that of any one word in the sequence. Hence, to model language processing, one can consider a hierarchical model in which sentences, words,
+and phonemes appear at different (higher to lower) hierarchical levels and
+evolve over (slower to faster) timescales that are approximately independent of one another. This is only an approximate separation, as levels must
 
 influence each other (e.g., the sentence influences the next words in the
 sequence; the word influences the next phonemes in the sequence).
 However, this does not mean we need to attempt to model the entire
 brain to develop meaningful simulations of a single level. For example, if
-we wanted to focus on word pro­cessing, we could address some aspects
-without having to deal with phoneme pro­cessing. This means we can treat
-input from parts of the brain drawing inferences about phonemes as providing observations from the perspective of word-­processing areas. Phrasing this in terms of a Markov blanket, this typically means we treat the
+we wanted to focus on word processing, we could address some aspects
+without having to deal with phoneme processing. This means we can treat
+input from parts of the brain drawing inferences about phonemes as providing observations from the perspective of word-processing areas. Phrasing this in terms of a Markov blanket, this typically means we treat the
 inferences performed by lower levels of a model as part of the sensory states
 of the blanket. This means we can summarize the inferences performed at
-the timescale of interest without having to specify the details of lower-­level
-(faster) inferential processes—­
+the timescale of interest without having to specify the details of lower-level
+(faster) inferential processes—
 and this hierarchical factorization entails
-­great computational benefits.
-Another example is in the domain of intentional action se­lection, where
+great computational benefits.
+Another example is in the domain of intentional action selection, where
 the same goal (enter your apartment) can be active for an extended period
 of time and contextualizes a series of subgoals and actions (find keys, open
 door, enter) that are resolved at a much faster timescale. This separation of
-timescales, ­whether in the continuous or discrete domain, demands a hierarchical (deep) generative model. In neuroscience, one can assume that cortical hierarchies embed this sort of temporal separation of timescales, with
+timescales, whether in the continuous or discrete domain, demands a hierarchical (deep) generative model. In neuroscience, one can assume that cortical hierarchies embed this sort of temporal separation of timescales, with
 slowly evolving states at higher levels and rapidly evolving states at lower
 levels, and that this recapitulates environmental dynamics, which also
-evolve at multiple timescales (e.g., during perceptual tasks like speech recognition or reading). In psy­chol­ogy, this sort of model is useful in reproducing
-hierarchical goal pro­cessing (Pezzulo, Rigoli, and Friston 2018) and working
-memory tasks (Parr and Friston 2017c) of the sort that rely on delay-­period
+evolve at multiple timescales (e.g., during perceptual tasks like speech recognition or reading). In psychology, this sort of model is useful in reproducing
+hierarchical goal processing (Pezzulo, Rigoli, and Friston 2018) and working
+memory tasks (Parr and Friston 2017c) of the sort that rely on delay-period
 activity (Funahashi et al. 1989).
 6.4.3 Temporal Depth of Inference and Planning
-The third design choice concerns the temporal depth of inference. It is impor­
-tant to draw a distinction between two kinds of generative model: the first
-have temporal depth and represent explic­itly the consequences of actions or
+The third design choice concerns the temporal depth of inference. It is important to draw a distinction between two kinds of generative model: the first
+have temporal depth and represent explicitly the consequences of actions or
 action sequences (policies or plans), whereas the second lack temporal depth
-and only consider pre­sent but not ­future observations. ­These two kinds of
+and only consider present but not future observations. These two kinds of
 model are exemplified in figure 4.3: the dynamic POMDP at the top and the
-continuous-­time model at the bottom.2 The key difference between ­these
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-A ­Recipe for Designing Active Inference Models
-
-113
+continuous-time model at the bottom.2 The key difference between these
 
 two models is not that they use discrete or continuous variables, respectively, but that only the former (temporally deep) model endows creatures
-with the ability to plan ahead and select among pos­si­ble ­futures.
+with the ability to plan ahead and select among possible futures.
 Imagine a rodent who plans a route to a known food location in a maze.
-­Doing this benefits from a temporally deep model, loosely equivalent to a spatial or cognitive map (Tolman 1948), which encodes contingencies between
-pre­sent and ­future locations conditioned on actions (e.g., the ­future location
-­after turning right or left). The animal can use the temporally deep model to
+Doing this benefits from a temporally deep model, loosely equivalent to a spatial or cognitive map (Tolman 1948), which encodes contingencies between
+present and future locations conditioned on actions (e.g., the future location
+after turning right or left). The animal can use the temporally deep model to
 counterfactually consider multiple courses of action (e.g., series of right and
 left turns) and select the one expected to reach the food location.
-Why is a temporally deep model required for planning? In Active Inference, planning is realized by calculating the expected f­ ree energy associated
-with dif­fer­ent actions or policies and then selecting the policy that is associated with the lowest expected f­ree energy. Expected f­ree energy is not just
-a function of pre­sent observations (like variational ­free energy) but also a
-functional of ­future observations. The latter cannot be observed (by definition) but only predicted using a temporally deep model, which describes
-the ways in which actions produce f­ uture observations.
+Why is a temporally deep model required for planning? In Active Inference, planning is realized by calculating the expected free energy associated
+with different actions or policies and then selecting the policy that is associated with the lowest expected free energy. Expected free energy is not just
+a function of present observations (like variational free energy) but also a
+functional of future observations. The latter cannot be observed (by definition) but only predicted using a temporally deep model, which describes
+the ways in which actions produce future observations.
 When designing an Active Inference agent it is useful to consider w
-­ hether
-it should have planning and future-­oriented capacities—­and, in this case, to
-select a temporally deep model. Furthermore, it is useful to consider planning depth—­that is, how far in the ­future the planning pro­cess can look.
-Fi­nally, one can design generative models that are both hierarchical and
-temporally deep, wherein planning proceeds at multiple timescales—­faster
-­ hether to model
+ hether
+it should have planning and future-oriented capacities—and, in this case, to
+select a temporally deep model. Furthermore, it is useful to consider planning depth—that is, how far in the future the planning process can look.
+Finally, one can design generative models that are both hierarchical and
+temporally deep, wherein planning proceeds at multiple timescales—faster
+ hether to model
 at lower levels, and slower at higher levels.3 The decision w
-alternative ­futures, contingent on policy se­lection, is largely tied up with the
+alternative futures, contingent on policy selection, is largely tied up with the
 choice between discrete and continuous models b
-­ ecause the idea of selecting
-between alternative f­utures, defined by sequences of actions, is more simply
-articulated using discrete-­time models.
-6.5 How to Set Up the Generative Model?
-When we have specified our system of interest and identified the relevant
-forms of the generative model (e.g., continuous or discrete repre­sen­ta­tion,
-shallow versus hierarchical structure), our next challenges are to specify the
-specific variables to include in the generative model and decide which of
-­these variables remain fixed or change as an effect of learning.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-114
-
-6.5.1 Setting Up the Variables of the Generative Model
-The variables of generative models can be e­ ither predefined or learned from
-data. For illustrative purposes, most models that we discuss in this book
-use predefined variables. When designing t­hese models, in practice, the
-main challenge is deciding which hidden states, observations, and actions
-are most appropriate for the prob­lem at hand. For example, the perceptual
-model able to distinguish frogs from apples in chapter 2 only included two
-hidden states (frogs, apples) and two observations (jumps, does not jump).
-A more sophisticated model could include additional observations (e.g.,
-red, green) as well as actions such as touching, which produce differential
-sensory effects (jump or no jump) in the presence of a frog or an apple.
-Figure 6.2 schematically illustrates a generative model for the concept
-of a jumping frog. The concept is cast as a hierarchical model, where
-Interoceptive sensations
-(e.g., high heart rate)
-Auditory sensations
-(e.g., croaking)
-Interoceptive percept
-Auditory percept
-Tactile percept
-Tactile sensation
-(e.g., wrinkliness)
-
-Jumping frog
-Visual percept
-Action
-(e.g., touching)
-
-Visual sensations
-(e.g., green, jumping)
-
-Figure 6.2
-(Hierarchical) generative model for the concept of a jumping frog uses a simplified notation compared to chapter 4: nodes within the dotted circle correspond to
-hidden states, whereas nodes at the periphery correspond to sensory observations.
-Beliefs about hidden states, following inversion of the model, correspond to percepts
-that may be tied to a sensory modality (e.g., visual percept) or may be amodal (e.g.,
-the jumping frog). Action contingencies are represented as dashed lines. Horizontal dependencies between hidden states in dif­fer­ent modalities, as well as temporal
-dependencies between hidden states (as we saw in the dynamical generative models
-of chapter 4), are ignored for the sake of simplicity.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-A ­Recipe for Designing Active Inference Models
-
-115
-
-Box 6.1
-Va­ri­e­ties of sensory modalities: Exteroceptive, proprioceptive, and interoceptive
-In Active Inference, a conceptual distinction is often made between three
-kinds of sensory modalities: exteroceptive (e.g., vision and audition), proprioceptive (e.g., the sense of joint and limb positions), and interoceptive (e.g.,
-the sense of the internal organs of the body, such as heart and stomach). In
-multimodal generative models, one can often factorize parts of the model that
-relate to dif­fer­ent modalities; this permits representing that (for example) saccadic movements have visual but not auditory consequences.
-Importantly, the same princi­ples of Active Inference operate across all the
-modalities. For example, in the same way visual pro­cessing can be described
-as the inference about (hidden variables about) a perceptual scene, interoceptive pro­cessing can be described as the inference about (hidden variables
-that report) the internal state of the body. Furthermore, motor actions that
-change the perceptual scene and internally directed actions that change the
-interoceptive state can be described in a similar way. The former engages spinal reflexes that fulfill proprioceptive predictions, whereas the latter engages
-autonomic reflexes that fulfill interoceptive predictions. Such interoceptive
-pro­cessing supports allostasis and adaptive regulation, and its dysfunctions
-can have psychopathological consequences (Pezzulo 2013, Seth 2013, Pezzulo
-and Levin 2015, Seth and Friston 2016, Allen et al. 2019).
-
-a single (multimodal or supramodal) hidden state at the center of the
-figure unfolds in a cascade of (unimodal) hidden states corresponding
-to percepts in dif­fer­ent modalities (exteroceptive, proprioceptive, and
-interoceptive; see box 6.1) and ultimately causing sensations in the same
-modalities. This arrangement corresponds to casting the jumping frog concept as the common cause of multiple sensory consequences (e.g., something
-green and jumping in the visual domain; a croaking sound in the auditory domain), some of which can be action-­contingent (e.g., the sight of
-something jumping may increase on touching it). The inversion of the
-generative model corresponds to a perceptual inference (e.g., the presence
-of a jumping frog) from its observed sensory consequences (e.g., the sight
-of something green and jumpy), and it integrates information across multiple modalities.
-Once ­these variables of interest have been established, the next exercise is to write down the full generative model. One example is the ­simple
-generative model for frogs and apples in figure 2.1, which is fully specified
-by prior beliefs about hidden states and a (likelihood) mapping between
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-116
+ ecause the idea of selecting
+between alternative futures, defined by sequences of actions, is more simply
+articulated using discrete-time models.

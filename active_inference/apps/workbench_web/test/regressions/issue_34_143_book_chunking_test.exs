@@ -1,0 +1,186 @@
+defmodule WorkbenchWeb.Regressions.Issue34143BookChunkingTest do
+  @moduledoc """
+  #34: chapter/session excerpts were misaligned with their headings and kept
+  PDF artifacts. #143: C0 controls / glyph substitutions and contradicting
+  chapter page ranges.
+
+  The committed excerpts are the contract (the raw book TXT is gitignored and
+  absent in CI), so these tests read `priv/book/**` directly and check them
+  against the catalogue and `priv/book/manifest.json`.
+  """
+  use ExUnit.Case, async: true
+
+  @moduletag issue: [34, 143]
+
+  alias WorkbenchWeb.Book.{Chapters, Chunker, Sessions}
+
+  @root Path.expand("../../priv/book", __DIR__)
+  @public Path.expand("../../priv/static/book/chapters", __DIR__)
+
+  defp chapter_file(%{num: 0}), do: "preface.txt"
+  defp chapter_file(%{num: n}), do: "ch#{String.pad_leading(Integer.to_string(n), 2, "0")}.txt"
+
+  defp session_file(s), do: "#{Chapters.get(s.chapter).slug}__#{s.slug}.txt"
+
+  defp all_files do
+    chapter_files = Enum.map(Chapters.all(), &Path.join([@root, "chapters", chapter_file(&1)]))
+    public_files = Enum.map(Chapters.all(), &Path.join(@public, chapter_file(&1)))
+    session_files = Enum.map(Sessions.all(), &Path.join([@root, "sessions", session_file(&1)]))
+    chapter_files ++ public_files ++ session_files
+  end
+
+  describe "committed excerpts carry no PDF artifacts" do
+    test "no publisher watermark, form feed, soft hyphen or C0 control character" do
+      for f <- all_files() do
+        text = File.read!(f)
+        name = Path.basename(f)
+        refute text =~ "Downloaded from", "#{name}: publisher watermark"
+        refute text =~ "\f", "#{name}: form feed"
+        refute text =~ "­", "#{name}: soft hyphen"
+        refute Regex.match?(~r/[\x00-\x08\x0B\x0C\x0E-\x1F]/, text), "#{name}: C0 control char"
+      end
+    end
+
+    test "no running headers or bare page-number lines" do
+      for f <- all_files() do
+        lines = f |> File.read!() |> String.split(~r/\r?\n/)
+        name = Path.basename(f)
+        refute Enum.any?(lines, &Regex.match?(~r/^Chapter \d+$/, &1)), "#{name}: running header"
+
+        refute Enum.any?(
+                 lines,
+                 &Regex.match?(~r/^(Overview|The (Low|High) Road to Active Inference)$/, &1)
+               ),
+               "#{name}: recto running header"
+      end
+    end
+  end
+
+  describe "excerpts start at their heading" do
+    test "every chapter excerpt starts at its N.1 heading (preface: Preface)" do
+      for ch <- Chapters.all() do
+        first = first_line(Path.join([@root, "chapters", chapter_file(ch)]))
+        expected = if ch.num == 0, do: "Preface", else: "#{ch.num}.1 "
+        assert String.starts_with?(first, expected), "ch#{ch.num} starts with #{inspect(first)}"
+        assert first_line(Path.join(@public, chapter_file(ch))) == first
+      end
+    end
+
+    test "every session excerpt starts at its declared start_heading" do
+      for s <- Sessions.all() do
+        first = first_line(Path.join([@root, "sessions", session_file(s)]))
+
+        assert first == s.start_heading or String.starts_with?(first, s.start_heading <> " "),
+               "#{s.chapter}/#{s.slug} should start at #{s.start_heading}, got #{inspect(first)}"
+      end
+    end
+
+    test "a session never spills into the next chapter" do
+      for s <- Sessions.all(), s.chapter < 10 do
+        text = File.read!(Path.join([@root, "sessions", session_file(s)]))
+        next = s.chapter + 1
+        refute Regex.match?(~r/^#{next}\.1 /m, text), "#{s.slug} contains the #{next}.1 heading"
+      end
+    end
+
+    test "PDF-dump glyph substitutions are repaired" do
+      text = File.read!(Path.join([@root, "chapters", "ch02.txt"]))
+      assert text =~ "G(π)"
+      refute text =~ "G(\u001F)"
+    end
+  end
+
+  describe "manifest and page ranges (#143)" do
+    setup do
+      {:ok, manifest: @root |> Path.join("manifest.json") |> File.read!() |> Jason.decode!()}
+    end
+
+    test "catalogue line ranges equal the ranges measured from the headings", %{manifest: m} do
+      for ch <- Chapters.all() do
+        assert m["chapters"][to_string(ch.num)]["txt_lines"] == Tuple.to_list(ch.txt_lines)
+      end
+
+      for s <- Sessions.all() do
+        assert m["sessions"]["#{s.chapter}/#{s.slug}"]["txt_lines"] == Tuple.to_list(s.txt_lines)
+      end
+    end
+
+    test "chapter page ranges equal the page markers measured in the text", %{manifest: m} do
+      for ch <- Chapters.all(), ch.num > 0 do
+        assert m["chapters"][to_string(ch.num)]["page_range"] == Tuple.to_list(ch.page_range)
+      end
+    end
+
+    test "page ranges are strictly monotone (chapters 6 and 7 no longer share a range)" do
+      ranges = for ch <- Chapters.all(), ch.num > 0, do: ch.page_range
+
+      ranges
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.each(fn [{_, prev_last}, {next_first, _}] -> assert prev_last < next_first end)
+    end
+  end
+
+  describe "Chunker (pure)" do
+    test "clean/1 strips watermark, running headers, page numbers, soft hyphens" do
+      raw =
+        Enum.join(
+          [
+            "2.1 Introduction",
+            "Active be­hav­",
+            "ior of ­these f­ avors things.",
+            "",
+            "Downloaded from http://direct.mit.edu/books/x.pdf by guest on 24 March 2026",
+            "",
+            "\f16",
+            "",
+            "Chapter 2",
+            "",
+            "next page text",
+            "",
+            "\fOverview",
+            "",
+            "17",
+            "",
+            "more text"
+          ],
+          "\n"
+        )
+
+      out = Chunker.clean(raw)
+      assert Chunker.artifacts(out) == []
+      assert out =~ "behavior of these favors things."
+      refute out =~ "Chapter 2"
+      refute out =~ ~r/^17$/m
+      assert out =~ "next page text\n\nmore text"
+    end
+
+    test "clean/1 maps pi/tau glyph bytes and rejects nothing silently" do
+      out = Chunker.clean("G(\u001F) = x and \u001E(i+1) \u0007")
+      assert out == "G(π) = x and τ(i+1)"
+    end
+
+    test "verify!/3 fails when the first line is not the heading" do
+      assert :ok = Chunker.verify!("2.3 Biological Inference\nbody", "2.3", "session")
+
+      assert_raise RuntimeError, ~r/must start with heading "2.3"/, fn ->
+        Chunker.verify!("figure axis data\n2.3 Biological", "2.3", "session")
+      end
+    end
+
+    test "session_bounds/3 locates sessions from headings, not offsets" do
+      lines = ["junk", "3.1 Intro", "a", "b", "3.3 Mid", "c", "3.5 End", "d"]
+
+      assert Chunker.session_bounds(lines, {2, 8}, ["3.1", "3.3", "3.5"]) == [
+               {2, 4},
+               {5, 6},
+               {7, 8}
+             ]
+
+      assert_raise RuntimeError, ~r/not found/, fn ->
+        Chunker.session_bounds(lines, {2, 8}, ["3.1", "3.9"])
+      end
+    end
+  end
+
+  defp first_line(path), do: path |> File.read!() |> String.split(~r/\r?\n/, parts: 2) |> hd()
+end

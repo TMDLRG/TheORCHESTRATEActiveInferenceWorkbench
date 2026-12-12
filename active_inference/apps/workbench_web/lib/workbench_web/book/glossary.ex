@@ -521,6 +521,88 @@ defmodule WorkbenchWeb.Book.Glossary do
       kid: "Your default plan — what you'd do without thinking.",
       adult: "E = ln P(π); habit prior over policies.",
       phd: "Amortised policy shortcut; modulates π via π ∝ exp(-γG - F + E)."
+    },
+    "accuracy" => %{
+      name: "accuracy",
+      kid: "How well your guess matches what you actually saw.",
+      adult:
+        "The expected log-likelihood of the observations under the current beliefs — the 'fit' term of free energy.",
+      phd: "E_Q[ln P(o | s)]; maximised when beliefs explain the data, traded against complexity."
+    },
+    "complexity" => %{
+      name: "complexity",
+      kid: "How far you had to change your mind to explain what you saw.",
+      adult:
+        "The KL divergence from prior to posterior beliefs — the 'cost of updating' term of free energy.",
+      phd: "D_KL[Q(s) || P(s)]; F = complexity − accuracy."
+    },
+    "curiosity" => %{
+      name: "curiosity",
+      kid: "Wanting to look because you don't know yet.",
+      adult:
+        "The pull toward observations that would reduce uncertainty about hidden states — the epistemic part of expected free energy.",
+      phd:
+        "Expected information gain E_Q[D_KL[Q(s | o, π) || Q(s | π)]]; drives exploration without a reward."
+    },
+    "preferences" => %{
+      name: "preferences",
+      kid: "What the agent would like to happen.",
+      adult:
+        "Prior beliefs about which observations are expected or desirable; they define what counts as a good outcome.",
+      phd: "The prior over outcomes P(o | C); its log is the pragmatic (utility-like) value in G."
+    },
+    "preference" => %{
+      name: "preference",
+      kid: "One thing the agent likes better than another.",
+      adult:
+        "A single entry of the preference vector C: higher log-probability means a more preferred outcome.",
+      phd: "A component of ln P(o | C); only differences between entries matter."
+    },
+    "discrete-time" => %{
+      name: "discrete time",
+      kid: "Playing the game one turn at a time.",
+      adult:
+        "Models whose states evolve in separate steps (time slices), usually written as a POMDP.",
+      phd:
+        "Categorical state transitions B_τ over a finite horizon; inference by message passing across time slices."
+    },
+    "time-slice" => %{
+      name: "time slice",
+      kid: "One frame of the movie.",
+      adult: "The set of states and observations at a single step of a discrete-time model.",
+      phd:
+        "A node group (s_τ, o_τ) in the factor graph; messages pass between neighbouring slices."
+    },
+    "neuropsychology" => %{
+      name: "neuropsychology",
+      kid: "Studying how brain differences change what people do.",
+      adult:
+        "The study of how brain function and damage relate to behaviour; active inference reads deficits as altered priors or precisions.",
+      phd:
+        "Computational neuropsychology: fit generative-model parameters (e.g. precisions) to patient behaviour and compare groups."
+    },
+    "unified-theory" => %{
+      name: "unified theory",
+      kid: "One idea that explains many different things.",
+      adult:
+        "The claim that perception, action, learning and planning are all the same process: minimising free energy.",
+      phd:
+        "A single variational principle with different variables held fixed yielding inference, learning and policy selection."
+    },
+    "limitations" => %{
+      name: "limitations",
+      kid: "The places where the idea does not work yet.",
+      adult:
+        "Open problems and modelling choices that a user of active inference must make by hand or cannot yet scale.",
+      phd:
+        "Tractability of large policy spaces, hand-specified preferences, and empirical identifiability of priors."
+    },
+    "research-community" => %{
+      name: "research community",
+      kid: "The people who are building and testing this idea.",
+      adult: "The groups developing active-inference theory, software and experiments.",
+      phd:
+        "A multidisciplinary field spanning theoretical neuroscience, machine learning and robotics, with shared open-source tooling."
     }
   }
 

@@ -1,51 +1,108 @@
 #!/usr/bin/env python3
 """
-Extract figure page images from the Parr/Pezzulo/Friston 2022 PDF into
-`priv/static/book/figures/fig_<N>_<M>.png`.
+Extract figure images from the Parr/Pezzulo/Friston 2022 PDF into
+`priv/static/book/figures/fig_<N>_<M>.png` plus a `manifest.json` describing
+what was cut (page, clip box, caption).
 
-Approach: pypdfium2 renders the page that contains each figure and we save
-it as PNG at 150 DPI.  Chapter → approximate page offsets are derived from
-the PDF's own TOC; when a figure number is given we scan pages nearby for
-the `Figure N.M` caption and render the matching page.
+Fixes for issue #76. The previous version rendered the *first page that
+mentioned* "Figure N.M" (often a prose page) and shipped the whole page,
+including running header, page number, body text and the publisher watermark.
 
-Run once offline:
+Now:
+
+* a figure's page is the page holding its **caption block** -- a text block that
+  begins with "Figure N.M" followed by a capitalised caption (or nothing). A
+  body sentence such as "Figure 4.2 shows ..." is not a caption;
+* only the figure itself is rendered: the cluster of vector drawings / images
+  stacked directly above the caption, plus the caption, clipped away from the
+  header and footer bands;
+* a figure with no drawing/image above its caption is refused, not shipped.
+
+Run once offline (needs PyMuPDF and the gitignored PDF, see BOOK_SOURCES.md):
 
     python apps/workbench_web/priv/book/extract_figures.py
+
+The pure helpers (`is_caption`, `figure_clip`) have no PyMuPDF dependency and
+are covered by `test_extract_figures.py` (stdlib `unittest`).
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 
-# Anchors: approximate chapter-to-PDF-page mapping (1-indexed PDF pages).
-# Derived from the TOC and the Chapters.txt_lines ranges.
-CHAPTER_PAGES = {
-    0: (1, 30),       # preface + front matter
-    1: (31, 52),      # Ch 1 Overview
-    2: (53, 80),      # Ch 2 Low Road
-    3: (81, 106),     # Ch 3 High Road
-    4: (107, 138),    # Ch 4 Generative Models
-    5: (139, 170),    # Ch 5 Message Passing
-    6: (171, 200),    # Ch 6 Recipe
-    7: (171, 210),    # Ch 7 Discrete
-    8: (211, 238),    # Ch 8 Continuous
-    9: (239, 264),    # Ch 9 Analysis
-    10: (265, 310),   # Ch 10 Unified
-}
-
-# Figures referenced from Sessions.figures; extracted if found.
+# Figures referenced from Sessions/Chapters `figures:`.
 FIGURES = [
     "1.1", "2.1", "2.2", "3.1", "4.1", "4.2", "4.5",
     "5.1", "5.5", "6.1", "6.2", "7.1", "7.2", "7.5",
-    "8.1", "8.3", "9.1", "9.2", "10.1"
+    "8.1", "8.3", "9.1", "9.2",
 ]
+
+DPI = 200
+PAD = 6.0            # points of margin around the cut
+GAP = 40.0           # max vertical gap (pt) that still joins two graphic items
+HEADER_BAND = 46.0   # running header / page number end at y~44 (graphics start below)
+LABEL_MIN_Y = 38.0   # axis labels may sit just under the header (header text starts at y~34)
+FOOTER_BAND = 630.0  # the publisher watermark starts at y~636
+CAPTION_LINE = 11.0  # keep only the "Figure N.M" line, not the caption body
+SIDE_MIN, SIDE_MAX = 40.0, 392.0  # text column of the 432pt-wide page
+
+_CAPTION_TAIL = re.compile(r"^(?:\s*$|\s+[A-Z(“\"'‘])")
+
+
+def _plain(text: str) -> str:
+    """Normalise PDF text: nbsp and soft hyphen out, collapse spaces."""
+    return text.replace("­", "").replace("\xa0", " ")
+
+
+def is_caption(block_text: str, fig: str) -> bool:
+    """True when `block_text` is the caption block of figure `fig` ("4.2")."""
+    t = _plain(block_text).lstrip()
+    m = re.match(r"Figure\s+" + re.escape(fig).replace(r"\.", r"\s*\.\s*") + r"(?![\d.])", t)
+    if not m:
+        return False
+    return bool(_CAPTION_TAIL.match(t[m.end():]))
+
+
+def figure_clip(caption, rects, page_rect, labels=()):
+    """Clip box (x0, y0, x1, y1) for a figure.
+
+    `caption`: caption block bbox; `rects`: bboxes of the page's drawings and
+    images; `page_rect`: (x0, y0, x1, y1). Returns None when no graphic sits
+    directly above the caption. `labels`: bboxes of short text blocks (axis
+    labels) that extend the cut when they touch the cluster.
+    """
+    cx0, cy0, cx1, cy1 = caption
+    usable = [
+        r for r in rects
+        if r[3] <= cy0 + 3 and r[1] >= HEADER_BAND and r[3] <= FOOTER_BAND
+        and r[2] - r[0] > 0.5 and not (r[2] - r[0] > SIDE_MAX - SIDE_MIN and r[3] - r[1] < 1.5)
+    ]
+    top = cy0
+    left, right = cx0, cx1
+    joined = 0
+    for r in sorted(usable, key=lambda r: -r[3]):
+        if r[3] >= top - GAP:
+            top = min(top, r[1])
+            left, right = min(left, r[0]), max(right, r[2])
+            joined += 1
+    if joined == 0:
+        return None
+    for r in labels:
+        if r[1] >= LABEL_MIN_Y and r[3] <= cy0 and r[3] >= top - 6 and r[1] < top:
+            top = r[1]
+            left, right = min(left, r[0]), max(right, r[2])
+    x0 = max(SIDE_MIN, left - PAD)
+    x1 = min(SIDE_MAX, right + PAD)
+    y0 = max(LABEL_MIN_Y, top - PAD)
+    y1 = min(FOOTER_BAND, cy0 + CAPTION_LINE + 2.0, cy1 + PAD, page_rect[3])
+    return (x0, y0, x1, y1)
 
 
 def find_pdf() -> Path:
     here = Path(__file__).resolve()
-    search = [here.parent] + list(here.parents)
-    for up in search:
+    for up in [here.parent] + list(here.parents):
         for name in ("book_9780262369978.pdf", "book.pdf"):
             candidate = up / name
             if candidate.exists():
@@ -58,54 +115,63 @@ def find_pdf() -> Path:
 
 
 def out_dir() -> Path:
-    here = Path(__file__).resolve()
-    # apps/workbench_web/priv/book/ → apps/workbench_web/priv/static/book/figures
-    return here.parent.parent / "static" / "book" / "figures"
+    # apps/workbench_web/priv/book/ -> apps/workbench_web/priv/static/book/figures
+    return Path(__file__).resolve().parent.parent / "static" / "book" / "figures"
 
 
-def main() -> None:
+def main() -> int:
     import fitz  # PyMuPDF
 
-    pdf_path = find_pdf()
+    doc = fitz.open(find_pdf())
     out = out_dir()
     out.mkdir(parents=True, exist_ok=True)
-    print(f"PDF: {pdf_path}")
-    print(f"OUT: {out}")
+    zoom = fitz.Matrix(DPI / 72, DPI / 72)
 
-    doc = fitz.open(pdf_path)
-    total = doc.page_count
-    print(f"Pages: {total}")
+    captions: dict[str, tuple[int, tuple, str]] = {}
+    for pnum in range(doc.page_count):
+        for b in doc[pnum].get_text("blocks"):
+            for fig in FIGURES:
+                if fig not in captions and is_caption(b[4], fig):
+                    captions[fig] = (pnum, tuple(b[:4]), _plain(b[4]).strip())
 
-    matrix = fitz.Matrix(150 / 72, 150 / 72)  # 150 DPI
-
-    # One pre-pass: find every "Figure N.M" caption in the whole PDF.
-    print("Scanning PDF for figure captions…")
-    figure_pages: dict[str, int] = {}
-    scan_re = re.compile(r"\bFigure\s+(\d{1,2}\.\d{1,2})\b")
-    for pnum in range(total):
-        text = doc[pnum].get_text("text")
-        for m in scan_re.finditer(text):
-            k = m.group(1)
-            if k not in figure_pages:
-                figure_pages[k] = pnum
-
-    print(f"Found {len(figure_pages)} distinct figure captions.")
-
-    for fig_num in FIGURES:
-        pnum = figure_pages.get(fig_num)
-        if pnum is None:
-            print(f"  fig {fig_num}: no caption anywhere in PDF")
+    manifest, failed = {}, []
+    for fig in FIGURES:
+        if fig not in captions:
+            failed.append(fig)
+            print(f"  fig {fig}: no caption block found")
             continue
-
+        pnum, bbox, text = captions[fig]
         page = doc[pnum]
-        pix = page.get_pixmap(matrix=matrix, alpha=False)
-        fname = out / f"fig_{fig_num.replace('.', '_')}.png"
-        pix.save(str(fname))
-        print(f"  fig {fig_num}: page {pnum + 1} → {fname.name} ({pix.width}x{pix.height})")
+        rects = [tuple(d["rect"]) for d in page.get_drawings()]
+        rects += [tuple(i["bbox"]) for i in page.get_image_info()]
+        labels = [tuple(b[:4]) for b in page.get_text("blocks") if len(b[4].strip()) <= 45]
+        clip = figure_clip(bbox, rects, tuple(page.rect), labels)
+        if clip is None:
+            failed.append(fig)
+            print(f"  fig {fig}: page {pnum + 1} has no drawing above the caption; refusing to ship a text page")
+            continue
+        pix = page.get_pixmap(matrix=zoom, clip=fitz.Rect(*clip), alpha=False)
+        name = f"fig_{fig.replace('.', '_')}.png"
+        pix.save(str(out / name))
+        manifest[fig] = {
+            "file": name,
+            "page_index": pnum + 1,
+            "clip": [round(v, 1) for v in clip],
+            "dpi": DPI,
+            "width": pix.width,
+            "height": pix.height,
+            "caption": text[:90],
+        }
+        print(f"  fig {fig}: pdf page {pnum + 1} -> {name} ({pix.width}x{pix.height})")
 
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     doc.close()
+    if failed:
+        print("FAILED:", ", ".join(failed))
+        return 1
     print("Done.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

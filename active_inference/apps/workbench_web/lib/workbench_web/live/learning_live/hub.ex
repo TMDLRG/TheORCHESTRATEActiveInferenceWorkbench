@@ -86,9 +86,9 @@ defmodule WorkbenchWeb.LearningLive.Hub do
       </div>
     </div>
 
-    <h2 style="color:#d8b56c;">The book · 10 chapters · <%= @total_sessions %> sessions</h2>
+    <h2 style="color:#d8b56c;">The book · <%= Enum.count(@chapters, &(&1.num > 0)) %> chapters · <%= @total_sessions %> sessions</h2>
     <p style="color:#9cb0d6; margin-top:0;">
-      A chapter-by-chapter workshop over Parr/Pezzulo/Friston (2022). Each chapter has 3–5 learning sessions; each session has a book excerpt, podcast segment, narrator, linked lab, linked Workbench surface, concept chips, micro-quiz, and a Qwen chat drawer.
+      A chapter-by-chapter workshop over Parr/Pezzulo/Friston (2022). Each chapter has 3–5 learning sessions; each session has a book excerpt, podcast segment, narrator, linked lab, linked Workbench surface, concept chips, a micro-quiz (on the sessions that have one), and a Qwen chat drawer.
     </p>
     <div class="chapter-grid">
       <%= for ch <- @chapters do %>

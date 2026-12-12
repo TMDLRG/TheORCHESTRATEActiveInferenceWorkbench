@@ -391,7 +391,6 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   defp build_specific(:learning_hub, _params, base) do
     chapters =
       Chapters.all()
-      |> Enum.take(10)
       |> Enum.map(fn ch ->
         %{url: "/learn/chapter/#{ch.num}", label: "Ch #{ch.num} · #{ch.title}", kind: :chapter}
       end)

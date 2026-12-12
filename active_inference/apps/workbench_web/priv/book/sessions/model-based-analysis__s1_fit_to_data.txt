@@ -1,185 +1,83 @@
-the most likely option. This softmax pa­ram­e­ter can itself be estimated.
-The result is the probability of the actions u
-­ nder the model, given a
-sequence of stimuli and par­ameters—­that is, a likelihood of behavioral
+9.1 Introduction
+Ultimately, the models described in this book are only useful if they can
+answer scientific questions. In this chapter, we focus on the ways in which
+Active Inference can be applied in understanding empirical data. The central idea is that we, as scientists, can appeal to the same maths as we have
+assumed the brain uses in previous chapters. Our general goal is to recover
+the parameters of the generative model that a subject’s brain uses to produce behavior—the subjective model. For this, we can use our own generative model (of how the subjective model produces behavior)—the objective
+model. We can invert our objective model on the basis of the behavior we
+observe to draw inferences about the parameters of the subjective generative model. This meta-Bayesian inference affords the opportunity to test
+hypotheses about the model we assume the brain uses and to phenotype
+individuals on the basis of the prior beliefs they would have to hold for
+their behavior to be Bayes optimal. Belief-based computational phenotyping of this sort holds promise in the emerging fields of computational psychiatry, neuropsychology, and neurology.
+9.2 Meta-Bayesian Methods
+This chapter deals with the utility of Active Inference formulations in analyzing data from behavioral experiments. This goes beyond the proof-of-principle
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
+simulations we have seen in previous chapters and instead exploits Active
+Inference in answering scientific questions. We have seen already that a subject’s generative model is the key determinant of behavior u
+ nder Active Inference. This implies that hypotheses about the causes of empirical behavioral
+measurements must be framed in terms of the alternative generative models
+used to select those actions. Our challenge, then, is to fit an Active Inference
+scheme to observed data by manipulating the parameters (i.e., prior beliefs)
+of the generative model.
+Broadly speaking, there are two (related) reasons for fitting a computational model to observed behavior. The first is to estimate parameters of
+interest from that model that best explain the behavior of a specific subject
+or group of subjects. This is useful in characterizing subjective behavior in
+terms of the computations that generate it, a process known as computational phenotyping (Montague et al. 2012, Schwartenbeck and Friston 2016,
+Friston 2017). Computational phenotypes may be used in combination
+with other measures (e.g., to establish links between neuroimaging findings and function) or may be used alone in forecasting behaviors in other
+settings (e.g., following a therapeutic intervention).
+The second reason is to compare alternative hypotheses, expressed as
+models, that represent different explanations for a behavioral phenomenon
+(Mirza et al. 2018). T
+ hese two agendas—parameter estimation and model
+comparison—map to one side of Bayes’ theorem. Parameter estimation is
+the process of finding the posterior probability, under a model, of a parameter setting. Model comparison rests on finding the marginal likelihoods
+(i.e., evidence) for each model. To recap, Bayes’ theorem is
+P(u | θ ,m) P(θ |m) = P(θ | u,m) P(u | m).
+!#"#$ !
+#"#
+$ !#"#$ !"
+# #
+$
+Likelihood
 
-178
+Prior
 
-data given a model. Equipping the objective par­ameters with Gaussian pri-
+Posterior
 
-ors1 (θ ∼ N (η , Π(1) )) , we can use the Laplace assumption to express a (­free
-energy) approximation to model evidence:
+Evidence
 
-(
+(9.1)
 
-! ≈ L( µ ) + 21 ε i Π(1)ε + ln ∇µµ L( µ ) − Π(1)
-ln P(u! |m, o)
+The right-hand side deals with the posterior probability of parameters (θ )
+given behavioral data (u) under a model (m) and the model evidence, and
+the left-hand side tells us what we need to specify for our model: we need
+prior beliefs about our parameters of interest and a likelihood function.
+Importantly, while we appeal to the same Bayesian inference scheme as
+used in previous chapters, our purpose is different h
+ ere. This rests on the
+fact that there are two inference processes g
+ oing on (figure 9.1). The first
+is that creatures use their model of the processes generating their sensory
+data to draw inferences about their world (and about how to act). This has
+been the focus of the preceding chapters. The second is that we as objective
 
-ε = η− µ
-µ = arg max
-µ
+Θ
 
-{
+P (θ | m)
 
-L( µ ) − 21
+θ
 
-)
+Parameters
 
-(ε Π ε + ln ∇ L( µ ) − Π )}
-i
+Experimental stimuli
 
-(1)
+õ
 
-µµ
-
-(9.3)
-
-(1)
-
-Equation 9.3 is the same as that unpacked in box 4.3 (generalized to a
-multidimensional pa­
-ram­
-e­
-ter space), but ­
-here we have substituted an
-explicit form for the posterior covariance and assumed a normally distributed prior. In chapter 4 and in the applications in chapter 8, we ignored
-the terms in equation 9.3 that did not depend on the mode. However, it
-is impor­tant to include ­these ­here when we consider model comparison
-prob­lems.
-To find the value of μ that maximizes the last line of equation 9.3, we
-perform a gradient ascent. U
-­ nder quadratic assumptions, this reduces to
-the following:
-.
-µ = ∇µ L( µ ) + Π(1)ε
-
-(9.4)
-
-While an explicit form for the gradient of the log likelihood used ­here
-may not be available, finite difference methods2 may be used to calculate
-a reasonable numerical approximation. ­These may also be used to find the
-posterior precision, which is the second derivative (or Hessian) of the negative log likelihood plus the prior precision. Equation 9.4 is the simplest
-form of update, but often more sophisticated methods based on the local
-curvature are used.
-9.4 Parametric Empirical Bayes (PEB)
-The variational Laplace procedure in the previous section lets us draw inferences about, and quantify the evidence for a model of, choice be­hav­ior.
-This enables us to computationally phenotype an individual and to compare alternative hypotheses about that individual. However, the in­ter­est­ing
-questions often lie at a group level. For example, we might be interested in
-how a parameter—­such as the precision of prior preferences—­varies with
-age. To answer this question, we can use the approach of section 9.3 to fit
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-Model-­Based Data Analy­sis
-
-179
-
-models to the be­hav­ior of individual participants with a range of ages. We
-then formulate a general linear model that generates the pa­ram­et­ er of interest, taking age into account:
-P(θ | β , X) = N (Xβ , Π(2) )
-
-(9.5)
-
-­Here, X is a matrix whose columns are alternative explanatory variables and
-whose rows indicate each participant. The first column of X typically comprises a matrix of ones (to indicate the effect of the mean pa­ram­e­ter over
-subjects). The second column, in our example, might be the age of each
-participant. The β vector indicates the size of effect of each of the explanatory variables in X. The first ele­ment of β is then the average value of the
-precision (or any other pa­ram­e­ter), while the second is the effect of age on
-precision. This value is the slope of the line in a plot of age ( x-­axis) against
-predicted precision ( y-­axis). ­There may be an arbitrary number of columns
-of X, with an arbitrary number of ele­ments in β.
-Once we have fit the model expressed in equation 9.5, supplemented
-with priors for the β values, we can ask questions about the role of the
-explanatory variables. For example, we can ask w
-­ hether age has an effect on
-the precision of prior preferences by comparing the evidence for a model
-in which the second ele­ment of β is allowed to deviate from zero with the
-evidence for a model with a precise belief that it is zero. Practically speaking, this can be done without multiple model inversions through use of
-Bayesian model reduction (Friston, Parr, and Zeidman 2018).
-9.5 Instructions for Model-­Based Analy­sis
-In practice, we follow the steps outlined below to analyze empirical choice
-be­hav­ior using active inference (Schwartenbeck and Friston 2016). T
-­ hese
-refer to the relevant routines available in the SPM12 Matlab package.
-1. Collect behavioral data, including the choices made and the sensory
-input available to the person making that choice. In addition, collect
-data of interest for second-­level, between-­subject analy­sis (e.g., ­whether
-the subject is a patient or a control subject, relevant demographic information, and so on).
-2. Formulate a POMDP model as in chapter 7. This should be a function
-that takes par­ameters as inputs and outputs a fully specified (but not yet
-solved) POMDP.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-180
-
-3. Specify a likelihood function (i.e., equation 9.2). This tells us how the
-model should be used to calculate a likelihood. This typically calls a
-POMDP solver (like the spm_MDP_VB_X.m routine) to simulate be­hav­ior
-and quantifies the likelihood of observed actions.
-4. Specify prior beliefs about the par­ameters in terms of expectations and
-precisions. Often ­these ­will be centered on zero, with precisions reflecting plausible ranges.
-5. Solve for posterior probability and model evidence. This uses a standard inference scheme such as the variational Laplace procedure outlined above (equation 9.4). The spm_nlsi_Newton.m routine ­will do
-this automatically.
-6. Perform group-­level analy­sis. This typically makes use of PEB, which
-treats the estimated par­ameters for each individual as if they ­were generated by a second-­level model. This allows us to test hypotheses about the
-­causes of ­those par­ameters. Practically, this may be performed using the
-spm_dcm_peb.m routine. Alternative analyses include standard statistical tests of association between the inferred par­ameters for each subject
-and other subject-­specific mea­sures. For example, a canonical variates
-analy­sis may be used to assess the relationship between questionnaire
-scores and inferred par­ameters.
-Figure 9.2’s summary of t­hese instructions are based on the be­hav­ior
-of the rat in the T-­maze task described in chapter 7. First, we place a rat in
-a T-­maze with a rewarding stimulus in ­either the left or right arm and an
-informative cue in the central arm. We then rec­ord the sequence of actions
-taken by the rat. This procedure may be repeated over multiple ­trials to
-rec­ord learned be­hav­ior, and it may be repeated for multiple dif­fer­ent rats
-­under dif­fer­ent interventions (e.g., pharmacological or optoge­ne­tic).
-Once ­these behavioral data have been obtained, we need a likelihood
-function that lets us quantify the probability of be­hav­ior (for a given rat
-in a given condition) u
-­ nder specific pa­ram­et­ er settings. We can do this by
-formulating the POMDP model we considered in chapter 7. This must be
-pa­ram­e­terized in terms of the par­ameters whose likelihood we seek to find.
-For example, if we wanted to assess the precision associated with preferences, we might include a log scale pa­ram­et­er that makes the preference
-distribution more or less peaky.
-Having set up the generative model (from the perspective of the rat),
-we can automatically solve the POMDP using the belief-­update equations
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-Model-­Based Data Analy­sis
-
-1
-
-181
-
-2
-
-Data collection
-
-3
-
-POMDP model
-
-Likelihood function
-
+P(õ, s□, □ | θ, m)
 G
 
-τ=1
-
-τ=2
-
-τ=3
-
-
-
-R
-
-D
-R
+□
 
 Sτ-1
 
@@ -187,35 +85,15 @@ B
 
 Sτ
 
-στ─1
 B
 
-A
+Sτ+1
 
 A
 
 A
 
-Oτ-1
-
-Oτ
-
-Oτ+1
-
-sτ─1
-
-PEB analysis
-θ=Xβ+ω
-
-sτ+1
-
-sτ
-
-ετ─1
-
-ετ
-
-ετ+1
+A
 
 Oτ-1
 
@@ -225,70 +103,56 @@ Oτ+1
 
 P(ũ | θ, õ, m)
 
+Subjective model
+
 ũ
 
-6
+Observed behavior
 
-στ+1
-sτ+1
+Objective model
+Figure 9.1
+Relationship between the subjective and objective models of meta-Bayesian inference. Inner dashed box: Subjective model assumed to be used by an experimental
+subject. This could be a POMDP model as illustrated or some other form of model.
+The important features are that it depends on parameters (θ  ) whose value we do not
+know and that it generates sensory data (o). Outer dashed box: Experimenter’s objective model (m) includes prior beliefs about the parameters and predicts the behavior (u) we would expect on presenting experimental stimuli (sensory data from the
+subjective model’s perspective). Crucially, the likelihood distribution of the objective
+model depends on the subjective model. This means we evaluate the likelihood of
+parameters taking a particular value as follows. First, we incorporate the parameters
+in the subjective model. We then use the Active Inference schemes described in previous chapters to solve this model, presenting our experimental stimuli as sensory
+data, and infer a distribution over the most probable course of action. Finally, we
+evaluate the probability of the observed actions or choices, given this distribution.
+This is the likelihood of observed behavior given parameters and stimuli—i.e., the
+likelihood distribution in the objective model.
 
-sτ
-
-sτ─1
-
-Sτ+1
-
-στ
-
-R
-R
-
-
-
-5
-
-Invert model
-P(θ | m, õ, ũ)
-∞ P(θ | m) P(ũ | θ, õ, m)
-
-4
-
-Prior beliefs
-P(θ | m)
-
-Figure 9.2
-Roadmap of the six-­step inversion procedure for model-­based data analy­sis, as outlined in the main text (with reference to the chapters where more detail may be
-found). The arrows indicate the dependencies between each part of the pro­cess. The
-POMDP model must be defined for the likelihood to be evaluated. The model inversion requires collected data and the likelihood and priors; the PEB analy­sis cannot
-take place ­until ­after model inversion for each subject. Steps 4 and 5 schematize the
-update from a prior distribution over par­ameters ­under a model to a posterior distribution. The evidence and posterior from each model can then be combined using
-PEB to find posterior densities (shown as expectations with accompanying credible
-intervals) for the β coefficients of a linear model predicting ­these par­ameters.
-
-in chapter 4. This lets us calculate the probability of the data (i.e., the
-sequence of arms visited) conditioned on the model with the (preferences)
-scale pa­
-ram­
-e­
-ter at a par­
-tic­
-u­
-lar value. Combining this likelihood with
-our prior completes the specification of a generative model for be­hav­ior
-(from the perspective of the scientist). This may be solved using variational
-Laplace to find a posterior probability distribution over the scale pa­ram­e­ter
-for each rat.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-182
-
-In practice, before analyzing a
-­ctual data, we may want to check the
-face validity of the POMDP model by using it to generate fictive data—­
-and considering ­whether they are qualitatively plausible given the prob­lem
-at hand. A second sensible test for the model is pa­ram­e­ter recovery. This
-entails generating fictive data ­under some (known) pa­ram­e­terization to see
-­whether ­these par­ameters can be recovered on inverting the model. This is
-useful to verify w
-­ hether some par­ameters (or their combinations) are pos­si­
+scientists observe the creature’s behavior and seek to draw inferences about
+the (subjective) generative model it is using by inverting our own (objective)
+generative model. The implication here is that we are drawing inferences
+about an inferential process—
+sometimes referred to as “meta-
+Bayesian”
+inference (Daunizeau et al. 2010).
+More formally, this approach defines the likelihood distribution in terms
+of the solution to an Active Inference problem. By using a given parameter setting, we can simulate behavior under Active Inference and quantify the likelihood that a series of actions would have been taken. Equipped
+with prior beliefs about the value of these parameters, we have a generative
+model of how a creature uses its generative model to produce actions. While
+our focus is on Active Inference (and discrete-time models specifically), the
+generic methods used here may be used with any arbitrary likelihood function. Other normative models of behavior (such as those used in reinforcement learning) may be substituted in place of the Active Inference models.
+The following sections unpack an example of a generic inference scheme
+that may be used for meta-Bayesian inference (namely, variational Laplace)
+and the use of hierarchical models for model comparison. We then provide a simple recipe for model-based data analysis and finally review a key
+example of this procedure. It is important to emphasize that understanding
+the technical details is not required to use these methods effectively; thus,
+readers uninterested in these details are invited to skip sections 9.3 and 9.4.
+In brief, the basic idea is to evaluate the likelihood of any observed set
+of choices, given the unknown parameters of interest—namely, the parameters of a subject’s prior beliefs. We then combine this likelihood with
+our objective prior over those parameters to evaluate the posterior over the
+subject’s priors, in the usual way. If we have several subjects, these posteriors can be combined to make inferences about group or between-subject
+effects, using parametric empirical Bayes (PEB). The requisite likelihood is
+simply the probability of sampling the observed sequence of choices, u
+ nder
+the subject’s posterior beliefs about action. These posterior beliefs depend
+on what the subject sees (i.e., cues or stimuli) and her prior beliefs—and
+are evaluated in a straightforward way by solving the appropriate Active
+Inference scheme. Note that we are using Bayesian procedures twice: first
+to evaluate the subject’s posterior beliefs about action, and second to evaluate our posterior beliefs about the unknown priors that characterize the
+subject. We now rehearse the various parts of this meta-Bayesian procedure.

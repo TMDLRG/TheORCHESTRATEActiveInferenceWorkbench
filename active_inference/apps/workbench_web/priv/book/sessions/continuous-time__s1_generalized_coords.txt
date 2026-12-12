@@ -1,332 +1,94 @@
-of visual input during saccades, then a suppression of saccades). Predicating
-movement on the suspension of attention has close relationships with an ideomotor theory that originated in the nineteenth ­century to explain movements
-induced u
-­ nder hypnosis.
-
-work developing models with more complex dynamical systems (but see
-­table 8.1 for some of the key advances). Instead, we focus on a few of the
-princi­ples needed to understand t­hese systems. In this section, we briefly
-overview two dynamical systems used in formulating generative models
-of this sort: Lotka-­Volterra dynamics and Lorenz systems. The former may
-be used in characterizations of systems with a sequential aspect to their
-dynamics, while the latter represent chaotic systems.
-Lotka-­Volterra dynamics inherit from characterizations of predator-­prey
-dynamics in ecol­ogy. While they have since found application in numerous
-disciplines, predator-­prey systems remain a useful example to provide some
-intuition about their workings. When the predator population is small, the
-prey may increase their numbers to become a relatively large population.
-This provides additional food for the predators, whose population size then
-grows. Increased predation ­causes a decrease in the number of prey species
-and therefore a decrease in the number of predators. From h
-­ ere, the cycle
-continues. This gives an oscillatory pattern whereby the prey population
-size peaks, then the predators’, then the preys’ again, and so on. By generalizing this to more than two populations (e.g., carnivore, herbivore, and
-plant populations), we can generate a sequence of peaks. Figure 8.2 illustrates generalized Lotka-­Volterra dynamics with three populations, which
-obey dynamics of the following form:
-f ( x, v) = x ° (v + Ax )
-
-(8.6)
-
-­Here, x is a vector as before. The ° symbol means an elementwise product.
-Intrinsic birth and death rates are given by the vector v, and A is a matrix
-whose ele­ments are positive if the species indexed by the column prey on
-­those indexed by the row and negative if the relationship is inverted.
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-Active Inference in Continuous Time
-
-159
-
-Population size (a.u.)
-
-Generalized Lotka-Volterra dynamics
-6
-
-c
-
-p
-
-4
-
-c
-
-p
-h
-
-p
-
-p
-
-c
-
-h
-
-p
-
-c
-h
-
-h
-
-p
-h
-
-c
-
-Plant
-Herbivore
-Carnivore
-p
-
-p
-h c
-
-h
-
-2
-
-c
-
-h
-c
-
-0
-0
-
-100
-
-50
-
-200
-
-150
-
-250
-
-300
-
-2
-
-4
-
-Time
-4
-
-6
-Carnivore
-
-Herbivore
-
-3
-2
-1
-0
-
-4
-2
-0
-
-0
-
-2
-Plant
-
-4
-
-6
-
-0
-
-Herbivore
-
-Figure 8.2
-Generalized sequential dynamics emerging from Lotka-­Volterra systems provide an
-impor­tant point of connection with the discrete sequential dynamics assumed in
-chapter 7. ­These dynamics can be applied to a range of systems but are framed h
-­ ere
-in terms of predator-­prey relationships for ease of interpretation. Top: Population
-changes over time. The population size is expressed in terms of arbitrary units (a.u.).
-The peaks are labeled on the basis of which species has the greatest population at
-that point. The repeated pattern of p, h, c can be seen as a sequence of three (not
-necessarily evenly spaced) discrete time steps. Bottom: Trajectories emphasizing the
-(approximately) periodic pattern that each follows.
-
-Figure 8.2 makes clear that having a generative model that incorporates
-Lotka-­Volterra dynamics allows for temporal sequencing (Huerta and Ra­bino­
-vich 2004)—­depending on the current highest peak. Each line can be thought
-of as representing a hidden state, in place of a species. F
-­ igure 8.3 highlights
-two impor­tant examples in which t­hese dynamics have been exploited to
-generate be­hav­ior One is a hierarchical model that uses the sequential
-dynamics afforded by a Lotka-­Volterra system to time the response of an
-eye blink relative to a conditioned stimulus (Friston and Herreros 2016). The
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-5
-
-Expectations (µ(2)
-x )
-
-Expectations (µx)
-
-4
-2
-
-0
-
-0
-–2
-
-–5
-–8
-
-–4
-20 40 60 80 100 120
-Time
-Expectations (µv(1))
-
-–6
-–8
-
-50
-
-100 150
-
-200 250
-
-Time
-
-1
-0.8
-0.6
-0.4
-0
-
-1
-
-0.2
-20 40 60 80 100 120
-Time
-Expectations (µ(1)
-x )
-
-0
-–0.2
-
-0.8
-0.6
-
-Action (u)
-
-0.4
-
-0.2
-
-CS
-US
-
-0.4
-
-–0.4
-
-50
-
-100 150
-Time
-
-200 250
-
-0.2
-0
-
-1
-
-20 40 60 80 100 120
-Time
-
-Writing
-
-Action (u)
-
-0.8
-0.6
-0.4
-
-Blink
-
-0.2
-0
-
-20 40 60 80 100 120
-Time
-
-Figure 8.3
-Two applications of generalized sequential Lotka-­Volterra dynamics in Active Inference. Left: Eyeblink conditioning used to empirically investigate cerebellar function
-(Friston and Herreros 2016). Starting at the highest level of the column, the expected
-states show the same kind of sequential pattern as in figure 8.2. This passes down
-to the next level to predict sequential hidden ­causes; the vari­ous peaks h
-­ ere predict
-states at the next level down, where the first peak is the conditioned stimulus (CS)
-and the second is the unconditioned stimulus (US). Fi­nally, the predicted US induces
-action—­a blink. Right: Sequential peaks using an attracting point as in equation 8.5 but
-selecting the specific attractor on the basis of which population of a Lotka-­Volterra
-system is currently highest; this leads to a sequential visiting of each point, giving
-rise to a form of handwriting (Friston, Mattout, and Kilner 2011).
-
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
-
-Active Inference in Continuous Time
-
-161
-
-paradigm is based on t­hose used in the investigation of cerebellar function.
-An unconditioned stimulus (a puff of air directed t­oward an animal’s eye)
-elicits a response (blinking). A conditioned stimulus (an auditory tone) may
-be played prior to the unconditioned stimulus on multiple occasions. By
-learning (see box 8.2) the number of peaks in the Lotka-­Volterra dynamics
-that separate the conditioned stimulus from the unconditioned stimulus,
-the animal learns to preempt the air puff and time the appropriate blink.
-This is a form of temporal learning, since the number of peaks provides an
-implicit estimate of the length of the temporal interval from the conditioned to the unconditioned stimuli. In the second example in figure 8.3,
-each sequential peak is associated with an alternative attracting point that
-drives movements to a series of attracting points arranged to suggest handwriting (Friston, Mattout, and Kilner 2011). As the two examples illustrate,
-Box 8.2
-Learning in continuous models
-As discussed in chapter 7, learning is the pro­cess of optimizing beliefs about
-the par­ameters (θ ) of a generative model. In the continuous-­time domain,
-this means accumulating evidence over time. This works as if we treat data in
-a series of infinitesimally small time-­intervals as obeying i.i.d. (in­de­pen­dent
-and identically distributed) assumptions and formulate a generative model
-that generates observations from (time-­invariant) par­ameters:
-
-∫
-≈ ln p(θ ) − ∫ F[ y(t ) | θ ]dt
-
-! θ ) = ln p(θ ) + ln p(y(t ) | θ )dt
-ln p( y,
-
-This may be used to formulate a functional (S ) that plays the role of a ­free
-energy for par­ameters using the time integral of the f­ree energy conditioned
-on par­ameters. Using a Laplace approximation, we get the following, wherein
-α acts to accumulate ­free energy gradients (i.e., evidence gradients):
-S(θ ) = Eq(θ )[ ln q(θ ) +
-
-∫ F[ y(t ) | θ ]dt − ln p(θ )]
-
-∫
-
-≈ F[ y(t ) | µθ ]dt − ln p( µθ )
+8.1 Introduction
+This chapter complements chapter 7 by continuing our discussion of how to
+build a generative model. Our focus here is on continuous state-space models, which are well suited for modeling the physical fluctuations impinging
+on sensory receptors and for the continuous motion of the effectors (e.g.,
+muscles) we use to change the world around us. T
+ here are many applications of these models. In this chapter, we set out the principles behind
+their use. We highlight the kinds of model used in motor control and the
+dynamical systems that play a role in such models, and we touch on the
+concept of generalized synchrony. Finally, we discuss the reconciliation of
+discrete and continuous generative models.
+8.2 Movement Control
+As we saw in chapter 4, the generative model that underwrites active inference in continuous time may be written as a pair of stochastic equations
+that determine how states ( x ) generate data ( y) and how states evolve over
+time depending on some static variable (v):
+y = g(x) + ω y
 .
-µθ = ∂µθ S( µθ )
+x = f (x,v) + ω x
 
-∫
+(8.1)
 
-= ∂µθ ln p( µθ ) − ∂µθ F[y(t ) | µθ ]dt
-= ∂µθ ln p( µθ ) − α
+These equations and the precision associated with the fluctuations (ω ) determine the model used to draw inferences about the causes of sensations.
 
+Note that action is absent from equation 8.1. This is because (as outlined in
+chapter 6), action is part of the generative process, not the generative model.
+The generative model only deals with those variables that are directly influenced by states external to a Markov blanket. If we w
+ ere to write down the
+dynamics of the real world (i.e., the generative process), we would have to
+include action (u):
+y = g(x) + ω y
 .
-α = ∂µθ F[ y(t ) | µθ ]
+x = f(x, u) + ω x
 
-Downloaded from http://direct.mit.edu/books/oa-monograph-pdf/2246566/book_9780262369978.pdf by guest on 24 March 2026
+(8.2)
+
+Note that the functions g and f (and the precisions of ω) used to define the
+generative model (equation 8.1) are not necessarily the same as those used
+to define the generative process (equation 8.2). As we saw in chapters 2–4,
+actions change sensory data such that free energy is minimized. This means
+we do not need to explicitly write down the dynamics of action in the generative model—they emerge from the choices made for the terms in equation 8.1. To gain some intuition for this, we start with a very simple sort of
+generative model:
+g( x ) = x
+f ( x, v) = v − x
+
+(8.3)
+
+Equation 8.3 says that the hidden state represents the expected value for
+the data and that it has dynamics consistent with a simple (i.e., point)
+attractor. By attractor, we mean that when x is less than v, the expected rate
+of change of x is positive, and vice versa. This means that x will always flow
+toward v (i.e., v is an attracting or fixed point). To generate data, we define a
+simple generative process:
+g( x ) = x
+f ( x, u) = u
+
+(8.4)
+
+On minimizing free energy, this means that action will change to fulfill
+the predictions of equation 8.3. If μ is the expected value of x, this means
+the action that minimizes the difference between the predicted data ( g( μ))
+and the observed data ( y) is to set u equal to v − μ. This is an expression of
+the “equilibrium point hypothesis” (Feldman and Levin 2009), which treats
+motor control as enacted by reflex arcs that simply draw limbs toward equilibrium points set by descending motor signals. U
+ nder Active Inference,
+these signals are predictions—specifically, proprioceptive predictions about,
+for example, the expected position of limbs or eyes (Adams, Shipp, and
+
+Friston 2013). Therefore, movement control results from the fulfillment of
+(proprioceptive) predictions by action, as schematically illustrated in figure 8.1. Note that this scheme does not require specification of “inverse
+models” (i.e., mappings from desired consequences to the motor commands to reach them) that are widely used in other formulations of motor
+control (Wolpert and Kawato 1998).
+The expression in equation 8.3 is the simplest sort of attractor system
+we might employ in a generative model. However, it is too simple in many
+settings, where more realistic Newtonian dynamics apply. A more sophisticated model recognizes that forces—generated by muscles—change the
+velocity (i.e., induce an acceleration), not the position. Equation 8.5 sets
+this out explicitly with x1 as the position and x2 as the velocity:
+⎡ x2
+⎤
+f (x,v) = ⎢ κ
+⎥
+⎣ m (v − x1 ) ⎦
+
+(8.5)
+
+This expression is equivalent to the dynamics of a spring obeying Hooke’s
+law. The rate of change of the position (first element) is simply the velocity.
+The rate of change of the velocity (second element) is proportional to the
+distance between the current position and the point v, with the constant
+of proportionality: a ratio between the mass of the object (m) and a (spring)
+constant (κ ). Multiplying both sides by the mass, we have the force1 generated by a spring (κ (v − x1)) attached to the points v and x1 equal to the mass
+multiplied by the rate of change of the velocity. This is just Newton’s second
+law. In other words, we can write down a generative model that predicts the
+dynamics that would unfold if there w
+ ere a spring drawing a limb to a desired
+location. By predicting the (proprioceptive) data consequent on this Newtonian mechanics, we can enact the movement that fulfills these predictions.
