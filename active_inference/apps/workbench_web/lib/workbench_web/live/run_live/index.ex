@@ -77,7 +77,15 @@ defmodule WorkbenchWeb.RunLive.Index do
      )}
   end
 
-  def handle_event("create_episode", _params, socket) do
+  def handle_event("create_episode", params, socket) do
+    do_create_episode(params, socket)
+  rescue
+    # Issue #90: an over-budget model (BundleBuilder guard) must not kill the LiveView.
+    e in ArgumentError ->
+      {:noreply, put_flash(socket, :error, "Model too large to build: " <> Exception.message(e))}
+  end
+
+  defp do_create_episode(_params, socket) do
     world = socket.assigns.selected_world
     blanket = socket.assigns.blanket
 
@@ -183,11 +191,13 @@ defmodule WorkbenchWeb.RunLive.Index do
   defp toggle_action(socket, act_atom) do
     current = socket.assigns.selected_action_vocabulary
 
+    # Issue #90: never empty (an empty vocabulary has no policies) and never more
+    # than the four allowlisted moves (the caller already filtered to those).
     new =
-      if act_atom in current do
-        List.delete(current, act_atom)
-      else
-        current ++ [act_atom]
+      cond do
+        act_atom in current and length(current) > 1 -> List.delete(current, act_atom)
+        act_atom in current -> current
+        true -> Enum.uniq(current ++ [act_atom])
       end
 
     blanket = Blanket.with_action_vocabulary(socket.assigns.blanket, new)
