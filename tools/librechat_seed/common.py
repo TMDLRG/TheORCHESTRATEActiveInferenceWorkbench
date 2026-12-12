@@ -25,6 +25,8 @@ LC_BASE_URL = os.environ.get("LC_BASE_URL", "http://localhost:3080")
 # Name of the MongoDB container used for the few operations the HTTP API cannot do
 # (ADMIN promotion, ACL grants). Overridable so a scratch stack can run beside a real one.
 LC_MONGO_CONTAINER = os.environ.get("LC_MONGO_CONTAINER", "chat-mongodb")
+# Container CLI used for those operations ("docker" by default; "podman" works too).
+LC_CONTAINER_CLI = os.environ.get("LC_CONTAINER_CLI", "docker")
 BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"

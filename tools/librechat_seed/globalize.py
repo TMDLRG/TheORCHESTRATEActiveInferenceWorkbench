@@ -23,14 +23,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from common import LC_MONGO_CONTAINER, extract_groups, lc_curl, load_admin  # noqa: E402
+from common import LC_CONTAINER_CLI, LC_MONGO_CONTAINER, extract_groups, lc_curl, load_admin  # noqa: E402
 
 INSTANCE_PROJECT = "instance"
 
 
 def _mongo(js: str) -> str:
     res = subprocess.run(
-        ["docker", "exec", LC_MONGO_CONTAINER, "mongosh", "--quiet", "LibreChat", "--eval", js],
+        [LC_CONTAINER_CLI, "exec", LC_MONGO_CONTAINER, "mongosh", "--quiet", "LibreChat", "--eval", js],
         capture_output=True,
         text=True,
         timeout=60,
@@ -128,7 +128,7 @@ def build_acl_js(agent_oids: list[str], group_oids: list[str]) -> str:
     const agentOids = {agent_list}.map(s => ObjectId(s));
     const groupOids = {group_list}.map(s => ObjectId(s));
     const users = db.users.find({{}}, {{_id: 1, email: 1}}).toArray();
-    let a = 0, g = 0;
+    const before = db.aclentries.countDocuments({{}});
     const grant = (u, rid, type, role) => db.aclentries.updateOne(
       {{ principalId: u._id, principalType: "user", resourceId: rid, resourceType: type }},
       {{
@@ -149,11 +149,11 @@ def build_acl_js(agent_oids: list[str], group_oids: list[str]) -> str:
       {{ upsert: true }}
     );
     for (const u of users) {{
-      for (const aid of agentOids) {{ if (grant(u, aid, "agent", roleAgent).upsertedId) a++; }}
-      for (const gid of groupOids) {{ if (grant(u, gid, "promptGroup", roleGroup).upsertedId) g++; }}
+      for (const aid of agentOids) {{ grant(u, aid, "agent", roleAgent); }}
+      for (const gid of groupOids) {{ grant(u, gid, "promptGroup", roleGroup); }}
     }}
-    print("granted agent ACL entries: " + a);
-    print("granted promptGroup ACL entries: " + g);
+    // updateOne(...).upsertedId was not reliably set by mongosh, so count by delta.
+    print("new ACL entries: " + (db.aclentries.countDocuments({{}}) - before));
     print("users reached: " + users.length);
     """
 

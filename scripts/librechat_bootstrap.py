@@ -37,6 +37,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "librechat_seed"))
 from common import (  # noqa: E402
     BROWSER_UA,
     LC_BASE_URL,
+    LC_CONTAINER_CLI,
     LC_MONGO_CONTAINER,
     STATE_FILE,
     STATE_DIR,
@@ -52,7 +53,7 @@ from common import (  # noqa: E402
 def _promote_to_admin(email: str) -> None:
     """Use `docker exec chat-mongodb mongosh` to set role=ADMIN."""
     cmd = [
-        "docker",
+        LC_CONTAINER_CLI,
         "exec",
         LC_MONGO_CONTAINER,
         "mongosh",
@@ -66,7 +67,7 @@ def _promote_to_admin(email: str) -> None:
         raise RuntimeError(
             "Failed to promote admin via mongosh. "
             "Run manually: "
-            f'docker exec {LC_MONGO_CONTAINER} mongosh --quiet LibreChat --eval \'db.users.updateOne({{email:"{email}"}}, {{$set:{{role:"ADMIN"}}}})\''
+            f'{LC_CONTAINER_CLI} exec {LC_MONGO_CONTAINER} mongosh --quiet LibreChat --eval \'db.users.updateOne({{email:"{email}"}}, {{$set:{{role:"ADMIN"}}}})\''
             f"\nstderr: {res.stderr}"
         )
 
