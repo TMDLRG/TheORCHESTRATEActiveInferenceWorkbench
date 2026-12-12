@@ -102,7 +102,7 @@ defmodule WorkbenchWeb.Router do
     # Birdsong Call-Response -- separate Jido Active Inference lab.
     live "/labs/birdsong-call-response", BirdsongCallResponseLive.Index, :index
 
-    # ORCHESTRATE Workbench uplift -- cookbook (50 runnable recipes).
+    # ORCHESTRATE Workbench uplift -- cookbook (50 recipes).
     live "/cookbook", CookbookLive.Index, :index
     live "/cookbook/:slug", CookbookLive.Show, :show
     live "/guide/cookbook", GuideLive.Cookbook, :index

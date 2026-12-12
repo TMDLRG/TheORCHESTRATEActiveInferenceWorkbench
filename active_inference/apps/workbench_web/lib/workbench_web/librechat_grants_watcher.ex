@@ -30,7 +30,10 @@ defmodule WorkbenchWeb.LibreChatGrantsWatcher do
   end
 
   defp enabled? do
-    System.get_env("WORKSHOP_GRANTS_WATCHER", "true") not in ["false", "0", ""]
+    # Off in :test (config/test.exs): the watcher shells out to Python + Docker,
+    # which unit tests must never do.
+    Application.get_env(:workbench_web, :grants_watcher, true) and
+      System.get_env("WORKSHOP_GRANTS_WATCHER", "true") not in ["false", "0", ""]
   end
 
   @impl true

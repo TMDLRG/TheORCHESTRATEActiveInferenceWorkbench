@@ -265,13 +265,17 @@
   window.addEventListener("phx:uber_open", function (e) {
     const drawer = document.getElementById("uber-help-drawer");
     if (!drawer) return;
-    drawer.classList.add("on");
+    // One way to open it, so assistive technology hears about it too.
+    QwenDrawer.open();
     if (e?.detail) {
-      if (e.detail.seed) drawer.dataset.seed = e.detail.seed;
+      if (e.detail.seed) {
+        drawer.dataset.seed = e.detail.seed;
+        // Offer it as the question, ready to send or edit.
+        const input = document.getElementById("uber-help-input");
+        if (input && !input.value) input.value = e.detail.seed;
+      }
       if (e.detail.session) drawer.dataset.session = e.detail.session;
     }
-    const input = drawer.querySelector("input,textarea");
-    if (input) setTimeout(() => input.focus(), 50);
   });
 
   // -------- QwenDrawer (global init — drawer lives in root layout,
@@ -405,14 +409,21 @@
     },
 
     open() {
+      if (!this.el) return;
+      if (!this.el.classList.contains("on")) this.returnFocusTo = document.activeElement;
       this.el.classList.add("on");
       this.el.setAttribute("aria-hidden", "false");
+      this.fab && this.fab.setAttribute("aria-expanded", "true");
       setTimeout(() => this.input && this.input.focus(), 50);
     },
 
     close() {
+      if (!this.el || !this.el.classList.contains("on")) return;
       this.el.classList.remove("on");
       this.el.setAttribute("aria-hidden", "true");
+      this.fab && this.fab.setAttribute("aria-expanded", "false");
+      const back = this.returnFocusTo;
+      if (back && back.isConnected) back.focus(); else if (this.fab) this.fab.focus();
     },
 
     appendMsg(role, text) {
@@ -473,8 +484,45 @@
     },
   };
 
+  // -------- Math: typeset the element's LaTeX with KaTeX. The source text stays
+  // when KaTeX is unavailable (offline) or cannot parse it. --------
+  const MathHook = {
+    mounted() {
+      const tex = this.el.textContent.trim();
+      if (!tex || !window.katex) return;
+      try {
+        const html = window.katex.renderToString(tex, { displayMode: true, throwOnError: true });
+        this.el.innerHTML = html;
+        this.el.setAttribute("title", tex);
+      } catch (_) { /* keep the source */ }
+    },
+  };
+
+  // -------- ProgressSync: after live navigation the server still has the
+  // progress from when the page connected; send it the current cookie. --------
+  const ProgressSync = {
+    mounted() { this.pushEvent("progress_sync", { progress: readProgressCookie() }); },
+  };
+
+  // -------- Disclosure: keep aria-expanded true to what JS.toggle shows. --------
+  const Disclosure = {
+    mounted() {
+      const target = document.getElementById(this.el.getAttribute("aria-controls"));
+      if (!target) return;
+      const sync = () =>
+        this.el.setAttribute("aria-expanded", String(getComputedStyle(target).display !== "none"));
+      sync();
+      this.observer = new MutationObserver(sync);
+      this.observer.observe(target, { attributes: true, attributeFilter: ["style", "class"] });
+    },
+    destroyed() { this.observer && this.observer.disconnect(); },
+  };
+
   const hooks = {
     CompositionCanvas: window.CompositionCanvas,
+    Math: MathHook,
+    ProgressSync: ProgressSync,
+    Disclosure: Disclosure,
     PodcastSegment: PodcastSegment,
     Narrator: Narrator,
   };

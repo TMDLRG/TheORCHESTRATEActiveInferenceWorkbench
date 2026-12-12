@@ -21,7 +21,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.Instances
-  alias WorkbenchWeb.Components.PolicyVisual
+  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
   alias WorkbenchWeb.Episode
   alias WorldModels.Bus
 
@@ -321,7 +321,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
         <%= if @summary do %>
           <div class="card">
             <h2>World state</h2>
-            <.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
+            <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
               <%= if @summary.terminal? do %>
@@ -333,7 +333,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
 
           <div class="card">
             <h2>Agent beliefs (marginal over policies)</h2>
-            <.belief_heatmap maze={@summary.world.maze}
+            <MazeView.belief_heatmap maze={@summary.world.maze}
                               beliefs={@summary.agent.marginal_state_belief} />
           </div>
 
@@ -378,74 +378,6 @@ defmodule WorkbenchWeb.StudioLive.Run do
     <span style={"display:inline-block;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,0.2);color:#{@color};border:1px solid #{@color};font-size:11px;font-weight:600;"}>
       <%= @state %>
     </span>
-    """
-  end
-
-  attr :maze, :any, required: true
-  attr :pos, :any, required: true
-
-  defp maze_view(assigns) do
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.cell tile={Map.get(@maze.grid, {c, r}, :empty)} agent?={@pos == {c, r}} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :tile, :atom, required: true
-  attr :agent?, :boolean, required: true
-
-  defp cell(assigns) do
-    ~H"""
-    <div class={"maze-cell " <> Atom.to_string(@tile) <> if @agent? do " agent" else "" end}>
-      <%= cell_glyph(@tile, @agent?) %>
-    </div>
-    """
-  end
-
-  defp cell_glyph(_, true), do: "@"
-  defp cell_glyph(:wall, _), do: ""
-  defp cell_glyph(:start, _), do: "S"
-  defp cell_glyph(:goal, _), do: "G"
-  defp cell_glyph(_, _), do: ""
-
-  attr :maze, :any, required: true
-  attr :beliefs, :list, required: true
-
-  defp belief_heatmap(assigns) do
-    peak = assigns.beliefs |> Enum.max(fn -> 0.0 end) |> max(1.0e-6)
-    assigns = assign(assigns, :peak, peak)
-
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.belief_cell
-           p={Enum.at(@beliefs, r * @maze.width + c, 0.0)}
-           peak={@peak}
-           tile={Map.get(@maze.grid, {c, r}, :empty)} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :p, :float, required: true
-  attr :peak, :float, required: true
-  attr :tile, :atom, required: true
-
-  defp belief_cell(assigns) do
-    rel = assigns.p / max(assigns.peak, 1.0e-6)
-
-    assigns =
-      assigns
-      |> assign(:alpha, min(1.0, max(0.04, rel)))
-      |> assign(:rel, rel)
-
-    ~H"""
-    <div class="maze-cell" style={"background: rgba(52,211,153,#{@alpha});"}>
-      <%= if @tile == :wall, do: "", else: (if @rel > 0.25, do: "\u25CF", else: "") %>
-    </div>
     """
   end
 

@@ -1,5 +1,11 @@
 # Learning Labs — Uplift Proof
 
+> **Update (post-audit, issues #30 #54 #62 #63 #160 #39).** Several lab equations were corrected after this report was written, so the numbers quoted
+> below for Laplace Tower, Anatomy, Atlas (and POMDP "settle") are historical. The authoritative current values are the committed
+> `_baselines/*.baseline.json` files, which `learninglabs/_tests/baselines.test.mjs` recomputes from the labs (`node --test learninglabs/_tests/*.test.mjs`).
+> Current cold-load values: Laplace Tower preset 0 F=2.995 (Fg=2.560 sensory-target term added); Anatomy preset 0 F=1.255, bestPi=0.426;
+> Atlas preset 0 F=0.577; POMDP settles to convergence (10 / 13 / 27 ticks; F 1.490 / 2.553 / 1.946); Frog P(belief)=0.500 start.
+
 Date: 2026-04-18 (uplift pass landed).
 
 The Learning Shell (audience picker, persistent path toggle, layered equation panel, analogy library, physical-exercise drawer, beat-script runner, 3-tier glossary tooltip engine, dyslexia-friendly toggle, reduced-motion support) is now live in all seven simulators. Math on every canvas is unchanged; only vocabulary, depth, and narration swap with the selected path.
@@ -47,7 +53,7 @@ Math regression: Calibration Bay preset F=2.542 matches baseline on load; Full d
 - **P4 Equation.** Panel shows `F = ½ Πy εy² + Σᵢ ½ Πxⁱ ‖εxⁱ‖² + Σᵢ ½ Πvⁱ ‖εvⁱ‖²`, `μ̇ = −∂F/∂μ`, `u̇ = −∂F/∂u`. **2 clicks.**
 - **P5 Derivation.** "Motion of the mode is the mode of the motion"; Box 4.3 + Friston 2008 references. **2 clicks.**
 
-Math regression: initial preset_0 strip shows F=0.270 / Fy=0.250 / Fx=0.002 / Fv=0.018 / action=0.000 / shape=1×2 — bit-exact against baseline.
+Math regression: initial preset_0 strip shows F=2.995 / Fy=0.250 / Fx=0.167 / Fv=0.018 / Fg=2.560 (current baseline; pre-#54 values were F=0.270 / Fx=0.002) / action=0.000 / shape=1×2 — bit-exact against baseline.
 
 **UI elegance fix applied** to the Hierarchy Machine canvas:
 
@@ -87,9 +93,9 @@ Math regression: initial preset_0 strip shows F=0.270 / Fy=0.250 / Fx=0.002 / Fv
 | 1 | BayesChips | ✓ | ✓ | ✓ | ✓ | ✓ (4/4 presets) | ✓ 8 beats | ✓ 13 / 5 / 4 |
 | 2 | POMDP | ✓ | ✓ | ✓ | ✓ | ✓ (3/3 presets) | ✓ 8 beats | ✓ 14 / 5 / 3 |
 | 3 | Forge | ✓ | ✓ | ✓ | ✓ | ✓ (F=2.542) | ✓ 7 beats | ✓ 15 / 5 / 3 |
-| 4 | Laplace Tower | ✓ | ✓ | ✓ | ✓ | ✓ (F=0.270) | ✓ 8 beats | ✓ 14 / 5 / 3 |
-| 5 | Anatomy Studio | ✓ | ✓ | ✓ | ✓ | ✓ (F=0.512) | ✓ 7 beats | ✓ 11 / 5 / 3 |
-| 6 | Atlas | ✓ | ✓ | ✓ | ✓ | ✓ (F=0.291) | ✓ 8 beats | ✓ 13 / 5 / 3 |
+| 4 | Laplace Tower | ✓ | ✓ | ✓ | ✓ | ✓ (F=2.995) | ✓ 8 beats | ✓ 14 / 5 / 3 |
+| 5 | Anatomy Studio | ✓ | ✓ | ✓ | ✓ | ✓ (F=1.255) | ✓ 7 beats | ✓ 11 / 5 / 3 |
+| 6 | Atlas | ✓ | ✓ | ✓ | ✓ | ✓ (F=0.577) | ✓ 8 beats | ✓ 13 / 5 / 3 |
 | 7 | Jumping Frog | ✓ | ✓ | ✓ | ✓ | ✓ (P=0.500 start) | ✓ 8 beats | ✓ 9 / 5 / 3 |
 
 (Glossary / Analogies / Exercises counts are per-sim totals loaded into the dock panels.)

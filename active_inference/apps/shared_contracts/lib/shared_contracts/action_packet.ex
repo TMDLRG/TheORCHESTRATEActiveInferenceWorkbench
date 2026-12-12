@@ -23,7 +23,8 @@ defmodule SharedContracts.ActionPacket do
 
   @doc """
   Construct an action packet, verifying that the action is in the blanket's
-  action vocabulary.
+  action vocabulary. Raises `ArgumentError` for anything that is not a valid
+  packet.
   """
   @spec new(%{
           t: non_neg_integer(),
@@ -47,5 +48,10 @@ defmodule SharedContracts.ActionPacket do
     end
 
     %__MODULE__{t: t, action: action, agent_id: agent_id}
+  end
+
+  def new(other) do
+    raise ArgumentError,
+          "an action packet needs the atom keys :t, :action, :agent_id and :blanket, got #{inspect(other, limit: 5)}"
   end
 end

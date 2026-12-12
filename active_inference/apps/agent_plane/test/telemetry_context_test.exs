@@ -22,6 +22,7 @@ defmodule AgentPlane.Telemetry.ContextTest do
                  spec_id: "s",
                  bundle_id: nil,
                  family_id: nil,
+                 world_run_id: nil,
                  verification_status: nil
                }
       end)
