@@ -133,9 +133,10 @@ defmodule AgentPlane.BundleBuilder do
     # tile are walls (N=bit0, E=bit1, S=bit2, W=bit3), `goal` is 1 when
     # the agent is on the goal tile, and `hit` is 1 when the last
     # action was blocked. The wall-signature component is the key to
-    # localization — in the prebuilt mazes every tile has a unique
-    # signature, so observations alone are enough to resolve the
-    # agent's belief to a near-point mass after a single sweep.
+    # localization, but it is NOT unique per tile: tiles with the same wall
+    # layout share an A column (e.g. two corridor tiles of `corridor_turns`), so
+    # observations alone cannot always separate them and the belief stays split
+    # among look-alike tiles until movement evidence breaks the tie (issue #28 §2).
     n_obs = ObsAdapter.n_obs()
     hit_rate_fn = build_hit_rate_fn(width, height, walls)
     wall_sig_fn = build_wall_sig_fn(width, height, walls)

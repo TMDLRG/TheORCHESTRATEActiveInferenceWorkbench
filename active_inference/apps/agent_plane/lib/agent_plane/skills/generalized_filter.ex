@@ -7,10 +7,13 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
   operator D and updates via precision-weighted prediction errors:
 
       x   <- x  + dt * (x' - kappa * pi_s * (x - y))
-      x'  <- x' + dt * (f'(x) - kappa * pi_f * (x' - f(x)))
+      x'  <- x' - dt * kappa * pi_f * ((x' - f(x)) + (x' - dy))
 
-  For the cookbook's sinusoid-tracker fixture, f(x) = 0 (a free particle
-  prior), so the second update collapses to a smoothing term on x'.
+  The velocity coordinate relaxes toward the dynamics prior `f(x)` (here the constant
+  `:f_prior`, default 0: a free particle) and, when the caller supplies the observed
+  derivative `dy`, toward the data. There is NO `f'(x)` coupling term (the earlier text
+  promised one; the filter is first-order-prior only, issue #28 §5): a coasting
+  particle's velocity decays at the rate `kappa * pi_f`, it does not persist.
 
   ## Velocity data and stability (issue #58)
 
