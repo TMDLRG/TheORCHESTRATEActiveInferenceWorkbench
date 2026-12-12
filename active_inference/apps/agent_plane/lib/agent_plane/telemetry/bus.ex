@@ -96,7 +96,22 @@ defmodule AgentPlane.Telemetry.Bus do
     cfg = Application.get_env(:agent_plane, :equation_telemetry, [])
     mode = Keyword.get(cfg, :mode, :aggregate)
     duration = Map.get(measurements, :duration, 0)
-    key = {Map.get(metadata, :fn), Map.get(metadata, :arity)}
+    base_key = {Map.get(metadata, :fn), Map.get(metadata, :arity)}
+
+    # Issue #29 item 11: the span's own provenance (set by DiscreteTime for
+    # bundle-bearing calls, inherited by their inner spans) beats the ambient
+    # process-dictionary context. An ambient context that belongs to a DIFFERENT
+    # bundle is not applied: such spans are attributed to the call's own
+    # bundle/spec/family and carry no agent.
+    {ctx, key} =
+      case {intrinsic(metadata), ctx} do
+        {%{bundle_id: b} = own, %{bundle_id: cb}} when is_binary(cb) and b != cb ->
+          {fn_name, arity} = base_key
+          {own, {fn_name, arity, {own.bundle_id, own.spec_id, own.family_id}}}
+
+        _ ->
+          {ctx, base_key}
+      end
 
     case {mode, ctx} do
       {:off, _} ->
@@ -132,6 +147,16 @@ defmodule AgentPlane.Telemetry.Bus do
 
       {:aggregate, _ctx} ->
         aggregate(scope(), key, duration)
+    end
+  end
+
+  defp intrinsic(%{bundle_id: id} = meta) when is_binary(id),
+    do: Map.take(meta, [:bundle_id, :spec_id, :family_id])
+
+  defp intrinsic(_meta) do
+    case Process.get(:wm_dt_intrinsic) do
+      %{bundle_id: id} = own when is_binary(id) -> own
+      _ -> nil
     end
   end
 
@@ -171,7 +196,14 @@ defmodule AgentPlane.Telemetry.Bus do
     if Bus.running?() do
       scope.eq
       |> Enum.sort()
-      |> Enum.each(fn {key, agg} -> emit_equation(ctx, key, agg, true) end)
+      |> Enum.each(fn
+        {{fn_name, arity, {bundle_id, spec_id, family_id}}, agg} ->
+          own = %{bundle_id: bundle_id, spec_id: spec_id, family_id: family_id}
+          emit_equation(own, {fn_name, arity}, agg, true)
+
+        {key, agg} ->
+          emit_equation(ctx, key, agg, true)
+      end)
     end
 
     :ok

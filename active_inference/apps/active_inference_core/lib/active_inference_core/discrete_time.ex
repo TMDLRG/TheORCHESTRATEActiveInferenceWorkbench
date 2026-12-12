@@ -711,7 +711,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec apply_precision(map()) :: map()
   def apply_precision(bundle) do
-    with_span(:apply_precision, 1, fn -> do_apply_precision(bundle) end)
+    with_span(:apply_precision, 1, bundle, fn -> do_apply_precision(bundle) end)
   end
 
   defp do_apply_precision(bundle) do
@@ -807,7 +807,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec choose_action(map(), %{non_neg_integer() => belief()}, [M.vec()], integer()) :: map()
   def choose_action(bundle, beliefs, obs_history, t_now) do
-    with_span(:choose_action, 4, fn ->
+    with_span(:choose_action, 4, bundle, fn ->
       do_choose_action(bundle, beliefs, obs_history, t_now)
     end)
   end
@@ -1105,7 +1105,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec fresh_beliefs(map()) :: %{non_neg_integer() => belief()}
   def fresh_beliefs(bundle) do
-    with_span(:fresh_beliefs, 1, fn -> do_fresh_beliefs(bundle) end)
+    with_span(:fresh_beliefs, 1, bundle, fn -> do_fresh_beliefs(bundle) end)
   end
 
   defp do_fresh_beliefs(bundle) do
@@ -1146,9 +1146,44 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # the AgentPlane.Telemetry.Bus forwarder via Process.get/1, so no
   # equation registry or agent-plane concerns leak into this pure module.
   # ---------------------------------------------------------------------------
-  defp with_span(fn_name, arity, body_fn) do
-    meta = %{fn: fn_name, arity: arity}
+  defp with_span(fn_name, arity, body_fn), do: with_span(fn_name, arity, nil, body_fn)
 
+  # Issue #29 item 11: a call that receives the model bundle carries the bundle's
+  # own provenance (bundle/spec/family) on its span metadata and, while its body
+  # runs, in the process dictionary under `:wm_dt_intrinsic` -- so the inner spans
+  # (sweep, EFE, ...) that take no bundle can still be attributed to the right
+  # model. The forwarder only trusts an ambient agent context that agrees with it.
+  defp with_span(fn_name, arity, bundle, body_fn) do
+    intrinsic = intrinsic_provenance(bundle)
+    meta = Map.merge(%{fn: fn_name, arity: arity}, intrinsic || %{})
+
+    if intrinsic do
+      previous = Process.get(:wm_dt_intrinsic)
+      Process.put(:wm_dt_intrinsic, intrinsic)
+
+      try do
+        run_span(meta, body_fn)
+      after
+        if previous,
+          do: Process.put(:wm_dt_intrinsic, previous),
+          else: Process.delete(:wm_dt_intrinsic)
+      end
+    else
+      run_span(meta, body_fn)
+    end
+  end
+
+  defp intrinsic_provenance(%{bundle_id: id} = bundle) when is_binary(id) do
+    %{
+      bundle_id: id,
+      spec_id: Map.get(bundle, :spec_id),
+      family_id: Map.get(bundle, :family_id)
+    }
+  end
+
+  defp intrinsic_provenance(_), do: nil
+
+  defp run_span(meta, body_fn) do
     :telemetry.span(@telemetry_event, meta, fn ->
       result = body_fn.()
       {result, meta}
