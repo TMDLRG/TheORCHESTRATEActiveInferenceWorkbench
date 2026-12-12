@@ -327,7 +327,7 @@ defmodule AgentPlane.Instances do
   Permanently delete every `:trashed` instance.  Returns the list of
   deleted agent_ids.  Called by the Empty-trash UI confirm flow.
   """
-  @spec empty_trash() :: {:ok, [String.t()]}
+  @spec empty_trash() :: {:ok, [String.t()]} | {:error, term()}
   def empty_trash, do: empty_trash(Enum.map(list(states: [:trashed]), & &1.agent_id))
 
   @doc """
@@ -337,7 +337,7 @@ defmodule AgentPlane.Instances do
   ids actually deleted.  Used by `/studio/trash` so one browser's "Empty
   trash" cannot touch another's agents (issue #86).
   """
-  @spec empty_trash([String.t()]) :: {:ok, [String.t()]}
+  @spec empty_trash([String.t()]) :: {:ok, [String.t()]} | {:error, term()}
   def empty_trash(agent_ids) when is_list(agent_ids) do
     ensure_table!()
 
@@ -353,7 +353,8 @@ defmodule AgentPlane.Instances do
 
     case result do
       {:atomic, ids} -> {:ok, ids}
-      {:aborted, _} -> {:ok, []}
+      # A failed transaction deleted nothing; say so instead of {:ok, []} (#29).
+      {:aborted, reason} -> {:error, reason}
     end
   end
 

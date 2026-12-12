@@ -28,8 +28,8 @@ defmodule AgentPlane.Hierarchical do
   this module teach *context-gated preferences*, not abstraction hierarchies.
 
   The module is pure -- callers own the actual `Jido.Agent` instances
-  and step them via the standard actions; `Hierarchical.step/2` is a
-  convenience that sequences one upper tick + one lower tick.
+  and step them via the standard actions. The module exports `new/1`,
+  `switch_context/2` and `tick/1` only -- there is no `step/2` (issue #29 item 1).
   """
 
   alias AgentPlane.BundleBuilder
