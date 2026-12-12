@@ -106,7 +106,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends libportaudio2
-          pip install fastapi httpx pydantic "mcp>=1.9,<2" numpy pyyaml pytest pytest-asyncio sounddevice uvicorn
+          pip install -r .github/ci-requirements/voice.txt
 
       - name: HTTP + MCP service tests
         working-directory: ClaudeSpeak/claude-voice-connector-http
@@ -129,7 +129,10 @@ jobs:
           python-version: "3.11"
 
       - name: Install test dependencies
-        run: pip install pytest pyyaml requests
+        run: pip install -r .github/ci-requirements/scripts.txt
+
+      - name: No runtime artefacts tracked (Mnesia dumps, crash dumps)
+        run: "! git ls-files | grep -E '(^|/)(MnesiaCore\\.|erl_crash\\.dump|Mnesia\\.)|\\.(DCD|DCL|LOG)$'"
 
       - name: Copyright release gate
         run: python scripts/release_gate.py
@@ -138,7 +141,12 @@ jobs:
         run: python -m pytest scripts/tests -q
 
       - name: Figure extractor unit tests (pure helpers, no PDF)
-        run: python -m unittest discover -s active_inference/apps/workbench_web/priv/book -p "test_*.py"
+        # pytest (not `unittest discover`, which exits 0 with "Ran 0 tests"): an empty or
+        # renamed test directory is exit code 5 = red CI (#286). The second command pins
+        # the expected number of collected tests so a silently shrinking suite is caught too.
+        run: |
+          python -m pytest active_inference/apps/workbench_web/priv/book -q
+          test "$(python -m pytest active_inference/apps/workbench_web/priv/book --collect-only -q | grep -c '::')" -ge 9
 
       - name: LibreChat seed tooling tests
         run: python -m pytest tools/librechat_seed/tests -q
@@ -210,7 +218,7 @@ jobs:
         continue-on-error: true
         working-directory: ./active_inference
         run: |
-          mix escript.install hex mix_audit --force
+          mix escript.install hex mix_audit 2.1.5 --force
           ~/.mix/escripts/mix_audit
 
   docker-image:

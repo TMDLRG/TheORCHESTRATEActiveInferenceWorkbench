@@ -1,0 +1,13 @@
+# Test dependencies of the "Voice service (pytest)" CI job - top-level versions are
+# pinned (#286) so a compromised or breaking PyPI release cannot enter CI unreviewed.
+# Bump deliberately; transitive packages are resolved by pip within these pins.
+fastapi==0.115.0
+httpx==0.28.1
+pydantic==2.13.4
+mcp==1.26.0
+numpy==2.3.5
+PyYAML==6.0.2
+pytest==8.3.3
+pytest-asyncio==0.26.0
+sounddevice==0.5.5
+uvicorn==0.46.0

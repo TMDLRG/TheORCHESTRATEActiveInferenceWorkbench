@@ -119,3 +119,25 @@ def test_notice_files_ship_next_to_extracts():
         n = REPO / "active_inference/apps/workbench_web" / d / "NOTICE.md"
         assert n.exists(), n
         assert "CC BY-NC-ND 4.0" in n.read_text()
+
+
+FORBIDDEN_TRACKED = re.compile(
+    r"(^|/)(MnesiaCore\.[^/]*|erl_crash\.dump|[^/]*\.DCD|[^/]*\.DCL|[^/]*\.LOG|Mnesia\.[^/]+)(/|$)"
+)
+
+
+def test_no_mnesia_or_erlang_runtime_artefacts_are_tracked():
+    """A Mnesia core dump slipped into master once (it can hold in-memory data)."""
+    bad = [p for p in git("ls-files").splitlines() if FORBIDDEN_TRACKED.search(p)]
+    assert not bad, f"runtime artefacts tracked in git: {bad}"
+    ignore = (REPO / ".gitignore").read_text(encoding="utf-8")
+    for pattern in ("MnesiaCore.*", "erl_crash.dump", "*.DCD", "*.DCL", "*.LOG"):
+        assert pattern in ignore, f"{pattern} missing from .gitignore"
+
+
+def test_the_artefact_pattern_matches_what_it_should():
+    for p in ["active_inference/apps/workbench_web/MnesiaCore.nonode@nohost_1_2_3", "erl_crash.dump", "a/b.DCD", "x/y.LOG",
+              "Mnesia.nonode@nohost/schema.DAT"]:
+        assert FORBIDDEN_TRACKED.search(p), p
+    for p in ["lib/mnesia_case.ex", "docs/logging.md", "scripts/start_suite.sh"]:
+        assert not FORBIDDEN_TRACKED.search(p), p

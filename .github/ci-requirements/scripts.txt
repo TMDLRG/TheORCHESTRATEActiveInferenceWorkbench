@@ -1,0 +1,4 @@
+# Test dependencies of the "Setup scripts, Docker context, release gate" CI job (#286).
+pytest==8.3.3
+PyYAML==6.0.2
+requests==2.32.5
