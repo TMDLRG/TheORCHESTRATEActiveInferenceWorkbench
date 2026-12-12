@@ -36,7 +36,12 @@ defmodule WorkbenchWeb.LearningLive.Session do
         {:ok, push_navigate(socket, to: ~p"/learn/chapter/#{chapter.num}")}
 
       true ->
-        path = session |> Map.get("suite_path", "real") |> to_string()
+        path =
+          WorkbenchWeb.PathPrefs.resolve(
+            socket.assigns[:owner_id],
+            Map.get(session, "suite_path", "real")
+          )
+
         excerpt = read_excerpt(chapter.slug, s.slug)
 
         {:ok,
@@ -113,6 +118,8 @@ defmodule WorkbenchWeb.LearningLive.Session do
   @impl true
   def handle_event("set_path", %{"path" => path}, socket)
       when path in ~w(kid real equation derivation) do
+    WorkbenchWeb.PathPrefs.put(socket.assigns[:owner_id], path)
+
     {:noreply,
      socket
      |> push_event("suite_set_cookie", %{name: "suite_path", value: path})

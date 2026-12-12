@@ -214,6 +214,7 @@ defmodule WorkbenchWeb.RunOwners do
   @impl true
   def init(_) do
     :ets.new(@table, [:named_table, :public, read_concurrency: true])
+    WorkbenchWeb.PathPrefs.init_table()
 
     # Warm the cache from the durable copy (a restart must not lock owners out).
     if ensure_mnesia_table() == :ok do
