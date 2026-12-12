@@ -6,7 +6,6 @@ defmodule WorkbenchWeb.SpeechController do
 
   Also exposes:
     * `GET /speech/voices`    → list of voices (JSON),
-    * `GET /speech/healthz`   → upstream liveness,
     * `POST /speech/narrate/chapter/:num` → narrate a whole chapter (convenience;
       reads the chunked chapter TXT, truncates to 12 000 chars, returns WAV).
 
@@ -28,14 +27,31 @@ defmodule WorkbenchWeb.SpeechController do
   @max_text_bytes 20_000
   @max_narrate_chars 12_000
 
-  def healthz(conn, _params) do
-    url = "http://#{@upstream_host}:#{@upstream_port}/healthz"
-    forward_json(conn, :get, url, nil)
-  end
+  # Field caps (#232): a voice short-name / rate string, not megabytes.
+  @max_voice_bytes 64
+  @max_rate_bytes 16
 
   def voices(conn, _params) do
     url = "http://#{@upstream_host}:#{@upstream_port}/voices"
-    forward_json(conn, :get, url, nil)
+
+    # Rate-limited like synthesis: each call is a 2 s/30 s upstream round trip.
+    case WorkbenchWeb.RateLimit.acquire(:speech_meta, conn.assigns[:owner_id] || conn.remote_ip,
+           per_minute: 60,
+           max_concurrent: 2
+         ) do
+      {:ok, ref} ->
+        try do
+          forward_json(conn, :get, url, nil)
+        after
+          WorkbenchWeb.RateLimit.release(ref)
+        end
+
+      {:error, {reason, retry}} ->
+        conn
+        |> put_resp_header("retry-after", Integer.to_string(retry))
+        |> put_status(429)
+        |> json(%{error: "too many requests (#{reason})", retry_after: retry})
+    end
   end
 
   def speak(conn, params) do
@@ -52,6 +68,10 @@ defmodule WorkbenchWeb.SpeechController do
 
       not (is_nil(voice) or is_binary(voice)) or not (is_nil(rate) or is_binary(rate)) ->
         conn |> put_status(400) |> json(%{error: "voice and rate must be strings"})
+
+      (is_binary(voice) and byte_size(voice) > @max_voice_bytes) or
+          (is_binary(rate) and byte_size(rate) > @max_rate_bytes) ->
+        conn |> put_status(400) |> json(%{error: "voice or rate too long"})
 
       true ->
         body =
