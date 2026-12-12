@@ -270,7 +270,13 @@ defmodule Mix.Tasks.Cookbook.Validate do
     |> check_string(rt, "bundle")
     |> check_runnable(data)
     |> check_math(data)
+    |> check_claims(data)
   end
+
+  # Issue #37/#155-#158: teaching text that describes behaviour the runtime does
+  # not have (smoothing, recursive search, commit-k, decay, ...) fails the build.
+  defp check_claims(errs, data),
+    do: Enum.map(Loader.claim_errors(data), &"unsupported claim: #{&1}") ++ errs
 
   defp check_pos_int(errs, %{} = rt, key) do
     case Map.fetch(rt, key) do

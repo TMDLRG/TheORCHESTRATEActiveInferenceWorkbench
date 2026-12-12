@@ -1,6 +1,6 @@
 {
   "slug": "dirichlet-forget-then-relearn",
-  "title": "Forgetting and Relearning: Dirichlet Decay",
+  "title": "Relearning After the World Changes (Counts Only Accumulate)",
   "level": 5,
   "tier_label": "Amplified Human",
   "minutes": 11,
@@ -14,24 +14,24 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Applying a decay factor (a := gamma*a + delta) between episodes lets old data fade, enabling the agent to track drifting dynamics."
+    "expected_outcome": "Dirichlet counts only accumulate: there is no decay factor. After the world changes, new evidence must out-weigh the old pseudo-counts, so relearning is slower the more the agent has already seen. A forgetting factor is not implemented."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=dirichlet-forget-then-relearn",
     "labs_url": "/labs?recipe=dirichlet-forget-then-relearn&world=corridor_turns"
   },
   "math": {
-    "latex": "a^{(t+1)} = \\gamma \\cdot a^{(t)} + \\Delta a,\\quad \\gamma \\in (0, 1]",
+    "latex": "a^{(t+1)} = a^{(t)} + \\eta\\,\\Delta a",
     "symbols": {
       "gamma": "forgetting rate (1 = no forgetting, 0 = total reset)",
       "Delta a": "new pseudo-counts from the current episode"
     }
   },
   "audiences": {
-    "kid": "Sometimes what you learned yesterday isn't true anymore. A little forgetting keeps the agent nimble.",
-    "real": "Dirichlet decay gamma < 1 turns the structure-learner into a tracker. Old data is downweighted; recent evidence matters more.",
-    "equation": "a(t+1) = gamma * a(t) + new_counts. Effective memory length ~ 1/(1-gamma).",
-    "derivation": "Exponential discounting on the concentration parameters is equivalent to a time-weighted likelihood. Posterior variance now floors at a finite value, allowing tracking in non-stationary environments (Sato 2001)."
+    "kid": "The agent keeps a tally of what it has seen and never throws any of it away. If the world changes, the new tallies have to pile up past the old ones before the agent changes its mind.",
+    "real": "The Dirichlet learners add scaled counts to the concentration parameters and never discount old ones, so the learner cannot track a drifting world quickly. A decay (forgetting) factor is not part of this runtime.",
+    "equation": "a(t+1) = a(t) + learning_rate * new_counts. Effective memory is the whole history, so adaptation slows as counts grow.",
+    "derivation": "With accumulating counts the posterior mean converges and its variance shrinks, which is ideal for a stationary world and slow for a changing one. Exponential discounting of the concentration parameters would give a tracker, but is not implemented here."
   },
   "equation_refs": ["eq-7-10"],
   "figure_refs": [],
@@ -40,7 +40,7 @@
   "orchestrate": {
     "objective": "Demonstrate a practical trick for tracking non-stationary dynamics via Dirichlet decay.",
     "role": "Non-stationarity tutor.",
-    "context": "corridor_turns; change the world (e.g. flip a wall) between episodes and watch the agent catch up."
+    "context": "corridor_turns; change the world (e.g. flip a wall) between episodes and watch how slowly the learned A and B catch up."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 7.",

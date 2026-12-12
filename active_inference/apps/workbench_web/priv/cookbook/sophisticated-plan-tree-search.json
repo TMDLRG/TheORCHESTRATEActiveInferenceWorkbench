@@ -1,6 +1,6 @@
 {
   "slug": "sophisticated-plan-tree-search",
-  "title": "Sophisticated Planning: Tree Search via Nested EFE",
+  "title": "Deep Policy Search: Longer Plans with a Beam",
   "level": 4,
   "tier_label": "Strategic Director",
   "minutes": 13,
@@ -14,33 +14,33 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "SophisticatedPlan solves the deceptive-dead-end maze robustly at shorter nominal policy depths than naive enumeration."
+    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth (optionally keeping only a beam of the best prefixes by ambiguity), then executes the first action of the lowest-G policy. It is a deeper flat search, not a recursive tree over imagined observations."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-tree-search",
     "labs_url": "/labs?recipe=sophisticated-plan-tree-search&world=deceptive_dead_end"
   },
   "math": {
-    "latex": "G_{\\text{soph}}(\\pi_t) = G_t(\\pi_t) + \\mathbb{E}_{q(o_t)}[\\min_{\\pi_{t+1}} G_{\\text{soph}}(\\pi_{t+1})]",
+    "latex": "G(\\pi) = \\sum_{\\tau=1}^{T} G_\\tau(\\pi),\\quad \\pi^* = \\arg\\min_{\\pi \\in \\text{beam}} G(\\pi)",
     "symbols": {
-      "G_soph": "sophisticated EFE (recursive lookahead)",
-      "min_{pi_{t+1}}": "best next-step policy given expected observation"
+      "G(pi)": "expected free energy of a whole policy, summed over the horizon",
+      "beam": "the top policy prefixes by single-step ambiguity (every policy in exhaustive mode)"
     }
   },
   "audiences": {
-    "kid": "Before moving, the agent imagines what it'll see next and the best next plan from there. Like a chess player thinking two moves ahead.",
-    "real": "Sophisticated planning swaps 'expected G under a fixed roll-out' for 'best G under the best future policy'. More computation, better plans.",
-    "equation": "G_soph(pi_t) = G_t(pi_t) + E[min over pi_{t+1} of G_soph(pi_{t+1})]. Recursive.",
-    "derivation": "Bellman-style backward induction on the expected free energy (Friston et al. 2021). Trades compute for policy quality, especially in adversarial layouts like dead-end mazes."
+    "kid": "Instead of looking one move ahead, the agent lines up whole plans several moves long and picks the one that looks best from start to finish. A beam keeps only the most promising plan starts, so it does not have to look at every single plan.",
+    "real": "SophisticatedPlan scores complete multi-step policies at a deeper horizon than the bundle's own policies. In beam mode it keeps only the best few prefixes by ambiguity at each depth. It does not branch on imagined observations and does not take a minimum over future policies.",
+    "equation": "G(pi) = sum over tau of G_tau(pi); choose argmin over the (beamed) policy set; execute only the first action, then re-plan on the next tick.",
+    "derivation": "The policy posterior is a softmax of -G over the enumerated policies. Pruning to a beam changes which policies are scored, not how they are scored. The recursive form (G_t plus an expectation over observations of the minimum over later policies) is the textbook sophisticated-inference scheme; this runtime does not implement it, so what runs here is deep policy enumeration."
   },
   "equation_refs": ["eq-b-22"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Run SophisticatedPlan on deceptive_dead_end and compare policy quality to naive enumeration.",
+    "objective": "Run SophisticatedPlan with a beam on deceptive_dead_end and compare its chosen actions with the default planner at the same depth.",
     "role": "Sophisticated-planning tutor.",
-    "context": "deceptive_dead_end; run SophisticatedPlan at policy_depth=4 and compare to Plan at the same depth."
+    "context": "deceptive_dead_end; compare Plan and SophisticatedPlan (beam) at the same policy_depth. The planner re-plans every tick."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), App B.",

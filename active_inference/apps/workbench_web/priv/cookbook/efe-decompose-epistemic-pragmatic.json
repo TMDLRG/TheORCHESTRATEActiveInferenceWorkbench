@@ -14,14 +14,14 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Policy posterior prints with the EFE split into epistemic (info-gain) and pragmatic (preference) columns; the two rank policies differently."
+    "expected_outcome": "The engine reports each policy's G split into risk (divergence from preferred observations) and ambiguity (expected observation entropy). Ambiguity is not information gain; the separate information_gain field the core returns is 0 for this POMDP."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=efe-decompose-epistemic-pragmatic",
     "labs_url": "/labs?recipe=efe-decompose-epistemic-pragmatic&world=forked_paths"
   },
   "math": {
-    "latex": "G(\\pi) = \\underbrace{\\mathbb{E}_{q(o|\\pi)} D_{KL}[q(s|\\pi) \\| q(s|o,\\pi)]}_{\\text{epistemic}} + \\underbrace{\\mathbb{E}_{q(o|\\pi)}[-\\ln p(o)]}_{\\text{pragmatic}}",
+    "latex": "G(\\pi) = \\underbrace{D_{KL}[q(o|\\pi)\\,\\|\\,p(o)]}_{\\text{risk}} + \\underbrace{\\mathbb{E}_{q(s|\\pi)}\\,H[P(o|s)]}_{\\text{ambiguity}}",
     "symbols": {
       "epistemic term": "expected information gain from observing o under pi",
       "pragmatic term": "expected surprise relative to preferences",
@@ -30,8 +30,8 @@
   },
   "audiences": {
     "kid": "The agent rates every plan two ways: how much will I learn? and how much will I like the result? EFE is both scores added up.",
-    "real": "EFE splits the policy score into 'what do I learn' and 'what do I want'. Seeing the split makes it obvious why exploration can beat exploitation sometimes.",
-    "equation": "G(pi) = epistemic + pragmatic. Epistemic ~ -D_KL between posterior and prior predictive; pragmatic ~ -ln p(o) expectation.",
+    "real": "EFE can be read as risk plus ambiguity, or equivalently as pragmatic value plus information gain. The runtime prints risk and ambiguity columns, so be careful: ambiguity is a cost to be small, not an epistemic reward.",
+    "equation": "G(pi) = risk(pi) + ambiguity(pi). Risk = KL[q(o|pi) || p(o)]; ambiguity = E_q(s|pi) H[P(o|s)]. The information_gain field is reported separately and is 0 here.",
     "derivation": "Factorise q(o,s|pi) = q(s|o,pi) q(o|pi); apply Bayes to swap q(s,o|pi) and q(o|s,pi); the KL term emerges as negative mutual information. See Schwartenbeck et al. (2019) for the modern statement."
   },
   "equation_refs": ["eq-4-10", "eq-b-9"],

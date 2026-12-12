@@ -14,7 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "When both channels provide independent noisy estimates, the posterior is the precision-weighted average -- exactly the optimal-cue-combination result from psychophysics."
+    "expected_outcome": "The Gaussian precision-weighted average is the textbook result for two noisy estimates. The discrete frog_pond bundle uses categorical likelihoods, not Gaussians, so it shows the discrete analogue (multiply likelihoods), not this closed form."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=multimodal-cue-combination",
@@ -30,8 +30,8 @@
   },
   "audiences": {
     "kid": "If both eyes and ears give you guesses, the best answer is a weighted average -- trust each more if it's clearer.",
-    "real": "Gaussian factored likelihoods produce the optimal-cue-combination posterior: precision-weighted mean, summed precisions.",
-    "equation": "In a Gaussian multi-modal bundle, closed-form posterior has mu = (pi_1 mu_1 + pi_2 mu_2)/(pi_1 + pi_2), pi = pi_1 + pi_2.",
+    "real": "Gaussian factored likelihoods produce the optimal-cue-combination posterior: a precision-weighted mean with summed precisions. The discrete bundle in this workbench multiplies categorical likelihoods instead; the closed form below is shown for intuition.",
+    "equation": "For Gaussians: mu = (pi_1 mu_1 + pi_2 mu_2)/(pi_1 + pi_2), pi = pi_1 + pi_2. In the discrete bundle: q(s) proportional to q(s) * prod_k P(o_k|s).",
     "derivation": "Multiplying two Gaussian densities yields another Gaussian with summed precisions and precision-weighted mean. This reproduces Ernst & Banks (2002) haptic-visual integration in closed form."
   },
   "equation_refs": ["eq-4-11"],
@@ -41,7 +41,7 @@
   "orchestrate": {
     "objective": "Reproduce optimal-cue-combination as a special case of multi-modal Active Inference.",
     "role": "Psychophysics-connection tutor.",
-    "context": "frog_pond with two channels whose precisions you sweep; posterior is the precision-weighted average."
+    "context": "frog_pond; the channels agree by construction. The Gaussian formula is the continuous analogue; the discrete bundle multiplies categorical likelihoods."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 5.",
