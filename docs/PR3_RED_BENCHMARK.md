@@ -137,7 +137,7 @@ The mean-field sweep sends messages from future slots that carry no observation 
 | Arm | commit it ran on | L | mean p(true) | R | steps to goal |
 |---|---|---|---|---|---|
 | FIXED (mean-field, 64-code observation) | `130a16d` (master at the time) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
-| MARGINAL (exact path, 64-code observation, `pr3_MARGINAL.json`) | `8fceb00` (this branch, before the #52 merge) | 1.000 | 0.996 | 0.583 (21/36) | 5.1 |
+| MARGINAL (exact path, 64-code observation, `pr3_MARGINAL.json`) | `8fceb00` (this branch, built before #52 landed) | 1.000 | 0.996 | 0.583 (21/36) | 5.1 |
 | FIXED after #52 (mean-field, 640-code observation, `pr3_after_52.json`) | master after #52 (`a2920c7`) | 0.972 | 0.968 | 0.222 (8/36) | 2.5 |
 | MARGINAL after #52 (exact path, `pr3_MARGINAL_after_52.json`) | `5c36cf9` (this branch merged with master incl. #52) | 1.000 | 0.996 | 0.556 (20/36) | 5.2 |
 | FIXED after #52 + #67 (mean-field, redesigned deceptive maze, `pr3_after_67.json`) | master after #67 | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
