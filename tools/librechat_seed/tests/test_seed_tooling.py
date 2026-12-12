@@ -1,0 +1,325 @@
+"""Seed/bootstrap regression tests (#82 #83 #98 #120 #125 #126 #127, #22/#46 creds).
+
+No LibreChat is needed: HTTP is faked at the ``lc_curl`` / ``requests`` seam."""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+import common
+import export_agent_ids
+import files
+import globalize
+import memories
+import prompts
+import prompts_from_content
+import purge_old_prompts
+import seed
+import verify_suite
+
+
+class Resp:
+    def __init__(self, status=200, body=None):
+        self.status_code = status
+        self._body = body
+        self.text = json.dumps(body)
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+
+# ------------------------------------------------------------ extract_groups
+
+
+@pytest.mark.parametrize("body,n", [
+    ({"promptGroups": []}, 0),          # crashed with AttributeError: 'str' ... .get
+    ({"promptGroups": [{"name": "a"}]}, 1),
+    ([{"name": "a"}, {"name": "b"}], 2),
+    ({"data": {"items": [{"name": "a"}]}}, 1),
+    ({}, 0),
+])
+def test_extract_groups_handles_empty_and_shapes(body, n):
+    assert len(common.extract_groups(body)) == n
+
+
+# ------------------------------------------------------------ purge
+
+
+def test_purge_deletes_only_seed_managed_groups():
+    groups = [
+        {"_id": "1", "name": "Old seeded"},       # managed, no longer wanted -> delete
+        {"_id": "2", "name": "Learner group"},    # NOT managed -> must survive
+        {"_id": "3", "name": "Kept"},             # managed and wanted
+    ]
+    managed = {"Old seeded": "1", "Kept": "3"}
+    stale = purge_old_prompts.stale_groups(groups, {"Kept"}, managed)
+    assert [g["_id"] for g in stale] == ["1"]
+
+
+def test_purge_refuses_empty_catalogue(monkeypatch, tmp_path):
+    empty = tmp_path / "prompts.generated.yaml"
+    empty.write_text("groups: []\n")
+    monkeypatch.setattr(purge_old_prompts, "HERE", tmp_path)
+    monkeypatch.setattr(purge_old_prompts, "load_admin", lambda: type("A", (), {"token": "t"})())
+    called = []
+    monkeypatch.setattr(purge_old_prompts, "lc_curl", lambda *a, **k: called.append(a))
+    assert purge_old_prompts.main() == 1
+    assert called == []
+
+
+# ------------------------------------------------------------ memories (#83)
+
+
+def test_memories_update_uses_patch(monkeypatch):
+    calls = []
+
+    def fake(method, path, **kw):
+        calls.append((method, path))
+        return Resp(409 if method == "POST" else 200, {})
+
+    monkeypatch.setattr(memories, "lc_curl", fake)
+    memories._put("tok", "preferred_voice", "piper_amy")
+    assert ("PATCH", "/api/memories/preferred_voice") in calls
+    assert not any(m == "PUT" for m, _ in calls)
+
+
+# ------------------------------------------------------------ prompts (#120 #98)
+
+
+def test_failed_prompt_listing_is_fatal_not_empty(monkeypatch):
+    monkeypatch.setattr(prompts, "lc_curl", lambda *a, **k: Resp(500, {}))
+    with pytest.raises(RuntimeError):
+        prompts._list_prompts_in_group("t", "g1")
+
+
+def test_command_on_first_prompt_reaches_the_group_payload():
+    p = prompts.group_payload({"name": "Ch 1", "category": "chapter"}, {"command": "ch1-big-idea", "prompt": "x"})
+    assert p["command"] == "ch1-big-idea"
+    # an explicit group command wins
+    assert prompts.group_payload({"name": "g", "command": "mine"}, {"command": "other", "prompt": "x"})["command"] == "mine"
+
+
+def test_prompts_main_refuses_empty_catalogue(monkeypatch, tmp_path):
+    f = tmp_path / "p.yaml"
+    f.write_text("groups: []\n")
+    monkeypatch.setattr(prompts, "PROMPTS_YAML", f)
+    monkeypatch.setattr(prompts, "load_admin", lambda: type("A", (), {"token": "t", "email": "e"})())
+    assert prompts.main() == 1
+
+
+# ------------------------------------------------------------ files (#127)
+
+
+def test_edited_chapter_is_reuploaded_but_unchanged_is_reused(tmp_path, monkeypatch):
+    (tmp_path / "ch01.txt").write_text("v1")
+    (tmp_path / "ch02.txt").write_text("same")
+    monkeypatch.setattr(files, "CHAPTERS", {"ch01": "ch01.txt", "ch02": "ch02.txt", "ch03": "ch03.txt"})
+    existing = {"ch01.txt": "id1", "ch02.txt": "id2"}
+    ids = {"ch01": "id1", "ch02": "id2"}
+    hashes = {"ch01": files._sha256(tmp_path / "ch01.txt"), "ch02": files._sha256(tmp_path / "ch02.txt")}
+    assert files.plan(existing, ids, hashes, tmp_path) == {"ch01": "reuse", "ch02": "reuse", "ch03": "missing"}
+    (tmp_path / "ch01.txt").write_text("v2 corrected")
+    assert files.plan(existing, ids, hashes, tmp_path)["ch01"] == "upload"  # was a silent "reuse"
+    assert files.plan(existing, {}, {}, tmp_path)["ch02"] == "upload"        # unknown provenance -> upload
+
+
+def test_failed_upload_keeps_previous_file_id_and_exits_nonzero(tmp_path, monkeypatch):
+    (tmp_path / "ch05.txt").write_text("new text")
+    state, hashf = tmp_path / "files.json", tmp_path / "hash.json"
+    state.write_text(json.dumps({"ch05": "old-id"}))
+    monkeypatch.setattr(files, "CHAPTERS", {"ch05": "ch05.txt"})
+    monkeypatch.setattr(files, "CHAPTER_DIR", tmp_path)
+    monkeypatch.setattr(files, "STATE_FILE", state)
+    monkeypatch.setattr(files, "HASH_FILE", hashf)
+    monkeypatch.setattr(files, "load_admin", lambda: type("A", (), {"token": "t", "email": "e"})())
+    monkeypatch.setattr(files, "_holder_agent_id", lambda t: "holder")
+    monkeypatch.setattr(files, "_existing_files", lambda t: {"ch05.txt": "old-id"})
+    monkeypatch.setattr(files, "_upload", lambda *a: None)  # simulated 500
+    assert files.main() == 1
+    assert json.loads(state.read_text()) == {"ch05": "old-id"}  # not detached
+
+
+# ------------------------------------------------------------ export (#127)
+
+
+def test_export_validates_before_writing_and_is_atomic(tmp_path):
+    src, dst = tmp_path / "src.json", tmp_path / "out" / "agents.json"
+    dst.parent.mkdir()
+    dst.write_text('{"keep": "me"}')
+    src.write_text('{"truncated": "x"')  # torn JSON
+    assert export_agent_ids.export(src, dst) == 1
+    assert json.loads(dst.read_text()) == {"keep": "me"}
+    src.write_text('{"a": "agent_1"}')
+    assert export_agent_ids.export(src, dst) == 0
+    assert json.loads(dst.read_text()) == {"a": "agent_1"}
+    assert not [p for p in dst.parent.iterdir() if p.suffix == ".tmp"]
+
+
+# ------------------------------------------------------------ seed.py / generators (#82)
+
+
+def test_generators_skip_on_fresh_clone_using_committed_output(tmp_path):
+    (tmp_path / "agents.generated.yaml").write_text("agents: []")
+    assert "committed" in seed.should_skip("agents_from_content.py", tmp_path)
+    assert seed.should_skip("prompts_from_content.py", tmp_path) is None  # no committed output -> must run
+    (tmp_path / "suite_content.json").write_text("{}")
+    assert seed.should_skip("agents_from_content.py", tmp_path) is None   # input present -> regenerate
+    assert seed.should_skip("files.py", tmp_path) is None
+
+
+def test_missing_suite_content_does_not_truncate_the_committed_prompts(tmp_path, monkeypatch):
+    out = tmp_path / "prompts.generated.yaml"
+    out.write_text("groups:\n- name: precious\n")
+    monkeypatch.setattr(prompts_from_content, "CONTENT_JSON", tmp_path / "suite_content.json")
+    monkeypatch.setattr(prompts_from_content, "OUTPUT_YAML", out)
+    assert prompts_from_content.main() == 1
+    assert "precious" in out.read_text()
+
+
+def test_committed_generated_catalogues_exist_for_a_fresh_clone():
+    root = Path(common.__file__).parent
+    assert (root / "agents.generated.yaml").exists() and (root / "prompts.generated.yaml").exists()
+
+
+def test_seed_stops_at_first_failing_step(monkeypatch):
+    ran = []
+    monkeypatch.setattr(seed, "STEPS", ("a.py", "b.py", "c.py"))
+    monkeypatch.setattr(seed, "_run", lambda n: (ran.append(n), 3 if n == "b.py" else 0)[1])
+    assert seed.main() == 3
+    assert ran == ["a.py", "b.py"]
+
+
+# ------------------------------------------------------------ globalize (#125 #126)
+
+
+def test_acl_js_grants_view_only_and_is_idempotent():
+    js = globalize.build_acl_js(["a" * 24], ["b" * 24])
+    assert 'accessRoleId: "agent_viewer"' in js and 'accessRoleId: "promptGroup_viewer"' in js
+    assert "agent_editor" not in js and "promptGroup_editor" not in js
+    assert "permBits: 1" in js and "permBits: 3" not in js
+    # nothing is $set on existing documents: re-runs must not rewrite timestamps
+    assert "$set:" not in js and "$setOnInsert" in js
+
+
+def test_globalize_survives_an_empty_prompt_group_list(monkeypatch):
+    monkeypatch.setattr(globalize, "lc_curl", lambda *a, **k: Resp(200, {"promptGroups": []}))
+    assert globalize._workshop_prompt_group_oids("t") == []
+
+
+def test_agents_are_not_marked_collaborative():
+    src = (Path(globalize.__file__)).read_text(encoding="utf-8")
+    assert "isCollaborative: true" not in src
+
+
+# ------------------------------------------------------------ verify_suite (#98 #120)
+
+
+def test_verify_uses_the_generated_catalogues():
+    assert verify_suite.AGENTS_YAML.name == "agents.generated.yaml"
+    agents = yaml.safe_load(verify_suite.AGENTS_YAML.read_text(encoding="utf-8"))["agents"]
+    assert len(agents) >= 27
+    want = verify_suite.expected_prompt_groups()
+    assert len(want) >= 16 and sum(want.values()) >= 66 and all(n > 0 for n in want.values())
+
+
+def test_verify_reports_admin_auth_failure_instead_of_crashing(monkeypatch, capsys):
+    monkeypatch.setattr(verify_suite.requests, "get", lambda *a, **k: Resp(200, {"voices": []}))
+
+    def boom():
+        raise RuntimeError("login failed")
+
+    monkeypatch.setattr(verify_suite, "load_admin", boom)
+    assert verify_suite.main() == 1
+    assert "[FAIL] admin auth" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------ credentials (#22 #46)
+
+
+def test_no_well_known_default_password_anywhere():
+    root = Path(common.__file__).resolve().parent.parent.parent
+    for rel in ("tools/librechat_seed/common.py", "scripts/librechat_bootstrap.py"):
+        assert "NotASecret123" not in (root / rel).read_text(encoding="utf-8")
+
+
+def test_state_file_is_private_and_atomic(tmp_path, monkeypatch):
+    monkeypatch.setattr(common, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(common, "STATE_FILE", tmp_path / "admin.json")
+    common._write_state(common.AdminState("e", "p", "t", "u"))
+    assert json.loads((tmp_path / "admin.json").read_text())["token"] == "t"
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(tmp_path / "admin.json").st_mode) == 0o600
+
+
+def test_load_admin_requires_credentials_when_nothing_is_configured(monkeypatch, tmp_path):
+    monkeypatch.setattr(common, "STATE_FILE", tmp_path / "none.json")
+    monkeypatch.setattr(common, "_CACHED", None)
+    monkeypatch.delenv("LC_ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("LC_ADMIN_PASSWORD", raising=False)
+    with pytest.raises(RuntimeError, match="bootstrap"):
+        common.load_admin()
+
+
+def test_env_credentials_beat_the_state_file_and_stored_jwt_is_tried_first(monkeypatch, tmp_path):
+    state = tmp_path / "admin.json"
+    monkeypatch.setattr(common, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(common, "STATE_FILE", state)
+    monkeypatch.setattr(common, "_CACHED", None)
+    common._write_state(common.AdminState("old@x", "oldpw", "oldtok", "u0"))
+    logins = []
+    monkeypatch.setattr(common, "_token_valid", lambda t: t == "oldtok")
+    monkeypatch.setattr(common, "_login", lambda e, p: (logins.append((e, p)), ("newtok", "u1"))[1])
+    # same identity, valid JWT: no login at all (rate limit)
+    monkeypatch.delenv("LC_ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("LC_ADMIN_PASSWORD", raising=False)
+    assert common.load_admin().token == "oldtok" and logins == []
+    # changed env credentials are honoured even though a state file exists
+    monkeypatch.setattr(common, "_CACHED", None)
+    monkeypatch.setenv("LC_ADMIN_EMAIL", "new@x")
+    monkeypatch.setenv("LC_ADMIN_PASSWORD", "newpw")
+    st = common.load_admin()
+    assert (st.email, st.token) == ("new@x", "newtok") and logins == [("new@x", "newpw")]
+
+
+def test_bootstrap_fails_when_promotion_fails(monkeypatch, tmp_path):
+    import librechat_bootstrap as b
+
+    monkeypatch.setattr(b, "STATE_FILE", tmp_path / "s.json")
+    monkeypatch.setattr(b, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(b, "_read_state", lambda: None)
+    monkeypatch.setattr(b, "_register", lambda *a, **k: True)
+    monkeypatch.setenv("LC_ADMIN_EMAIL", "a@b")
+    monkeypatch.setenv("LC_ADMIN_PASSWORD", "pw")
+
+    def fail(_):
+        raise RuntimeError("mongosh missing")
+
+    monkeypatch.setattr(b, "_promote_to_admin", fail)
+    written = []
+    monkeypatch.setattr(b, "_write_state", lambda s: written.append(s))
+    assert b.main() == 1 and written == []
+
+
+def test_bootstrap_does_not_persist_a_non_admin_token(monkeypatch, tmp_path):
+    import librechat_bootstrap as b
+
+    monkeypatch.setattr(b, "_read_state", lambda: None)
+    monkeypatch.setattr(b, "_register", lambda *a, **k: True)
+    monkeypatch.setattr(b, "_promote_to_admin", lambda e: None)
+    monkeypatch.setattr(b, "_login", lambda e, p: ("jwt-user-role", "u"))
+    monkeypatch.setattr(b, "_is_admin", lambda t: False)
+    written = []
+    monkeypatch.setattr(b, "_write_state", lambda s: written.append(s))
+    monkeypatch.setenv("LC_ADMIN_EMAIL", "a@b")
+    monkeypatch.setenv("LC_ADMIN_PASSWORD", "pw")
+    assert b.main() == 1 and written == []

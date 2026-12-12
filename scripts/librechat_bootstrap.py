@@ -3,7 +3,8 @@
 
 Idempotent:
   1. If `scripts/.suite/state/librechat.admin.json` exists and the stored JWT
-     still authenticates, exit immediately.
+     still authenticates (and no different LC_ADMIN_* credentials are given),
+     exit immediately without logging in again.
   2. Else POST `/api/auth/register` with the stored (or default) email +
      password.  Ignores "email exists" / "verify" flows.
   3. `docker exec chat-mongodb mongosh` → promote the user to ADMIN.
@@ -13,7 +14,12 @@ Idempotent:
 Env:
   LC_BASE_URL   (default http://localhost:3080)
   LC_ADMIN_EMAIL    (default admin@local.test)
-  LC_ADMIN_PASSWORD (default NotASecret123!)"""
+  LC_ADMIN_PASSWORD (default: a random password generated on first run and
+                     stored, mode 0600, in the state file; there is no
+                     well-known default credential)
+
+Exits non-zero if the user cannot be promoted to ADMIN: persisting a non-admin
+token as "success" made every later seeder fail confusingly."""
 from __future__ import annotations
 
 import json
@@ -35,7 +41,10 @@ from common import (  # noqa: E402
     STATE_DIR,
     AdminState,
     _login,
+    _read_state,
+    _token_valid,
     _write_state,
+    generate_password,
 )
 
 
@@ -81,45 +90,72 @@ def _register(email: str, password: str, name: str = "Workshop Admin", username:
     return any(s in body for s in ("already exists", "email already", "already taken"))
 
 
+def _is_admin(token: str) -> bool:
+    r = requests.get(
+        f"{LC_BASE_URL}/api/user",
+        headers={"User-Agent": BROWSER_UA, "Authorization": f"Bearer {token}"},
+        timeout=10,
+    )
+    return r.status_code == 200 and (r.json() or {}).get("role") == "ADMIN"
+
+
+def resolve_credentials() -> tuple[str, str, bool]:
+    """(email, password, explicit). Env wins over the state file on every run."""
+    env_email = os.environ.get("LC_ADMIN_EMAIL")
+    env_pw = os.environ.get("LC_ADMIN_PASSWORD")
+    existing = _read_state()
+    if env_email and env_pw:
+        return env_email, env_pw, True
+    if existing is not None:
+        return existing.email, existing.password, False
+    return env_email or "admin@local.test", env_pw or generate_password(), False
+
+
 def main() -> int:
-    email = os.environ.get("LC_ADMIN_EMAIL", "admin@local.test")
-    password = os.environ.get("LC_ADMIN_PASSWORD", "NotASecret123!")
+    email, password, explicit = resolve_credentials()
+    existing = _read_state()
 
-    if STATE_FILE.exists():
-        try:
-            existing = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            existing = None
-        if existing:
-            email = existing.get("email", email)
-            password = existing.get("password", password)
-            result = _login(email, password)
-            if result is not None:
-                token, uid = result
-                _write_state(AdminState(email=email, password=password, token=token, user_id=uid))
-                print(f"[bootstrap] state refreshed for {email} ({uid})")
-                return 0
+    # Reuse a still-valid stored JWT: logging in again burns LibreChat's
+    # 7-per-5-minutes login limit.
+    if existing is not None and existing.email == email and existing.password == password:
+        if _token_valid(existing.token) and _is_admin(existing.token):
+            print(f"[bootstrap] stored token still valid for {email}")
+            return 0
+        result = _login(email, password)
+        if result is not None and _is_admin(result[0]):
+            token, uid = result
+            _write_state(AdminState(email=email, password=password, token=token, user_id=uid))
+            print(f"[bootstrap] state refreshed for {email} ({uid})")
+            return 0
 
-    print(f"[bootstrap] registering {email}…")
+    print(f"[bootstrap] registering {email}...")
     if not _register(email, password):
         print("[bootstrap] register request was rejected; continuing (user may already exist)", file=sys.stderr)
 
     try:
         _promote_to_admin(email)
-    except RuntimeError as exc:
-        print(f"[bootstrap] WARNING: {exc}", file=sys.stderr)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        print(f"[bootstrap] ERROR: could not promote {email} to ADMIN: {exc}", file=sys.stderr)
+        return 1
 
     login_result = _login(email, password)
     if login_result is None:
-        raise SystemExit(
+        print(
             f"[bootstrap] ERROR: login for {email} failed even after register+promote. "
-            "Inspect LibreChat logs with `docker logs LibreChat --tail 60`."
+            "Inspect LibreChat logs with `docker logs LibreChat --tail 60`.",
+            file=sys.stderr,
         )
-
+        return 1
     token, uid = login_result
+    if not _is_admin(token):
+        # A token minted before the role change (or a failed promotion) must
+        # not be persisted as success.
+        print(f"[bootstrap] ERROR: {email} is not ADMIN after promotion; not saving state", file=sys.stderr)
+        return 1
+
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     _write_state(AdminState(email=email, password=password, token=token, user_id=uid))
-    print(f"[bootstrap] wrote {STATE_FILE} — admin {email} id={uid}")
+    print(f"[bootstrap] wrote {STATE_FILE} (mode 0600) - admin {email} id={uid}")
     return 0
 
 

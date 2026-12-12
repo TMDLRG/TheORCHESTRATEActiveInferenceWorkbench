@@ -40,26 +40,54 @@ defmodule WorkbenchWeb.LibreChatGrantsWatcher do
     {:noreply, %{state | last_run: System.system_time(:second)}}
   end
 
+  @script_rel "tools/librechat_seed/globalize.py"
+
+  @doc """
+  Absolute path to the repo-root `globalize.py`, or `nil` when it cannot be found.
+
+  Searched upward from `File.cwd!/0` (dev: `active_inference/`, release: `/app`)
+  and from this module's source directory, plus `WORKSHOP_REPO_ROOT` when set.
+  (The previous code joined a *list* of `".."` segments, which yielded a literal
+  `workbench_web/........` path, so the watcher silently never ran — #125.)
+  """
+  @spec script_path() :: Path.t() | nil
+  def script_path do
+    env = System.get_env("WORKSHOP_REPO_ROOT")
+    starts = Enum.reject([env, File.cwd!(), Path.dirname(__ENV__.file)], &is_nil/1)
+
+    starts
+    |> Enum.flat_map(&ancestors/1)
+    |> Enum.map(&Path.join(&1, @script_rel))
+    |> Enum.find(&File.exists?/1)
+  end
+
+  defp ancestors(dir) do
+    dir = Path.expand(dir)
+    parent = Path.dirname(dir)
+    if parent == dir, do: [dir], else: [dir | ancestors(parent)]
+  end
+
   defp run do
-    root =
-      Application.app_dir(:workbench_web, ".")
-      |> Path.join(["..", "..", "..", ".."])
-      |> Path.expand()
+    case script_path() do
+      nil ->
+        Logger.warning(
+          "[grants_watcher] #{@script_rel} not found from #{File.cwd!()}; set WORKSHOP_REPO_ROOT"
+        )
 
-    script = Path.join(root, "tools/librechat_seed/globalize.py")
+      script ->
+        root = script |> Path.dirname() |> Path.dirname() |> Path.dirname()
 
-    if File.exists?(script) do
-      case System.cmd(python_binary(), [script],
-             cd: root,
-             env: [{"PYTHONIOENCODING", "utf-8"}],
-             stderr_to_stdout: true
-           ) do
-        {out, 0} ->
-          Logger.debug("[grants_watcher] ok — #{String.slice(out, -120, 120)}")
+        case System.cmd(python_binary(), [script],
+               cd: root,
+               env: [{"PYTHONIOENCODING", "utf-8"}],
+               stderr_to_stdout: true
+             ) do
+          {out, 0} ->
+            Logger.debug("[grants_watcher] ok — #{String.slice(out, -120, 120)}")
 
-        {out, code} ->
-          Logger.warning("[grants_watcher] exit #{code}: #{String.slice(out, -200, 200)}")
-      end
+          {out, code} ->
+            Logger.warning("[grants_watcher] exit #{code}: #{String.slice(out, -200, 200)}")
+        end
     end
   rescue
     e ->

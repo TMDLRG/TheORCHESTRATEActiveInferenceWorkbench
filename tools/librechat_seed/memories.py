@@ -37,8 +37,8 @@ def _put(token: str, key: str, value: str) -> None:
     if r.status_code == 201:
         return
     if r.status_code in (400, 409):
-        # Try update via PUT.
-        r2 = lc_curl("PUT", f"/api/memories/{key}", token=token, json={"value": value})
+        # LibreChat exposes PATCH /api/memories/:key (there is no PUT; #83).
+        r2 = lc_curl("PATCH", f"/api/memories/{key}", token=token, json={"value": value})
         r2.raise_for_status()
         return
     r.raise_for_status()
