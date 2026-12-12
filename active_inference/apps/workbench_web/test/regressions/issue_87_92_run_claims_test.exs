@@ -76,12 +76,8 @@ defmodule WorkbenchWeb.Regressions.Issue87And92Test do
     :ok = RunOwners.claim("sess-i92-slow", @owner_a)
     :sys.suspend(pid)
 
-    on_exit(fn ->
-      if Process.alive?(pid) do
-        :sys.resume(pid)
-        Episode.stop(pid)
-      end
-    end)
+    # Suspended, so it cannot shut down by itself.
+    on_exit(fn -> Process.exit(pid, :kill) end)
 
     # Old code called :inspect_state (1 s timeout) on EVERY run before filtering.
     {us, runs} = :timer.tc(fn -> ActiveRuns.list_for(@owner_b) end)
