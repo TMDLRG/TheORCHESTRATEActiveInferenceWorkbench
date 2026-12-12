@@ -135,4 +135,13 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute readme =~ "- **Verified**:"
     refute readme =~ "(verified / scaffolded / uncertain)"
   end
+
+  test "the Guide example runner offers every prebuilt world, including frog_pond (#290)" do
+    ids = WorkbenchWeb.GuideLive.Examples.world_ids()
+    assert :frog_pond in ids
+    assert Enum.sort(ids) == WorldPlane.Worlds.all() |> Enum.map(& &1.id) |> Enum.sort()
+
+    refute File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/examples.ex")) =~
+             "~w(tiny_open_goal corridor_turns"
+  end
 end
