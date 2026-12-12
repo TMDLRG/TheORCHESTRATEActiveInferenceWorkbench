@@ -192,9 +192,10 @@ defmodule WorkbenchWeb.Regressions.Issue183And184Test do
       pid = assigns(view).episode_pid
       Process.exit(pid, :kill)
       await_down(pid)
-      html = render_hook(view, event, %{})
+      render_hook(view, event, %{})
+      # Step answers first and reports its result in a second update.
       assert assigns(view).episode_pid == nil
-      if event != "stop", do: assert(html =~ "ended unexpectedly")
+      if event != "stop", do: assert(render(view) =~ "ended unexpectedly")
     end
   end
 

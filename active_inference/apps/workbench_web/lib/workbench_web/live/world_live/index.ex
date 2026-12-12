@@ -53,6 +53,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         episode_history: [],
         episode_pid: nil,
         session_id: nil,
+        stepping?: false,
         agent_id: nil,
         spec_id: nil,
         spec_hash: nil,
@@ -141,10 +142,12 @@ defmodule WorkbenchWeb.WorldLive.Index do
   def handle_event("step", _params, %{assigns: %{finished?: true}} = socket),
     do: {:noreply, socket}
 
-  def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
+  # The click is answered before the work starts: the browser reloads the page when an
+  # answer takes 30 s, which a deep plan in a large maze can.
+  def handle_event("step", _params, %{assigns: %{episode_pid: pid, stepping?: false}} = socket)
       when not is_nil(pid) do
-    {socket, _} = do_step(socket)
-    {:noreply, socket}
+    send(self(), :step)
+    {:noreply, assign(socket, stepping?: true)}
   end
 
   def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
@@ -412,6 +415,13 @@ defmodule WorkbenchWeb.WorldLive.Index do
     {:noreply, socket}
   end
 
+  def handle_info(:step, %{assigns: %{episode_pid: nil}} = socket),
+    do: {:noreply, assign(socket, stepping?: false)}
+
+  def handle_info(:step, socket) do
+    {:noreply, socket |> do_step() |> elem(0) |> assign(stepping?: false)}
+  end
+
   def handle_info({:world_event, %WorldModels.Event{} = event}, socket) do
     # Glass Engine gets the authoritative stream from WorldModels.EventLog;
     # here we just carry the last handful of events as a live running
@@ -448,6 +458,12 @@ defmodule WorkbenchWeb.WorldLive.Index do
     socket
     |> assign(auto_running?: false)
     |> put_flash(:error, "The episode is still busy with a long step.")
+  end
+
+  defp episode_lost(socket, {:action_failed, why}) do
+    socket
+    |> assign(auto_running?: false)
+    |> put_flash(:error, "This step failed: " <> why)
   end
 
   defp episode_lost(socket, _reason) do
@@ -600,17 +616,18 @@ defmodule WorkbenchWeb.WorldLive.Index do
         <div class="card">
           <h2>4. Control</h2>
           <button class="btn primary" phx-click="create_episode">Create agent + world</button>
-          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid) or @finished?}>Step</button>
+          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid) or @finished? or @stepping?}>Step</button>
           <button class="btn primary" phx-click="run_all"
                   disabled={is_nil(@episode_pid) or @auto_running?}>
             <%= run_button_label(@episodes_completed, @episode_target) %>
           </button>
           <button class="btn" phx-click="pause" disabled={not @auto_running?}>Pause</button>
-          <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid)}
+          <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid) or @stepping?}
                   title="Reset world AND wipe the agent's bundle and beliefs — start over from scratch.">
             Reset (fresh agent)
           </button>
-          <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid)}>Stop</button>
+          <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid) or @stepping?}>Stop</button>
+          <span role="status"><%= @stepping? && "Computing the step…" %></span>
           <p style="color:#7a8cb3; font-size: 11px; margin: 8px 0 0;">
             <strong>Run</strong> keeps all of the agent's learning across episodes;
             <strong>Reset (fresh agent)</strong> wipes beliefs and Dirichlet counts.

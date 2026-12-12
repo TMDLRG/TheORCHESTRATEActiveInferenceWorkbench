@@ -80,6 +80,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
        compile_preview: nil,
        episode_pid: nil,
        session_id: nil,
+       stepping?: false,
        agent_id: nil,
        spec_id: nil,
        running?: false,
@@ -147,9 +148,12 @@ defmodule WorkbenchWeb.LabsLive.Run do
     end
   end
 
-  def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
+  # The click is answered before the work starts: the browser reloads the page when an
+  # answer takes 30 s, which a deep plan in a large maze can.
+  def handle_event("step", _params, %{assigns: %{episode_pid: pid, stepping?: false}} = socket)
       when not is_nil(pid) do
-    {:noreply, elem(do_step(socket), 0)}
+    send(self(), :step)
+    {:noreply, assign(socket, stepping?: true)}
   end
 
   def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
@@ -202,6 +206,13 @@ defmodule WorkbenchWeb.LabsLive.Run do
     {socket, done?} = do_step(socket)
     if not done? and socket.assigns.auto_running?, do: Process.send_after(self(), :tick, 150)
     {:noreply, socket}
+  end
+
+  def handle_info(:step, %{assigns: %{episode_pid: nil}} = socket),
+    do: {:noreply, assign(socket, stepping?: false)}
+
+  def handle_info(:step, socket) do
+    {:noreply, socket |> do_step() |> elem(0) |> assign(stepping?: false)}
   end
 
   def handle_info({:world_event, event}, socket) do
@@ -324,6 +335,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
   defp episode_lost(socket, :timeout) do
     assign(socket, auto_running?: false, error: "The episode is still busy with a long step.")
   end
+
+  # The episode is fine and still at its last step.
+  defp episode_lost(socket, {:action_failed, why}),
+    do: assign(socket, auto_running?: false, error: "This step failed: " <> why)
 
   defp episode_lost(socket, _reason) do
     if is_binary(socket.assigns[:session_id]),
@@ -476,13 +491,14 @@ defmodule WorkbenchWeb.LabsLive.Run do
                   disabled={not match?(%{status: :ok}, @compile_preview)}>
             Create agent + world
           </button>
-          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid)}>Step</button>
-          <button class="btn" phx-click="run_all" disabled={is_nil(@episode_pid) or @auto_running?}>
+          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid) or @stepping?}>Step</button>
+          <button class="btn" phx-click="run_all" disabled={is_nil(@episode_pid) or @auto_running? or @stepping?}>
             Run
           </button>
           <button class="btn" phx-click="pause" disabled={not @auto_running?}>Pause</button>
-          <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid)}>Reset</button>
-          <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid)}>Stop</button>
+          <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid) or @stepping?}>Reset</button>
+          <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid) or @stepping?}>Stop</button>
+          <span role="status"><%= @stepping? && "Computing the step…" %></span>
         </div>
 
         <%= if @agent_id do %>

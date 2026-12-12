@@ -300,11 +300,12 @@ defmodule WorkbenchWeb.Episode do
   # Per-step compute grows with policy_depth — at depth 5 the pure
   # path does sweep_state_beliefs over 4⁵=1024 policies, which can
   # push a single Episode.step past the default 5s GenServer call
-  # timeout on a cold start. Bump to 30s so deep-horizon bundles work.
-  @step_timeout_ms 30_000
+  # timeout on a cold start. Cutting an action off takes time too (its state is
+  # copied, seconds for a large model), hence the room above the step budget.
+  @step_timeout_ms 45_000
 
-  # What one step may spend on the AgentServer: a little less than the caller
-  # waits, so the caller gets the structured error instead of a call timeout.
+  # What one step may spend on its actions: less than the caller waits, so the
+  # caller gets the structured error instead of a call timeout.
   # Overridable as `config :workbench_web, :episode_step_budget_ms`.
   defp step_budget_ms, do: Application.get_env(:workbench_web, :episode_step_budget_ms, 28_000)
 
@@ -593,6 +594,10 @@ defmodule WorkbenchWeb.Episode do
     catch
       {:agent_unavailable, reason} ->
         {:reply, {:error, {:agent_unavailable, reason}}, state}
+
+      # The agent and the world stay as they were before this step.
+      {:action_failed, why} ->
+        {:reply, {:error, {:action_failed, why}}, state}
     end
   end
 
@@ -699,6 +704,16 @@ defmodule WorkbenchWeb.Episode do
       agent_pid: if(state.mode == :supervised, do: state.agent_pid),
       agent_id: if(state.mode == :supervised, do: state.agent_id)
     })
+
+    # A pure agent lives inside this process, so it ends here. Labs and /world list
+    # theirs in the live directory; without this they stayed "live" in Glass for good.
+    if state.mode == :pure, do: detach_live(state.agent_id)
+  end
+
+  defp detach_live(agent_id) do
+    WorldModels.AgentRegistry.detach_live(agent_id)
+  catch
+    _, _ -> :ok
   end
 
   # Wait (briefly) for the supervisor's replacement of the dead agent and stop it by id.
@@ -884,10 +899,7 @@ defmodule WorkbenchWeb.Episode do
   # a pure struct). In `:supervised` mode the real Jido.AgentServer is
   # driving the agent; we send signals and pull the updated state.
   defp do_perceive(%{mode: :pure} = state, obs) do
-    ActiveInferenceAgent.cmd(
-      state.agent,
-      {Perceive, Map.put(state.perceive_params, :observation, obs)}
-    )
+    pure!(state, state.agent, Perceive, Map.put(state.perceive_params, :observation, obs))
   end
 
   defp do_perceive(%{mode: mode} = state, obs) when mode in [:supervised, :attached] do
@@ -905,7 +917,7 @@ defmodule WorkbenchWeb.Episode do
     # `sophisticated_planner` node. Its horizon / tree_policy / beam_width /
     # discount come from the compiled spec (`planner_params`, issue #9); any
     # that are absent fall back to the action's schema defaults.
-    ActiveInferenceAgent.cmd(agent1, {SophisticatedPlan, Map.get(st, :planner_params, %{})})
+    pure!(st, agent1, SophisticatedPlan, Map.get(st, :planner_params, %{}))
   end
 
   defp do_plan(%{mode: :pure, planner_mode: :none}, agent1) do
@@ -915,9 +927,7 @@ defmodule WorkbenchWeb.Episode do
     {agent1, []}
   end
 
-  defp do_plan(%{mode: :pure}, agent1) do
-    ActiveInferenceAgent.cmd(agent1, Plan)
-  end
+  defp do_plan(%{mode: :pure} = state, agent1), do: pure!(state, agent1, Plan, %{})
 
   # Issue #153: supervised/attached episodes honour the spec's planner too (they
   # used to always send the naive `active_inference.plan` signal).
@@ -940,14 +950,37 @@ defmodule WorkbenchWeb.Episode do
     {agent_struct!(state.agent_id), nil}
   end
 
-  defp do_act(%{mode: :pure}, agent2) do
-    ActiveInferenceAgent.cmd(agent2, Act)
-  end
+  defp do_act(%{mode: :pure} = state, agent2), do: pure!(state, agent2, Act, %{})
 
   defp do_act(%{mode: mode} = state, _agent2) when mode in [:supervised, :attached] do
     runtime!(fn -> Runtime.act(state.agent_id, time_left(state)) end)
     # The AgentServer dispatched the Emit directive itself; we don't replay it.
     {agent_struct!(state.agent_id), []}
+  end
+
+  # `cmd/2` reports a failed or timed-out action as an Error directive and returns
+  # the agent unchanged. Carrying on would act without a plan, or repeat the last
+  # action as if it had just been chosen. Each action gets what is left of the step's
+  # budget and no second try: Jido repeats a timed-out action, which doubled the limit.
+  defp pure!(state, agent, action, params) do
+    opts = [timeout: time_left(state), max_retries: 0]
+    {_, dirs} = result = ActiveInferenceAgent.cmd(agent, {action, params, %{}, opts})
+
+    case Enum.find(List.wrap(dirs), &match?(%Jido.Agent.Directive.Error{}, &1)) do
+      nil -> result
+      %{error: error} -> throw({:action_failed, describe_failure(state, action, error)})
+    end
+  end
+
+  defp describe_failure(state, action, error) do
+    name = action |> Module.split() |> List.last()
+
+    if time_left(state) <= 1 do
+      "#{name} did not finish within #{div(step_budget_ms(), 1000)} s. " <>
+        "Choose a smaller world, horizon or policy depth, or the beam planner."
+    else
+      "#{name}: #{error |> Exception.message() |> String.slice(0, 300)}"
+    end
   end
 
   # Runtime calls into the AgentServer can fail (agent stopped, call timed
