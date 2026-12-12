@@ -522,6 +522,20 @@
 <div class="ls-print-root" id="lsPrintRoot" style="display:none;"></div>
 
 <script>
+/* Safe storage (issue #54): localStorage access can throw (SecurityError when storage/cookies are blocked,
+   quota errors). Every lab goes through labStore, which falls back to an in-memory map instead of
+   aborting the page before the first render. */
+var labStore = (function(){
+  var mem = {}, real = null;
+  try { real = window.localStorage; real.getItem('__ls_probe__'); } catch (e) { real = null; }
+  return {
+    getItem: function(k){ try { if (real) { var v = real.getItem(k); if (v !== null) return v; } } catch (e) {} return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem: function(k, v){ mem[k] = String(v); try { if (real) real.setItem(k, v); } catch (e) {} },
+    removeItem: function(k){ delete mem[k]; try { if (real) real.removeItem(k); } catch (e) {} }
+  };
+})();
+</script>
+<script>
 const EPS = 1e-16;
 const stateNames = ["Calm", "Faulty"];
 const obsNames = ["Quiet", "Rattle"];
@@ -1006,10 +1020,10 @@ document.getElementById('tbReveal').addEventListener('click', ()=> { game.reveal
 // Intro strip persistence
 const INTRO_KEY = 'learninglabs.POMDPMachine.introDismissed';
 const introEl = document.getElementById('introStrip');
-if (localStorage.getItem(INTRO_KEY) === '1') introEl.classList.add('hidden');
+if (labStore.getItem(INTRO_KEY) === '1') introEl.classList.add('hidden');
 document.getElementById('introDismissBtn').addEventListener('click', ()=>{
   introEl.classList.add('hidden');
-  localStorage.setItem(INTRO_KEY, '1');
+  labStore.setItem(INTRO_KEY, '1');
 });
 
 // Guided tour
@@ -1095,7 +1109,7 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
         if (m && m[1]) {
           var v = decodeURIComponent(m[1]);
           if (['kid','real','equation','derivation'].indexOf(v) !== -1) {
-            localStorage.setItem('ls.' + cfg.simKey + '.path', v);
+            labStore.setItem('ls.' + cfg.simKey + '.path', v);
           }
         }
       } catch(_) {}
@@ -1107,7 +1121,7 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
         var qs = new URLSearchParams(window.location.search);
         var qpath = qs.get('path');
         if (qpath && ['kid','real','equation','derivation'].indexOf(qpath) !== -1) {
-          localStorage.setItem('ls.' + cfg.simKey + '.path', qpath);
+          labStore.setItem('ls.' + cfg.simKey + '.path', qpath);
         }
         var qbeat = parseInt(qs.get('beat') || '', 10);
         if (!isNaN(qbeat) && qbeat > 0) {
@@ -1118,15 +1132,15 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
 
 
     const dysKey = 'ls.' + cfg.simKey + '.dys';
-    const saved = localStorage.getItem(key);
-    if (localStorage.getItem(dysKey) === '1') { document.body.classList.add('ls-dys'); if (dysBtn) dysBtn.setAttribute('aria-pressed', 'true'); }
+    const saved = labStore.getItem(key);
+    if (labStore.getItem(dysKey) === '1') { document.body.classList.add('ls-dys'); if (dysBtn) dysBtn.setAttribute('aria-pressed', 'true'); }
     if (!saved) { if (picker) picker.classList.add('on'); state.path = 'real'; } else { state.path = saved; }
     applyPathButtons(); renderEqPanel(); renderBeat(); wireTooltipTerms(document.body);
     if (cfg.onPathChange) cfg.onPathChange(state.path);
   };
   LS.setPath = function(p, opts) {
     opts = opts || {}; state.path = p;
-    if (state.cfg) localStorage.setItem('ls.' + state.cfg.simKey + '.path', p);
+    if (state.cfg) labStore.setItem('ls.' + state.cfg.simKey + '.path', p);
     applyPathButtons(); renderEqPanel(); renderBeat();
     if (!opts.silent && state.cfg && state.cfg.onPathChange) state.cfg.onPathChange(p);
   };
@@ -1142,7 +1156,7 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
     document.body.classList.toggle('ls-dys');
     const on = document.body.classList.contains('ls-dys');
     dysBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (state.cfg) localStorage.setItem('ls.' + state.cfg.simKey + '.dys', on ? '1' : '0');
+    if (state.cfg) labStore.setItem('ls.' + state.cfg.simKey + '.dys', on ? '1' : '0');
   });
   function openPanel(title, bodyHTML) {
     panelTitle.textContent = title; panelBody.innerHTML = bodyHTML;
