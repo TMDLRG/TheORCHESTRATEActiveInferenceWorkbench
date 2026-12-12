@@ -69,6 +69,81 @@ defmodule WorldModels.Archetypes do
     }
   end
 
+  # Issue #33: HMM and Dirichlet used to seed an EMPTY canvas that immediately
+  # failed their own `required_types`.
+  def seed_topology(%__MODULE__{id: "hmm"} = a) do
+    %{
+      nodes: [
+        %{
+          id: "n_bundle",
+          type: "bundle",
+          params: %{horizon: 1, policy_depth: 1, preference_strength: 0.0},
+          position: %{x: 40, y: 80}
+        },
+        %{id: "n_perceive", type: "perceive", params: %{n_iters: 8}, position: %{x: 280, y: 40}}
+      ],
+      edges: [
+        %{from_node: "n_bundle", from_port: "bundle", to_node: "n_perceive", to_port: "bundle"}
+      ],
+      required_types: a.required_types
+    }
+  end
+
+  def seed_topology(%__MODULE__{id: "dirichlet_pomdp"} = a) do
+    base = seed_topology(%{a | id: "pomdp_maze"})
+    learner = %{prior_concentration: 1.0, learning_rate: 1.0}
+
+    %{
+      base
+      | nodes:
+          base.nodes ++
+            [
+              %{
+                id: "n_dir_a",
+                type: "dirichlet_a_learner",
+                params: learner,
+                position: %{x: 520, y: 220}
+              },
+              %{
+                id: "n_dir_b",
+                type: "dirichlet_b_learner",
+                params: learner,
+                position: %{x: 760, y: 220}
+              }
+            ],
+        edges:
+          base.edges ++
+            [
+              %{
+                from_node: "n_bundle",
+                from_port: "bundle",
+                to_node: "n_dir_a",
+                to_port: "bundle"
+              },
+              %{
+                from_node: "n_perceive",
+                from_port: "beliefs",
+                to_node: "n_dir_a",
+                to_port: "beliefs"
+              },
+              %{
+                from_node: "n_bundle",
+                from_port: "bundle",
+                to_node: "n_dir_b",
+                to_port: "bundle"
+              },
+              %{
+                from_node: "n_perceive",
+                from_port: "beliefs",
+                to_node: "n_dir_b",
+                to_port: "beliefs"
+              },
+              %{from_node: "n_plan", from_port: "action", to_node: "n_dir_b", to_port: "action"}
+            ]
+    }
+  end
+
+  # Registry-only archetypes have no runnable blocks to seed.
   def seed_topology(%__MODULE__{} = a) do
     %{nodes: [], edges: [], required_types: a.required_types}
   end

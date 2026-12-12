@@ -99,10 +99,10 @@ defmodule WorldModels.Spec.BlockSchema do
         %{
           name: :temperature,
           type: :float,
-          default: 1.0,
+          default: 0.5,
           min: 0.01,
           max: 10.0,
-          description: "Softmax temperature for the policy posterior."
+          description: "Softmax temperature for the policy posterior (lower = more decisive)."
         }
       ]
     },
@@ -110,73 +110,52 @@ defmodule WorldModels.Spec.BlockSchema do
       description: "Action emitter — pushes the ActionPacket to the world plane.",
       fields: []
     },
+    # The size of A/B/C/D is fixed by the world the agent is compiled for
+    # (64 observation codes, width x height states), so there are no size knobs
+    # here: they used to exist and did nothing (issue #187).
     "likelihood_matrix" => %{
       description:
-        "A ∈ ℝ^(|obs| × |states|), column-stochastic. Maps hidden states to observations.",
+        "A ∈ ℝ^(|obs| × |states|), column-stochastic. Maps hidden states to observations. Sized by the world.",
       fields: [
-        %{
-          name: :n_obs,
-          type: :integer,
-          default: 4,
-          min: 1,
-          max: 64,
-          description: "Number of observations (rows)."
-        },
-        %{
-          name: :n_states,
-          type: :integer,
-          default: 9,
-          min: 1,
-          max: 256,
-          description: "Number of hidden states (columns)."
-        },
         %{
           name: :init,
           type: :choice,
-          default: "uniform",
-          choices: ["uniform", "identity_like", "random", "custom"],
-          description: "Initial fill strategy. `custom` uses the :cells matrix."
+          default: "maze_geometry",
+          choices: ["maze_geometry", "uniform", "identity_like", "random", "custom"],
+          description:
+            "`maze_geometry` reads the world's walls; `uniform` is blind; `custom` uses the cells below."
         },
         %{
           name: :cells,
           type: :matrix,
           default: [],
-          description: "2D matrix of probabilities when init = custom."
+          description: "JSON rows, |obs| × |states|, used when init = custom."
         }
       ]
     },
     "transition_matrix" => %{
-      description: "B ∈ ℝ^(|actions| × |states| × |states|), per-action column-stochastic.",
+      description:
+        "B ∈ ℝ^(|actions| × |states| × |states|), per-action column-stochastic. Sized by the world.",
       fields: [
-        %{
-          name: :n_states,
-          type: :integer,
-          default: 9,
-          min: 1,
-          max: 256,
-          description: "Number of hidden states."
-        },
-        %{
-          name: :n_actions,
-          type: :integer,
-          default: 4,
-          min: 1,
-          max: 32,
-          description: "Number of actions."
-        },
         %{
           name: :init,
           type: :choice,
           default: "deterministic_maze",
           choices: ["deterministic_maze", "identity", "uniform", "custom"],
           description: "Initial fill strategy. `deterministic_maze` uses N/S/E/W grid moves."
+        },
+        %{
+          name: :cells,
+          type: :matrix,
+          default: [],
+          description:
+            "JSON rows, |states| × |states|, applied to every action when init = custom."
         }
       ]
     },
     "preference_vector" => %{
-      description: "C ∈ ℝ^|obs|, log-odds preferences over observations.",
+      description: "C ∈ ℝ^|obs|, log-odds preferences over observations. Sized by the world.",
       fields: [
-        %{name: :n_obs, type: :integer, default: 4, min: 1, max: 64},
         %{
           name: :goal_weight,
           type: :float,
@@ -189,26 +168,32 @@ defmodule WorldModels.Spec.BlockSchema do
           name: :epistemic_only?,
           type: :boolean,
           default: false,
-          description: "When true, C is zeroed — only the epistemic term of G survives."
+          description: "When true, C is uniform — only the epistemic term of G survives."
         }
       ]
     },
     "prior_vector" => %{
-      description: "D ∈ ℝ^|states|, prior over hidden states at t=0.",
+      description: "D ∈ ℝ^|states|, prior over hidden states at t=0. Sized by the world.",
       fields: [
-        %{name: :n_states, type: :integer, default: 9, min: 1, max: 256},
         %{
           name: :init,
           type: :choice,
-          default: "uniform",
-          choices: ["uniform", "point_mass", "custom"]
+          default: "start_tile",
+          choices: ["start_tile", "uniform", "point_mass", "custom"],
+          description: "`start_tile` puts all mass on the world's start tile."
         },
         %{
           name: :point_mass_idx,
           type: :integer,
           default: 0,
           min: 0,
-          description: "When init = point_mass, index of the mass."
+          description: "When init = point_mass, index (row * width + col) of the mass."
+        },
+        %{
+          name: :cells,
+          type: :vector,
+          default: [],
+          description: "JSON list of |states| weights, used when init = custom."
         }
       ]
     },
@@ -381,8 +366,13 @@ defmodule WorldModels.Spec.BlockSchema do
 
   def validate(_type, _params), do: {%{}, %{}}
 
+  # `false` is a value, not "missing"; only nil falls through to the default.
   defp get_param(params, name, default) do
-    Map.get(params, to_string(name)) || Map.get(params, name) || default
+    case {Map.get(params, to_string(name)), Map.get(params, name)} do
+      {nil, nil} -> default
+      {nil, v} -> v
+      {v, _} -> v
+    end
   end
 
   defp coerce(:integer, v) when is_integer(v), do: {:ok, v}
@@ -408,6 +398,9 @@ defmodule WorldModels.Spec.BlockSchema do
 
   defp coerce(:float, _), do: {:error, "expected number"}
 
+  # A checkbox with a hidden "false" twin can arrive as a list (issue #71): the
+  # last value is the one the browser means.
+  defp coerce(:boolean, [_ | _] = values), do: coerce(:boolean, List.last(values))
   defp coerce(:boolean, v) when is_boolean(v), do: {:ok, v}
   defp coerce(:boolean, "true"), do: {:ok, true}
   defp coerce(:boolean, "false"), do: {:ok, false}
@@ -421,11 +414,38 @@ defmodule WorldModels.Spec.BlockSchema do
   defp coerce(:choice, v) when is_binary(v), do: {:ok, v}
   defp coerce(:choice, v), do: {:ok, to_string(v)}
 
-  defp coerce(:matrix, v) when is_list(v), do: {:ok, v}
-  defp coerce(:matrix, _), do: {:ok, []}
+  # Issue #33: anything that is not a numeric matrix/vector is an error. It used
+  # to coerce to [] and silently wipe what the user had stored. An explicitly
+  # emptied editor ("") clears the cells.
+  defp coerce(kind, v) when kind in [:matrix, :vector] and is_binary(v) do
+    case {String.trim(v), JSON.decode(v)} do
+      {"", _} -> {:ok, []}
+      {_, {:ok, decoded}} when is_list(decoded) -> coerce(kind, decoded)
+      _ -> {:error, "expected a JSON #{cells_hint(kind)}"}
+    end
+  end
 
-  defp coerce(:vector, v) when is_list(v), do: {:ok, v}
-  defp coerce(:vector, _), do: {:ok, []}
+  defp coerce(_kind, []), do: {:ok, []}
+
+  defp coerce(:matrix, [first | _] = rows) when is_list(first) and first != [] do
+    width = length(first)
+
+    if Enum.all?(
+         rows,
+         &(is_list(&1) and length(&1) == width and Enum.all?(&1, fn x -> is_number(x) end))
+       ),
+       do: {:ok, rows},
+       else: {:error, "rows must be equally long lists of numbers"}
+  end
+
+  defp coerce(:vector, v) when is_list(v) do
+    if Enum.all?(v, &is_number/1), do: {:ok, v}, else: {:error, "entries must be numbers"}
+  end
+
+  defp coerce(kind, _), do: {:error, "expected a JSON #{cells_hint(kind)}"}
+
+  defp cells_hint(:matrix), do: "list of rows, e.g. [[1, 0], [0, 1]]"
+  defp cells_hint(_), do: "list of numbers, e.g. [0.5, 0.5]"
 
   defp check_bounds(%{min: min}, v) when is_number(v) and v < min,
     do: {:error, "must be ≥ #{min}"}

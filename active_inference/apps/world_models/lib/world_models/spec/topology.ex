@@ -43,6 +43,14 @@ defmodule WorldModels.Spec.Topology do
           | {:unknown_port, {String.t(), String.t(), :in | :out}}
           | {:port_type_mismatch, %{edge: edge_spec(), from: atom(), to: atom()}}
           | {:missing_required_type, String.t()}
+          | {:malformed_topology, term()}
+          | {:malformed_node, term()}
+          | {:malformed_edge, term()}
+          | {:duplicate_node_id, String.t()}
+          | {:duplicate_edge, edge_spec()}
+          | {:self_loop, edge_spec()}
+          | {:missing_required_input,
+             {node_id :: String.t(), type :: String.t(), port :: String.t()}}
 
   # Port schema per node type. `:ports` is `%{in: %{name => type}, out: %{name => type}}`.
   @node_types %{
@@ -175,17 +183,113 @@ defmodule WorldModels.Spec.Topology do
   @spec node_types() :: %{String.t() => map()}
   def node_types, do: @node_types
 
-  @spec validate(t()) :: :ok | {:error, [error()]}
-  def validate(topology) when is_map(topology) do
-    nodes = Map.get(topology, :nodes, [])
-    edges = Map.get(topology, :edges, [])
-    required = Map.get(topology, :required_types, [])
+  # Inputs a node cannot work without. Ports fed by the world (`obs`) or with a
+  # compiler default (`C` on the assembler, `preference` on a sub-agent) are
+  # deliberately absent.
+  @required_inputs %{
+    "perceive" => ["bundle"],
+    "plan" => ["bundle", "beliefs"],
+    "sophisticated_planner" => ["bundle", "beliefs"],
+    "act" => ["action"],
+    "bundle_assembler" => ["A", "B", "D"],
+    "dirichlet_a_learner" => ["bundle", "beliefs"],
+    "dirichlet_b_learner" => ["bundle", "beliefs", "action"],
+    "epistemic_preference" => ["bundle"],
+    "sub_agent" => ["bundle"]
+  }
+
+  @node_fields [:id, :type, :params, :position, :equation_ids]
+  @edge_fields [:from_node, :from_port, :to_node, :to_port]
+
+  @doc """
+  Give a topology its canonical atom-keyed shape. Accepts atom- or string-keyed
+  maps (JSON from the canvas). Entries that are not maps are kept as they are,
+  for `validate/1` to report.
+  """
+  @spec normalize(term()) :: %{nodes: list(), edges: list(), required_types: list()}
+  def normalize(%{} = t) do
+    %{
+      nodes: t |> field(:nodes) |> listify() |> Enum.map(&take_fields(&1, @node_fields)),
+      edges: t |> field(:edges) |> listify() |> Enum.map(&take_fields(&1, @edge_fields)),
+      required_types: t |> field(:required_types) |> listify()
+    }
+  end
+
+  def normalize(_), do: %{nodes: [], edges: [], required_types: []}
+
+  defp listify(l) when is_list(l), do: l
+  defp listify(_), do: []
+
+  defp take_fields(%{} = m, fields) do
+    for k <- fields, {:ok, v} <- [fetch_field(m, k)], into: %{}, do: {k, v}
+  end
+
+  defp take_fields(other, _fields), do: other
+
+  defp field(m, k) do
+    case fetch_field(m, k) do
+      {:ok, v} -> v
+      :error -> nil
+    end
+  end
+
+  defp fetch_field(m, k) do
+    with :error <- Map.fetch(m, k), do: Map.fetch(m, Atom.to_string(k))
+  end
+
+  @doc """
+  The nodes that take part in the model: those connected (through any chain of
+  wires) to `perceive`, `act` or a `sub_agent`. Any other block lying unwired on
+  the canvas -- a spare planner, for instance -- is not part of it.
+  """
+  @spec wired_nodes(term()) :: [node_spec()]
+  def wired_nodes(topology) do
+    %{nodes: nodes, edges: edges} = normalize(topology)
+    nodes = Enum.filter(nodes, &well_formed_node?/1)
+    edges = Enum.filter(edges, &well_formed_edge?/1)
+
+    roots =
+      for %{type: t, id: id} <- nodes,
+          t in ["perceive", "act", "sub_agent"],
+          do: id
+
+    wired = grow(MapSet.new(roots), edges)
+    Enum.filter(nodes, &MapSet.member?(wired, &1.id))
+  end
+
+  defp grow(seen, edges) do
+    next =
+      Enum.reduce(edges, seen, fn e, acc ->
+        if MapSet.member?(acc, e.from_node) or MapSet.member?(acc, e.to_node),
+          do: acc |> MapSet.put(e.from_node) |> MapSet.put(e.to_node),
+          else: acc
+      end)
+
+    if MapSet.size(next) == MapSet.size(seen), do: seen, else: grow(next, edges)
+  end
+
+  @doc """
+  Authoritative server-side check. Never raises: malformed input (missing ids,
+  non-map nodes, ...) is reported as a tagged error like any other problem.
+  """
+  @spec validate(term()) :: :ok | {:error, [error()]}
+  def validate(%{} = topology) do
+    %{nodes: raw_nodes, edges: raw_edges, required_types: required} = normalize(topology)
+
+    {nodes, bad_nodes} = Enum.split_with(raw_nodes, &well_formed_node?/1)
+    {edges, bad_edges} = Enum.split_with(raw_edges, &well_formed_edge?/1)
 
     errors =
       []
+      |> check_container(topology)
+      |> prepend_all(Enum.map(bad_nodes, &{:malformed_node, &1}))
+      |> prepend_all(Enum.map(bad_edges, &{:malformed_edge, &1}))
+      |> prepend_all(Enum.map(duplicates(nodes, & &1.id), &{:duplicate_node_id, &1.id}))
+      |> prepend_all(Enum.map(duplicates(edges, & &1), &{:duplicate_edge, &1}))
       |> check_node_types(nodes)
       |> check_required_types(nodes, required)
       |> check_edges(nodes, edges)
+      |> check_required_inputs(nodes, edges)
 
     case errors do
       [] -> :ok
@@ -193,7 +297,54 @@ defmodule WorldModels.Spec.Topology do
     end
   end
 
+  def validate(other), do: {:error, [{:malformed_topology, other}]}
+
   # -- Individual checks ----------------------------------------------------
+
+  defp well_formed_node?(%{id: id, type: type} = n) when is_binary(id) and is_binary(type),
+    do: id != "" and (is_nil(Map.get(n, :params)) or is_map(n.params))
+
+  defp well_formed_node?(_), do: false
+
+  defp well_formed_edge?(%{from_node: a, from_port: b, to_node: c, to_port: d}),
+    do: is_binary(a) and is_binary(b) and is_binary(c) and is_binary(d)
+
+  defp well_formed_edge?(_), do: false
+
+  defp check_container(errs, topology) do
+    bad? =
+      Enum.any?([:nodes, :edges, :required_types], fn k ->
+        case field(topology, k) do
+          nil -> false
+          v -> not is_list(v)
+        end
+      end)
+
+    if bad?, do: [{:malformed_topology, topology} | errs], else: errs
+  end
+
+  defp prepend_all(errs, new), do: Enum.reverse(new) ++ errs
+
+  defp duplicates(items, key) do
+    items
+    |> Enum.group_by(key)
+    |> Enum.flat_map(fn
+      {_k, [first, _ | _]} -> [first]
+      _ -> []
+    end)
+  end
+
+  defp check_required_inputs(errs, nodes, edges) do
+    wired = MapSet.new(edges, &{&1.to_node, &1.to_port})
+
+    missing =
+      for n <- nodes,
+          port <- Map.get(@required_inputs, n.type, []),
+          not MapSet.member?(wired, {n.id, port}),
+          do: {:missing_required_input, {n.id, n.type, port}}
+
+    prepend_all(errs, missing)
+  end
 
   defp check_node_types(errs, nodes) do
     Enum.reduce(nodes, errs, fn n, acc ->
@@ -242,6 +393,9 @@ defmodule WorldModels.Spec.Topology do
       cond do
         is_nil(from) or is_nil(to) ->
           [{:dangling_edge, e} | acc]
+
+        e.from_node == e.to_node ->
+          [{:self_loop, e} | acc]
 
         true ->
           check_port_types(acc, e, from, to)
