@@ -132,22 +132,19 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
     counts
     |> Enum.with_index()
     |> Enum.map(fn {row, s_next} ->
+      qn = Enum.at(q_next, s_next, 0.0)
+
       row
-      |> Enum.with_index()
-      |> Enum.map(fn {c, s_curr} ->
-        c + eta * Enum.at(q_next, s_next, 0.0) * Enum.at(q_prev, s_curr, 0.0)
-      end)
+      |> Enum.zip_with(q_prev, fn c, qp -> c + eta * qn * qp end)
     end)
   end
 
   defp renormalise_columns(alpha) do
-    n = length(alpha)
+    # Column sums once (issue #28 section 9: previously recomputed per entry, O(n^3)).
+    sums = alpha |> Enum.zip_with(&Enum.sum/1)
 
-    for r <- 0..(n - 1) do
-      for c <- 0..(n - 1) do
-        col_sum = Enum.reduce(alpha, 0.0, fn row, acc -> acc + Enum.at(row, c, 0.0) end)
-        Enum.at(Enum.at(alpha, r), c, 0.0) / max(col_sum, 1.0e-16)
-      end
-    end
+    Enum.map(alpha, fn row ->
+      Enum.zip_with(row, sums, fn x, col_sum -> x / max(col_sum, 1.0e-16) end)
+    end)
   end
 end

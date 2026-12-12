@@ -49,10 +49,39 @@ defmodule WorkbenchWeb.LibreChatAgents do
   def lab_short(s) when is_binary(s), do: s
   def lab_short(_), do: ""
 
-  @doc "Return the full slug → agent_id map (loaded fresh from disk)."
+  @doc """
+  Return the full slug → agent_id map. Decoded once and cached in
+  `:persistent_term`, re-read only when the file's `{mtime, size}` changes; a
+  missing, half-written or non-map file yields `%{}` instead of raising
+  (issue #123).
+  """
   def all do
-    case File.read(path()) do
-      {:ok, body} -> Jason.decode!(body)
+    path = path()
+
+    case File.stat(path, time: :posix) do
+      {:ok, %File.Stat{mtime: mtime, size: size}} ->
+        stamp = {mtime, size}
+
+        case :persistent_term.get({__MODULE__, :cache}, nil) do
+          {^stamp, map} ->
+            map
+
+          _ ->
+            map = read_map(path)
+            :persistent_term.put({__MODULE__, :cache}, {stamp, map})
+            map
+        end
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp read_map(path) do
+    with {:ok, body} <- File.read(path),
+         {:ok, %{} = map} <- Jason.decode(body) do
+      map
+    else
       _ -> %{}
     end
   end

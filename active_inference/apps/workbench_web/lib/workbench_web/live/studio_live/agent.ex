@@ -10,6 +10,8 @@ defmodule WorkbenchWeb.StudioLive.Agent do
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.{Instance, Instances, Runtime}
+  alias WorkbenchWeb.SpecCompiler
+  alias WorldPlane.Worlds
 
   @impl true
   def mount(%{"agent_id" => agent_id}, _session, socket) do
@@ -85,19 +87,22 @@ defmodule WorkbenchWeb.StudioLive.Agent do
   end
 
   defp lifecycle_event("restart", socket) do
-    # Recompile the bundle via SpecCompiler against a default maze; keeps
-    # agent_plane free of the workbench_web dep.  The actual world to run
-    # against is chosen when the user attaches in Studio/New.
-    with {:ok, %Instance{spec_id: spec_id}} <- Instances.get(socket.assigns.agent_id),
+    # Recompile the bundle via SpecCompiler (keeps agent_plane free of the
+    # workbench_web dep) for the world the agent was built for, so it can attach
+    # to that world again (issue #184). Agents from before that was recorded
+    # fall back to the smallest maze.
+    with {:ok, %Instance{spec_id: spec_id, world_id: world_id}} <-
+           Instances.get(socket.assigns.agent_id),
+         maze = Worlds.fetch(world_id) || Worlds.tiny_open_goal(),
          {:ok, spec} <- WorldModels.AgentRegistry.fetch_spec(spec_id),
-         {:ok, bundle, _opts} <-
-           WorkbenchWeb.SpecCompiler.compile(
-             spec,
-             WorldPlane.Worlds.tiny_open_goal(),
-             blanket: SharedContracts.Blanket.maze_default()
-           ),
+         {:ok, blanket} <- SpecCompiler.blanket(spec),
+         {:ok, bundle, _opts} <- SpecCompiler.compile(spec, maze),
          {:ok, _instance, _pid} <-
-           Runtime.restart_tracked(socket.assigns.agent_id, bundle: bundle) do
+           Runtime.restart_tracked(socket.assigns.agent_id,
+             bundle: bundle,
+             blanket: blanket,
+             goal_idx: SpecCompiler.goal_idx(maze)
+           ) do
       {:noreply, assign_instance(socket, socket.assigns.agent_id)}
     else
       {:error, reason} -> {:noreply, assign(socket, error: humanise(reason))}
@@ -175,6 +180,7 @@ defmodule WorkbenchWeb.StudioLive.Agent do
         <tbody>
           <tr><th>agent_id</th><td><code class="inline"><%= @instance.agent_id %></code></td></tr>
           <tr><th>spec_id</th><td><code class="inline"><%= @instance.spec_id %></code></td></tr>
+          <tr><th>world</th><td><%= @instance.world_id || "not recorded" %></td></tr>
           <tr><th>source</th><td><%= @instance.source %></td></tr>
           <tr><th>state</th><td><%= @instance.state %></td></tr>
           <tr><th>name</th><td><%= @instance.name || "-" %></td></tr>

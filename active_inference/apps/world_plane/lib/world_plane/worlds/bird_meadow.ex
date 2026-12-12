@@ -55,9 +55,10 @@ defmodule WorldPlane.Worlds.BirdMeadow do
   @impl WorldPlane.WorldBehaviour
   def dims do
     # Per-bird observation cardinality is fixed by `MeadowObsAdapter.n_obs/0`
-    # (1000); state cardinality depends on the bird tier and the grid size,
-    # so it isn't returned here. Episodes do tier-specific dim checks.
-    %{n_obs: 1000, n_states: 0}
+    # (1000); state cardinality depends on the bird tier and the grid size, so it is
+    # reported as `:any` (the old `0` violated the pos_integer contract and never matched
+    # a tier bundle, issue #28 section 6). Episodes do tier-specific dim checks.
+    %{n_obs: 1000, n_states: :any}
   end
 
   @impl WorldPlane.WorldBehaviour
@@ -186,6 +187,53 @@ defmodule WorldPlane.Worlds.BirdMeadow do
   end
 
   def handle_call({:multi_step, action_map}, _from, state) do
+    case first_invalid(state, action_map) do
+      nil -> do_multi_step(action_map, state)
+      {id, packet} -> {:reply, {:error, {:invalid_action, id, action_of(packet)}}, state}
+    end
+  end
+
+  def handle_call({:observe, agent_id}, _from, state) do
+    cond do
+      not Map.has_key?(state.positions, agent_id) ->
+        {:reply, {:error, {:unknown_agent, agent_id}}, state}
+
+      true ->
+        obs = ObservationEncoder.encode(snapshot(state), agent_id, state.blanket)
+        {:reply, {:ok, obs}, state}
+    end
+  end
+
+  def handle_call(:observe_all, _from, state) do
+    obs =
+      state.positions
+      |> Map.keys()
+      |> Enum.into(%{}, fn agent_id ->
+        {agent_id, ObservationEncoder.encode(snapshot(state), agent_id, state.blanket)}
+      end)
+
+    {:reply, obs, state}
+  end
+
+  def handle_call(:peek, _from, state), do: {:reply, state, state}
+
+  def handle_call(:reset, _from, state) do
+    new_state = %{
+      state
+      | positions: %{},
+        song_events: [],
+        last_song_per_agent: %{},
+        t: 0,
+        history: []
+    }
+
+    {:reply, :ok, new_state}
+  end
+
+  defp action_of(%ActionPacket{action: a}), do: a
+  defp action_of(other), do: other
+
+  defp do_multi_step(action_map, state) do
     # Phase 1: classify each action and apply movements.
     {new_positions, sing_acts, stay_acts} = apply_actions(state, action_map)
 
@@ -250,43 +298,6 @@ defmodule WorldPlane.Worlds.BirdMeadow do
     {:reply, {:ok, obs_map}, new_state}
   end
 
-  def handle_call({:observe, agent_id}, _from, state) do
-    cond do
-      not Map.has_key?(state.positions, agent_id) ->
-        {:reply, {:error, {:unknown_agent, agent_id}}, state}
-
-      true ->
-        obs = ObservationEncoder.encode(snapshot(state), agent_id, state.blanket)
-        {:reply, {:ok, obs}, state}
-    end
-  end
-
-  def handle_call(:observe_all, _from, state) do
-    obs =
-      state.positions
-      |> Map.keys()
-      |> Enum.into(%{}, fn agent_id ->
-        {agent_id, ObservationEncoder.encode(snapshot(state), agent_id, state.blanket)}
-      end)
-
-    {:reply, obs, state}
-  end
-
-  def handle_call(:peek, _from, state), do: {:reply, state, state}
-
-  def handle_call(:reset, _from, state) do
-    new_state = %{
-      state
-      | positions: %{},
-        song_events: [],
-        last_song_per_agent: %{},
-        t: 0,
-        history: []
-    }
-
-    {:reply, :ok, new_state}
-  end
-
   # -- Internal helpers -------------------------------------------------------
 
   # External-review K5 (v2): same-tile move-conflict resolution must be
@@ -314,23 +325,8 @@ defmodule WorldPlane.Worlds.BirdMeadow do
         {agent_id, pos, classify_intent(action_map, agent_id, state, pos)}
       end)
 
-    # Movement intents collect to {agent_id, intended_target, action_atom}.
-    movement_intents =
-      Enum.flat_map(intents, fn
-        {agent_id, _pos, {:move, target, action}} -> [{agent_id, target, action}]
-        _ -> []
-      end)
-
-    # Reconciliation: group by target tile; the agent with the
-    # lex-lowest id wins; others are bumped back to their original pos
-    # with a {:blocked, :collision} stay entry.
-    target_winners =
-      movement_intents
-      |> Enum.group_by(fn {_id, target, _action} -> target end)
-      |> Enum.into(%{}, fn {target, claimants} ->
-        winner = Enum.min_by(claimants, fn {agent_id, _t, _a} -> agent_id end)
-        {target, elem(winner, 0)}
-      end)
+    # Occupancy-safe movement resolution (#12): see `resolve_moves/2`.
+    committed = resolve_moves(intents)
 
     Enum.reduce(intents, {%{}, [], []}, fn {agent_id, pos, intent},
                                            {pos_acc, sing_acc, stay_acc} ->
@@ -352,7 +348,7 @@ defmodule WorldPlane.Worlds.BirdMeadow do
                [{agent_id, {:blocked, action}} | stay_acc]}
 
             # We won this target — commit to it.
-            Map.get(target_winners, target) == agent_id ->
+            MapSet.member?(committed, agent_id) ->
               {Map.put(pos_acc, agent_id, target), sing_acc, stay_acc}
 
             # Lost the collision — bump back to original position.
@@ -362,6 +358,64 @@ defmodule WorldPlane.Worlds.BirdMeadow do
           end
       end
     end)
+  end
+
+  # Returns the set of agent ids whose intended move is committed.
+  #
+  # Birds that do not move (stay / sing / no action / wall-blocked) hold their
+  # tile unconditionally. Each target tile goes to its lexicographically-lowest
+  # claimant; a winner whose target is still held by a bird that stays is
+  # bumped back (which can in turn block a bird queued behind it, so we iterate
+  # to a fixpoint). Head-on swaps are refused. The result never puts two birds
+  # on one tile.
+  defp resolve_moves(intents) do
+    movers =
+      for {id, pos, {:move, target, _a}} <- intents, target != pos, into: %{} do
+        {id, {pos, target}}
+      end
+
+    fixed =
+      for {id, pos, _intent} <- intents, not Map.has_key?(movers, id), into: MapSet.new(), do: pos
+
+    resolve_fixpoint(movers, fixed, MapSet.new(Map.keys(movers)))
+  end
+
+  defp resolve_fixpoint(movers, fixed, active) do
+    # 1. contested targets: lowest id wins
+    winners =
+      active
+      |> Enum.map(fn id -> {id, elem(Map.fetch!(movers, id), 1)} end)
+      |> Enum.group_by(fn {_id, target} -> target end, fn {id, _} -> id end)
+      |> Enum.map(fn {_t, ids} -> Enum.min(ids) end)
+      |> MapSet.new()
+
+    # 2. tiles that will be held after this round
+    held =
+      movers
+      |> Enum.flat_map(fn {id, {pos, _target}} ->
+        if MapSet.member?(winners, id), do: [], else: [pos]
+      end)
+      |> MapSet.new()
+      |> MapSet.union(fixed)
+
+    survivors =
+      Enum.filter(winners, fn id ->
+        {pos, target} = Map.fetch!(movers, id)
+
+        swap? =
+          Enum.any?(winners, fn other ->
+            other != id and Map.fetch!(movers, other) == {target, pos}
+          end)
+
+        not swap? and not MapSet.member?(held, target)
+      end)
+      |> MapSet.new()
+
+    if MapSet.equal?(survivors, active) do
+      active
+    else
+      resolve_fixpoint(movers, fixed, survivors)
+    end
   end
 
   defp classify_intent(action_map, agent_id, state, pos) do
@@ -388,17 +442,36 @@ defmodule WorldPlane.Worlds.BirdMeadow do
     end
   end
 
+  # Only the blanket's song alphabet decodes; `:sing_nil`, `:sing_stay`, etc.
+  # are rejected instead of leaking `nil`/`:stay` into the observation alphabet.
   defp decode_sing(action) when is_atom(action) do
-    str = Atom.to_string(action)
+    case Atom.to_string(action) do
+      "sing_" <> token_str ->
+        case Enum.find(Blanket.meadow_song_tokens(), &(Atom.to_string(&1) == token_str)) do
+          nil -> :error
+          token -> {:ok, token}
+        end
 
-    if String.starts_with?(str, "sing_") do
-      token_str = String.slice(str, 5..-1//1)
-      {:ok, String.to_existing_atom(token_str)}
-    else
-      :error
+      _ ->
+        :error
     end
-  rescue
-    ArgumentError -> :error
+  end
+
+  defp decode_sing(_), do: :error
+
+  defp valid_action?(state, %ActionPacket{action: action}) do
+    action in state.blanket.action_vocabulary and
+      (action == :stay or action in @movement_actions or match?({:ok, _}, decode_sing(action)))
+  end
+
+  defp valid_action?(_state, _other), do: false
+
+  defp first_invalid(state, action_map) do
+    action_map
+    |> Enum.sort_by(fn {id, _} -> id end)
+    |> Enum.find_value(fn {id, packet} ->
+      if valid_action?(state, packet), do: nil, else: {id, packet}
+    end)
   end
 
   defp step_pos(%{walls: walls, width: w, height: h}, {c, r}, action) do

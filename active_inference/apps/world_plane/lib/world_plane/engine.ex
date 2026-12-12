@@ -73,8 +73,24 @@ defmodule WorldPlane.Engine do
   @spec reset(pid() | String.t()) :: ObservationPacket.t()
   def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset)
 
+  @doc """
+  Stop a world engine. Idempotent: an unknown run id or an already-dead pid
+  returns `:ok` instead of raising/exiting.
+  """
   @spec stop(pid() | String.t()) :: :ok
-  def stop(ref), do: GenServer.stop(ref_to_pid(ref))
+  def stop(ref) do
+    case safe_pid(ref) do
+      {:ok, pid} ->
+        try do
+          GenServer.stop(pid)
+        catch
+          :exit, _ -> :ok
+        end
+
+      :error ->
+        :ok
+    end
+  end
 
   # -- GenServer --------------------------------------------------------------
 
@@ -100,28 +116,18 @@ defmodule WorldPlane.Engine do
   end
 
   def handle_call({:apply_action, %ActionPacket{action: action}}, _from, state) do
-    pos_before = state.pos
-    pos_after = Maze.step(state.maze, pos_before, action)
-    terminal? = Maze.goal?(state.maze, pos_after)
+    cond do
+      # A forged/stale packet must not look like a legitimate clear step.
+      action not in state.blanket.action_vocabulary ->
+        {:reply, {:error, {:invalid_action, action}}, state}
 
-    # Wall-hit detection — the step function returns the same coord when
-    # the move target is a wall or out of bounds; any movement action
-    # that doesn't change pos was therefore blocked.
-    blocked? =
-      pos_before == pos_after and action in [:move_north, :move_south, :move_east, :move_west]
+      # Terminal states are absorbing: a finished episode cannot be un-finished.
+      state.terminal? ->
+        {:reply, {:error, :terminal}, state}
 
-    new_state = %{
-      state
-      | pos: pos_after,
-        t: state.t + 1,
-        terminal?: terminal?,
-        last_action_blocked?: blocked?,
-        history:
-          state.history ++
-            [%{action: action, pos_before: pos_before, pos_after: pos_after, t: state.t + 1}]
-    }
-
-    {:reply, {:ok, encode(new_state)}, new_state}
+      true ->
+        do_apply_action(action, state)
+    end
   end
 
   def handle_call(:peek, _from, state), do: {:reply, state, state}
@@ -139,7 +145,42 @@ defmodule WorldPlane.Engine do
     {:reply, encode(new_state), new_state}
   end
 
+  defp do_apply_action(action, state) do
+    pos_before = state.pos
+    pos_after = Maze.step(state.maze, pos_before, action)
+    terminal? = Maze.goal?(state.maze, pos_after)
+
+    # Wall-hit detection — the step function returns the same coord when
+    # the move target is a wall or out of bounds; any movement action
+    # that doesn't change pos was therefore blocked.
+    blocked? =
+      pos_before == pos_after and action in [:move_north, :move_south, :move_east, :move_west]
+
+    new_state = %{
+      state
+      | pos: pos_after,
+        t: state.t + 1,
+        terminal?: terminal?,
+        last_action_blocked?: blocked?,
+        history:
+          cap_history(
+            state.history ++
+              [%{action: action, pos_before: pos_before, pos_after: pos_after, t: state.t + 1}]
+          )
+    }
+
+    {:reply, {:ok, encode(new_state)}, new_state}
+  end
+
   # -- Helpers ----------------------------------------------------------------
+
+  # Issue #115: keep only the most recent `:history_limit` entries (app env
+  # `:world_plane`, default 2_000) so a long episode's per-step append cost and
+  # `peek` copy stay bounded instead of growing with the whole run.
+  defp cap_history(history) do
+    limit = Application.get_env(:world_plane, :history_limit, 2_000)
+    if length(history) > limit, do: Enum.take(history, -limit), else: history
+  end
 
   defp encode(state) do
     ObservationEncoder.encode(
@@ -165,6 +206,17 @@ defmodule WorldPlane.Engine do
       _ -> raise ArgumentError, "no world engine registered for run_id #{inspect(run_id)}"
     end
   end
+
+  defp safe_pid(pid) when is_pid(pid), do: if(Process.alive?(pid), do: {:ok, pid}, else: :error)
+
+  defp safe_pid(run_id) when is_binary(run_id) do
+    case Registry.lookup(WorldPlane.Registry, run_id) do
+      [{pid, _}] -> {:ok, pid}
+      _ -> :error
+    end
+  end
+
+  defp safe_pid(_), do: :error
 
   defp random_id do
     "world-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))

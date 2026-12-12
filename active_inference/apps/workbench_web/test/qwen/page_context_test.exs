@@ -123,8 +123,17 @@ defmodule WorkbenchWeb.Qwen.PageContextTest do
   end
 
   describe ":equation builder" do
-    test "fetches equation + populates nav.related with deps + citing recipes" do
-      eq = hd(ActiveInferenceCore.Equations.all())
+    test "fetches equation + populates nav.related with the recipes that cite it (#178)" do
+      # Recipes cite "eq-4-11"; the registry id is "eq_4_11_vfe_linear_algebra".
+      recipe =
+        Enum.find(
+          WorkbenchWeb.Cookbook.Loader.list(),
+          &("eq-4-11" in (&1["equation_refs"] || []))
+        )
+
+      assert recipe, "expected a cookbook recipe citing eq-4-11"
+      eq = ActiveInferenceCore.Equations.fetch("eq_4_11_vfe_linear_algebra")
+      assert eq
 
       packet =
         PageContext.build(%{
@@ -134,6 +143,10 @@ defmodule WorkbenchWeb.Qwen.PageContextTest do
 
       assert packet.page_type == :equation
       assert packet.equation.id == eq.id
+
+      assert %{kind: :recipe} =
+               Enum.find(packet.nav.related, &(&1.url == "/cookbook/#{recipe["slug"]}")),
+             "nav.related does not link the citing recipe #{recipe["slug"]}"
     end
   end
 

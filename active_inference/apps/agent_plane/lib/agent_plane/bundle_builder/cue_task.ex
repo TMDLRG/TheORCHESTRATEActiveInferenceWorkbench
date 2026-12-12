@@ -65,6 +65,7 @@ defmodule AgentPlane.BundleBuilder.CueTask do
       dims: %{n_states: @n_states, n_obs: @n_obs},
       obs_adapter: AgentPlane.CueTaskObsAdapter,
       action_selection: Keyword.get(opts, :action_selection, :argmax),
+      rng_seed: Keyword.get(opts, :rng_seed, 0),
       softmax_temperature: Keyword.get(opts, :softmax_temperature, 1.0),
       efe_ambiguity: Keyword.get(opts, :efe_ambiguity, true),
       family_id: "cue_task_t_maze"
