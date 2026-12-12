@@ -308,25 +308,58 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # matrices are overwhelmingly zeros).
   defp sparse_log(m) do
     c = hd(M.log_eps([0.0]))
+    width = matrix_width!(m)
 
     # Entries at or below the floor contribute exactly c, so they are skipped without
     # taking a log (the same 1.0e-16 floor `Math.log_eps/1` uses).
     rows =
       Enum.map(m, fn row ->
-        for {x, j} <- Enum.with_index(row), x > 1.0e-16, do: {j, :math.log(x) - c}
+        for {x, j} <- Enum.with_index(row), nonneg!(x) > 1.0e-16, do: {j, :math.log(x) - c}
       end)
 
-    %{c: c, rows: rows}
+    %{c: c, rows: rows, width: width}
+  end
+
+  # Same guard as `Math.log_eps/1` (issue #276): the sparse path must not turn a corrupted
+  # (negative) probability into a valid-looking message.
+  defp nonneg!(x) do
+    if x < -1.0e-9, do: raise(ArgumentError, "log_eps: negative probability #{x}")
+    x
+  end
+
+  # Rectangular matrix width (issue #277); a ragged matrix is an error, not a truncation.
+  defp matrix_width!([]), do: 0
+
+  defp matrix_width!([first | _] = m) do
+    w = length(first)
+
+    unless Enum.all?(m, &(length(&1) == w)),
+      do: raise(ArgumentError, "matrix rows must have equal width")
+
+    w
+  end
+
+  defp check_width!(s, width) do
+    if length(s) != width do
+      raise ArgumentError,
+            "belief width #{length(s)} does not match the model's state count #{width}"
+    end
+
+    :ok
   end
 
   # Raw sparse rows of a probability matrix: [{col, value}] for the non-zero entries.
   defp sparse_rows(m) do
-    Enum.map(m, fn row ->
-      for {x, j} <- Enum.with_index(row), x > 0.0, do: {j, x}
-    end)
+    width = matrix_width!(m)
+
+    {width,
+     Enum.map(m, fn row ->
+       for {x, j} <- Enum.with_index(row), nonneg!(x) > 0.0, do: {j, x}
+     end)}
   end
 
-  defp rows_mv(rows, s) do
+  defp rows_mv({width, rows}, s) do
+    check_width!(s, width)
     st = List.to_tuple(s)
 
     Enum.map(rows, fn row ->
@@ -334,7 +367,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end)
   end
 
-  defp sparse_mv(%{c: c, rows: rows}, s) do
+  defp sparse_mv(%{c: c, rows: rows, width: width}, s) do
+    check_width!(s, width)
     base = c * Enum.sum(s)
     st = List.to_tuple(s)
 
@@ -349,6 +383,16 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # of ln A (times that observation's precision) — O(n_states), not O(n_obs·n_states).
   # `ln_a` is the learned expected log E[ln A] when A is being learned, else nil.
   defp likelihood_message(a, ln_a, obs, precision) do
+    source = ln_a || a
+
+    # Issue #277: a missing / short likelihood must raise, never silently disable the
+    # observation (the dense path raised on the equal-length check).
+    unless is_list(source) and length(source) == length(obs) and source != [] do
+      raise ArgumentError,
+            "likelihood has #{if(is_list(source), do: length(source), else: 0)} observation " <>
+              "rows but the observation vector has #{length(obs)} entries"
+    end
+
     case one_hot_index(obs) do
       {i, x} ->
         row = if ln_a, do: Enum.at(ln_a, i), else: M.log_eps(Enum.at(a, i))
