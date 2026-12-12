@@ -60,7 +60,7 @@ def _holder_agent_id(token: str) -> str:
         "name": HOLDER_AGENT_NAME,
         "description": "Hidden holder -- receives RAG uploads so other agents can share the file ids.",
         "instructions": "Internal only.",
-        "model": "qwen-36-direct",
+        "model": "Qwen3.6-35B-A3B-Q8_0",  # raw id; the modelSpec name is rejected (agents.yaml)
         "provider": "Qwen 3.6 Direct",
         "tools": ["file_search"],
     }
