@@ -35,6 +35,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     families = Models.all()
     equations = Equations.all()
 
+    # D5 -- `?recipe=<slug>` opens the recipe's own spec (issue #37).
+    {params, recipe_error} = recipe_params(params)
     {topology, selected_archetype_id, loaded_spec} = load_spec_or_empty(params)
 
     # D5 -- Run in Builder hydration.  When the URL carries `?recipe=<slug>`,
@@ -55,7 +57,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
        validation_errors: [],
        param_errors: %{},
        spec: loaded_spec,
-       save_error: nil,
+       save_error: recipe_error,
        worlds: Worlds.all(),
        world_id: recipe_world(recipe_banner) || hd(Worlds.all()).id,
        recipe_banner: recipe_banner,
@@ -97,16 +99,14 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
   @impl true
   def handle_params(_params, _uri, socket), do: {:noreply, socket}
 
-  # When the URL carries `?recipe=<slug>`, hydrate the canvas from the
-  # closest seeded example spec (L1-L5).  Learner then tweaks + Saves +
-  # Instantiates, giving the full cookbook -> Builder -> Jido -> World ->
-  # Glass pipeline.  Drop "recipe" before recursing so the spec_id clause
-  # fires (not this one again -- would be infinite).
-  defp load_spec_or_empty(%{"recipe" => slug} = params)
-       when is_binary(slug) and not is_map_key(params, "spec_id") do
-    spec_id = WorkbenchWeb.Cookbook.Loader.spec_id_for(slug)
-    params |> Map.delete("recipe") |> Map.put("spec_id", spec_id) |> load_spec_or_empty()
+  defp recipe_params(%{"recipe" => slug} = params) when not is_map_key(params, "spec_id") do
+    case WorkbenchWeb.Cookbook.RecipeSpec.register(slug) do
+      {:ok, %{spec: spec}} -> {Map.put(params, "spec_id", spec.id), nil}
+      {:error, why} -> {params, "This recipe cannot be opened here: " <> why}
+    end
   end
+
+  defp recipe_params(params), do: {params, nil}
 
   defp load_spec_or_empty(%{"spec_id" => spec_id}) when is_binary(spec_id) do
     case AgentRegistry.fetch_spec(spec_id) do
@@ -160,8 +160,10 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
   end
 
   def handle_event("add_node", params, socket) do
-    x = Map.get(params, "x", 80) |> to_i(80)
-    y = Map.get(params, "y", 80) |> to_i(80)
+    # A palette button has no drop position: cascade, so blocks do not stack up.
+    n = length(socket.assigns.topology.nodes)
+    x = to_i(params["x"], 60 + 210 * rem(n, 4))
+    y = to_i(params["y"], 60 + 110 * rem(div(n, 4), 4))
 
     cond do
       archetype_id = params["archetype_id"] ->
@@ -228,6 +230,35 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
       |> assign_topology(topology)
 
     {:noreply, socket}
+  end
+
+  # Issue #169: wiring without a mouse. Same data the canvas sends; the server
+  # validates it the same way.
+  def handle_event("add_edge", %{"from" => from, "to" => to}, socket) do
+    topology = socket.assigns.topology
+    {outs, ins} = ports(topology)
+
+    with {_, {from_node, from_port}} <- List.keyfind(outs, from, 0),
+         {_, {to_node, to_port}} <- List.keyfind(ins, to, 0) do
+      edge = %{from_node: from_node, from_port: from_port, to_node: to_node, to_port: to_port}
+      edges = Enum.reject(topology.edges, &(&1.to_node == to_node and &1.to_port == to_port))
+      {:noreply, assign_topology(socket, %{topology | edges: edges ++ [edge]})}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("delete_edge", %{"index" => index}, socket) do
+    topology = socket.assigns.topology
+
+    case WorkbenchWeb.Params.int_in_range(index, 0, length(topology.edges) - 1) do
+      {:ok, i} ->
+        {:noreply,
+         assign_topology(socket, %{topology | edges: List.delete_at(topology.edges, i)})}
+
+      :error ->
+        {:noreply, socket}
+    end
   end
 
   # -- Save + Instantiate ----------------------------------------------------
@@ -549,6 +580,32 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     %{observation_channels: b.observation_channels, action_vocabulary: b.action_vocabulary}
   end
 
+  # Every port on the canvas as `{"node|port", {node, port}}`, outputs and inputs.
+  defp ports(%{nodes: nodes}) do
+    list = fn dir ->
+      for n <- nodes,
+          {port, _type} <- get_in(Topology.node_types(), [n.type, :ports, dir]) || %{},
+          do: {"#{n.id}|#{port}", {n.id, port}}
+    end
+
+    {list.(:out), list.(:in)}
+  end
+
+  # "perceive" when it is the only one, else "perceive 2" etc.
+  defp node_name(nodes, id) do
+    case Enum.find(nodes, &(&1.id == id)) do
+      nil ->
+        "missing block"
+
+      %{type: type} ->
+        same = Enum.filter(nodes, &(&1.type == type))
+
+        if length(same) == 1,
+          do: type,
+          else: "#{type} #{Enum.find_index(same, &(&1.id == id)) + 1}"
+    end
+  end
+
   # The palette — grouped draggable cards in authoring order.
   defp block_palette do
     [
@@ -584,30 +641,35 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, selected_node: selected_node(assigns))
+    {outs, ins} = ports(assigns.topology)
+    assigns = assign(assigns, selected_node: selected_node(assigns), outs: outs, ins: ins)
 
     ~H"""
     <h1>Agent Builder</h1>
     <p style="color:#9cb0d6;">
-      Drag a block from the palette onto the canvas. Click a node to edit its
-      params in the Inspector. Every edit round-trips through server-side
-      validation.
+      Drag a block from the palette onto the canvas, or press its Add button. Click a
+      node to edit its params in the Inspector. Everything on the canvas can also be
+      done with the lists under it. Every edit is validated on the server.
     </p>
 
     <%= if @recipe_banner do %>
       <div class="card" style="border-color:#b3863a;background:#1a1612;">
         <h3 style="margin-top:0;color:#d8b56c;">
-          Building recipe: <%= @recipe_banner["title"] %>
+          Recipe: <%= @recipe_banner["title"] %>
         </h3>
         <p style="color:#9cb0d6;font-size:13px;">
-          Target runtime below.  Configure the canvas to match, then Save + Instantiate.
+          <%= if @spec do %>
+            The canvas holds this recipe's own model with the settings below. Instantiate it, or change it and Save your own copy.
+          <% else %>
+            This recipe has no model to open here.
+          <% end %>
         </p>
         <ul style="font-size:13px;">
           <li>World: <code class="inline"><%= get_in(@recipe_banner, ["runtime", "world"]) %></code></li>
           <li>Horizon: <%= get_in(@recipe_banner, ["runtime", "horizon"]) %> · Policy depth: <%= get_in(@recipe_banner, ["runtime", "policy_depth"]) %></li>
           <li>Preference strength: <%= get_in(@recipe_banner, ["runtime", "preference_strength"]) %></li>
           <li>Actions used: <code class="inline"><%= Enum.join(get_in(@recipe_banner, ["runtime", "actions_used"]) || [], ", ") %></code></li>
-          <li>Skills used: <code class="inline"><%= Enum.join(get_in(@recipe_banner, ["runtime", "skills_used"]) || [], ", ") %></code></li>
+          <li>Maths skills it illustrates: <code class="inline"><%= Enum.join(get_in(@recipe_banner, ["runtime", "skills_used"]) || [], ", ") %></code></li>
         </ul>
         <p style="font-size:12px;margin:6px 0 0;">
           <a href={"/cookbook/" <> (@recipe_banner["slug"] || "")}>Open recipe page &rarr;</a>
@@ -617,8 +679,9 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
     <div class="builder-grid">
       <aside class="palette">
-        <form phx-change="search">
-          <input type="text" name="q" value={@query} placeholder="search palette…" />
+        <form phx-change="search" phx-submit="search">
+          <label for="palette-search">Search the palette</label>
+          <input id="palette-search" type="text" name="q" value={@query} placeholder="search palette…" />
         </form>
 
         <h3>Archetypes</h3>
@@ -637,6 +700,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
               <% end %>
             </div>
             <p class="card-desc"><%= a.description %></p>
+            <button :if={!a.disabled?} type="button" class="btn add" phx-click="seed_archetype"
+                    phx-value-archetype_id={a.id} aria-label={"Use the #{a.name} archetype"}>Use</button>
           </div>
         <% end %>
 
@@ -649,6 +714,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
                  ondragstart="event.dataTransfer.setData('application/x-node-type', this.dataset.nodeType)"
                  title={(WorldModels.Spec.BlockSchema.fetch(t) || %{description: ""}).description}>
               <code class="inline"><%= t %></code>
+              <button type="button" class="btn add" phx-click="add_node" phx-value-type={t}
+                      aria-label={"Add #{t}"}>Add</button>
             </div>
           <% end %>
         <% end %>
@@ -688,7 +755,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
       <section class="canvas-pane">
         <div class="canvas-header">
           <strong>Composition canvas</strong>
-          <span class="card-meta">
+          <span class="card-meta" role="status">
             <%= length(@topology.nodes) %> nodes · <%= length(@topology.edges) %> edges
           </span>
           <%= cond do %>
@@ -702,6 +769,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
         </div>
 
         <div id="composition-canvas"
+             role="img"
+             aria-label="Picture of the blocks and wires. The lists under it have the same content."
              phx-hook="CompositionCanvas"
              phx-update="ignore"
              data-topology={Jason.encode!(@topology)}
@@ -711,16 +780,57 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
           </noscript>
         </div>
 
-        <%= if @validation_errors != [] do %>
-          <div class="card" style="border-color:#7a1d1d;">
-            <h3>Validation errors</h3>
-            <ul>
-              <%= for err <- @validation_errors do %>
-                <li><%= describe_error(err) %> <code class="inline"><%= inspect(err, limit: 8) %></code></li>
-              <% end %>
-            </ul>
-          </div>
-        <% end %>
+        <div id="builder-errors" role="alert">
+          <%= if @validation_errors != [] do %>
+            <div class="card" style="border-color:#7a1d1d;">
+              <h3>Validation errors</h3>
+              <ul>
+                <%= for err <- @validation_errors do %>
+                  <li><%= describe_error(err) %> <code class="inline"><%= inspect(err, limit: 8) %></code></li>
+                <% end %>
+              </ul>
+            </div>
+          <% end %>
+        </div>
+
+        <details id="canvas-lists" class="canvas-lists" open>
+          <summary>Blocks and wires</summary>
+          <p :if={@topology.nodes == []} class="card-meta">No blocks yet.</p>
+          <ul :if={@topology.nodes != []} aria-label="Blocks">
+            <li :for={n <- @topology.nodes}>
+              <button type="button" class="btn" phx-click="select_node" phx-value-id={n.id}
+                      aria-pressed={to_string(n.id == @selected_node_id)}
+                      aria-label={"Edit #{node_name(@topology.nodes, n.id)}"}>
+                <%= node_name(@topology.nodes, n.id) %>
+              </button>
+              <button type="button" class="btn" phx-click="delete_node" phx-value-id={n.id}
+                      aria-label={"Delete #{node_name(@topology.nodes, n.id)}"}>✕</button>
+            </li>
+          </ul>
+          <ul :if={@topology.edges != []} aria-label="Wires" class="wires">
+            <li :for={{e, i} <- Enum.with_index(@topology.edges)}>
+              <% wire = "#{node_name(@topology.nodes, e.from_node)} · #{e.from_port} → #{node_name(@topology.nodes, e.to_node)} · #{e.to_port}" %>
+              <code class="inline"><%= wire %></code>
+              <button type="button" class="btn" phx-click="delete_edge" phx-value-index={i}
+                      aria-label={"Remove wire " <> wire}>✕</button>
+            </li>
+          </ul>
+          <form :if={@outs != [] and @ins != []} id="connect-blocks" phx-submit="add_edge" aria-label="Connect blocks">
+            <div>
+              <label for="wire-from">Connect blocks: from output</label>
+              <select id="wire-from" name="from">
+                <option :for={{v, {node, port}} <- @outs} value={v}><%= node_name(@topology.nodes, node) %> · <%= port %></option>
+              </select>
+            </div>
+            <div>
+              <label for="wire-to">to input</label>
+              <select id="wire-to" name="to">
+                <option :for={{v, {node, port}} <- @ins} value={v}><%= node_name(@topology.nodes, node) %> · <%= port %></option>
+              </select>
+            </div>
+            <button class="btn">Connect</button>
+          </form>
+        </details>
 
         <div class="save-bar">
           <button class="btn" phx-click="save_spec">Save</button>
@@ -736,7 +846,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
                   title="Compiles the saved spec for the chosen world and starts the agent. Start a run from Studio.">
             Instantiate
           </button>
-          <span :if={@save_error} class="tag uncertain"><%= @save_error %></span>
+          <span id="save-error" role="alert"><span :if={@save_error} class="tag uncertain"><%= @save_error %></span></span>
           <%= if @spec do %>
             <span class="card-meta">
               spec: <code class="inline"><%= @spec.id %></code>
@@ -821,6 +931,13 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
         padding: 8px; border: 1px solid #24314f; border-radius: 6px;
         margin: 6px 0; cursor: grab; background: #0f1a34;
       }
+      .block-card { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+      .btn.add { font-size: 11px; padding: 1px 8px; }
+      .canvas-lists { padding: 10px 14px; border-top: 1px solid #263257; font-size: 12px; }
+      .canvas-lists ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+      .canvas-lists .btn { font-size: 11px; padding: 2px 6px; }
+      .canvas-lists form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+      .save-bar { flex-wrap: wrap; }
       .archetype-card:active, .block-card:active { cursor: grabbing; }
       .archetype-card.disabled { opacity: 0.55; cursor: not-allowed; }
       .archetype-card:hover:not(.disabled) { border-color: #5ba3ef; }
@@ -870,12 +987,12 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
         <form phx-change="update_node_params" phx-submit="update_node_params">
           <%= for field <- @schema.fields do %>
             <div class="field">
-              <label><%= field.name %>
+              <label for={field_id(@node.id, field)}><%= field.name %>
                 <%= if Map.get(field, :required?, false), do: raw("<span style='color:#fca5a5'>*</span>") %>
               </label>
               <%= render_field(field, Map.get(@node.params || %{}, to_string(field.name)), @node.id) %>
               <%= if msg = Map.get(@errors, to_string(field.name)) do %>
-                <div class="err"><%= msg %></div>
+                <div class="err" role="alert" id={field_id(@node.id, field) <> "-err"}><%= msg %></div>
               <% end %>
               <%= if d = Map.get(field, :description) do %>
                 <div class="hint"><%= d %></div>
@@ -895,6 +1012,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     """
   end
 
+  defp field_id(node_id, field), do: "param-#{node_id}-#{field.name}"
+
   # Per-type field rendering — name attribute is `node_id[field_name]` so the
   # phx-change event carries a keyed map we can destructure server-side.
   defp render_field(%{type: t} = f, value, node_id) when t in [:integer, :float] do
@@ -904,7 +1023,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     assigns = %{f: f, node_id: node_id, input_type: input_type, step: step, v: v}
 
     ~H"""
-    <input type={@input_type} step={@step}
+    <input id={field_id(@node_id, @f)} type={@input_type} step={@step}
            min={Map.get(@f, :min)} max={Map.get(@f, :max)}
            name={"#{@node_id}[#{@f.name}]"} value={@v} />
     """
@@ -916,7 +1035,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
     ~H"""
     <input type="hidden" name={"#{@node_id}[#{@f.name}]"} value="false" />
-    <input type="checkbox" name={"#{@node_id}[#{@f.name}]"} value="true" style="width:auto;"
+    <input id={field_id(@node_id, @f)} type="checkbox" name={"#{@node_id}[#{@f.name}]"} value="true" style="width:auto;"
            checked={@v in [true, "true"]} />
     """
   end
@@ -926,7 +1045,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     assigns = %{f: f, node_id: node_id, v: v, choices: choices}
 
     ~H"""
-    <select name={"#{@node_id}[#{@f.name}]"}>
+    <select id={field_id(@node_id, @f)} name={"#{@node_id}[#{@f.name}]"}>
       <%= for c <- @choices do %>
         <option value={c} selected={to_string(c) == to_string(@v)}><%= c %></option>
       <% end %>
@@ -939,7 +1058,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     assigns = %{f: f, node_id: node_id, v: v}
 
     ~H"""
-    <input type="text" name={"#{@node_id}[#{@f.name}]"} value={@v} />
+    <input id={field_id(@node_id, @f)} type="text" name={"#{@node_id}[#{@f.name}]"} value={@v} />
     """
   end
 
@@ -951,7 +1070,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     assigns = %{f: f, node_id: node_id, text: text, placeholder: placeholder}
 
     ~H"""
-    <textarea name={"#{@node_id}[#{@f.name}]"} rows="4" phx-debounce="blur" spellcheck="false"
+    <textarea id={field_id(@node_id, @f)} name={"#{@node_id}[#{@f.name}]"} rows="4" phx-debounce="blur" spellcheck="false"
               style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;"
               placeholder={@placeholder}><%= @text %></textarea>
     """

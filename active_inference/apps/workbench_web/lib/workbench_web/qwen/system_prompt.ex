@@ -138,7 +138,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     {"/learn/chapter/<n>", "Chapter 1..10 overview"},
     {"/learn/session/<n>/<slug>", "A single 8–15 min session"},
     {"/learn/progress", "Heatmap of completed sessions"},
-    {"/cookbook", "Recipe index (50 runnable recipes)"},
+    {"/cookbook", "Recipe index (50 recipes, most of them runnable)"},
     {"/cookbook/<slug>", "Recipe card + Run in Builder/Labs/Studio"},
     {"/labs", "Labs index — fresh agent+world per click"},
     {"/labs?recipe=<slug>", "Launch Labs from a recipe"},
@@ -327,7 +327,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
           "The block catalogue lists every Jido Action, Skill, and Agent the Builder can drop on the canvas. Each block has typed ports; the Inspector round-trips params through Zoi validation."
 
         :cookbook ->
-          "50 runnable recipes span Perception, Planning, Learning, Preferences, Sophisticated Plan, Continuous Time, Hierarchical, Multimodal, Predictive Coding, and Bayes. Each has Run in Builder/Labs/Studio."
+          "50 recipes span Perception, Planning, Learning, Preferences, Sophisticated Plan, Continuous Time, Hierarchical, Multimodal, Predictive Coding, and Bayes. Recipes in the Perceive/Plan/Act loop have Builder, Labs and Studio buttons; predictive-coding and continuous-time ones are worked examples."
 
         :studio ->
           "Studio is the flexible lab: attach any tracked agent to any world, with full live/stopped/archived/trashed lifecycle. Forward-compatible with the custom world builder via WorldPlane.WorldBehaviour."

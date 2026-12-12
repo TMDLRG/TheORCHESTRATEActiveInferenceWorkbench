@@ -101,16 +101,37 @@ defmodule WorldPlane.Maze do
   @spec goal?(t(), coord()) :: boolean()
   def goal?(%__MODULE__{goal: g}, coord), do: coord == g
 
-  @doc "Coarse goal-bearing from a coordinate. Returns an atom in the cue vocabulary."
+  @doc """
+  Coarse goal-bearing from a coordinate, an atom in the cue vocabulary.
+
+  Returns `:here` on the goal, otherwise the **dominant free direction toward
+  the goal**: among the directions that reduce Manhattan distance to the goal
+  and whose neighbouring tile is not a wall, the one along the larger axis gap
+  (ties go to the vertical axis). It never points into a wall and every
+  non-`:unknown` bearing is a legal move that reduces the distance. When every
+  distance-reducing neighbour is a wall (a Manhattan local minimum) it returns
+  `:unknown`.
+  """
   @spec goal_bearing(t(), coord()) :: atom()
-  def goal_bearing(%__MODULE__{goal: {gc, gr}}, {c, r}) do
-    cond do
-      {gc, gr} == {c, r} -> :here
-      gr < r -> :north
-      gr > r -> :south
-      gc > c -> :east
-      gc < c -> :west
-      true -> :unknown
+  def goal_bearing(%__MODULE__{goal: {gc, gr}} = maze, {c, r} = pos) do
+    if {gc, gr} == pos do
+      :here
+    else
+      dc = gc - c
+      dr = gr - r
+
+      [
+        {abs(dr), 0, if(dr < 0, do: :north, else: :south), dr != 0},
+        {abs(dc), 1, if(dc > 0, do: :east, else: :west), dc != 0}
+      ]
+      |> Enum.filter(fn {_gap, _tie, dir, reduces?} ->
+        reduces? and wall?(maze, pos, dir) == :open
+      end)
+      |> Enum.sort_by(fn {gap, tie, _dir, _} -> {-gap, tie} end)
+      |> case do
+        [{_, _, dir, _} | _] -> dir
+        [] -> :unknown
+      end
     end
   end
 

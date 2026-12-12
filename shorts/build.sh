@@ -9,17 +9,25 @@ set -e
 NN="$1"
 if [[ -z "$NN" ]]; then echo "usage: $0 NN"; exit 1; fi
 
-REPO="/c/Users/mpolz/Documents/WorldModels"
+# Paths: repo root is derived from this script; tools/mounts are overridable.
+#   CHROME   headless Chrome/Chromium (default: first of chrome/chromium on PATH)
+#   FF       ffmpeg binary (default: ffmpeg on PATH)
+#   MEDIA_ROOT  optional publishing mount; the copy step is skipped when unset
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="$REPO/blog-assets/shorts/$NN"
 SLIDES="$DIR/slides"
-CHROME="/c/Program Files/Google/Chrome/Application/chrome.exe"
-FF="/c/Users/mpolz/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-8.0-full_build/bin/ffmpeg.exe"
-MEDIA="/c/Users/mpolz/Documents/ORCHESTRATE Publish/linkedin-orchestrate-campaign/content/media/shorts/$NN"
+CHROME="${CHROME:-$(command -v google-chrome chrome chromium chromium-browser 2>/dev/null | head -1)}"
+FF="${FF:-$(command -v ffmpeg)}"
+MEDIA="${MEDIA_ROOT:+$MEDIA_ROOT/$NN}"
+
+[[ -x "$CHROME" ]] || { echo "set CHROME to a Chrome/Chromium binary"; exit 1; }
+[[ -x "$FF" ]] || { echo "set FF to an ffmpeg binary"; exit 1; }
 
 # Render all slide HTML -> PNG
 for html in "$SLIDES"/slide-*.html; do
   name=$(basename "$html" .html)
-  SLIDES_WIN="C:/Users/mpolz/Documents/WorldModels/blog-assets/shorts/$NN/slides"
+  SLIDES_WIN="$SLIDES"
+  if command -v cygpath >/dev/null 2>&1; then SLIDES_WIN="$(cygpath -m "$SLIDES")"; fi
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars \
     --window-size=1080,1920 --default-background-color=1B1D3Aff \
     "--screenshot=$SLIDES_WIN/$name.png" \
@@ -41,6 +49,8 @@ SIZE=$(stat -c%s "short-$NN.mp4")
 echo "  duration: $DUR"
 echo "  size: $SIZE bytes"
 
-mkdir -p "$MEDIA"
-cp "short-$NN.mp4" "$MEDIA/short-$NN.mp4"
-echo "  copied to media mount: /app/content/media/shorts/$NN/short-$NN.mp4"
+if [[ -n "$MEDIA" ]]; then
+  mkdir -p "$MEDIA"
+  cp "short-$NN.mp4" "$MEDIA/short-$NN.mp4"
+  echo "  copied to media mount: $MEDIA/short-$NN.mp4"
+fi

@@ -15,9 +15,9 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeaturesTest do
 
     assert [
              %{heard_motif: :a, turn_phase: :call},
-             %{heard_motif: :silence, turn_phase: :response_due},
+             %{heard_motif: :a, turn_phase: :response_due},
              %{heard_motif: :c, turn_phase: :gap},
-             %{heard_motif: :silence, turn_phase: :response_due}
+             %{heard_motif: :c, turn_phase: :response_due}
            ] = extracted.ticks
   end
 

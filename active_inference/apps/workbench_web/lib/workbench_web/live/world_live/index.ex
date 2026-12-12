@@ -18,7 +18,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   alias AgentPlane.BundleBuilder
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Components.PolicyVisual
+  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
   alias WorkbenchWeb.Episode
   alias WorldModels.{AgentRegistry, Bus, Spec}
   alias WorldPlane.Worlds
@@ -57,6 +57,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         spec_id: nil,
         spec_hash: nil,
         running?: false,
+        finished?: false,
         history: [],
         summary: nil,
         auto_running?: false,
@@ -107,8 +108,12 @@ defmodule WorkbenchWeb.WorldLive.Index do
        horizon: params |> Map.get("horizon", "3") |> WorkbenchWeb.Params.clamp_int(3, 1, 10),
        policy_depth:
          params |> Map.get("policy_depth", "3") |> WorkbenchWeb.Params.clamp_int(3, 1, 7),
-       preference_strength: params |> Map.get("preference_strength", "4.0") |> to_float(4.0),
-       wall_hit_penalty: params |> Map.get("wall_hit_penalty", "4.0") |> to_float(4.0),
+       # Log-odds: beyond +-50 a softmax is already 0 or 1 to machine precision,
+       # and 1.7e308 overflowed the bundle builder (issue #189).
+       preference_strength:
+         WorkbenchWeb.Params.clamp_float(params["preference_strength"], 4.0, 0.0, 50.0),
+       wall_hit_penalty:
+         WorkbenchWeb.Params.clamp_float(params["wall_hit_penalty"], 4.0, -50.0, 50.0),
        episode_target: target
      )}
   end
@@ -117,9 +122,14 @@ defmodule WorkbenchWeb.WorldLive.Index do
     do_create_episode(params, socket)
   rescue
     # Issue #90: an over-budget model (BundleBuilder guard) must not kill the LiveView.
-    e in ArgumentError ->
+    e in [ArgumentError, ArithmeticError] ->
       {:noreply, put_flash(socket, :error, "Model too large to build: " <> Exception.message(e))}
   end
+
+  # Issue #189: a finished episode has no next step (each click used to count as
+  # another completed run).
+  def handle_event("step", _params, %{assigns: %{finished?: true}} = socket),
+    do: {:noreply, socket}
 
   def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
@@ -137,21 +147,24 @@ defmodule WorkbenchWeb.WorldLive.Index do
     # If the world is already at a terminal tile (last batch ended on
     # the goal), `reset_world/1` moves the agent back to the start
     # without touching the agent's state.
-    if socket.assigns.summary && socket.assigns.summary.terminal? do
-      :ok = Episode.reset_world(pid)
+    # The same goes for one that ran out of steps.
+    with :ok <- if(socket.assigns.finished?, do: Episode.reset_world(pid), else: :ok),
+         %{steps: _} = summary <- Episode.inspect_state(pid) do
+      send(self(), :tick)
+
+      {:noreply,
+       assign(socket,
+         auto_running?: true,
+         running?: true,
+         finished?: false,
+         episodes_completed: 0,
+         episodes_solved: 0,
+         history: [],
+         summary: summary
+       )}
+    else
+      {:error, reason} -> {:noreply, episode_lost(socket, reason)}
     end
-
-    send(self(), :tick)
-
-    {:noreply,
-     assign(socket,
-       auto_running?: true,
-       running?: true,
-       episodes_completed: 0,
-       episodes_solved: 0,
-       history: [],
-       summary: Episode.inspect_state(pid)
-     )}
   end
 
   def handle_event("clear_history", _params, socket) do
@@ -167,16 +180,20 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
-    Episode.reset(pid)
-
-    {:noreply,
-     assign(socket,
-       history: [],
-       summary: Episode.inspect_state(pid),
-       running?: true,
-       auto_running?: false,
-       recent_events: []
-     )}
+    with :ok <- Episode.reset(pid),
+         %{steps: _} = summary <- Episode.inspect_state(pid) do
+      {:noreply,
+       assign(socket,
+         history: [],
+         summary: summary,
+         running?: true,
+         finished?: false,
+         auto_running?: false,
+         recent_events: []
+       )}
+    else
+      {:error, reason} -> {:noreply, episode_lost(socket, reason)}
+    end
   end
 
   def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
@@ -217,21 +234,23 @@ defmodule WorkbenchWeb.WorldLive.Index do
     start_idx = elem(world.start, 1) * world.width + elem(world.start, 0)
     goal_idx = elem(world.goal, 1) * world.width + elem(world.goal, 0)
 
-    # Plan §7.1 — auto-register a Spec so Glass Engine can resolve any
-    # event back to the composition that produced it. A content hash
-    # dedupes reruns with identical parameters (issue #185: the id used to be
-    # random, so every Start grew the specs table).
-    spec_id =
-      "spec-world-" <>
-        spec_key(
-          {world.id, socket.assigns.horizon, socket.assigns.policy_depth,
-           socket.assigns.preference_strength, Enum.sort(blanket.observation_channels),
-           Enum.sort(blanket.action_vocabulary)}
-        )
+    # Couple the wall_hit channel toggle to the penalty: unchecking the
+    # channel from the blanket config should genuinely disable the
+    # penalty (otherwise the agent's predicted `:hit` observations still
+    # show up in C's risk term and bias policies even though the world
+    # never emits `:hit`).
+    effective_wall_hit_penalty =
+      if :wall_hit in blanket.observation_channels,
+        do: socket.assigns.wall_hit_penalty,
+        else: 0.0
 
+    # Plan §7.1 — auto-register a Spec so Glass Engine can resolve any
+    # event back to the composition that produced it. The id is the content
+    # hash, so a rerun with the same settings is the same spec and different
+    # settings (the wall-hit penalty included) never share one (issue #189).
     spec =
       Spec.new(%{
-        id: spec_id,
+        id: "pending",
         archetype_id: "pomdp_maze",
         family_id: "Partially Observable Markov Decision Process (POMDP)",
         primary_equation_ids: [
@@ -246,7 +265,8 @@ defmodule WorkbenchWeb.WorldLive.Index do
           world_id: world.id,
           horizon: socket.assigns.horizon,
           policy_depth: socket.assigns.policy_depth,
-          preference_strength: socket.assigns.preference_strength
+          preference_strength: socket.assigns.preference_strength,
+          wall_hit_penalty: effective_wall_hit_penalty
         },
         blanket: %{
           observation_channels: blanket.observation_channels,
@@ -255,17 +275,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         created_by: "/world"
       })
 
-    {:ok, registered} = AgentRegistry.register_spec(spec)
-
-    # Couple the wall_hit channel toggle to the penalty: unchecking the
-    # channel from the blanket config should genuinely disable the
-    # penalty (otherwise the agent's predicted `:hit` observations still
-    # show up in C's risk term and bias policies even though the world
-    # never emits `:hit`).
-    effective_wall_hit_penalty =
-      if :wall_hit in blanket.observation_channels,
-        do: socket.assigns.wall_hit_penalty,
-        else: 0.0
+    spec = %{spec | id: "spec-world-" <> String.slice(spec.hash, 0, 16)}
 
     bundle =
       BundleBuilder.for_maze(
@@ -279,8 +289,15 @@ defmodule WorkbenchWeb.WorldLive.Index do
         policy_depth: socket.assigns.policy_depth,
         preference_strength: socket.assigns.preference_strength,
         wall_hit_penalty: effective_wall_hit_penalty,
-        spec_id: registered.id
+        spec_id: spec.id
       )
+
+    # Only now that the model could be built: a failed Create used to leave an
+    # orphan spec behind.
+    {:ok, registered} = AgentRegistry.register_spec(spec)
+
+    # One episode per page: the previous one would otherwise keep running.
+    if pid = socket.assigns.episode_pid, do: Episode.stop(pid)
 
     session_id = "session-world-" <> short_id()
     agent_id = "agent-world-" <> short_id()
@@ -334,6 +351,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
        history: [],
        summary: Episode.inspect_state(pid),
        running?: true,
+       finished?: false,
        auto_running?: autostart?,
        recent_events: [],
        episodes_completed: 0,
@@ -390,15 +408,32 @@ defmodule WorkbenchWeb.WorldLive.Index do
   defp do_step(%{assigns: %{episode_pid: pid}} = socket) do
     case Episode.step(pid) do
       {:ok, entry} ->
-        summary = Episode.inspect_state(pid)
-        {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
+        case Episode.inspect_state(pid) do
+          {:error, reason} ->
+            {episode_lost(socket, reason), true}
+
+          summary ->
+            {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
+        end
 
       {:done, summary} ->
         handle_episode_done(socket, summary)
 
-      {:error, _} ->
-        {assign(socket, auto_running?: false), true}
+      {:error, reason} ->
+        {episode_lost(socket, reason), true}
     end
+  end
+
+  defp episode_lost(socket, :timeout) do
+    socket
+    |> assign(auto_running?: false)
+    |> put_flash(:error, "The episode is still busy with a long step.")
+  end
+
+  defp episode_lost(socket, _reason) do
+    socket
+    |> assign(auto_running?: false, running?: false, episode_pid: nil)
+    |> put_flash(:error, "The episode ended unexpectedly. Create a new one to continue.")
   end
 
   # Multi-episode handler. When the agent finishes an episode we record
@@ -429,6 +464,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
            summary: summary,
            auto_running?: false,
            running?: false,
+           finished?: true,
            episodes_completed: episodes_completed,
            episodes_solved: episodes_solved,
            episode_history: history_tail
@@ -472,7 +508,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
           <p style="color:#9cb0d6; font-size: 13px; margin-top: 8px;">
             <%= @selected_world.description %>
           </p>
-          <.maze_view maze={@selected_world} pos={@selected_world.start} />
+          <MazeView.maze_view maze={@selected_world} pos={@selected_world.start} />
         </div>
 
         <div class="card">
@@ -544,7 +580,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         <div class="card">
           <h2>4. Control</h2>
           <button class="btn primary" phx-click="create_episode">Create agent + world</button>
-          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid)}>Step</button>
+          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid) or @finished?}>Step</button>
           <button class="btn primary" phx-click="run_all"
                   disabled={is_nil(@episode_pid) or @auto_running?}>
             <%= run_button_label(@episodes_completed, @episode_target) %>
@@ -581,7 +617,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         <%= if @summary do %>
           <div class="card">
             <h2>World state</h2>
-            <.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
+            <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
               <%= if @summary.terminal? do %>
@@ -596,7 +632,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
             <p style="color:#9cb0d6; font-size:12px;">
               From eq. 4.13 / B.5. One entry per state = one tile. Darker = higher probability.
             </p>
-            <.belief_heatmap maze={@summary.world.maze}
+            <MazeView.belief_heatmap maze={@summary.world.maze}
                               beliefs={@summary.agent.marginal_state_belief} />
           </div>
 
@@ -644,7 +680,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
                   <%= for e <- @recent_events do %>
                     <tr>
                       <td class="mono"><%= e.type %></td>
-                      <td class="mono"><%= e.provenance.equation_id || "—" %></td>
+                      <td class="mono"><%= Map.get(e.provenance, :equation_id) || "—" %></td>
                       <td class="mono"><%= e.ts_usec %></td>
                     </tr>
                   <% end %>
@@ -725,79 +761,6 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   # -- View components ------------------------------------------------------
 
-  attr :maze, :any, required: true
-  attr :pos, :any, required: true
-
-  defp maze_view(assigns) do
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.cell tile={Map.get(@maze.grid, {c, r}, :empty)} agent?={@pos == {c, r}} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :tile, :atom, required: true
-  attr :agent?, :boolean, required: true
-
-  defp cell(assigns) do
-    ~H"""
-    <div class={"maze-cell " <> Atom.to_string(@tile) <> if @agent? do " agent" else "" end}>
-      <%= cell_glyph(@tile, @agent?) %>
-    </div>
-    """
-  end
-
-  defp cell_glyph(_, true), do: "@"
-  defp cell_glyph(:wall, _), do: ""
-  defp cell_glyph(:start, _), do: "S"
-  defp cell_glyph(:goal, _), do: "G"
-  defp cell_glyph(_, _), do: ""
-
-  attr :maze, :any, required: true
-  attr :beliefs, :list, required: true
-
-  defp belief_heatmap(assigns) do
-    # Scale alpha to the current max of the marginal so on large mazes
-    # (11×11 = 121 tiles → uniform ~0.008 per tile) we still see the
-    # strongest-belief tiles instead of a uniformly dim grid.
-    peak = assigns.beliefs |> Enum.max(fn -> 0.0 end) |> max(1.0e-6)
-    assigns = assign(assigns, :peak, peak)
-
-    ~H"""
-    <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
-      <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
-        <.belief_cell
-           p={Enum.at(@beliefs, r * @maze.width + c, 0.0)}
-           peak={@peak}
-           tile={Map.get(@maze.grid, {c, r}, :empty)} />
-      <% end %>
-    </div>
-    """
-  end
-
-  attr :p, :float, required: true
-  attr :peak, :float, required: true
-  attr :tile, :atom, required: true
-
-  defp belief_cell(assigns) do
-    # Normalise against the peak so the brightest tile is always ~1.0;
-    # a floor of 0.04 keeps walls/empty tiles legible as a backdrop.
-    rel = assigns.p / max(assigns.peak, 1.0e-6)
-
-    assigns =
-      assigns
-      |> assign(:alpha, min(1.0, max(0.04, rel)))
-      |> assign(:rel, rel)
-
-    ~H"""
-    <div class="maze-cell" style={"background: rgba(52,211,153,#{@alpha});"}>
-      <%= if @tile == :wall do "" else (if @rel > 0.25, do: "●", else: "") end %>
-    </div>
-    """
-  end
-
   attr :summary, :any, required: true
 
   defp policy_top(assigns) do
@@ -851,17 +814,6 @@ defmodule WorkbenchWeb.WorldLive.Index do
   defp to_int(n, _) when is_integer(n), do: n
   defp to_int(_, d), do: d
 
-  defp to_float(s, d) when is_binary(s) do
-    case Float.parse(s) do
-      {f, _} -> f
-      :error -> d
-    end
-  end
-
-  defp to_float(f, _) when is_float(f), do: f
-  defp to_float(i, _) when is_integer(i), do: i * 1.0
-  defp to_float(_, d), do: d
-
   # Run button label. Makes it obvious that every click starts a fresh
   # batch of `target` episodes, keeping the agent's learning.
   defp run_button_label(0, 1), do: "Run"
@@ -871,12 +823,5 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   defp short_id do
     :crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false)
-  end
-
-  defp spec_key(term) do
-    :sha256
-    |> :crypto.hash(:erlang.term_to_binary(term, [:deterministic]))
-    |> Base.encode16(case: :lower)
-    |> binary_part(0, 16)
   end
 end

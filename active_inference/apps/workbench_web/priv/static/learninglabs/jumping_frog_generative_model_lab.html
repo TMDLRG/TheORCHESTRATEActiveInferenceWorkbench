@@ -229,7 +229,6 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
       <div class="panel">
         <h2>Inference Controls</h2>
         <div class="line"><span>lr beliefs</span><input type="range" id="lrBelief" min="0.05" max="1.0" step="0.05" value="0.35"><input type="number" id="lrBeliefN" step="0.05" value="0.35"></div>
-        <div class="line"><span>lr action</span><input type="range" id="lrAction" min="0.05" max="1.0" step="0.05" value="0.35"><input type="number" id="lrActionN" step="0.05" value="0.35"></div>
         <div class="line"><span>prior frog</span><input type="range" id="priorFrog" min="0.01" max="0.99" step="0.01" value="0.50"><input type="number" id="priorFrogN" step="0.01" value="0.50"></div>
         <div class="topbar" style="margin-top:8px">
           <button id="beliefStepBtn">Belief step</button>
@@ -416,6 +415,20 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
 <div class="ls-print-root" id="lsPrintRoot" style="display:none;"></div>
 
 <script>
+/* Safe storage (issue #54): localStorage access can throw (SecurityError when storage/cookies are blocked,
+   quota errors). Every lab goes through labStore, which falls back to an in-memory map instead of
+   aborting the page before the first render. */
+var labStore = (function(){
+  var mem = {}, real = null;
+  try { real = window.localStorage; real.getItem('__ls_probe__'); } catch (e) { real = null; }
+  return {
+    getItem: function(k){ try { if (real) { var v = real.getItem(k); if (v !== null) return v; } } catch (e) {} return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem: function(k, v){ mem[k] = String(v); try { if (real) real.setItem(k, v); } catch (e) {} },
+    removeItem: function(k){ delete mem[k]; try { if (real) real.removeItem(k); } catch (e) {} }
+  };
+})();
+</script>
+<script>
 (()=>{
 const $ = id => document.getElementById(id);
 let autoTimer = null;
@@ -425,7 +438,6 @@ function bindPair(a,b){
   $(b).addEventListener('input',()=>{$(a).value=$(b).value; update();});
 }
 bindPair('lrBelief','lrBeliefN');
-bindPair('lrAction','lrActionN');
 bindPair('priorFrog','priorFrogN');
 
 const obsKeys = {
@@ -438,7 +450,8 @@ const obsKeys = {
 const presets = [
   {
     name:'Clear jumping frog',
-    mission:'Raise the frog posterior above 0.90 by using multisensory evidence.',
+    mission:'Raise the frog posterior above 0.90 by using multisensory evidence (press Belief step).',
+    goal:{dir:'above', value:0.90},
     prior:0.5,
     obs:{visual:'jumping_green',audio:'croak',intero:'high_hr',tactile:'wrinkly'},
     action:'touch',
@@ -451,7 +464,8 @@ const presets = [
   },
   {
     name:'Ambiguous animal',
-    mission:'Disambiguate the concept by choosing an action that improves tactile evidence.',
+    mission:'Negative-result demonstration: the cues are ambiguous and the tactile reading is "unclear", which is evidence AGAINST a frog. Choose touch (it doubles down on that reading) and press Belief step: the posterior stays below 0.05 instead of rising. Then set tactile to "wrinkly" to see what a useful touch looks like (it reaches only about 0.41, so no single cue rescues this case).',
+    goal:{dir:'below', value:0.05, action:'touch'},
     prior:0.5,
     obs:{visual:'blur',audio:'quiet',intero:'unclear',tactile:'unclear'},
     action:'do_nothing',
@@ -464,7 +478,8 @@ const presets = [
   },
   {
     name:'Conflicting cues',
-    mission:'See how contradictory modalities compete in the posterior computation.',
+    mission:'Contradictory cues compete. Make the tactile channel win: set tactile to "wrinkly", choose touch, and press Belief step until the posterior passes 0.85.',
+    goal:{dir:'above', value:0.85},
     prior:0.5,
     obs:{visual:'jumping_green',audio:'quiet',intero:'calm',tactile:'smooth'},
     action:'touch',
@@ -478,6 +493,20 @@ const presets = [
 ];
 
 let model = {};
+let currentPreset = 0;
+
+// Mission state is derived from the CURRENT posterior on every update (enter and leave), never latched.
+function missionCleared(){
+  const g = presets[currentPreset].goal;
+  if(!g) return false;
+  if(g.action && model.action !== g.action) return false;
+  return g.dir === 'above' ? model.posterior > g.value : model.posterior < g.value;
+}
+function renderMission(){
+  const p = presets[currentPreset], g = p.goal;
+  const target = g ? `Target posterior ${g.dir === 'above' ? '>' : '<'} ${g.value.toFixed(2)}${g.action ? ' with action = ' + g.action : ''}` : 'Open-ended';
+  $('mission').innerHTML = `<div class="small">${p.mission}<br><span class="pill">${target}</span>${missionCleared() ? ' <span class="pill">Mission cleared</span>' : ''}</div>`;
+}
 
 function clamp(x,a,b){ return Math.max(a,Math.min(b,x)); }
 function fmt(x){ x = Math.abs(x)<1e-10 ? 0 : x; return Number(x).toFixed(3); }
@@ -520,6 +549,7 @@ function normalizeDist(d){
 }
 
 function loadPreset(i){
+  currentPreset = i;
   const p = presets[i];
   model = JSON.parse(JSON.stringify(p));
   normalizeDist(model.lik.visual);
@@ -533,7 +563,6 @@ function loadPreset(i){
   $('obsIntero').value = model.obs.intero;
   $('obsTactile').value = model.obs.tactile;
   $('actionChoice').value = model.action;
-  $('mission').innerHTML = `<div class="small">${p.mission}<br><span class="pill">Target posterior > 0.90</span></div>`;
   renderLikelihoodEditor();
   update();
   log(`Loaded preset: ${p.name}.`);
@@ -628,7 +657,6 @@ function beliefStep(){
 }
 
 function actionStep(){
-  const lr = parseFloat($('lrAction').value);
   // Active inference epistemic value: pick the action that maximizes expected
   // Bayesian surprise on the tactile channel under the current posterior.
   const utilities = {
@@ -637,7 +665,8 @@ function actionStep(){
     poke_fast:  expectedInfoGain('poke_fast')
   };
   const target = Object.keys(utilities).reduce((a,b)=> utilities[a] >= utilities[b] ? a : b);
-  if(Math.random() < lr) model.action = target;
+  // Deterministic: the argmax action is always adopted (it used to be adopted only with probability lr).
+  model.action = target;
   $('actionChoice').value = model.action;
   update();
   log(`Action step: expected info gain (touch=${fmt(utilities.touch)}, do_nothing=${fmt(utilities.do_nothing)}, poke_fast=${fmt(utilities.poke_fast)}). Target=${target}. Selected=${model.action}.`);
@@ -659,6 +688,11 @@ function resetBeliefs(){
   log('Reset posterior and action.');
 }
 
+// Likelihood entries must be finite probabilities inside the editor's declared range 0.01..0.98 (issue #160).
+function cleanProb(raw){
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, 0.01, 0.98) : null;
+}
 function renderLikelihoodEditor(){
   const el = $('likelihoodEditor');
   function block(mod, labels){
@@ -678,7 +712,8 @@ function renderLikelihoodEditor(){
     block('tactile', obsKeys.tactile);
   el.querySelectorAll('input[data-mod]').forEach(inp=>{
     inp.addEventListener('input', e=>{
-      const mod=e.target.dataset.mod, key=e.target.dataset.key, v=parseFloat(e.target.value);
+      const mod=e.target.dataset.mod, key=e.target.dataset.key, v=cleanProb(e.target.value);
+      if(v===null) return;
       model.lik[mod][key]=v;
       el.querySelector(`input[data-modn="${mod}"][data-keyn="${key}"]`).value=v;
       update();
@@ -686,7 +721,8 @@ function renderLikelihoodEditor(){
   });
   el.querySelectorAll('input[data-modn]').forEach(inp=>{
     inp.addEventListener('input', e=>{
-      const mod=e.target.dataset.modn, key=e.target.dataset.keyn, v=parseFloat(e.target.value);
+      const mod=e.target.dataset.modn, key=e.target.dataset.keyn, v=cleanProb(e.target.value);
+      if(v===null) return;
       model.lik[mod][key]=v;
       el.querySelector(`input[data-mod="${mod}"][data-key="${key}"]`).value=v;
       update();
@@ -829,7 +865,8 @@ function update(){
     $('stripBestA').textContent = bestA;
     $('stripBestAInfo').textContent = `info = ${utilsByAction[bestA].toFixed(3)}`;
   } catch(e){ /* noop on edge cases */ }
-  $('stripPostTarget').textContent = model.posterior > 0.90 ? '✓ cleared (>0.90)' : 'target > 0.90';
+  { const g = presets[currentPreset].goal, tgt = g ? (g.dir === 'above' ? '> ' : '< ') + g.value.toFixed(2) : 'open';
+    $('stripPostTarget').textContent = missionCleared() ? '✓ cleared (' + tgt + ')' : 'target ' + tgt; }
 
   $('summaryEq').textContent =
 `Core teaching equations
@@ -948,15 +985,13 @@ Qualitative action value
 2) Create a conflict: set visual to jumping_green but audio to quiet and tactile to smooth.
 3) Notice how the posterior becomes a compromise across channels.
 4) In the ambiguous preset, switch action from do_nothing to touch.
-5) Watch tactile evidence become more diagnostic and the posterior move.`;
+5) The tactile reading is "unclear", so touch makes that evidence more diagnostic AGAINST a frog: the posterior falls (about 0.009 to 0.005). Now set tactile to "wrinkly" and watch it rise (to about 0.41).`;
 
   drawGraph(c);
   drawBayes(c);
   drawAction(c);
 
-  if(model.posterior > 0.90){
-    $('mission').innerHTML = `<div class="small">${presets[$('presetSelect').value || 0].mission}<br><span class="pill">Mission cleared</span></div>`;
-  }
+  renderMission();
 }
 
 document.querySelectorAll('.tab').forEach(tab=>{
@@ -1013,8 +1048,8 @@ $('tbAuto').addEventListener('click',()=>$('autoBtn').click());
 // Intro strip persistence
 const INTRO_KEY='learninglabs.JumpingFrog.introDismissed';
 const introEl=$('introStrip');
-if(localStorage.getItem(INTRO_KEY)==='1')introEl.classList.add('hidden');
-$('introDismissBtn').addEventListener('click',()=>{introEl.classList.add('hidden');localStorage.setItem(INTRO_KEY,'1');});
+if(labStore.getItem(INTRO_KEY)==='1')introEl.classList.add('hidden');
+$('introDismissBtn').addEventListener('click',()=>{introEl.classList.add('hidden');labStore.setItem(INTRO_KEY,'1');});
 
 // Guided tour
 const tourSteps=[
@@ -1051,15 +1086,15 @@ loadPreset(0);
   const dockG=$('lsDockGlossary'),dockA=$('lsDockAnalogies'),dockX=$('lsDockExercises');
   const panel=$('lsPanel'),panelOv=$('lsPanelOverlay'),panelTitle=$('lsPanelTitle'),panelBody=$('lsPanelBody'),panelClose=$('lsPanelClose');
   const eqBody=$('lsEqBody'),eqTabs=[...document.querySelectorAll('[data-ls-tab]')],beatHost=$('lsBeatHost'),tooltip=$('lsTooltip'),printRoot=$('lsPrintRoot');
-  LS.init=function(cfg){state.cfg=cfg;const key='ls.'+cfg.simKey+'.path',dysKey='ls.'+cfg.simKey+'.dys';/* ls-params-compact-v1 */try{var _qs=new URLSearchParams(window.location.search);var _qp=_qs.get('path');if(_qp && ['kid','real','equation','derivation'].indexOf(_qp)!==-1){localStorage.setItem(key,_qp);}var _cm=document.cookie && document.cookie.match(/(?:^|;\s*)suite_path=([^;]+)/);if(_cm && !_qp){var _cv=decodeURIComponent(_cm[1]);if(['kid','real','equation','derivation'].indexOf(_cv)!==-1 && !localStorage.getItem(key)){localStorage.setItem(key,_cv);}}var _qb=parseInt(_qs.get('beat')||'',10);if(!isNaN(_qb) && _qb>0){setTimeout(function(){if(window.LS && window.LS.setBeat) window.LS.setBeat(_qb-1);},80);}}catch(_){}const saved=localStorage.getItem(key);if(localStorage.getItem(dysKey)==='1'){document.body.classList.add('ls-dys');if(dysBtn)dysBtn.setAttribute('aria-pressed','true');}if(!saved){if(picker)picker.classList.add('on');state.path='real';}else state.path=saved;applyPathButtons();renderEqPanel();renderBeat();wireTooltipTerms(document.body);if(cfg.onPathChange)cfg.onPathChange(state.path);};
-  LS.setPath=function(p){state.path=p;if(state.cfg)localStorage.setItem('ls.'+state.cfg.simKey+'.path',p);applyPathButtons();renderEqPanel();renderBeat();if(state.cfg&&state.cfg.onPathChange)state.cfg.onPathChange(p);};
+  LS.init=function(cfg){state.cfg=cfg;const key='ls.'+cfg.simKey+'.path',dysKey='ls.'+cfg.simKey+'.dys';/* ls-params-compact-v1 */try{var _qs=new URLSearchParams(window.location.search);var _qp=_qs.get('path');if(_qp && ['kid','real','equation','derivation'].indexOf(_qp)!==-1){labStore.setItem(key,_qp);}var _cm=document.cookie && document.cookie.match(/(?:^|;\s*)suite_path=([^;]+)/);if(_cm && !_qp){var _cv=decodeURIComponent(_cm[1]);if(['kid','real','equation','derivation'].indexOf(_cv)!==-1 && !labStore.getItem(key)){labStore.setItem(key,_cv);}}var _qb=parseInt(_qs.get('beat')||'',10);if(!isNaN(_qb) && _qb>0){setTimeout(function(){if(window.LS && window.LS.setBeat) window.LS.setBeat(_qb-1);},80);}}catch(_){}const saved=labStore.getItem(key);if(labStore.getItem(dysKey)==='1'){document.body.classList.add('ls-dys');if(dysBtn)dysBtn.setAttribute('aria-pressed','true');}if(!saved){if(picker)picker.classList.add('on');state.path='real';}else state.path=saved;applyPathButtons();renderEqPanel();renderBeat();wireTooltipTerms(document.body);if(cfg.onPathChange)cfg.onPathChange(state.path);};
+  LS.setPath=function(p){state.path=p;if(state.cfg)labStore.setItem('ls.'+state.cfg.simKey+'.path',p);applyPathButtons();renderEqPanel();renderBeat();if(state.cfg&&state.cfg.onPathChange)state.cfg.onPathChange(p);};
   LS.getPath=function(){return state.path;};
   function applyPathButtons(){document.querySelectorAll('[data-ls-path]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lsPath===state.path?'true':'false'));}
   if(pathbar)pathbar.addEventListener('click',e=>{const b=e.target.closest('[data-ls-path]');if(b)LS.setPath(b.dataset.lsPath);});
   if(picker)picker.addEventListener('click',e=>{const b=e.target.closest('[data-ls-path]');if(b){picker.classList.remove('on');LS.setPath(b.dataset.lsPath);}});
   if(pickerDismiss)pickerDismiss.addEventListener('click',()=>{picker.classList.remove('on');LS.setPath('real');});
   if(pickerBtn)pickerBtn.addEventListener('click',()=>picker.classList.add('on'));
-  if(dysBtn)dysBtn.addEventListener('click',()=>{document.body.classList.toggle('ls-dys');const on=document.body.classList.contains('ls-dys');dysBtn.setAttribute('aria-pressed',on?'true':'false');if(state.cfg)localStorage.setItem('ls.'+state.cfg.simKey+'.dys',on?'1':'0');});
+  if(dysBtn)dysBtn.addEventListener('click',()=>{document.body.classList.toggle('ls-dys');const on=document.body.classList.contains('ls-dys');dysBtn.setAttribute('aria-pressed',on?'true':'false');if(state.cfg)labStore.setItem('ls.'+state.cfg.simKey+'.dys',on?'1':'0');});
   function openPanel(title,body){panelTitle.textContent=title;panelBody.innerHTML=body;panel.classList.add('on');panelOv.classList.add('on');wireTooltipTerms(panelBody);}
   function closePanel(){panel.classList.remove('on');panelOv.classList.remove('on');}
   if(panelClose)panelClose.addEventListener('click',closePanel);
@@ -1131,6 +1166,50 @@ a* = argmax_a E_o[KL(<span data-term="posterior">P(H|o,a)</span> ‖ P(H))]  ←
   derivation:`<div class="ls-eqmath">Hierarchical Bayesian concept inference from multi-modal observations. Each modality contributes an <span data-term="LLR">LLR</span>; log-odds are additive (conditional independence given H). Action modulates only sensory precision (g(a) on tactile), never the sample value — the circular "action sets obs" bug is fixed. Action selection maximises <span data-term="Bayesian surprise">expected Bayesian surprise</span>, i.e. the epistemic value per Friston 2015. <span data-term="complement">complementDist</span> is a didactic stand-in for an independent alternative likelihood.</div>`
 };
 LS.init({simKey:'JumpingFrog',terms:FROG_TERMS,analogies:FROG_ANALOGIES,exercises:FROG_EXERCISES,beats:FROG_BEATS,equationPanel:FROG_EQ_PANEL,onPathChange:(p)=>LS.renderBeat&&LS.renderBeat()});
+</script>
+<script>
+/* Shared dialog focus management for the Learning Shell (issue #64).
+   Inlined as its own <script> after the Shell block in every sim (keep the copies identical).
+   #lsPanel and #lsPickerOverlay are aria-modal: when one opens, move focus into it, keep Tab /
+   Shift+Tab inside, and give focus back to the opener when it closes. */
+(function(){
+  var SEL = 'a[href],button,input,select,textarea,[tabindex]';
+  var dlgs = ['lsPanel','lsPickerOverlay'].map(function(id){ return document.getElementById(id); }).filter(Boolean);
+  var opener = {}, wasOpen = {};
+  function isOpen(d){ return d.classList.contains('on'); }
+  function focusables(d){
+    return Array.prototype.slice.call(d.querySelectorAll(SEL)).filter(function(el){ return !el.disabled && !el.hidden && el.getAttribute('tabindex') !== '-1'; });
+  }
+  function sync(d){
+    var open = isOpen(d);
+    if (open && !wasOpen[d.id]) {
+      wasOpen[d.id] = true;
+      opener[d.id] = document.activeElement;
+      if (!d.hasAttribute('tabindex')) d.setAttribute('tabindex', '-1');
+      var f = focusables(d);
+      var first = d.id === 'lsPanel' ? (document.getElementById('lsPanelClose') || f[0]) : f[0];
+      (first || d).focus();
+    } else if (!open && wasOpen[d.id]) {
+      wasOpen[d.id] = false;
+      var o = opener[d.id]; opener[d.id] = null;
+      if (o && o !== document.body && o.focus) o.focus();
+    }
+  }
+  dlgs.forEach(function(d){
+    new MutationObserver(function(){ sync(d); }).observe(d, { attributes: true, attributeFilter: ['class'] });
+    sync(d);
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Tab') return;
+    var open = dlgs.filter(isOpen), d = open[open.length - 1];
+    if (!d) return;
+    var f = focusables(d);
+    if (!f.length) { e.preventDefault(); d.focus(); return; }
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
+})();
 </script>
 </body>
 </html>

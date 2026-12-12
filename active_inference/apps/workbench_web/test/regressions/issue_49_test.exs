@@ -54,7 +54,8 @@ defmodule WorkbenchWeb.Regressions.Issue49Test do
     end
 
     test "a recipe whose bundle cannot be built fails the dry run" do
-      r = pristine() |> put_rt("world", "tiny_open_goal") |> put_rt("policy_depth", 20)
+      # A recipe that plans: a perception-only one has no policies to enumerate.
+      r = Loader.get("pomdp-tiny-corridor") |> put_rt("policy_depth", 20)
       assert {:error, errs} = Validate.validate_recipe(r)
       assert Enum.any?(errs, &(&1 =~ "dry-run bundle build failed"))
     end

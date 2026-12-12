@@ -28,6 +28,19 @@ defmodule WorkbenchWeb.Params do
     end
   end
 
+  @doc "Parse `v` to a float and clamp to `min..max`; unparseable input gives `default`."
+  @spec clamp_float(term(), float(), float(), float()) :: float()
+  def clamp_float(v, default, min, max) do
+    parsed =
+      case v do
+        n when is_number(n) -> n
+        s when is_binary(s) -> with {f, _} <- Float.parse(String.trim(s)), do: f
+        _ -> :error
+      end
+
+    if is_number(parsed), do: (parsed |> max(min) |> min(max)) * 1.0, else: default
+  end
+
   defp parse_int(n, _) when is_integer(n), do: n
 
   defp parse_int(s, default) when is_binary(s) do

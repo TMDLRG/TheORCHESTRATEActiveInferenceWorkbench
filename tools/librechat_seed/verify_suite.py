@@ -42,8 +42,10 @@ PROMPTS_YAML = _PG if _PG.exists() else HERE / "prompts.yaml"
 
 def expected_prompt_groups() -> dict[str, int]:
     """{group name -> number of prompts} the seeder is supposed to create."""
+    from prompts import expand_groups
+
     cfg = yaml.safe_load(PROMPTS_YAML.read_text(encoding="utf-8")) or {}
-    return {g["name"]: len(g.get("prompts") or []) for g in cfg.get("groups", []) if g.get("name")}
+    return {g["name"]: len(g.get("prompts") or []) for g in expand_groups(cfg) if g.get("name")}
 
 
 def _fail(msg: str) -> None:

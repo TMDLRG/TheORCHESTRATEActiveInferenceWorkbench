@@ -113,7 +113,8 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Cookbook (50 recipes)",
       path: "/cookbook",
       state: :ok,
-      note: "All 50 runnable on real Jido; validated by `mix cookbook.validate`."
+      note:
+        "Each runnable recipe runs its own configuration; predictive-coding and continuous-time recipes are worked examples."
     },
     %{
       group: "Agents (runtime)",

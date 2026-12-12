@@ -92,8 +92,10 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
     :rand.seed(:exsss, {seed, seed * 11, seed * 17})
 
     {:ok, meadow} = BirdMeadow.start_link(width: 4, height: 4)
-    bundle_a = Meadow.convergent(width: 4, height: 4, preferred_token: :t1)
-    bundle_b = Meadow.convergent(width: 4, height: 4, preferred_token: :t1)
+    bundle_a = Meadow.convergent(width: 4, height: 4, preferred_token: :t1, rng_seed: seed)
+
+    bundle_b =
+      Meadow.convergent(width: 4, height: 4, preferred_token: :t1, rng_seed: seed + 10_000)
 
     :ok = BirdMeadow.add_bird(meadow, "alice", {0, 1})
     :ok = BirdMeadow.add_bird(meadow, "bob", {3, 1})

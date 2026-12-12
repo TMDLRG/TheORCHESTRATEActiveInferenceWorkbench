@@ -29,8 +29,9 @@ From the umbrella root (`active_inference/`):
 ```bash
 mix format                         # format staged changes
 mix compile --warnings-as-errors   # zero warnings
-mix test                           # default excludes :flaky tag
-mix test --include flaky           # full suite
+mix test                           # default excludes :qwen_live, :flaky (none tagged today) and :slow_experiment
+mix test --include slow_experiment # the multi-seed experiment tests (CI skips them)
+mix test --include flaky           # would add quarantined tests; currently identical
 mix q                              # full quality gate (format + warnings-as-errors test)
 mix docs                           # build ExDoc HTML; verify your @doc additions render
 ```

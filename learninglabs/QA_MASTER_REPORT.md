@@ -1,5 +1,11 @@
 # Learning Labs — QA Master Report
 
+> **Update (post-audit, issues #30 #54 #62 #63 #160 #39).** Several lab equations were corrected after this report was written, so the numbers quoted
+> below for Laplace Tower, Anatomy, Atlas (and POMDP "settle") are historical. The authoritative current values are the committed
+> `_baselines/*.baseline.json` files, which `learninglabs/_tests/baselines.test.mjs` recomputes from the labs (`node --test learninglabs/_tests/*.test.mjs`).
+> Current cold-load values: Laplace Tower preset 0 F=2.995 (Fg=2.560 sensory-target term added); Anatomy preset 0 F=1.255, bestPi=0.426;
+> Atlas preset 0 F=0.577; POMDP settles to convergence (10 / 13 / 27 ticks; F 1.490 / 2.553 / 1.946); Frog P(belief)=0.500 start.
+
 Date: 2026-04-18 (post-redesign + Learning-Shell uplift update)
 
 ## Uplift pass (new)
@@ -13,7 +19,7 @@ Per-sim content deliverables (inlined, no external fetches):
 - Three-to-four physical exercises per sim, each printable at half-letter via the browser's print dialog.
 - Seven-to-ten beats per sim, each with per-path narration and (where applicable) a wired "Do this" button.
 
-**Math regression passed on fresh load** for every sim: bit-exact cold-load values against `_baselines/*.baseline.json`. BayesChips presets 0–3 (0.368, 0.538, 0.191, 0.815), POMDP standard/noisy/sticky F (1.490, 2.553, 1.946), Forge Calibration Bay F=2.542, Laplace Tower preset_0 F=0.270, Atlas predictive-coding starter F=0.291, Frog clear-jumping-frog P=0.500.
+**Math regression passed on fresh load** for every sim: bit-exact cold-load values against `_baselines/*.baseline.json`. BayesChips presets 0–3 (0.368, 0.538, 0.191, 0.815), POMDP standard/noisy/sticky F (1.490, 2.553, 1.946), Forge Calibration Bay F=2.542, Laplace Tower preset_0 F=0.270, Atlas predictive-coding starter F=0.577 (0.291 before the #54 fix), Frog clear-jumping-frog P=0.500.
 
 **UI elegance pass** on Laplace Tower Hierarchy Machine canvas: canvas now dynamically scales height to `levels × (orders × 72 + 90)`; node sub-labels moved to the left of each circle so rows no longer collide at 3 levels × 3 orders. Previous renderings showed `εx`/`μx`/`μv`/`εv` labels smashing into the next row; that is gone.
 
