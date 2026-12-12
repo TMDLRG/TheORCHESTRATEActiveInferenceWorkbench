@@ -62,12 +62,30 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
     <div class="card" style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;border-color:#d8b56c;">
       <div style="flex:1 1 300px;">
         <div style="font-size:12px;color:#9cb0d6;margin-bottom:4px;">Listen to the full chapter</div>
-        <audio controls preload="none" style="width:100%;">
-          <%= for src <- @chapter.podcasts do %>
-            <source src={"/book/audio/" <> src} type="audio/mpeg" />
-          <% end %>
+        <%!-- One <audio> element cannot play several <source>s in sequence (they are
+             format fallbacks), so the parts form a playlist: on `ended` the next
+             part is loaded and played (#35). --%>
+        <audio
+          id={"chapter-player-#{@chapter.num}"}
+          phx-update="ignore"
+          controls
+          preload="none"
+          style="width:100%;"
+          src={"/book/audio/" <> hd(@chapter.podcasts)}
+          data-playlist={Jason.encode!(Enum.map(@chapter.podcasts, &("/book/audio/" <> &1)))}
+          data-part="0"
+          onended="var l=JSON.parse(this.dataset.playlist),i=(+this.dataset.part||0)+1;if(i<l.length){this.dataset.part=i;this.src=l[i];this.play();var s=document.getElementById('part-label-'+this.id);if(s)s.textContent='Part '+(i+1)+' of '+l.length}"
+        >
           Your browser does not support audio.
         </audio>
+        <div
+          :if={length(@chapter.podcasts) > 1}
+          id={"part-label-chapter-player-#{@chapter.num}"}
+          phx-update="ignore"
+          style="font-size:11px;color:#9cb0d6;margin-top:2px;"
+        >
+          Part 1 of <%= length(@chapter.podcasts) %>
+        </div>
       </div>
       <div style="flex:0 0 auto;">
         <button

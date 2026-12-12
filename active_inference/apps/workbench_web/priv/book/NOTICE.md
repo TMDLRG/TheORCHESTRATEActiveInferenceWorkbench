@@ -8,7 +8,7 @@ The text, figures and audio in this directory derive from
 
 licensed under **CC BY-NC-ND 4.0** (<https://creativecommons.org/licenses/by-nc-nd/4.0/>).
 Use is limited to non-commercial, attributed, unmodified sharing. Chapter files
-are verbatim excerpts split by chapter with headings removed; narration is
+are verbatim excerpts split by chapter and section heading, with page furniture (publisher watermark, running headers, page numbers) and soft hyphens removed; narration is
 machine-generated speech of the same text. This is not an official MIT Press or
 author product and implies no endorsement. See the repository `NOTICE` and
 `BOOK_SOURCES.md`.

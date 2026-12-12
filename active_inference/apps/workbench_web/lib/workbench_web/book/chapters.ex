@@ -34,16 +34,15 @@ defmodule WorkbenchWeb.Book.Chapters do
           prereq: [non_neg_integer()]
         }
 
-  @chapters [
+  @raw_chapters [
     %{
       num: 0,
       slug: "preface",
       title: "Preface",
       part: :preface,
       page_range: {1, 12},
-      txt_lines: {78, 228},
+      txt_lines: {71, 176},
       podcasts: ["preface/preface.mp3"],
-      equations: [],
       figures: [],
       hero: "Why this book exists — and how to read it.",
       blurb:
@@ -57,9 +56,8 @@ defmodule WorkbenchWeb.Book.Chapters do
       title: "Overview",
       part: :theory,
       page_range: {3, 14},
-      txt_lines: {229, 704},
+      txt_lines: {192, 646},
       podcasts: ~w(ch01_part01.mp3 ch01_part02.mp3 ch01_part03.mp3),
-      equations: [],
       figures: ~w(1.1),
       hero: "Perception, action, learning — one loop, one theory.",
       blurb:
@@ -73,9 +71,8 @@ defmodule WorkbenchWeb.Book.Chapters do
       title: "The Low Road to Active Inference",
       part: :theory,
       page_range: {15, 40},
-      txt_lines: {705, 1940},
+      txt_lines: {656, 1855},
       podcasts: ~w(ch02_part01.mp3 ch02_part02.mp3 ch02_part03.mp3),
-      equations: ~w(2.1 2.5 2.6 2.12),
       figures: ~w(2.1 2.2),
       hero: "From Bayes' rule to variational free energy — the minimal machinery.",
       blurb:
@@ -89,9 +86,8 @@ defmodule WorkbenchWeb.Book.Chapters do
       title: "The High Road to Active Inference",
       part: :theory,
       page_range: {41, 62},
-      txt_lines: {1941, 2927},
+      txt_lines: {1868, 2819},
       podcasts: ~w(ch03_part01.mp3 ch03_part02.mp3 ch03_part03.mp3),
-      equations: ~w(3.1 3.7),
       figures: ~w(3.1),
       hero: "Expected Free Energy: the value of a plan, as a bill with two lines.",
       blurb:
@@ -105,9 +101,8 @@ defmodule WorkbenchWeb.Book.Chapters do
       title: "The Generative Models of Active Inference",
       part: :theory,
       page_range: {63, 84},
-      txt_lines: {2928, 4333},
+      txt_lines: {2829, 4187},
       podcasts: ~w(ch04_part01.mp3 ch04_part02.mp3 ch04_part03.mp3),
-      equations: ~w(4.1 4.2 4.7 4.13 4.14 4.19),
       figures: ~w(4.1 4.2 4.5),
       hero: "Every belief, every action, every thought — inside one generative model.",
       blurb:
@@ -120,10 +115,9 @@ defmodule WorkbenchWeb.Book.Chapters do
       slug: "message-passing",
       title: "Message Passing and Neurobiology",
       part: :theory,
-      page_range: {85, 124},
-      txt_lines: {4334, 5278},
+      page_range: {85, 104},
+      txt_lines: {4204, 5106},
       podcasts: ~w(ch05_part01.mp3 ch05_part02.mp3 ch05_part03.mp3),
-      equations: ~w(5.1 5.7),
       figures: ~w(5.1 5.5),
       hero: "The cortex as a factor graph — and the neuromodulators as precision knobs.",
       blurb:
@@ -136,10 +130,9 @@ defmodule WorkbenchWeb.Book.Chapters do
       slug: "recipe",
       title: "A Recipe for Designing Active Inference Models",
       part: :practice,
-      page_range: {125, 152},
-      txt_lines: {5279, 6054},
+      page_range: {105, 124},
+      txt_lines: {5118, 5859},
       podcasts: ~w(ch06_part01.mp3 ch06_part02.mp3 ch06_part03.mp3),
-      equations: [],
       figures: ~w(6.1 6.2),
       hero: "Ship your first agent — what's hidden, what's seen, what costs what.",
       blurb:
@@ -153,9 +146,8 @@ defmodule WorkbenchWeb.Book.Chapters do
       title: "Active Inference in Discrete Time",
       part: :practice,
       page_range: {125, 152},
-      txt_lines: {6055, 7867},
+      txt_lines: {5869, 7645},
       podcasts: ~w(ch07_part01.mp3 ch07_part02.mp3 ch07_part03.mp3),
-      equations: ~w(7.1 7.3),
       figures: ~w(7.1 7.2 7.5),
       hero: "POMDPs in full colour — message passing, Dirichlet learning, hierarchy.",
       blurb: "The workhorse of applied Active Inference. Build, learn, and chain agents.",
@@ -168,9 +160,8 @@ defmodule WorkbenchWeb.Book.Chapters do
       title: "Active Inference in Continuous Time",
       part: :practice,
       page_range: {153, 172},
-      txt_lines: {7868, 9246},
+      txt_lines: {7655, 9011},
       podcasts: ~w(ch08_part01.mp3 ch08_part02.mp3 ch08_part03.mp3),
-      equations: ~w(4.19 8.14),
       figures: ~w(8.1 8.3),
       hero: "Motion of the mode is the mode of the motion.",
       blurb:
@@ -183,10 +174,9 @@ defmodule WorkbenchWeb.Book.Chapters do
       slug: "model-based-analysis",
       title: "Model-Based Data Analysis",
       part: :practice,
-      page_range: {173, 200},
-      txt_lines: {9247, 10251},
+      page_range: {173, 190},
+      txt_lines: {9021, 9991},
       podcasts: ~w(ch09_part01.mp3 ch09_part02.mp3 ch09_part03.mp3),
-      equations: [],
       figures: ~w(9.1 9.2),
       hero: "Fit an Active Inference model to real data — and know when to trust it.",
       blurb:
@@ -199,10 +189,9 @@ defmodule WorkbenchWeb.Book.Chapters do
       slug: "unified-theory",
       title: "Active Inference as a Unified Theory of Sentient Behavior",
       part: :practice,
-      page_range: {201, 240},
-      txt_lines: {10252, 11587},
+      page_range: {191, 225},
+      txt_lines: {10002, 11291},
       podcasts: ~w(ch10_part01.mp3 ch10_part02.mp3 ch10_part03.mp3),
-      equations: [],
       figures: [],
       hero: "Where the theory goes — and where it bends.",
       blurb:
@@ -211,6 +200,19 @@ defmodule WorkbenchWeb.Book.Chapters do
       prereq: [5, 9]
     }
   ]
+
+  # `equations` is never hand-listed (#36): each chapter carries exactly the
+  # equation numbers the registry holds for that chapter, so a chapter can
+  # never reference an equation that has no record.
+  @equation_numbers ActiveInferenceCore.Equations.all()
+                    |> Enum.group_by(
+                      fn eq -> eq.chapter |> String.split(" ", parts: 2) |> hd() end,
+                      & &1.equation_number
+                    )
+
+  @chapters Enum.map(@raw_chapters, fn ch ->
+              Map.put(ch, :equations, Map.get(@equation_numbers, Integer.to_string(ch.num), []))
+            end)
 
   @doc "Every chapter in book order (preface first, then 1..10)."
   @spec all() :: [t()]

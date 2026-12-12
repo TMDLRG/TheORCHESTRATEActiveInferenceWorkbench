@@ -1,0 +1,396 @@
+{
+  "chapters": {
+    "0": {
+      "start_heading": "Preface",
+      "txt_lines": [
+        71,
+        176
+      ]
+    },
+    "1": {
+      "page_range": [
+        3,
+        14
+      ],
+      "start_heading": "1.1",
+      "txt_lines": [
+        192,
+        646
+      ]
+    },
+    "10": {
+      "page_range": [
+        191,
+        225
+      ],
+      "start_heading": "10.1",
+      "txt_lines": [
+        10002,
+        11291
+      ]
+    },
+    "2": {
+      "page_range": [
+        15,
+        40
+      ],
+      "start_heading": "2.1",
+      "txt_lines": [
+        656,
+        1855
+      ]
+    },
+    "3": {
+      "page_range": [
+        41,
+        62
+      ],
+      "start_heading": "3.1",
+      "txt_lines": [
+        1868,
+        2819
+      ]
+    },
+    "4": {
+      "page_range": [
+        63,
+        84
+      ],
+      "start_heading": "4.1",
+      "txt_lines": [
+        2829,
+        4187
+      ]
+    },
+    "5": {
+      "page_range": [
+        85,
+        104
+      ],
+      "start_heading": "5.1",
+      "txt_lines": [
+        4204,
+        5106
+      ]
+    },
+    "6": {
+      "page_range": [
+        105,
+        124
+      ],
+      "start_heading": "6.1",
+      "txt_lines": [
+        5118,
+        5859
+      ]
+    },
+    "7": {
+      "page_range": [
+        125,
+        152
+      ],
+      "start_heading": "7.1",
+      "txt_lines": [
+        5869,
+        7645
+      ]
+    },
+    "8": {
+      "page_range": [
+        153,
+        172
+      ],
+      "start_heading": "8.1",
+      "txt_lines": [
+        7655,
+        9011
+      ]
+    },
+    "9": {
+      "page_range": [
+        173,
+        190
+      ],
+      "start_heading": "9.1",
+      "txt_lines": [
+        9021,
+        9991
+      ]
+    }
+  },
+  "sessions": {
+    "3/s1_expected_free_energy": {
+      "start_heading": "3.1",
+      "txt_lines": [
+        1868,
+        2135
+      ]
+    },
+    "10/s1_perception_action_learning": {
+      "start_heading": "10.1",
+      "txt_lines": [
+        10002,
+        10554
+      ]
+    },
+    "2/s1_inference_as_bayes": {
+      "start_heading": "2.1",
+      "txt_lines": [
+        656,
+        1015
+      ]
+    },
+    "5/s1_factor_graphs": {
+      "start_heading": "5.1",
+      "txt_lines": [
+        4204,
+        4497
+      ]
+    },
+    "3/s4_what_makes_an_agent_active": {
+      "start_heading": "3.8",
+      "txt_lines": [
+        2699,
+        2819
+      ]
+    },
+    "7/s4_hierarchical": {
+      "start_heading": "7.6",
+      "txt_lines": [
+        7275,
+        7629
+      ]
+    },
+    "3/s3_softmax_policy": {
+      "start_heading": "3.5",
+      "txt_lines": [
+        2501,
+        2698
+      ]
+    },
+    "6/s2_ab_c_d": {
+      "start_heading": "6.5",
+      "txt_lines": [
+        5446,
+        5701
+      ]
+    },
+    "5/s2_predictive_coding": {
+      "start_heading": "5.3",
+      "txt_lines": [
+        4498,
+        4699
+      ]
+    },
+    "10/s2_limitations": {
+      "start_heading": "10.7",
+      "txt_lines": [
+        10555,
+        11140
+      ]
+    },
+    "5/s4_brain_map": {
+      "start_heading": "5.6",
+      "txt_lines": [
+        4934,
+        5106
+      ]
+    },
+    "7/s2_message_passing_4_13": {
+      "start_heading": "7.3",
+      "txt_lines": [
+        6116,
+        6952
+      ]
+    },
+    "10/s3_where_next": {
+      "start_heading": "10.13",
+      "txt_lines": [
+        11141,
+        11291
+      ]
+    },
+    "4/s1_setup": {
+      "start_heading": "4.1",
+      "txt_lines": [
+        2829,
+        3025
+      ]
+    },
+    "2/s2_why_free_energy": {
+      "start_heading": "2.3",
+      "txt_lines": [
+        1016,
+        1185
+      ]
+    },
+    "8/s1_generalized_coords": {
+      "start_heading": "8.1",
+      "txt_lines": [
+        7655,
+        7760
+      ]
+    },
+    "8/s4_continuous_play": {
+      "start_heading": "8.5",
+      "txt_lines": [
+        8480,
+        9011
+      ]
+    },
+    "6/s1_states_obs_actions": {
+      "start_heading": "6.1",
+      "txt_lines": [
+        5118,
+        5445
+      ]
+    },
+    "6/s3_run_and_inspect": {
+      "start_heading": "6.6",
+      "txt_lines": [
+        5702,
+        5859
+      ]
+    },
+    "5/s3_neuromodulation": {
+      "start_heading": "5.5",
+      "txt_lines": [
+        4700,
+        4933
+      ]
+    },
+    "1/s1_what_is_ai": {
+      "start_heading": "1.1",
+      "txt_lines": [
+        192,
+        247
+      ]
+    },
+    "1/s3_why_one_theory": {
+      "start_heading": "1.4.2",
+      "txt_lines": [
+        538,
+        646
+      ]
+    },
+    "9/s3_case_study": {
+      "start_heading": "9.6",
+      "txt_lines": [
+        9559,
+        9991
+      ]
+    },
+    "4/s4_mdp_world": {
+      "start_heading": "4.5",
+      "txt_lines": [
+        3535,
+        3866
+      ]
+    },
+    "4/s2_a_matrix": {
+      "start_heading": "4.3",
+      "txt_lines": [
+        3026,
+        3276
+      ]
+    },
+    "8/s3_action_on_sensors": {
+      "start_heading": "8.4",
+      "txt_lines": [
+        8235,
+        8479
+      ]
+    },
+    "7/s3_learning_a_b": {
+      "start_heading": "7.5",
+      "txt_lines": [
+        6953,
+        7274
+      ]
+    },
+    "4/s3_efe_intro": {
+      "start_heading": "4.4",
+      "txt_lines": [
+        3277,
+        3534
+      ]
+    },
+    "9/s2_comparing_models": {
+      "start_heading": "9.3",
+      "txt_lines": [
+        9208,
+        9558
+      ]
+    },
+    "8/s2_eq_4_19": {
+      "start_heading": "8.3",
+      "txt_lines": [
+        7761,
+        8234
+      ]
+    },
+    "1/s2_perception_and_action": {
+      "start_heading": "1.3",
+      "txt_lines": [
+        248,
+        537
+      ]
+    },
+    "9/s1_fit_to_data": {
+      "start_heading": "9.1",
+      "txt_lines": [
+        9021,
+        9207
+      ]
+    },
+    "7/s1_discrete_refresher": {
+      "start_heading": "7.1",
+      "txt_lines": [
+        5869,
+        6115
+      ]
+    },
+    "2/s3_cost_of_being_wrong": {
+      "start_heading": "2.5",
+      "txt_lines": [
+        1186,
+        1461
+      ]
+    },
+    "7/s5_worked_example": {
+      "start_heading": "7.7",
+      "txt_lines": [
+        7630,
+        7645
+      ]
+    },
+    "4/s5_practice": {
+      "start_heading": "4.5.2",
+      "txt_lines": [
+        3867,
+        4187
+      ]
+    },
+    "0/s1_orientation": {
+      "start_heading": "Preface",
+      "txt_lines": [
+        71,
+        176
+      ]
+    },
+    "2/s4_action_as_inference": {
+      "start_heading": "2.7",
+      "txt_lines": [
+        1462,
+        1855
+      ]
+    },
+    "3/s2_epistemic_pragmatic": {
+      "start_heading": "3.3",
+      "txt_lines": [
+        2136,
+        2500
+      ]
+    }
+  }
+}
