@@ -31,8 +31,14 @@ defmodule AgentPlane.PlaneSeparationTest do
     |> String.replace(~r/@(module)?doc\s+"""[\s\S]*?"""/m, "")
   end
 
-  test "T3 — agent_plane mix.exs does not DEPEND on :world_plane" do
+  test "T3 — agent_plane mix.exs does not DEPEND on :world_plane outside :test" do
     mix_file = Path.join([__DIR__, "..", "mix.exs"])
-    refute Regex.match?(~r/\{\s*:world_plane\s*,/, File.read!(mix_file))
+
+    # Every `{:world_plane, ...}` dep tuple must be scoped `only: :test` (#74).
+    deps = Regex.scan(~r/\{\s*:world_plane\s*,[^}]*\}/, File.read!(mix_file))
+
+    for [dep] <- deps do
+      assert dep =~ ~r/only:\s*:test/, "world_plane dep must be test-only, got: #{dep}"
+    end
   end
 end

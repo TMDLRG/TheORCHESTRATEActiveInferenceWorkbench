@@ -176,6 +176,17 @@ defmodule WorkbenchWeb.Docs.ApiCatalogTest do
       assert length(ApiCatalog.apps()) == 7
     end
 
+    test "ApiCatalog.fetch/1 resolves umbrella modules by name and nothing else (#140)" do
+      assert %{module: ActiveInferenceCore.DiscreteTime, functions: [_ | _]} =
+               ApiCatalog.fetch("ActiveInferenceCore.DiscreteTime")
+
+      assert %{module: ActiveInferenceCore.DiscreteTime} =
+               ApiCatalog.fetch("Elixir.ActiveInferenceCore.DiscreteTime")
+
+      assert ApiCatalog.fetch("Elixir.File") == nil
+      assert ApiCatalog.fetch("Elixir.Fake.DiscreteTime") == nil
+    end
+
     test "ApiCatalog.all/0 returns a non-empty list per app" do
       for {app, entries} <- ApiCatalog.all() do
         assert entries != [], "App #{app} returned no modules (bad introspection?)"
