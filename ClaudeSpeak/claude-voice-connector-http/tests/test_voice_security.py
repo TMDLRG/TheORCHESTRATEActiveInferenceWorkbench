@@ -77,8 +77,7 @@ def test_default_bind_is_loopback():
 
 
 def test_exposed_without_token_warns(monkeypatch):
-    assert security.exposure_warning("0.0.0.0")
-    assert security.exposure_warning("127.0.0.1") is None
+    assert "NO authentication" in security.exposure_warning("0.0.0.0")  # insecure opt-out is loud
     monkeypatch.setenv("VOICE_API_TOKEN", "s3cret")
     assert security.exposure_warning("0.0.0.0") is None
 

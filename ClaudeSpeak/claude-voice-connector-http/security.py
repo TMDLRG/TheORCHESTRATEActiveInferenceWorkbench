@@ -6,21 +6,26 @@ Policy
   ``SPEECH_MCP_HOST``).  The Docker image opts in (a container port can only be
   published from ``0.0.0.0``) and compose publishes the ports on
   ``127.0.0.1`` only.
-* When ``VOICE_API_TOKEN`` is set, every endpoint except ``/healthz`` requires
-  ``Authorization: Bearer <token>`` (or ``X-Voice-Token``).  Comparison is
-  constant-time.
-* Without a token the services are "open" (developer mode).  Open mode never
-  returns narration text or other callers' job ids: those details are only
-  disclosed to an authenticated caller.
+* SECURE BY DEFAULT (#22): ``VOICE_API_TOKEN`` is required. Every endpoint except
+  ``/healthz`` needs ``Authorization: Bearer <token>`` (or ``X-Voice-Token``);
+  comparison is constant-time. With no token configured the service FAILS CLOSED:
+  ``run.py`` refuses to start and, if the app is imported anyway, every protected
+  request gets 503. ``start_suite`` generates a random token and hands it to the
+  voice container, LibreChat and Phoenix.
+* ``VOICE_ALLOW_INSECURE=1`` is the explicit, loud opt-out for local development
+  (loopback only); it never returns narration text or other callers' job ids to
+  anonymous callers.
 * CORS is an allow-list (``VOICE_ALLOWED_ORIGINS``), never ``*``.
 """
 from __future__ import annotations
 
 import hmac
+import json
 import os
 from typing import Iterable, Mapping, Optional
 
 TOKEN_ENV = "VOICE_API_TOKEN"
+INSECURE_ENV = "VOICE_ALLOW_INSECURE"
 ORIGINS_ENV = "VOICE_ALLOWED_ORIGINS"
 MAX_TEXT_CHARS = 16_000
 MAX_TEXT_BYTES = 64_000
@@ -50,14 +55,32 @@ def extract_token(headers: Mapping[str, str]) -> Optional[str]:
     return (lowered.get("x-voice-token") or "").strip() or None
 
 
+def insecure_allowed() -> bool:
+    """Explicit development opt-out: ``VOICE_ALLOW_INSECURE=1``."""
+    return os.environ.get(INSECURE_ENV, "").strip().lower() in ("1", "true", "yes")
+
+
 def token_valid(presented: Optional[str]) -> bool:
-    """True when no token is configured, or ``presented`` matches it."""
+    """True when ``presented`` matches the configured token.
+
+    With no token configured only the explicit ``VOICE_ALLOW_INSECURE`` opt-out
+    lets a request through; otherwise the service fails closed."""
     expected = configured_token()
     if expected is None:
-        return True
+        return insecure_allowed()
     if not presented:
         return False
     return hmac.compare_digest(presented.encode(), expected.encode())
+
+
+def auth_failure(presented: Optional[str]) -> Optional[tuple[int, str]]:
+    """``None`` when the request may proceed, else ``(status, message)``:
+    503 when the server has no token (misconfiguration), 401 for a bad/missing one."""
+    if token_valid(presented):
+        return None
+    if configured_token() is None:
+        return 503, f"{TOKEN_ENV} is not configured; refusing requests (set it, or {INSECURE_ENV}=1 for local development)"
+    return 401, "unauthorized"
 
 
 def is_authenticated(headers: Mapping[str, str]) -> bool:
@@ -84,12 +107,14 @@ def bind_host(env_name: str) -> str:
 
 def exposure_warning(host: str) -> Optional[str]:
     """A human-readable warning when ``host`` is non-loopback without a token."""
-    if host in LOOPBACK_HOSTS or configured_token() is not None:
+    if configured_token() is not None:
         return None
-    return (
-        f"voice service bound to {host} with no {TOKEN_ENV}; anyone who can reach "
-        "the port can synthesize speech. Set the token or publish the port on loopback only."
-    )
+    if insecure_allowed():
+        return (
+            f"{INSECURE_ENV}=1: voice service on {host} has NO authentication; "
+            "anyone who can reach the port can synthesize speech."
+        )
+    return f"no {TOKEN_ENV} configured: every protected request will be refused until it is set."
 
 
 def validate_text(text: object) -> Optional[str]:
@@ -118,10 +143,12 @@ class TokenGate:
         if scope["type"] in ("http", "websocket") and scope.get("path") not in self.open_paths:
             if scope.get("method") != "OPTIONS":
                 headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope.get("headers", [])}
-                if not token_valid(extract_token(headers)):
+                failure = auth_failure(extract_token(headers))
+                if failure is not None:
+                    status, message = failure
                     if scope["type"] == "http":
-                        body = b'{"error":"unauthorized"}'
-                        await send({"type": "http.response.start", "status": 401,
+                        body = json.dumps({"error": message}).encode()
+                        await send({"type": "http.response.start", "status": status,
                                     "headers": [(b"content-type", b"application/json"),
                                                 (b"www-authenticate", b"Bearer")]})
                         await send({"type": "http.response.body", "body": body})

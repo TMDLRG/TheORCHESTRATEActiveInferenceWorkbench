@@ -34,6 +34,22 @@ $state = Join-Path $PSScriptRoot ".suite"
 $logs  = Join-Path $state "logs"
 New-Item -ItemType Directory -Force -Path $state, $logs | Out-Null
 
+# Secure by default (#22): the voice service refuses to run without VOICE_API_TOKEN.
+# Keep an exported token; otherwise create a random one once, store it in the
+# (gitignored) state dir readable only by this user, and expose it to docker compose
+# (voice + LibreChat) and to the Phoenix process started below.
+if (-not $env:VOICE_API_TOKEN) {
+  $tokenFile = Join-Path $state "voice.token"
+  if (-not (Test-Path $tokenFile) -or (Get-Item $tokenFile).Length -eq 0) {
+    $bytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $hex = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    Set-Content -Path $tokenFile -Value $hex -NoNewline -Encoding ascii
+    & icacls $tokenFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+  }
+  $env:VOICE_API_TOKEN = (Get-Content $tokenFile -Raw).Trim()
+}
+
 # docker-compose publishes `${PORT}:${PORT}` from librechat/.env — keep HTTP checks in sync when the default param was not overridden.
 $LibrechatHttpPort = $LibrechatPort
 if (-not $PSBoundParameters.ContainsKey('LibrechatPort')) {

@@ -28,8 +28,11 @@ import pytest  # noqa: E402
 def _clean_env(monkeypatch, tmp_path):
     """Every test starts in open mode with a throw-away models dir."""
     for var in ("VOICE_API_TOKEN", "VOICE_ALLOWED_ORIGINS", "CLAUDE_SPEAK_HOST",
-                "SPEECH_MCP_HOST", "VOICE_BIND_HOST"):
+                "SPEECH_MCP_HOST", "VOICE_BIND_HOST", "VOICE_ALLOW_INSECURE"):
         monkeypatch.delenv(var, raising=False)
+    # Most tests exercise behaviour, not auth: opt out explicitly (the secure default is
+    # covered by test_secure_by_default.py, which removes this).
+    monkeypatch.setenv("VOICE_ALLOW_INSECURE", "1")
     models = tmp_path / "models"
     models.mkdir()
     (models / "en_GB-jenny_dioco-medium.onnx").write_bytes(b"x")

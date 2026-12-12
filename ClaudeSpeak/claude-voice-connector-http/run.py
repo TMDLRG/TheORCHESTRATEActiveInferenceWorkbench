@@ -31,6 +31,12 @@ def _cfg(app, port_env: str, default_port: int, host_env: str) -> uvicorn.Config
 
 
 async def main() -> None:
+    # Fail closed (#22): a voice service without a token must not start silently.
+    if security.configured_token() is None and not security.insecure_allowed():
+        raise SystemExit(
+            f"refusing to start: {security.TOKEN_ENV} is not set. Set it to a random secret "
+            f"(scripts/start_suite does this for you) or set {security.INSECURE_ENV}=1 for local development."
+        )
     servers = [
         uvicorn.Server(_cfg(http_app, "CLAUDE_SPEAK_PORT", 7712, "CLAUDE_SPEAK_HOST")),
         uvicorn.Server(_cfg(mcp_sse_app, "SPEECH_MCP_PORT", 7711, "SPEECH_MCP_HOST")),

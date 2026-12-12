@@ -299,3 +299,30 @@ def test_start_suite_sends_the_key_and_reuses_the_running_server(tmp_path):
         assert "already running" in r.stdout
     finally:
         srv.shutdown()
+
+
+# ---------------------------------------------------------------- #22 voice token secure by default
+
+
+def test_ensure_voice_token_generates_once_keeps_env_and_is_private(tmp_path):
+    lib = (REPO / "scripts/lib/suite_common.sh").as_posix()
+    state = (tmp_path / "state").as_posix()
+    run = lambda env: run_bash(["-c", f'source "{lib}"; ensure_voice_token "{state}"; echo "$VOICE_API_TOKEN"'], env=env).stdout.strip()  # noqa: E731
+    clean = {"VOICE_API_TOKEN": ""}
+    t1 = run(clean)
+    assert len(t1) == 64 and all(c in "0123456789abcdef" for c in t1)
+    assert run(clean) == t1, "token must be stable across runs (it is stored)"
+    assert run({"VOICE_API_TOKEN": "operator-token"}) == "operator-token"  # exported token wins
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(tmp_path / "state" / "voice.token").st_mode) == 0o600
+
+
+def test_compose_requires_the_voice_token_for_voice_and_librechat():
+    overlay = (REPO / "Qwen3.6/compose.librechat-workshop.yml").read_text(encoding="utf-8")
+    assert overlay.count("VOICE_API_TOKEN=${VOICE_API_TOKEN:?") == 2  # voice + api containers
+    assert "VOICE_API_TOKEN=${VOICE_API_TOKEN:-}" not in overlay
+
+
+def test_both_launchers_provision_the_token():
+    assert "ensure_voice_token" in (REPO / "scripts/start_suite.sh").read_text(encoding="utf-8")
+    assert "voice.token" in (REPO / "scripts/start_suite.ps1").read_text(encoding="utf-8")

@@ -33,6 +33,8 @@ QWEN_PORT=${QWEN_PORT:-8090}
 # shellcheck source=lib/suite_common.sh
 source "$ROOT/scripts/lib/suite_common.sh"
 
+ensure_voice_token "$STATE_DIR"
+
 # ---------------------------------------------------------------------------
 # 1. Qwen 3.6 (llama-server).  Loading 36 GB Q8 weights takes ~2 minutes.
 # ---------------------------------------------------------------------------

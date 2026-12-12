@@ -21,6 +21,23 @@ up_http() {
   echo "${code:-000}"
 }
 
+# ensure_voice_token STATE_DIR
+# Secure by default (#22): the voice service refuses to run without VOICE_API_TOKEN.
+# Keep any token the operator exported; otherwise create a random one once, store it
+# owner-only in STATE_DIR/voice.token, and export it so docker compose (voice +
+# LibreChat) and `mix phx.server` (SpeechController) all see the same secret.
+ensure_voice_token() {
+  local dir="$1" file="$1/voice.token"
+  if [[ -z "${VOICE_API_TOKEN:-}" ]]; then
+    if [[ ! -s "$file" ]]; then
+      mkdir -p "$dir"
+      ( umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$file" )
+    fi
+    VOICE_API_TOKEN="$(cat "$file")"
+  fi
+  export VOICE_API_TOKEN
+}
+
 # qwen_state URL [API_KEY] -> prints "running" (200), "needs_key" (401/403: a keyed
 # server answered, so the key is missing/wrong and NO second server may be started)
 # or "down". The key is sent as a bearer token (#281).
