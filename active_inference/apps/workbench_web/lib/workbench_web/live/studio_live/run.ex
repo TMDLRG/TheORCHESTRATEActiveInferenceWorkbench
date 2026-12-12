@@ -62,6 +62,9 @@ defmodule WorkbenchWeb.StudioLive.Run do
        authorized?: authorized?,
        session_id: session_id,
        episode_alive?: episode_alive?,
+       # A finished run can still be reset or stopped; it only has no next step.
+       finished?: finished?(summary),
+       stepping?: false,
        summary: summary,
        history: [],
        recent_events: [],
@@ -82,8 +85,14 @@ defmodule WorkbenchWeb.StudioLive.Run do
   def handle_event(_event, _params, %{assigns: %{authorized?: false}} = socket),
     do: {:noreply, socket}
 
+  # The click is answered before the work starts: the browser reloads the page when an
+  # answer takes 30 s, which a deep plan in a large maze can.
+  def handle_event("step", _params, %{assigns: %{stepping?: true}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("step", _params, socket) do
-    {:noreply, elem(do_step(socket), 0)}
+    send(self(), :step)
+    {:noreply, assign(socket, stepping?: true)}
   end
 
   def handle_event("run_all", _params, socket) do
@@ -121,6 +130,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
          assign(socket,
            history: [],
            summary: summary,
+           finished?: finished?(summary),
            auto_running?: false,
            recent_events: [],
            error: note
@@ -186,6 +196,10 @@ defmodule WorkbenchWeb.StudioLive.Run do
     {:noreply, socket}
   end
 
+  def handle_info(:step, socket) do
+    {:noreply, socket |> do_step() |> elem(0) |> assign(stepping?: false)}
+  end
+
   def handle_info({:world_event, event}, socket) do
     {:noreply,
      assign(socket, recent_events: [event | socket.assigns.recent_events] |> Enum.take(20))}
@@ -203,11 +217,20 @@ defmodule WorkbenchWeb.StudioLive.Run do
        ), false}
     else
       {:done, summary} ->
-        {assign(socket, summary: summary, auto_running?: false, episode_alive?: false), true}
+        {assign(socket, summary: summary, auto_running?: false, finished?: true), true}
 
       {:error, reason} ->
         step_failed(socket, reason)
     end
+  end
+
+  defp finished?(%{terminal?: terminal?, steps: steps, max_steps: max}),
+    do: terminal? or steps >= max
+
+  defp finished?(_), do: false
+
+  defp step_failed(socket, {:action_failed, why}) do
+    {assign(socket, auto_running?: false, error: "This step failed: " <> why), true}
   end
 
   # A slow step is not a dead episode (issue #183): the controls stay usable.
@@ -265,13 +288,14 @@ defmodule WorkbenchWeb.StudioLive.Run do
       <div>
         <div class="card">
           <h2>Control</h2>
-          <button class="btn" phx-click="step" disabled={not @episode_alive?}>Step</button>
-          <button class="btn" phx-click="run_all" disabled={not @episode_alive? or @auto_running?}>
+          <button class="btn" phx-click="step" disabled={not @episode_alive? or @finished? or @stepping?}>Step</button>
+          <button class="btn" phx-click="run_all" disabled={not @episode_alive? or @finished? or @auto_running? or @stepping?}>
             Run
           </button>
           <button class="btn" phx-click="pause" disabled={not @auto_running?}>Pause</button>
-          <button class="btn" phx-click="reset" disabled={not @episode_alive?}>Reset</button>
-          <button class="btn" phx-click="stop_episode" disabled={not @episode_alive?}>Stop</button>
+          <button class="btn" phx-click="reset" disabled={not @episode_alive? or @stepping?}>Reset</button>
+          <button class="btn" phx-click="stop_episode" disabled={not @episode_alive? or @stepping?}>Stop</button>
+          <span role="status"><%= if @stepping?, do: "Computing the step…" %></span>
         </div>
 
         <div class="card">

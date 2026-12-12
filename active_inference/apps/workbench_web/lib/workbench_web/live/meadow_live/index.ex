@@ -199,7 +199,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
   def handle_event("stop", _, socket) do
     cancel_step_task(socket.assigns.step_task)
-    safe_stop(socket.assigns.episode_pid)
+    stop_episode(socket.assigns.episode_pid)
     safe_stop(socket.assigns.meadow_pid)
 
     if socket.assigns.session_id, do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
@@ -318,6 +318,24 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     # Task.shutdown also demonitors and flushes the inbox.
     _ = Task.shutdown(task, :brutal_kill)
     :ok
+  end
+
+  # The episode is linked to this page. One that is busy with a step does not stop in
+  # time, and would crash later on the world that is gone, and the page with it. So
+  # unlink first, and end it before its world.
+  defp stop_episode(nil), do: :ok
+
+  defp stop_episode(pid) do
+    Process.unlink(pid)
+    ref = Process.monitor(pid)
+    safe_stop(pid)
+    Process.exit(pid, :kill)
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, _} -> :ok
+    after
+      1_000 -> :ok
+    end
   end
 
   defp safe_stop(nil), do: :ok
