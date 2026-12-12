@@ -124,7 +124,12 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
           says the agent will be in the next steps, anchored at its current
           position (wall-bumps are shown in place).
         </p>
-        <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
+        <div
+          class="maze-grid"
+          role="img"
+          aria-label={describe_trajectory(@maze, @markers)}
+          style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}
+        >
           <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
             <.traj_cell
               tile={Map.get(@maze.grid, {c, r}, :empty)}
@@ -143,6 +148,27 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
       .maze-cell.traj.revisit { background: #7c3aed !important; }
     </style>
     """
+  end
+
+  @doc """
+  Text alternative of the predicted-trajectory grid: the visited tiles in step
+  order (a tile visited twice is said so), plus the walls.
+  """
+  @spec describe_trajectory(map(), [{integer(), integer(), {String.t(), boolean()}}]) ::
+          String.t()
+  def describe_trajectory(maze, markers) do
+    steps =
+      markers
+      |> Enum.sort_by(fn {_c, _r, {label, _}} ->
+        label |> String.split(",") |> hd() |> String.to_integer()
+      end)
+      |> Enum.map_join("; ", fn {c, r, {label, revisit?}} ->
+        "step #{String.replace(label, ",", " and ")} at column #{c + 1}, row #{r + 1}" <>
+          if(revisit?, do: " (visited more than once)", else: "")
+      end)
+
+    "Predicted trajectory: " <>
+      steps <> ". " <> WorkbenchWeb.Components.MazeView.describe_walls(maze)
   end
 
   attr :tile, :atom, required: true

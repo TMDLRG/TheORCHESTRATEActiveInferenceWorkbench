@@ -499,7 +499,13 @@ defmodule WorkbenchWeb.LabsLive.Run do
                 &nbsp; <span class="tag verified">goal reached</span>
               <% end %>
             </p>
-            <p role="status">Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
+            <%!-- The per-tick counter is NOT a live region (it changes every 150 ms and would
+                 be announced continuously, #269). Only the one-off completion is announced. --%>
+            <p>Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
+            <p
+              role="status"
+              style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;"
+            ><%= if @summary.terminal?, do: "Goal reached after #{@summary.steps} steps." %></p>
           </div>
 
           <div class="card">

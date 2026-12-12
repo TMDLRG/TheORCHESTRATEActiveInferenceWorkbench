@@ -79,6 +79,7 @@
       const stopBtn = mkBtn("⏹ Stop", () => stop(), true);
 
       const voiceSel = document.createElement("select");
+      voiceSel.setAttribute("aria-label", "Narrator voice");
       voiceSel.style.cssText =
         "background:#121a33; color:#e8ecf1; border:1px solid #263257;" +
         "border-radius:5px; padding:3px 6px; font-family:inherit; font-size:11px;";

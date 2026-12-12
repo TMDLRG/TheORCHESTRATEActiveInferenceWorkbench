@@ -8,11 +8,22 @@ defmodule WorkbenchWeb.Book.Captions do
   only emitted for an MP3 whose generated `.vtt` file is actually present.
   """
 
-  @dir Path.expand("../../../priv/static/book/captions", __DIR__)
+  @doc """
+  Absolute directory the generated `.vtt` files live in.
 
-  @doc "Absolute directory the generated `.vtt` files live in."
+  Resolved through the OTP application's own `priv` directory at run time
+  (never `__DIR__`, which points at the build machine's source tree and does
+  not exist inside the release image, #271).
+  """
   @spec dir() :: Path.t()
-  def dir, do: @dir
+  def dir, do: Path.join(priv_dir(), "static/book/captions")
+
+  defp priv_dir do
+    case :code.priv_dir(:workbench_web) do
+      {:error, _} -> Path.expand("../../../priv", __DIR__)
+      path -> List.to_string(path)
+    end
+  end
 
   @doc """
   Public URL of the caption track for an audio path such as
@@ -22,6 +33,6 @@ defmodule WorkbenchWeb.Book.Captions do
   @spec track_url(String.t()) :: String.t() | nil
   def track_url(audio) when is_binary(audio) do
     name = audio |> Path.basename() |> Path.rootname()
-    if File.exists?(Path.join(@dir, name <> ".vtt")), do: "/book/captions/#{name}.vtt"
+    if File.exists?(Path.join(dir(), name <> ".vtt")), do: "/book/captions/#{name}.vtt"
   end
 end
