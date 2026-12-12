@@ -207,7 +207,8 @@ defmodule WorkbenchWeb.SpecCompiler do
       {mod,
        %{
          prior_concentration: params["prior_concentration"],
-         learning_rate: params["learning_rate"]
+         learning_rate: params["learning_rate"],
+         decay: params["decay"]
        }}
     end
   end

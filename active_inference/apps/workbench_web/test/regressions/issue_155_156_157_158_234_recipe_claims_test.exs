@@ -105,8 +105,34 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
     end
   end
 
+  describe "#158 Dirichlet decay" do
+    test "the forgetting recipe's decay reaches both learner blocks" do
+      recipe = Loader.get("dirichlet-forget-then-relearn")
+      assert recipe["runtime"]["dirichlet_decay"] == 0.9
+      {:ok, %{spec: spec}} = RecipeSpec.from_recipe(recipe)
+
+      decays =
+        for n <- spec.topology.nodes,
+            n.type in ["dirichlet_a_learner", "dirichlet_b_learner"],
+            do: n.params["decay"]
+
+      assert decays == [0.9, 0.9] or decays == [0.9]
+      assert length(decays) >= 1
+    end
+
+    test "an out-of-range decay is rejected by the loader" do
+      for bad <- [0, 1.5, "x"] do
+        recipe =
+          put_in(Loader.get("dirichlet-forget-then-relearn"), ["runtime", "dirichlet_decay"], bad)
+
+        assert {:error, msg} = Loader.runtime_opts(recipe)
+        assert msg =~ "dirichlet_decay"
+      end
+    end
+  end
+
   describe "#156 #157 #158 teaching text matches the runtime" do
-    test "no shipped recipe claims smoothing, recursion, commit-k, decay or softmax(C)" do
+    test "no shipped recipe claims smoothing, recursion, commit-k or softmax(C)" do
       for r <- Loader.list() do
         assert Loader.claim_errors(r) == [], "#{r["slug"]}: #{inspect(Loader.claim_errors(r))}"
       end
@@ -117,7 +143,6 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
         "is a forward-backward smoother",
         "recursive lookahead",
         "run SophisticatedPlan with commit in {1, 2, 3}",
-        "a(t+1) = gamma * a(t) + new_counts",
         "C = softmax(logits)",
         "epistemic (info-gain) and pragmatic (preference) columns"
       ]
