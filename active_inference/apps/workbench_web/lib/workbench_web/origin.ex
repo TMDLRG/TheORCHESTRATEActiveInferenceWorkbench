@@ -10,7 +10,14 @@ defmodule WorkbenchWeb.Origin do
     * the configured `:public_origin` (`PHX_PUBLIC_ORIGIN`), and any
       `config :workbench_web, :allowed_origins, [...]`;
     * the endpoint's own host and loopback names, over http/https, on the
-      port the endpoint listens on (and the configured URL port).
+      port the endpoint listens on. The configured `:url` port does not count: it
+      says where links point, and on port 80 of the same host may be somebody
+      else's page (issue #231).
+
+    * `https://PHX_HOST` on the default port, when that is not a loopback name
+      (issue #232). Any other address that a proxy presents to browsers needs
+      `PHX_PUBLIC_ORIGIN`, which also turns on Secure cookies and HSTS;
+      `warn_if_unset/0` says so at boot.
 
   Everything else -- including the same host on a different port -- is denied.
   """
@@ -60,29 +67,43 @@ defmodule WorkbenchWeb.Origin do
 
     endpoint = Application.get_env(:workbench_web, WorkbenchWeb.Endpoint, [])
     url = Keyword.get(endpoint, :url, [])
-    listen = get_in(endpoint, [:http, :port])
+    ports = [get_in(endpoint, [:http, :port])] |> Enum.filter(&is_integer/1)
 
     hosts = Enum.uniq(@loopback ++ List.wrap(url[:host]))
-    ports = [listen, url[:port]] |> Enum.filter(&is_integer/1) |> Enum.uniq()
 
     derived =
       for scheme <- ["http", "https"], host <- hosts, is_binary(host), port <- ports do
         scheme <> "://" <> host <> ":" <> Integer.to_string(port)
       end
 
-    # Behind a TLS terminator (Cloudflare, nginx, a load balancer) browsers send
-    # `Origin: https://PHX_HOST` with the default port while Phoenix listens on
-    # 4000, so the configured public host is also trusted on 80/443 (#232). Only
-    # the configured host, never an arbitrary request Host.
-    default_port_origins =
-      for host <- List.wrap(url[:host]), is_binary(host), host not in @loopback do
-        ["http://" <> host <> ":80", "https://" <> host <> ":443"]
-      end
-      |> List.flatten()
+    # The configured public host over TLS is ours too: a proxy in front of it has
+    # the default port. Not plain http on port 80, which anybody could serve there.
+    tls = for h <- List.wrap(url[:host]), is_binary(h), h not in @loopback, do: "https://#{h}:443"
 
-    derived = derived ++ default_port_origins
+    Enum.uniq(configured ++ derived ++ tls)
+  end
 
-    Enum.uniq(configured ++ derived)
+  @doc """
+  Log a warning when the app is configured for a public host but not told its
+  public origin: cookies are then not `Secure`, there is no HSTS, and an address
+  other than `https://PHX_HOST` is refused.
+  """
+  @spec warn_if_unset() :: :ok
+  def warn_if_unset do
+    host = get_in(Application.get_env(:workbench_web, WorkbenchWeb.Endpoint, []), [:url, :host])
+
+    if is_binary(host) and host not in @loopback and
+         Application.get_env(:workbench_web, :public_origin) in [nil, ""] do
+      require Logger
+
+      Logger.warning(
+        "PHX_HOST is #{host} but PHX_PUBLIC_ORIGIN is not set. Behind a TLS proxy, " <>
+          "cookies are not Secure, HSTS is off, and only https://#{host} on port 443 " <>
+          "is accepted as an origin until it is, for example PHX_PUBLIC_ORIGIN=https://#{host}"
+      )
+    end
+
+    :ok
   end
 
   @doc """

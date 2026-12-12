@@ -690,8 +690,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
                draggable={if a.disabled?, do: "false", else: "true"}
                phx-click="seed_archetype"
                phx-value-archetype_id={a.id}
-               data-archetype-id={a.id}
-               ondragstart="event.dataTransfer.setData('application/x-archetype-id', this.dataset.archetypeId)">
+               data-archetype-id={a.id}>
             <div class="card-title"><%= a.name %></div>
             <div class="card-meta">
               <code class="inline"><%= a.id %></code>
@@ -711,7 +710,6 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
             <div class="block-card"
                  draggable="true"
                  data-node-type={t}
-                 ondragstart="event.dataTransfer.setData('application/x-node-type', this.dataset.nodeType)"
                  title={(WorldModels.Spec.BlockSchema.fetch(t) || %{description: ""}).description}>
               <code class="inline"><%= t %></code>
               <button type="button" class="btn add" phx-click="add_node" phx-value-type={t}

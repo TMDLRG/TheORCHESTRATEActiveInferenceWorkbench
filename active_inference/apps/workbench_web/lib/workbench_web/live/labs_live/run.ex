@@ -178,11 +178,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
       do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
 
     {:noreply,
-     assign(socket,
-       episode_pid: nil,
-       running?: false,
-       auto_running?: false
-     )}
+     socket
+     |> assign(episode_pid: nil, session_id: nil, running?: false, auto_running?: false)
+     |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
 
   def handle_event(_, _, socket), do: {:noreply, socket}
@@ -275,7 +273,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
     if mode == :pure, do: _ = AgentRegistry.attach_live(agent_id, spec.id)
 
     {:noreply,
-     assign(socket,
+     socket
+     |> assign(
+       qwen_page_key: RecipeSpec.slug(spec.id) || spec.id,
        episode_pid: pid,
        session_id: session_id,
        agent_id: agent_id,
@@ -286,7 +286,8 @@ defmodule WorkbenchWeb.LabsLive.Run do
        history: [],
        recent_events: [],
        summary: Episode.inspect_state(pid)
-     )}
+     )
+     |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
 
   defp do_step(%{assigns: %{episode_pid: pid}} = socket) do
@@ -325,6 +326,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
       auto_running?: false,
       running?: false,
       episode_pid: nil,
+      session_id: nil,
       error: "The episode ended unexpectedly. Create a new one to continue."
     )
   end

@@ -76,7 +76,7 @@ The learning-suite Phoenix app.  Hosts the 10-chapter curriculum, 39 sessions, 7
 | **Progress** | `/learn/progress` | Heatmap of completed sessions |
 | **Learning Labs** | `/learninglabs/:file.html?path=…&beat=…` | 7 standalone sim labs with path + beat URL params honored by the Shell |
 | **Chat proxy** | `/chat` | Bounces to LibreChat in a new tab and returns you to `/learn` |
-| **Speech** | `/speech/speak` (POST), `/speech/voices`, `/speech/healthz`, `/speech/narrate/chapter/:num` | Reverse-proxies the HTTP TTS; graceful 503 when offline |
+| **Speech** | `/speech/speak` (POST), `/speech/voices`, `/speech/narrate/chapter/:num` | Reverse-proxies the HTTP TTS; graceful 503 when offline |
 | **Uber-help** | `/api/uber-help` (POST) | Context-aware tutor; includes session excerpt + glossary + chapter metadata in every request |
 | **Workbench** | `/`, `/equations`, `/models`, `/world`, `/builder/new`, `/guide`, `/glass`, `/labs` | Existing Jido-agent IDE surfaces |
 
