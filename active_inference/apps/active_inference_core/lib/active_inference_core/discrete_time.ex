@@ -85,20 +85,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
   implementation to *declare* one of the three recognised decompositions and
   not silently blend them.
 
-  The DEFAULT is **`:marginal_message_passing`**: with the observation only at
-  tau = 0 the posterior of tau = 0 is exactly `softmax(ln D + ln A[o])` (later slots
-  carry no evidence, so nothing is sent back), later slots are the exact predictive
-  `B s_prev`, and the VFE uses the matching marginal term `ln(B s_prev)`. A bundle can
-  select the teaching path with `inference_path: :mean_field_vmp`, which keeps the
-  mean-field expected-log message `(ln B) s` in BOTH the sweep and the VFE (UNI ruling
-  2026-05-25: never blended). The default changed (issue #28 item 7) because the
-  mean-field echo through a near-identity B over-sharpens factors the observation does
-  not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154], mean-field
-  [0.003, 0.995, 0.003]); on the PR-3 benchmark the exact path raises goal reaching
-  from 0.222 to 0.583 with localization 1.000 (docs/PR3_RED_BENCHMARK.md).
+  The DEFAULT is **`:mean_field_vmp`** (UNI ruling 2026-05-25): the sweep and the VFE both
+  use the expected-log transition message `(ln B) s`, never blended with `ln(B s)`.
+
+  A bundle can opt in to **`inference_path: :marginal_message_passing`**: with the
+  observation only at tau = 0 the posterior of tau = 0 is exactly
+  `softmax(ln D + ln A[o])` (later slots carry no evidence, so nothing is sent back),
+  later slots are the exact predictive `B s_prev`, and the VFE uses the matching marginal
+  term `ln(B s_prev)`. The mean-field echo through a near-identity B over-sharpens factors
+  the observation does not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154],
+  mean-field [0.003, 0.995, 0.003]); on the PR-3 benchmark the exact path reaches the goal
+  in 0.556 of configs vs 0.222 with localization 1.000 (docs/PR3_RED_BENCHMARK.md).
+  Whether it should become the default is the owner's decision (issue #28 item 7).
   """
   @spec inference_path() :: :one_step_exact | :mean_field_vmp | :marginal_message_passing
-  def inference_path, do: :marginal_message_passing
+  def inference_path, do: :mean_field_vmp
 
   # ---------------------------------------------------------------------------
   # eq_4_5_pomdp_likelihood — observation probabilities from state beliefs

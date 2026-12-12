@@ -32,7 +32,8 @@ defmodule AgentPlane.Regressions.Issue238239Test do
       horizon: horizon,
       policy_depth: depth,
       obs_adapter: Adapter,
-      action_selection: :argmax
+      action_selection: :argmax,
+      inference_path: :marginal_message_passing
     }
   end
 

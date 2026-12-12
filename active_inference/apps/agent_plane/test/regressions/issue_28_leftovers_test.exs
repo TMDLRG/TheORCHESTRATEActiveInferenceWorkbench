@@ -117,7 +117,7 @@ defmodule AgentPlane.Regressions.Issue28LeftoversTest do
     q0 = swept |> Map.fetch!(0) |> hd()
     exact = M.normalise(M.hadamard(d, hd(a)))
 
-    assert DT.inference_path() == :marginal_message_passing
+    assert DT.inference_path() == :mean_field_vmp
     assert hd(q0) > hd(exact)
     assert_in_delta Enum.sum(q0), 1.0, 1.0e-9
   end
