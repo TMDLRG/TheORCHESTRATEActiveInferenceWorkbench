@@ -10,7 +10,7 @@ defmodule WorldPlane.Maze do
   """
 
   @enforce_keys [:id, :name, :width, :height, :grid, :start, :goal, :description]
-  defstruct [:id, :name, :width, :height, :grid, :start, :goal, :description]
+  defstruct [:id, :name, :width, :height, :grid, :start, :goal, :description, cue_noise: 0.0]
 
   @type tile :: :empty | :wall | :start | :goal
   @type coord :: {non_neg_integer(), non_neg_integer()}
@@ -24,7 +24,8 @@ defmodule WorldPlane.Maze do
           grid: %{coord() => tile()},
           start: coord(),
           goal: coord(),
-          description: String.t()
+          description: String.t(),
+          cue_noise: float()
         }
 
   @doc "Build a maze from a list of strings. `#` = wall, `S` = start, `G` = goal, `.` = empty."
@@ -132,6 +133,26 @@ defmodule WorldPlane.Maze do
         [{_, _, dir, _} | _] -> dir
         [] -> :unknown
       end
+    end
+  end
+
+  @doc """
+  The goal cue the agent is actually shown: `goal_bearing/2`, except that a maze with
+  `cue_noise > 0` corrupts it with that probability (a deterministic function of
+  `seed`, so a run is reproducible): the cue then points in a wrong direction. The
+  cue channel can therefore genuinely CONFLICT with the other evidence (issue #66).
+  `:here` and `:unknown` are never corrupted.
+  """
+  @spec noisy_goal_bearing(t(), coord(), term()) :: atom()
+  def noisy_goal_bearing(%__MODULE__{cue_noise: noise} = maze, pos, seed) do
+    true_cue = goal_bearing(maze, pos)
+
+    if noise > 0 and true_cue in [:north, :south, :east, :west] and
+         :erlang.phash2({seed, pos}, 10_000) / 10_000 < noise do
+      wrong = [:north, :south, :east, :west] -- [true_cue]
+      Enum.at(wrong, :erlang.phash2({seed, pos, :dir}, length(wrong)))
+    else
+      true_cue
     end
   end
 

@@ -151,12 +151,12 @@ defmodule WorldPlane.Worlds do
   # single generative model.  Structurally still a Maze so the Engine +
   # ObservationEncoder contracts stay unchanged.
   #
-  # Honest limit (issue #66): all three channels are deterministic functions of
-  # the frog's position (every non-goal tile emits goal_cue :east), so the three
-  # interior tiles are observationally identical (perceptual aliasing) and the
-  # channels can be FUSED (they agree) but cannot genuinely CONFLICT.
+  # Issue #66: the goal cue is NOISY (`cue_noise`): a deterministic fraction of the
+  # cues point the wrong way, so it can genuinely conflict with the exact tile and
+  # wall evidence. The three interior tiles stay aliased (same walls, same true cue).
   def frog_pond do
-    Maze.from_rows(
+    pond =
+      Maze.from_rows(
       :frog_pond,
       "Frog Pond (5x3)",
       [
@@ -165,7 +165,10 @@ defmodule WorldPlane.Worlds do
         "#####"
       ],
       "Multi-channel pond: a 4-step corridor where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
-        "The channels agree by construction (all are functions of position), so the pond supports fusion and perceptual aliasing, not conflicting cues."
+        "Its goal cue is noisy (cue_noise 0.25: a deterministic 25% of the cues point the wrong way), so the cue " <>
+        "channel can genuinely conflict with the tile and wall evidence; the tile and wall channels stay exact."
     )
+
+    %{pond | cue_noise: 0.25}
   end
 end

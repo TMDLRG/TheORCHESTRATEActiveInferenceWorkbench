@@ -14,7 +14,8 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "frog_pond's channels are all functions of the frog's position, so they agree and cannot genuinely conflict. The recipe shows how weights would trade channels off; a precision_vector weights observation CODES (64), not channels."
+    "cue_reliability": 0.75,
+    "expected_outcome": "frog_pond's goal cue is noisy (a deterministic 25% of cues point the wrong way) while tile and wall channels are exact, so the cue genuinely conflicts with the other evidence. The recipe sets cue_reliability = 0.75, which is how much the agent's model trusts the cue relative to the exact channels; a wrong cue lowers the posterior on the true tile only as far as that reliability allows."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=multimodal-conflicting-cues",
@@ -29,8 +30,8 @@
   },
   "audiences": {
     "kid": "Your eyes say 'lily pad left' but your ears say 'right'. You trust whichever sense is clearer.",
-    "real": "Precision weights set how much each piece of evidence counts. In this fixture the goal cue, tile and wall-hit channels agree by construction, so there is no real conflict to resolve; the maths shows what a conflict would look like.",
-    "equation": "log q = log prior + sum_k pi_k * log P(o_k | s). With conflicting terms the larger pi_k would win; frog_pond never produces conflicting terms.",
+    "real": "Reliability weights set how much each piece of evidence counts. In frog_pond the goal cue is wrong about a quarter of the time while the tile and wall channels are exact, so the evidence can disagree. The agent's cue likelihood (runtime cue_reliability) says how much a wrong-looking cue is allowed to override the rest.",
+    "equation": "log q = log prior + sum_k log P(o_k | s). The cue factor is P(cue | s) = r for the true bearing and (1 - r)/4 for each other direction; r = cue_reliability. A conflicting cue multiplies by a small factor, it never zeroes a state.",
     "derivation": "Precision-weighted inference collapses to a weighted-sum of log-likelihoods, whose variational optimum is a weighted average of channel-specific posteriors (Beierholm et al. 2009)."
   },
   "equation_refs": ["eq-4-11"],
@@ -40,7 +41,7 @@
   "orchestrate": {
     "objective": "Demonstrate precision-weighted conflict resolution across two observation channels.",
     "role": "Multi-modal precision tutor.",
-    "context": "frog_pond; the channels agree by construction. Read this as the worked formula: the runtime precision_vector acts per observation code, not per channel."
+    "context": "frog_pond; the goal cue is noisy (25% wrong), the tile/wall channels exact; the recipe sets cue_reliability 0.75. Compare with 0.95 (over-trusting) and 0.4 (nearly ignoring the cue)."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 5.",

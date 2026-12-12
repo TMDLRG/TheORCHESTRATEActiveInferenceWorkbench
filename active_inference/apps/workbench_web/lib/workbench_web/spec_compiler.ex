@@ -252,7 +252,8 @@ defmodule WorkbenchWeb.SpecCompiler do
             :c_preference_override,
             :precision_vector,
             :learning_enabled,
-            :d_prior
+            :d_prior,
+            :cue_reliability
           ],
           value = saved[key],
           do: {key, value}
