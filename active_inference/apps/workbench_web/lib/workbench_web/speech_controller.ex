@@ -20,8 +20,6 @@ defmodule WorkbenchWeb.SpeechController do
 
   alias WorkbenchWeb.Book.Chapters
 
-  @upstream_host Application.compile_env(:workbench_web, :voice_http_host, "127.0.0.1")
-  @upstream_port Application.compile_env(:workbench_web, :voice_http_port, 7712)
   @timeout_ms 30_000
   # Issue #93: a page of narration, not a book. The JS already slices to 5000.
   @max_text_bytes 20_000
@@ -32,7 +30,7 @@ defmodule WorkbenchWeb.SpeechController do
   def voices(conn, _params) do
     case get_session(conn, "owner_id") do
       owner when is_binary(owner) ->
-        url = "http://#{@upstream_host}:#{@upstream_port}/voices"
+        url = upstream("/voices")
         conn |> assign(:owner_id, owner) |> limited(:voices, &forward_json(&1, :get, url, nil))
 
       _ ->
@@ -67,7 +65,7 @@ defmodule WorkbenchWeb.SpeechController do
           |> maybe_put(:rate, rate)
           |> Jason.encode!()
 
-        url = "http://#{@upstream_host}:#{@upstream_port}/speak"
+        url = upstream("/speak")
         limited(conn, &forward_audio(&1, :post, url, body))
     end
   end
@@ -110,7 +108,7 @@ defmodule WorkbenchWeb.SpeechController do
           {:ok, text} ->
             truncated = String.slice(text, 0, @max_narrate_chars)
             body = Jason.encode!(%{text: truncated})
-            url = "http://#{@upstream_host}:#{@upstream_port}/speak"
+            url = upstream("/speak")
             limited(conn, &forward_audio(&1, :post, url, body))
 
           {:error, _} ->
@@ -122,6 +120,29 @@ defmodule WorkbenchWeb.SpeechController do
   # -------- internals --------
   # Uses OTP's built-in :httpc (inets) to avoid adding a Finch dep.
 
+  defp upstream(path) do
+    host = Application.get_env(:workbench_web, :voice_http_host, "127.0.0.1")
+
+    # `start_suite` starts the voice service on SPEAK_PORT when that is set.
+    port =
+      Application.get_env(:workbench_web, :voice_http_port) || System.get_env("SPEAK_PORT") ||
+        7712
+
+    "http://#{host}:#{port}#{path}"
+  end
+
+  # The voice service asks for this token when `VOICE_API_TOKEN` is set for it.
+  defp auth do
+    case Application.get_env(:workbench_web, :voice_api_token) ||
+           System.get_env("VOICE_API_TOKEN") do
+      token when is_binary(token) and token != "" ->
+        [{~c"authorization", String.to_charlist("Bearer " <> String.trim(token))}]
+
+      _ ->
+        []
+    end
+  end
+
   defp ensure_inets do
     _ = Application.ensure_all_started(:inets)
     _ = Application.ensure_all_started(:ssl)
@@ -130,7 +151,7 @@ defmodule WorkbenchWeb.SpeechController do
 
   defp forward_json(conn, method, url, body) do
     ensure_inets()
-    headers = [{~c"content-type", ~c"application/json"}]
+    headers = [{~c"content-type", ~c"application/json"} | auth()]
 
     request =
       case method do
@@ -142,8 +163,13 @@ defmodule WorkbenchWeb.SpeechController do
 
     case :httpc.request(method, request, opts, body_format: :binary) do
       {:ok, {{_, status, _}, _resp_headers, resp_body}} ->
+        # Every lesson page asks for the voices, which hardly ever change; without this,
+        # leafing through lessons quickly ran into the rate limit.
+        cache = if status == 200, do: "private, max-age=300", else: "no-store"
+
         conn
         |> put_resp_content_type("application/json")
+        |> put_resp_header("cache-control", cache)
         |> send_resp(status, resp_body)
 
       {:error, err} ->
@@ -155,7 +181,7 @@ defmodule WorkbenchWeb.SpeechController do
 
   defp forward_audio(conn, method, url, body) do
     ensure_inets()
-    headers = [{~c"content-type", ~c"application/json"}]
+    headers = [{~c"content-type", ~c"application/json"} | auth()]
 
     request =
       case method do
