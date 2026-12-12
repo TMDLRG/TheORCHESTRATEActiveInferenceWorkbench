@@ -84,9 +84,13 @@ defmodule CompositionRuntime.Regressions.Issue31And171DeployTest do
     assert {:error, %Jido.Error.ValidationError{}} = CompositionRuntime.deploy(:nope)
   end
 
-  test "redeploying an existing composition id is an explicit error and keeps the original" do
+  test "redeploying an existing composition id with a different spec is an explicit error" do
     assert {:ok, "re-comp"} = S.deploy("re-comp", ["re-a"])
     original = Runtime.whereis("re-a")
+
+    # the identical spec is an idempotent no-op that does not restart anything
+    assert {:ok, "re-comp"} = S.deploy("re-comp", ["re-a"])
+    assert Runtime.whereis("re-a") == original
 
     assert {:error, %Jido.Error.ValidationError{details: %{reason: :already_deployed}}} =
              S.deploy("re-comp", ["re-b"])

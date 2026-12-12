@@ -45,8 +45,10 @@ defmodule CompositionRuntime do
     * malformed input, duplicate agent ids in the composition, or ids already
       owned by a running agent (agent ids share one global Jido namespace) ->
       `ValidationError` (`details.reason` / `details.conflicts` / `details.duplicates`);
-    * the composition id is already deployed -> `ValidationError` with
-      `details.reason == :already_deployed` (call `terminate/1` first);
+    * the composition id is already deployed with a *different* agent set or
+      wires -> `ValidationError` with `details.reason == :already_deployed`
+      (call `terminate/1` first); redeploying the identical composition is an
+      idempotent `{:ok, id}`;
     * an agent fails to boot (malformed bundle raises, Jido refuses the id, ...) ->
       `ExecutionError`. Everything already started is stopped and the
       composition is not registered, so a bad deploy never leaves residue and
@@ -60,11 +62,15 @@ defmodule CompositionRuntime do
     wires = Map.get(composition, :wires, [])
 
     with :ok <- validate(agents, wires),
+         :new <- check_existing(id, agents, wires),
          :ok <- check_conflicts(agents),
          {:ok, _sup} <- start_supervisor(id, agents, wires),
          :ok <- boot_agents(id, agents) do
       :ok = Registry.put(id, agents, wires)
       {:ok, id}
+    else
+      {:ok, ^id} = same -> same
+      {:error, _} = err -> err
     end
   end
 
@@ -168,6 +174,30 @@ defmodule CompositionRuntime do
     end
   end
 
+  # Redeploying the *same* composition is an idempotent no-op; a different spec
+  # under a live id is an explicit error (it used to return {:ok, id} while
+  # silently keeping the old graph -- issue #32).
+  defp check_existing(id, agents, wires) do
+    case Registry.fetch(id) do
+      :error ->
+        :new
+
+      {:ok, existing} ->
+        if Enum.sort(Enum.map(existing.agents, & &1.agent_id)) ==
+             Enum.sort(Enum.map(agents, & &1.agent_id)) and existing.wires == wires do
+          {:ok, id}
+        else
+          already_deployed(id)
+        end
+    end
+  end
+
+  defp already_deployed(id) do
+    invalid(:already_deployed, "composition #{inspect(id)} is already deployed", %{
+      composition_id: id
+    })
+  end
+
   defp invalid(reason, message, extra \\ %{}) do
     {:error,
      Jido.Error.validation_error(message,
@@ -184,9 +214,7 @@ defmodule CompositionRuntime do
         {:ok, pid}
 
       {:error, {:already_started, _}} ->
-        invalid(:already_deployed, "composition #{inspect(id)} is already deployed", %{
-          composition_id: id
-        })
+        already_deployed(id)
 
       {:error, reason} ->
         {:error,
