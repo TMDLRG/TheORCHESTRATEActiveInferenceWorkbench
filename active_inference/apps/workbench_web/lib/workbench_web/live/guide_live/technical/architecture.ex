@@ -47,7 +47,8 @@ defmodule WorkbenchWeb.GuideLive.Technical.Architecture do
       :shared_contracts,
       :world_models,
       :world_plane,
-      :agent_plane
+      :agent_plane,
+      :composition_runtime
     ]
   }
 
@@ -120,7 +121,8 @@ defmodule WorkbenchWeb.GuideLive.Technical.Architecture do
         <code class="inline">apps/agent_plane/test/plane_separation_test.exs</code>.
         The world plane's <code class="inline">mix.exs</code> does not depend on
         <code class="inline">:agent_plane</code> or <code class="inline">:active_inference_core</code>.
-        The agent plane's <code class="inline">mix.exs</code> does not depend on <code class="inline">:world_plane</code>.
+        The agent plane's <code class="inline">mix.exs</code> does not depend on <code class="inline">:world_plane</code> at runtime
+        (its tests build worlds, so the dependency is declared <code class="inline">only: :test</code>).
       </p>
     </div>
 
