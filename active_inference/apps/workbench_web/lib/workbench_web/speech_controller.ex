@@ -5,8 +5,7 @@ defmodule WorkbenchWeb.SpeechController do
   `http://127.0.0.1:7712/speak` and stream the `audio/wav` body back.
 
   Also exposes:
-    * `GET /speech/voices`    → list of voices (JSON),
-    * `GET /speech/healthz`   → upstream liveness,
+    * `GET /speech/voices`    → list of voices (JSON; needs the session cookie),
     * `POST /speech/narrate/chapter/:num` → narrate a whole chapter (convenience;
       reads the chunked chapter TXT, truncates to 12 000 chars, returns WAV).
 
@@ -28,14 +27,19 @@ defmodule WorkbenchWeb.SpeechController do
   @max_text_bytes 20_000
   @max_narrate_chars 12_000
 
-  def healthz(conn, _params) do
-    url = "http://#{@upstream_host}:#{@upstream_port}/healthz"
-    forward_json(conn, :get, url, nil)
-  end
-
+  # Issue #232: this holds an upstream connection, so it is for pages of this app
+  # and limited like the rest.
   def voices(conn, _params) do
-    url = "http://#{@upstream_host}:#{@upstream_port}/voices"
-    forward_json(conn, :get, url, nil)
+    case get_session(conn, "owner_id") do
+      owner when is_binary(owner) ->
+        url = "http://#{@upstream_host}:#{@upstream_port}/voices"
+        conn |> assign(:owner_id, owner) |> limited(:voices, &forward_json(&1, :get, url, nil))
+
+      _ ->
+        conn
+        |> put_status(401)
+        |> json(%{error: "no session: load a page of this app first"})
+    end
   end
 
   def speak(conn, params) do
@@ -53,6 +57,9 @@ defmodule WorkbenchWeb.SpeechController do
       not (is_nil(voice) or is_binary(voice)) or not (is_nil(rate) or is_binary(rate)) ->
         conn |> put_status(400) |> json(%{error: "voice and rate must be strings"})
 
+      byte_size(voice || "") > 100 or byte_size(rate || "") > 20 ->
+        conn |> put_status(400) |> json(%{error: "voice or rate too long"})
+
       true ->
         body =
           %{text: text}
@@ -61,18 +68,19 @@ defmodule WorkbenchWeb.SpeechController do
           |> Jason.encode!()
 
         url = "http://#{@upstream_host}:#{@upstream_port}/speak"
-        limited(conn, fn -> forward_audio(conn, :post, url, body) end)
+        limited(conn, &forward_audio(&1, :post, url, body))
     end
   end
 
-  defp limited(conn, fun) do
-    case WorkbenchWeb.RateLimit.acquire(:speech, conn.assigns[:owner_id],
+  defp limited(conn, bucket \\ :speech, fun) do
+    case WorkbenchWeb.RateLimit.acquire(bucket, conn.assigns[:owner_id],
            per_minute: 30,
-           max_concurrent: 2
+           max_concurrent: 3,
+           client: WorkbenchWeb.ClientIp.key(conn)
          ) do
       {:ok, ref} ->
         try do
-          fun.()
+          fun.(conn)
         after
           WorkbenchWeb.RateLimit.release(ref)
         end
@@ -103,7 +111,7 @@ defmodule WorkbenchWeb.SpeechController do
             truncated = String.slice(text, 0, @max_narrate_chars)
             body = Jason.encode!(%{text: truncated})
             url = "http://#{@upstream_host}:#{@upstream_port}/speak"
-            limited(conn, fn -> forward_audio(conn, :post, url, body) end)
+            limited(conn, &forward_audio(&1, :post, url, body))
 
           {:error, _} ->
             conn |> put_status(500) |> json(%{error: "chapter text not chunked yet"})

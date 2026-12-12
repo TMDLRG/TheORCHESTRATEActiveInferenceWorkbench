@@ -32,6 +32,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   alias WorkbenchWeb.Book.{Chapters, Sessions, Glossary}
   alias WorkbenchWeb.Cookbook.Loader, as: Cookbook
+  alias WorkbenchWeb.Cookbook.{RecipeSpec, Refs}
   alias WorkbenchWeb.LearningCatalog
   alias ActiveInferenceCore.Equations
 
@@ -61,6 +62,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
           excerpt_truncated?: boolean(),
           glossary_terms: [String.t()],
           recipe: map() | nil,
+          spec: map() | nil,
           equation: map() | nil,
           lab: map() | nil,
           guide_topic: atom() | nil,
@@ -104,6 +106,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
       excerpt_truncated?: false,
       glossary_terms: [],
       recipe: nil,
+      spec: nil,
       equation: nil,
       lab: nil,
       guide_topic: nil,
@@ -231,12 +234,12 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   end
 
   defp build_specific(:labs_run, params, base) do
-    recipe_slug = Map.get(params, "recipe") || Map.get(params, "page_key")
-    recipe = recipe_slug && Cookbook.get(to_string(recipe_slug))
-    episode = episode_snapshot(Map.get(params, "session_id"))
+    {recipe, spec} = recipe_or_spec(params)
+    episode = own_episode(Map.get(params, "session_id"), base.owner_id)
 
     base
     |> Map.put(:recipe, recipe)
+    |> Map.put(:spec, spec)
     |> Map.put(:episode, episode)
     |> Map.put(:nav, %{
       prev: nil,
@@ -258,9 +261,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
     # Issue #88: a live snapshot (agent id, steps, last action, policy) is only
     # for the run's owner.
-    episode =
-      if WorkbenchWeb.RunOwners.owner?(session_id, base.owner_id),
-        do: episode_snapshot(session_id)
+    episode = own_episode(session_id, base.owner_id)
 
     instance = instance_lookup(episode && episode.agent_id, base.owner_id)
 
@@ -374,8 +375,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
   end
 
   defp build_specific(:builder, params, base) do
-    recipe_slug = Map.get(params, "recipe") || Map.get(params, "page_key")
-    recipe = recipe_slug && Cookbook.get(to_string(recipe_slug))
+    {recipe, spec} = recipe_or_spec(params)
 
     related =
       [link("/cookbook", "Pick a recipe", :recipe), link("/labs", "Labs index", :labs)] ++
@@ -385,6 +385,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
     base
     |> Map.put(:recipe, recipe)
+    |> Map.put(:spec, spec)
     |> Map.put(:nav, %{prev: nil, next: nil, related: related})
   end
 
@@ -536,16 +537,24 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
   # Issue #100: resolved from a static table, never from "does the atom happen
   # to be loaded yet", so the answer is the same on the first and later requests.
-  @guide_topics ~w(blocks cookbook studio labs learning jido orchestrate level_up features voice chat creator credits)a
+  @guide_topics ~w(blocks cookbook studio labs learning jido orchestrate level_up features voice chat creator credits technical tutorial examples workbench)a
   @guide_topic_map Map.new(@guide_topics, &{Atom.to_string(&1), &1})
 
   @doc "Guide topic atom for a page key (`\"level-up\"` -> `:level_up`), or nil."
   @spec guide_topic(term()) :: atom() | nil
   def guide_topic(s) when is_binary(s),
-    do: Map.get(@guide_topic_map, String.replace(s, "-", "_"))
+    do: Map.get(@guide_topic_map, s |> guide_root() |> String.replace("-", "_"))
 
   def guide_topic(a) when is_atom(a), do: if(a in @guide_topics, do: a)
   def guide_topic(_), do: nil
+
+  # "examples/l1-hello-pomdp" and "jido-docs/agents.md" are pages of a topic.
+  defp guide_root(key) do
+    case key |> String.split("/") |> hd() do
+      "jido-docs" -> "jido"
+      root -> root
+    end
+  end
 
   defp atomize_topic(v), do: guide_topic(v)
 
@@ -645,61 +654,39 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     }
   end
 
-  defp linked_equations(recipe) do
-    (Map.get(recipe, "equation_refs") || [])
-    |> Enum.map(fn id ->
-      %{url: "/equations/#{id}", label: "Equation · #{id}", kind: :equation}
-    end)
-  end
+  # Issue #38: only pages that exist (these used to be built from the shorthand
+  # and were nearly all dead), and Run links that run the recipe in its world.
+  defp linked_equations(recipe), do: ref_links(Refs.for_recipe(recipe).equations, :equation)
+  defp linked_labs(recipe), do: ref_links(Refs.for_recipe(recipe).labs, :lab)
+  defp linked_recipe_sessions(recipe), do: ref_links(Refs.for_recipe(recipe).sessions, :session)
 
-  defp linked_labs(recipe) do
-    (Map.get(recipe, "labs") || [])
-    |> Enum.map(fn slug ->
-      case LearningCatalog.find(slug) do
-        nil ->
-          %{url: "/learninglabs/#{slug}.html", label: "Lab · #{slug}", kind: :lab}
+  defp ref_links(refs, kind),
+    do: for(%{path: path, label: label} when is_binary(path) <- refs, do: link(path, label, kind))
 
-        lab ->
-          %{url: "/learninglabs/#{lab.file}", label: "Lab · #{lab.title}", kind: :lab}
-      end
-    end)
-  end
+  defp recipe_run_links(slug, recipe) do
+    case RecipeSpec.from_recipe(recipe) do
+      {:ok, %{world: world}} ->
+        [
+          link("/studio/run_recipe?recipe=#{slug}&world=#{world}", "Run in Studio", :studio_run),
+          link("/labs?recipe=#{slug}&world=#{world}", "Open in Labs", :labs_run),
+          link("/builder/new?recipe=#{slug}", "Open in Builder", :builder)
+        ]
 
-  defp linked_recipe_sessions(recipe) do
-    (Map.get(recipe, "session_refs") || [])
-    |> Enum.map(fn ref ->
-      %{url: "/learn", label: "Session · #{ref}", kind: :session}
-    end)
-  end
-
-  defp recipe_run_links(slug, _recipe) do
-    [
-      %{url: "/studio/run_recipe?recipe=#{slug}", label: "Run in Studio", kind: :studio_run},
-      %{url: "/labs?recipe=#{slug}", label: "Run in Labs", kind: :labs_run},
-      %{url: "/builder/new?recipe=#{slug}", label: "Open in Builder", kind: :builder}
-    ]
+      {:error, _} ->
+        []
+    end
   end
 
   defp recipes_citing_equation(id) do
     safe_cookbook_list()
     |> Enum.filter(fn r ->
-      Enum.any?(Map.get(r, "equation_refs") || [], &ref_matches?(&1, id))
+      Enum.any?(List.wrap(r["equation_refs"]), &match?(%{id: ^id}, Refs.equation_record(&1)))
     end)
     |> Enum.take(4)
     |> Enum.map(fn r ->
       %{url: "/cookbook/#{r["slug"]}", label: "Recipe · #{r["title"]}", kind: :recipe}
     end)
   end
-
-  # Recipes cite equations by their book number ("eq-4-11"); the registry ids are
-  # "eq_4_11_vfe_linear_algebra". Match either exact id or the numeric prefix, so
-  # `nav.related` is not always empty for equation pages (#178).
-  defp ref_matches?(ref, id) when is_binary(ref) do
-    norm = String.replace(ref, "-", "_")
-    id == norm or String.starts_with?(id, norm <> "_")
-  end
-
-  defp ref_matches?(_, _), do: false
 
   defp safe_cookbook_list do
     try do
@@ -719,8 +706,34 @@ defmodule WorkbenchWeb.Qwen.PageContext do
     end
   end
 
-  defp episode_snapshot(nil), do: nil
-  defp episode_snapshot(""), do: nil
+  # The Builder and Labs key their page by recipe slug or by spec id (issue #174).
+  defp recipe_or_spec(params) do
+    key = to_string(Map.get(params, "recipe") || Map.get(params, "page_key") || "")
+
+    case Cookbook.get(RecipeSpec.slug(key) || key) do
+      nil -> {nil, spec_lookup(key)}
+      recipe -> {recipe, nil}
+    end
+  end
+
+  defp spec_lookup(""), do: nil
+
+  defp spec_lookup(id) do
+    case WorldModels.AgentRegistry.fetch_spec(id) do
+      {:ok, spec} -> Map.take(spec, [:id, :archetype_id, :family_id, :bundle_params])
+      _ -> nil
+    end
+  catch
+    _, _ -> nil
+  end
+
+  # Issues #88, #229: every live snapshot goes through this check. The session id
+  # comes from the client; the owner id from the signed session.
+  defp own_episode(session_id, owner_id) when is_binary(session_id) and session_id != "" do
+    if WorkbenchWeb.RunOwners.owner?(session_id, owner_id), do: episode_snapshot(session_id)
+  end
+
+  defp own_episode(_, _), do: nil
 
   defp episode_snapshot(session_id) when is_binary(session_id) do
     try do

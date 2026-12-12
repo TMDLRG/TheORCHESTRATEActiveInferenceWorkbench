@@ -216,6 +216,49 @@ def test_globalize_survives_an_empty_prompt_group_list(monkeypatch):
     assert globalize._workshop_prompt_group_oids("t") == []
 
 
+def test_globalize_publishes_only_seeded_groups(monkeypatch):
+    groups = [{"_id": "seeded1", "name": "Ch 1"}, {"_id": "learner1", "name": "My private prompts"}]
+    assert globalize.seeded_group_ids(groups, {"Ch 1": "seeded1"}, {"Ch 1"}) == ["seeded1"]
+    # no state file yet: fall back to the catalogue's names, still not learner groups
+    assert globalize.seeded_group_ids(groups, {}, {"Ch 1"}) == ["seeded1"]
+
+
+def test_purge_failures_make_the_run_fail(monkeypatch, tmp_path):
+    f = tmp_path / "prompts.generated.yaml"
+    f.write_text("groups:\n- name: Keep\n  prompts: [{prompt: x}]\n")
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"Gone": "g9"}))
+    monkeypatch.setattr(purge_old_prompts, "HERE", tmp_path)
+    monkeypatch.setattr(purge_old_prompts, "MANAGED_STATE", state)
+    monkeypatch.setattr(purge_old_prompts, "load_admin", lambda: type("A", (), {"token": "t"})())
+
+    def fake(method, path, **k):
+        if method == "GET":
+            return Resp(200, {"promptGroups": [{"_id": "g9", "name": "Gone"}]})
+        return Resp(500, {})
+
+    monkeypatch.setattr(purge_old_prompts, "lc_curl", fake)
+    assert purge_old_prompts.main() == 1
+
+
+def test_file_holder_uses_the_raw_model_id():
+    src = Path(files.__file__).read_text(encoding="utf-8")
+    assert '"model": "Qwen3.6-35B-A3B-Q8_0"' in src and '"qwen-36-direct"' not in src.replace("modelSpec", "")
+
+
+def test_every_authored_slash_command_is_carried():
+    cfg = yaml.safe_load((Path(prompts.__file__).parent / "prompts.yaml").read_text(encoding="utf-8"))
+    authored = sorted(
+        [g["command"] for g in cfg["groups"] if g.get("command")]
+        + [p["command"] for g in cfg["groups"] for p in g.get("prompts", []) if p.get("command")]
+    )
+    groups = prompts.expand_groups(cfg)
+    carried = sorted(g["command"] for g in groups if g.get("command"))
+    assert carried == authored and len(authored) >= 39
+    assert sum(len(g["prompts"]) for g in groups) == sum(len(g.get("prompts", [])) for g in cfg["groups"])
+    assert len({g["name"] for g in groups}) == len(groups)  # unique names
+
+
 def test_agents_are_not_marked_collaborative():
     src = (Path(globalize.__file__)).read_text(encoding="utf-8")
     assert "isCollaborative: true" not in src
@@ -323,3 +366,58 @@ def test_bootstrap_does_not_persist_a_non_admin_token(monkeypatch, tmp_path):
     monkeypatch.setenv("LC_ADMIN_EMAIL", "a@b")
     monkeypatch.setenv("LC_ADMIN_PASSWORD", "pw")
     assert b.main() == 1 and written == []
+
+
+# ------------------------------------------------------------ idempotent rerun (#228)
+
+
+class FakeLibreChat:
+    """Just enough of the prompts API to run prompts.main() twice."""
+
+    def __init__(self):
+        self.groups: dict[str, dict] = {}
+        self.prompts: dict[str, list[dict]] = {}
+        self.posts = 0
+
+    def __call__(self, method, path, **kw):
+        import re
+
+        if method == "GET" and path.startswith("/api/prompts/groups"):
+            return Resp(200, {"promptGroups": list(self.groups.values())})
+        if method == "GET" and path.startswith("/api/prompts?groupId="):
+            gid = path.split("=")[1]
+            return Resp(200, self.prompts.get(gid, []))
+        if method == "POST" and path == "/api/prompts":
+            self.posts += 1
+            g = dict(kw["json"]["group"])
+            g["_id"] = f"g{len(self.groups) + 1}"
+            self.groups[g["_id"]] = g
+            self.prompts[g["_id"]] = [{"prompt": kw["json"]["prompt"]["prompt"]}]
+            return Resp(200, {"group": g})
+        m = re.match(r"/api/prompts/groups/(\w+)/prompts", path)
+        if method == "POST" and m:
+            self.posts += 1
+            self.prompts[m.group(1)].append({"prompt": kw["json"]["prompt"]["prompt"]})
+            return Resp(200, {})
+        if method == "PUT" and path.startswith("/api/permissions/promptGroup/"):
+            return Resp(200, {})
+        return Resp(404, {})
+
+
+def test_prompts_seeding_is_idempotent_and_publishes_every_command(monkeypatch, tmp_path):
+    fake = FakeLibreChat()
+    cat = tmp_path / "p.yaml"
+    cat.write_text(yaml.safe_dump({"groups": [
+        {"name": "G", "prompts": [{"command": "a", "prompt": "one"}, {"command": "b", "prompt": "two"},
+                                  {"prompt": "three"}]}]}))
+    monkeypatch.setattr(prompts, "PROMPTS_YAML", cat)
+    monkeypatch.setattr(prompts, "MANAGED_STATE", tmp_path / "managed.json")
+    monkeypatch.setattr(prompts, "lc_curl", fake)
+    monkeypatch.setattr(prompts, "load_admin", lambda: type("A", (), {"token": "t", "email": "e"})())
+    assert prompts.main() == 0
+    first = fake.posts
+    assert {g.get("command") for g in fake.groups.values()} == {"a", "b"}
+    assert first == 3  # 2 groups + the uncommanded prompt
+    assert prompts.main() == 0
+    assert fake.posts == first, "rerun must create nothing"
+    assert set(json.loads((tmp_path / "managed.json").read_text())) == {"G", "G / b"}

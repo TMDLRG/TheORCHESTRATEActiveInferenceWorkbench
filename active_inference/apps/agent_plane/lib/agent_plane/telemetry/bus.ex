@@ -96,7 +96,11 @@ defmodule AgentPlane.Telemetry.Bus do
     cfg = Application.get_env(:agent_plane, :equation_telemetry, [])
     mode = Keyword.get(cfg, :mode, :aggregate)
     duration = Map.get(measurements, :duration, 0)
-    key = {Map.get(metadata, :fn), Map.get(metadata, :arity)}
+    # Issue #29 item 11: bundle provenance carried by the call outranks the ambient context.
+    # Inner spans (no bundle argument) inherit it from the enclosing call.
+    prov = Map.get(metadata, :provenance) || Process.get(:wm_dt_provenance)
+    key = {Map.get(metadata, :fn), Map.get(metadata, :arity), prov}
+    ctx = if ctx && prov, do: merge_provenance(ctx, prov), else: ctx
 
     case {mode, ctx} do
       {:off, _} ->
@@ -177,7 +181,20 @@ defmodule AgentPlane.Telemetry.Bus do
     :ok
   end
 
-  defp emit_equation(ctx, {fn_name, arity}, agg, aggregated?) do
+  # The call's own bundle/spec/family override the ambient context. If the ambient
+  # context belongs to a DIFFERENT bundle it is not this call's agent: drop the
+  # agent id rather than mis-tag the span (issue #29 item 11).
+  defp merge_provenance(ctx, prov) do
+    foreign? =
+      is_binary(Map.get(ctx, :bundle_id)) and is_binary(Map.get(prov, :bundle_id)) and
+        ctx.bundle_id != prov.bundle_id
+
+    ctx = if foreign?, do: Map.drop(ctx, [:agent_id, :world_run_id]), else: ctx
+    Map.merge(ctx, prov)
+  end
+
+  defp emit_equation(ctx, {fn_name, arity, prov}, agg, aggregated?) do
+    ctx = if prov, do: merge_provenance(ctx, prov), else: ctx
     equation_id = EquationMap.lookup(DiscreteTime, fn_name, arity)
 
     event =

@@ -35,6 +35,13 @@ defmodule WorkbenchWeb.LearningLive.Progress do
      |> assign(progress: %{}, done: 0)}
   end
 
+  # Issue #110: after live navigation the session still holds the progress from
+  # when the page connected. The ProgressSync hook sends the current cookie.
+  def handle_event("progress_sync", %{"progress" => progress}, socket) when is_map(progress) do
+    progress = sanitize(progress)
+    {:noreply, assign(socket, progress: progress, done: count_done(progress))}
+  end
+
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
@@ -52,7 +59,7 @@ defmodule WorkbenchWeb.LearningLive.Progress do
       <% end %>
     </p>
 
-    <div class="progress-grid">
+    <div id="progress-grid" class="progress-grid" phx-hook="ProgressSync">
       <%= for ch <- @chapters do %>
         <% sessions = Sessions.for_chapter(ch.num) %>
         <%= if sessions != [] do %>

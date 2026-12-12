@@ -69,7 +69,7 @@ defmodule WorkbenchWeb.Regressions.Issue35PodcastPlaylistTest do
     assert body =~ "ch04_part01.mp3"
     assert body =~ "ch04_part02.mp3"
     assert body =~ "ch04_part03.mp3"
-    assert body =~ "onended="
+    assert body =~ "data-playlist="
     # one <audio>, no <source> fallback chain that would hide parts 02-03
     assert [_] = Regex.scan(~r/<audio\b/, body)
     refute body =~ "<source src=\"/book/audio/ch04_part02.mp3\""

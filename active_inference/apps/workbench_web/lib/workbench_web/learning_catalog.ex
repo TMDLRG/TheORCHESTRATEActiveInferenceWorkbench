@@ -31,8 +31,8 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P1, :P2, :P3, :P4, :P5],
         tier: :L1,
         time_min: 5,
-        equations: ~w(bayes_rule posterior_odds),
-        examples: ~w(l1_bayes_basic),
+        equations: ~w(eq_2_1_bayes_rule),
+        examples: ~w(l1-hello-pomdp),
         follow_ups: ["pomdp-machine", "jumping-frog"]
       },
       %{
@@ -46,8 +46,9 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P2, :P3, :P4, :P5],
         tier: :L2,
         time_min: 10,
-        equations: ~w(message_passing_4_13 variational_free_energy expected_free_energy),
-        examples: ~w(l2_pomdp_basic l3_epistemic_explorer),
+        equations:
+          ~w(eq_4_13_state_belief_update eq_4_14_policy_posterior eq_2_6_expected_free_energy),
+        examples: ~w(l1-hello-pomdp l2-epistemic-explorer),
         follow_ups: ["jumping-frog", "anatomy-studio"]
       },
       %{
@@ -61,8 +62,9 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P3, :P4, :P5],
         tier: :L3,
         time_min: 10,
-        equations: ~w(free_energy_4_19),
-        examples: ~w(l3_predictive_coding),
+        # The lab is about book eq. 4.19; the registry records its general form, B.42.
+        equations: ~w(eq_B_42_laplace_free_energy_continuous),
+        examples: [],
         follow_ups: ["laplace-tower", "atlas"]
       },
       %{
@@ -77,8 +79,8 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P3, :P4, :P5],
         tier: :L3,
         time_min: 12,
-        equations: ~w(laplace_approx predictive_coding_hierarchy),
-        examples: ~w(l4_dirichlet_learner),
+        equations: ~w(eq_B_42_laplace_free_energy_continuous eq_B_47_predictive_coding_hierarchy),
+        examples: [],
         follow_ups: ["atlas", "anatomy-studio"]
       },
       %{
@@ -91,8 +93,8 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P3, :P4, :P5],
         tier: :L4,
         time_min: 10,
-        equations: ~w(scalar_efe_proxy anatomy_5_5),
-        examples: ~w(l4_dirichlet_learner l5_hierarchical_composition),
+        equations: ~w(eq_2_6_expected_free_energy eq_B_48_continuous_action),
+        examples: ~w(l4-dirichlet-learner l5-hierarchical-composition),
         follow_ups: ["atlas"]
       },
       %{
@@ -106,8 +108,8 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P4, :P5],
         tier: :L5,
         time_min: 15,
-        equations: ~w(free_energy_4_19 scalar_efe_proxy),
-        examples: ~w(l5_hierarchical_composition),
+        equations: ~w(eq_B_47_predictive_coding_hierarchy eq_2_6_expected_free_energy),
+        examples: ~w(l5-hierarchical-composition),
         follow_ups: []
       },
       %{
@@ -122,8 +124,8 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P2, :P3, :P4, :P5],
         tier: :L2,
         time_min: 8,
-        equations: ~w(bayes_rule expected_bayesian_surprise),
-        examples: ~w(l3_epistemic_explorer),
+        equations: ~w(eq_2_1_bayes_rule eq_7_8_info_gain),
+        examples: ~w(l2-epistemic-explorer),
         follow_ups: ["anatomy-studio", "atlas"]
       }
     ]

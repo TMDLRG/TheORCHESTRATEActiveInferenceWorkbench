@@ -112,8 +112,11 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
 
     {:ok, meadow} = BirdMeadow.start_link(width: 8, height: 8)
 
-    bundle_a = Meadow.convergent(width: 8, height: 8, preferred_token: pref_a)
-    bundle_b = Meadow.convergent(width: 8, height: 8, preferred_token: pref_b)
+    # Issue #224: `:rng_seed` (not :rand.seed) drives the planner's sampling.
+    bundle_a = Meadow.convergent(width: 8, height: 8, preferred_token: pref_a, rng_seed: seed)
+
+    bundle_b =
+      Meadow.convergent(width: 8, height: 8, preferred_token: pref_b, rng_seed: seed + 10_000)
 
     :ok = BirdMeadow.add_bird(meadow, "alice", {0, 0})
     :ok = BirdMeadow.add_bird(meadow, "bob", {7, 7})

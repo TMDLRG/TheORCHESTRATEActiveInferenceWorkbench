@@ -304,9 +304,9 @@ class AudioPlayer:
         """Async write with backpressure. Alias for write_pcm_async."""
         return await self.write_pcm_async(data)
 
-    async def drain(self, timeout: float = 30.0) -> bool:
+    async def drain(self, timeout: float = 30.0, cancelled=None) -> bool:
         """Wait for buffer to drain. Alias for wait_for_drain."""
-        return await self.wait_for_drain(timeout)
+        return await self.wait_for_drain(timeout, cancelled=cancelled)
 
     def write_pcm(self, data: bytes | np.ndarray) -> int:
         """Write PCM audio data to the playback buffer.
@@ -398,17 +398,21 @@ class AudioPlayer:
         """
         self._underrun_callback = callback
 
-    async def wait_for_drain(self, timeout: float = 30.0) -> bool:
+    async def wait_for_drain(self, timeout: float = 30.0, cancelled=None) -> bool:
         """Wait for buffer to drain completely.
 
         Args:
             timeout: Maximum wait time in seconds
+            cancelled: optional zero-arg callable; when it returns True the
+                wait ends early (stop/supersede during drain, #226)
 
         Returns:
-            True if drained, False if timeout
+            True if drained, False on timeout or cancellation
         """
         start = time.monotonic()
         while self.ring_buffer.available_read() > 0:
+            if cancelled is not None and cancelled():
+                return False
             if time.monotonic() - start > timeout:
                 return False
             await asyncio.sleep(0.05)

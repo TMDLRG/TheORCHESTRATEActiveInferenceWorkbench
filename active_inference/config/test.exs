@@ -10,5 +10,8 @@ config :workbench_web, WorkbenchWeb.Endpoint,
 # a stray schema in the repo root.
 config :world_models, :auto_start_event_log, false
 
+# The LibreChat grants watcher shells out to Python/Docker; never in tests.
+config :workbench_web, :grants_watcher, false
+
 config :logger, level: :warning
 config :phoenix, :plug_init_mode, :runtime

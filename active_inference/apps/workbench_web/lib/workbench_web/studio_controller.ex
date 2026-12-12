@@ -16,14 +16,14 @@ defmodule WorkbenchWeb.StudioController do
   require Logger
 
   alias AgentPlane.{Instance, Runtime}
-  alias WorkbenchWeb.{Cookbook.Loader, Episode, SpecCompiler}
-  alias WorldModels.AgentRegistry
+  alias WorkbenchWeb.Cookbook.{Loader, RecipeSpec}
+  alias WorkbenchWeb.{Episode, SpecCompiler}
   alias WorldPlane.{Maze, Worlds}
 
   @doc "GET: confirmation page only. Starts nothing."
   def confirm_recipe(conn, %{"recipe" => slug} = params) when is_binary(slug) do
-    with spec_id when is_binary(spec_id) <- Loader.known_spec_id_for(slug),
-         {:ok, world_id} <- resolve_world(params["world"]) do
+    with {:ok, %{world: recipe_world}} <- RecipeSpec.build(slug),
+         {:ok, world_id} <- resolve_world(params["world"] || recipe_world) do
       esc = fn v ->
         v |> to_string() |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
       end
@@ -46,15 +46,20 @@ defmodule WorkbenchWeb.StudioController do
 
       conn |> put_resp_content_type("text/html") |> send_resp(200, html)
     else
-      _ -> conn |> put_status(404) |> text("Unknown recipe or world")
+      {:error, why} ->
+        # A known recipe without an episode run is not "not found".
+        if Loader.get(slug),
+          do: conn |> put_status(422) |> text("This recipe cannot run in Studio: #{why}"),
+          else: conn |> put_status(404) |> text("Unknown recipe or world")
+
+      :error ->
+        conn |> put_status(404) |> text("Unknown recipe or world")
     end
   end
 
   def confirm_recipe(conn, _params), do: conn |> put_status(400) |> text("recipe required")
 
   # Worlds come from the catalogue, never from String.to_atom/1 on input.
-  defp resolve_world(nil), do: {:ok, :tiny_open_goal}
-
   defp resolve_world(w) when is_binary(w) do
     case WorkbenchWeb.SafeAtom.existing(w) do
       id when is_atom(id) and not is_nil(id) -> if Worlds.fetch(id), do: {:ok, id}, else: :error
@@ -62,15 +67,23 @@ defmodule WorkbenchWeb.StudioController do
     end
   end
 
+  # A recipe's own world, already looked up in the catalogue.
+  defp resolve_world(id) when is_atom(id) and not is_nil(id), do: {:ok, id}
   defp resolve_world(_), do: :error
 
   @doc "POST: start the run (CSRF-protected by the :browser pipeline)."
   def run_recipe(conn, %{"recipe" => slug} = params) when is_binary(slug) do
-    world_result = resolve_world(params["world"])
+    if Loader.get(slug),
+      do: do_run_recipe(conn, slug, params),
+      else: conn |> put_flash(:error, "Unknown recipe.") |> redirect(to: ~p"/cookbook")
+  end
 
-    with {:ok, world_id} <- world_result,
-         spec_id when is_binary(spec_id) <- Loader.known_spec_id_for(slug),
-         {:ok, spec} <- AgentRegistry.fetch_spec(spec_id),
+  def run_recipe(conn, _params), do: conn |> put_status(400) |> text("recipe required")
+
+  defp do_run_recipe(conn, slug, params) do
+    with {:ok, %{spec: spec, world: recipe_world}} <- RecipeSpec.register(slug),
+         {:ok, world_id} <- resolve_world(params["world"] || recipe_world),
+         spec_id = spec.id,
          %Maze{} = maze <- Worlds.fetch(world_id),
          {:ok, blanket} <- SpecCompiler.blanket(spec),
          {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze),
@@ -102,6 +115,11 @@ defmodule WorkbenchWeb.StudioController do
       :ok = WorkbenchWeb.RunOwners.claim(session_id, conn.assigns[:owner_id])
       redirect(conn, to: ~p"/studio/run/#{session_id}")
     else
+      {:error, reason} when is_binary(reason) ->
+        conn
+        |> put_flash(:error, "This recipe cannot run in Studio: #{reason}")
+        |> redirect(to: ~p"/cookbook/#{slug}")
+
       {:error, reason} ->
         Logger.warning("[studio.run_recipe] error: #{inspect(reason)}")
 
@@ -114,11 +132,6 @@ defmodule WorkbenchWeb.StudioController do
         |> put_flash(:error, "Unknown world for recipe #{slug}.")
         |> redirect(to: ~p"/cookbook/#{slug}")
 
-      nil ->
-        conn
-        |> put_flash(:error, "Unknown world or spec for recipe #{slug}.")
-        |> redirect(to: ~p"/cookbook/#{slug}")
-
       other ->
         Logger.warning("[studio.run_recipe] fallthrough: #{inspect(other)}")
 
@@ -127,8 +140,6 @@ defmodule WorkbenchWeb.StudioController do
         |> redirect(to: ~p"/cookbook/#{slug}")
     end
   end
-
-  def run_recipe(conn, _params), do: conn |> put_status(400) |> text("recipe required")
 
   defp rand_agent_id do
     "agent-cookbook-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))

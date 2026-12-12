@@ -54,21 +54,25 @@ defmodule WorkbenchWeb.ActiveRuns do
     # Issue #92: filter by owner BEFORE asking any Episode for anything, so a
     # viewer never pays for (or is stalled by) other browsers' runs, and ask
     # each owned Episode for the terse `:brief` instead of the full summary.
+    # All of them together get one second: this runs on every page load.
     live = MapSet.new(session_ids())
+    deadline = System.monotonic_time(:millisecond) + 1_000
 
     for sid <- WorkbenchWeb.RunOwners.session_ids_for(owner_id),
         MapSet.member?(live, sid),
-        summary = safe_summary(sid),
+        left = deadline - System.monotonic_time(:millisecond),
+        left > 0,
+        summary = safe_summary(sid, left),
         not is_nil(summary) do
       summary
     end
     |> Enum.sort_by(& &1.session_id)
   end
 
-  defp safe_summary(session_id) do
+  defp safe_summary(session_id, timeout \\ 1_000) do
     try do
       # Short timeout so a compute-heavy planner doesn't lock the chip.
-      s = GenServer.call(via(session_id), :brief, 1_000)
+      s = GenServer.call(via(session_id), :brief, timeout)
 
       %{
         session_id: session_id,

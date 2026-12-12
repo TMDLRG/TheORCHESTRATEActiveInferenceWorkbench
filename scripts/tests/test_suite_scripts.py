@@ -175,3 +175,58 @@ def test_stop_suite_does_not_sweep_all_beam_processes_by_default():
     text = (REPO / "scripts/stop_suite.sh").read_text()
     assert "--sweep-beam" in text
     assert "stop_qwen.sh" in text
+
+
+# ---------------------------------------------------------------- #227
+
+
+class GatedSSEHandler(SSEHandler):
+    def do_GET(self):
+        if self.headers.get("Authorization") != "Bearer s3cret":
+            self.send_response(401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        super().do_GET()
+
+
+def test_up_http_sends_the_bearer_token_to_a_gated_endpoint():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GatedSSEHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        lib = (REPO / "scripts/lib/suite_common.sh").as_posix()
+        url = f"http://127.0.0.1:{srv.server_port}/sse"
+        anon = run_bash(["-c", f'source "{lib}"; up_http {url} 1'])
+        authed = run_bash(["-c", f'source "{lib}"; up_http {url} 1 s3cret'])
+        assert anon.stdout.strip() == "401"
+        assert authed.stdout.strip() == "200"
+    finally:
+        srv.shutdown()
+
+
+def test_compose_overlay_publishes_overridable_voice_ports_and_start_suite_exports_them():
+    overlay = (REPO / "Qwen3.6/compose.librechat-workshop.yml").read_text(encoding="utf-8")
+    assert "127.0.0.1:${SPEECH_MCP_PORT:-7711}:7711" in overlay
+    assert "127.0.0.1:${SPEAK_PORT:-7712}:7712" in overlay
+    start = (REPO / "scripts/start_suite.sh").read_text(encoding="utf-8")
+    assert "export SPEAK_PORT SPEECH_MCP_PORT" in start
+    assert 'VOICE_API_TOKEN' in start
+
+
+@pytest.mark.skipif(shutil.which("powershell") is not None or sys.platform == "win32",
+                    reason="stop_suite force-kills listeners on well-known ports via powershell")
+def test_stop_suite_stops_recorded_pids_on_posix(tmp_path):
+    import subprocess
+
+    root = tmp_path / "repo"
+    shutil.copytree(REPO / "scripts", root / "scripts", ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    shutil.copytree(REPO / "Qwen3.6" / "scripts", root / "Qwen3.6" / "scripts")
+    state = root / "scripts" / ".suite"
+    state.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.Popen(["sleep", "300"])
+    (state / "phoenix.pid").write_text(str(proc.pid))
+    r = run_bash([str(root / "scripts" / "stop_suite.sh")], timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    proc.wait(timeout=10)
+    assert proc.returncode is not None
+    assert not (state / "phoenix.pid").exists()

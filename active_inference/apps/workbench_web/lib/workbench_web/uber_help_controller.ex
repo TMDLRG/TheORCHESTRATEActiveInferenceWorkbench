@@ -79,6 +79,7 @@ defmodule WorkbenchWeb.UberHelpController do
 
     case RateLimit.acquire(:uber_help, owner,
            per_minute: @per_minute,
+           client: WorkbenchWeb.ClientIp.key(conn),
            max_concurrent: @max_concurrent
          ) do
       {:ok, ref} ->
@@ -124,7 +125,9 @@ defmodule WorkbenchWeb.UberHelpController do
         conn |> put_status(502) |> json(%{error: "qwen malformed response"})
 
       {:error, {:upstream, status, detail}} ->
-        conn |> put_status(status) |> json(%{error: "qwen #{status}", detail: detail})
+        # An upstream 3xx (or odd 2xx) is not this endpoint's answer.
+        status_out = if status in 400..599, do: status, else: 502
+        conn |> put_status(status_out) |> json(%{error: "qwen #{status}", detail: detail})
     end
   end
 end

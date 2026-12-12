@@ -37,10 +37,31 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
     state = context.state
     bundle = state.bundle
 
-    if Map.get(bundle, :learning_enabled, false) do
-      learn(state, bundle, alpha0, eta)
-    else
-      {:ok, %{}}
+    cond do
+      err = params_error(alpha0, eta) -> err
+      Map.get(bundle, :learning_enabled, false) -> learn(state, bundle, alpha0, eta)
+      true -> {:ok, %{}}
+    end
+  end
+
+  # Issue #236: a non-positive concentration or negative rate produced negative or
+  # infinite "probabilities" that poisoned all later inference.
+  defp params_error(alpha0, eta) do
+    cond do
+      not (is_number(alpha0) and alpha0 > 0) ->
+        {:error,
+         Jido.Error.validation_error("prior_concentration must be > 0, got #{inspect(alpha0)}",
+           kind: :config
+         )}
+
+      not (is_number(eta) and eta >= 0) ->
+        {:error,
+         Jido.Error.validation_error("learning_rate must be >= 0, got #{inspect(eta)}",
+           kind: :config
+         )}
+
+      true ->
+        nil
     end
   end
 

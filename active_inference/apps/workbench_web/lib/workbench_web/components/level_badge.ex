@@ -2,8 +2,8 @@ defmodule WorkbenchWeb.Components.LevelBadge do
   @moduledoc """
   Reusable AI-UMM level badge.  E1 (plan).
 
-  Maps a level (1..5) to its persona name from LEVEL UP (Polzin).  Reused
-  on `/learn`, `/guide/labs`, `/labs` pick lists, and `/cookbook/:slug`.
+  Maps a level (1..5) to its persona name from LEVEL UP (Polzin).  Used on
+  `/cookbook` and `/cookbook/:slug`.
 
   Usage:
 

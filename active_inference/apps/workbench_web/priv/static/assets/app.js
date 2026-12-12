@@ -265,13 +265,17 @@
   window.addEventListener("phx:uber_open", function (e) {
     const drawer = document.getElementById("uber-help-drawer");
     if (!drawer) return;
-    drawer.classList.add("on");
+    // One way to open it, so assistive technology hears about it too.
+    QwenDrawer.open();
     if (e?.detail) {
-      if (e.detail.seed) drawer.dataset.seed = e.detail.seed;
+      if (e.detail.seed) {
+        drawer.dataset.seed = e.detail.seed;
+        // Offer it as the question, ready to send or edit.
+        const input = document.getElementById("uber-help-input");
+        if (input && !input.value) input.value = e.detail.seed;
+      }
       if (e.detail.session) drawer.dataset.session = e.detail.session;
     }
-    const input = drawer.querySelector("input,textarea");
-    if (input) setTimeout(() => input.focus(), 50);
   });
 
   // -------- QwenDrawer (global init — drawer lives in root layout,
@@ -355,6 +359,7 @@
       const el = this.el;
       if (p.page_type !== undefined) el.dataset.pageType = p.page_type || "unknown";
       if (p.page_key !== undefined) el.dataset.pageKey = p.page_key || "";
+      if (p.session_id !== undefined) el.dataset.sessionId = p.session_id || "";
       if (p.page_title !== undefined) el.dataset.pageTitle = p.page_title || "";
       if (p.route !== undefined) el.dataset.route = p.route || "";
       if (p.path !== undefined) el.dataset.path = p.path || "real";
@@ -405,14 +410,21 @@
     },
 
     open() {
+      if (!this.el) return;
+      if (!this.el.classList.contains("on")) this.returnFocusTo = document.activeElement;
       this.el.classList.add("on");
       this.el.setAttribute("aria-hidden", "false");
+      this.fab && this.fab.setAttribute("aria-expanded", "true");
       setTimeout(() => this.input && this.input.focus(), 50);
     },
 
     close() {
+      if (!this.el || !this.el.classList.contains("on")) return;
       this.el.classList.remove("on");
       this.el.setAttribute("aria-hidden", "true");
+      this.fab && this.fab.setAttribute("aria-expanded", "false");
+      const back = this.returnFocusTo;
+      if (back && back.isConnected) back.focus(); else if (this.fab) this.fab.focus();
     },
 
     appendMsg(role, text) {
@@ -452,6 +464,7 @@
         page_title: this.el.dataset.pageTitle || document.title,
         path: cookiePath || this.el.dataset.path || "real",
         seed: this.el.dataset.seed || "",
+        session_id: this.el.dataset.sessionId || null,
       };
       try {
         const res = await fetch("/api/uber-help", {
@@ -473,8 +486,81 @@
     },
   };
 
+  // -------- Suite-wide cookie bridge: the path chosen on the hub also applies to
+  // /learninglabs/*.html, without a second picker. --------
+  window.addEventListener("phx:suite_set_cookie", function (e) {
+    if (!e || !e.detail || !e.detail.name) return;
+    document.cookie = e.detail.name + "=" + String(e.detail.value || "") +
+      "; path=/; max-age=" + 60 * 60 * 24 * 365 + "; samesite=lax";
+  });
+
+  // Media events do not bubble, so these listen in the capture phase. (Inline
+  // handlers are blocked by the page's script policy.)
+  // A playlist: when one part ends, load and play the next (#35).
+  document.addEventListener("ended", function (e) {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.playlist) return;
+    const parts = JSON.parse(el.dataset.playlist);
+    const next = (+el.dataset.part || 0) + 1;
+    if (next >= parts.length) return;
+    el.dataset.part = next;
+    el.src = parts[next];
+    el.play();
+    const track = el.querySelector("track");
+    const captions = JSON.parse(el.dataset.captions || "[]")[next];
+    if (track && captions) track.src = captions;
+    if (track) track.track.mode = captions ? "showing" : "disabled";
+    const label = document.getElementById("part-label-" + el.id);
+    if (label) label.textContent = "Part " + (next + 1) + " of " + parts.length;
+  }, true);
+
+  // A figure that is not there shows its placeholder.
+  document.addEventListener("error", function (e) {
+    const el = e.target;
+    if (!el.matches || !el.matches("img[data-fallback]")) return;
+    el.style.display = "none";
+    el.nextElementSibling.style.display = "block";
+  }, true);
+
+  // -------- Math: typeset the element's LaTeX with KaTeX. The source text stays
+  // when KaTeX is unavailable (offline) or cannot parse it. --------
+  const MathHook = {
+    mounted() {
+      const tex = this.el.textContent.trim();
+      if (!tex || !window.katex) return;
+      try {
+        const html = window.katex.renderToString(tex, { displayMode: true, throwOnError: true });
+        this.el.innerHTML = html;
+        this.el.setAttribute("title", tex);
+      } catch (_) { /* keep the source */ }
+    },
+  };
+
+  // -------- ProgressSync: after live navigation the server still has the
+  // progress from when the page connected; send it the current cookie. --------
+  const ProgressSync = {
+    mounted() { this.pushEvent("progress_sync", { progress: readProgressCookie() }); },
+  };
+
+  // -------- Disclosure: keep aria-expanded true to what JS.toggle shows. --------
+  const Disclosure = {
+    mounted() {
+      const target = document.getElementById(this.el.getAttribute("aria-controls"));
+      if (!target) return;
+      const sync = () =>
+        this.el.setAttribute("aria-expanded", String(getComputedStyle(target).display !== "none"));
+      sync();
+      this.observer = new MutationObserver(sync);
+      this.observer.observe(target, { attributes: true, attributeFilter: ["style", "class"] });
+    },
+    destroyed() { this.observer && this.observer.disconnect(); },
+  };
+
   const hooks = {
     CompositionCanvas: window.CompositionCanvas,
+    Math: MathHook,
+    ProgressSync: ProgressSync,
+    Disclosure: Disclosure,
     PodcastSegment: PodcastSegment,
     Narrator: Narrator,
   };

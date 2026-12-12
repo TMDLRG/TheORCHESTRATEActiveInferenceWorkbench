@@ -311,7 +311,7 @@
           <button id="resetBeliefsBtn">Reset q(s)</button>
         </div>
         <div class="score">
-          <div class="dial"><div class="tiny">Ticks</div><div id="tickCount">0</div></div>
+          <div class="dial"><div class="tiny">Ticks (this slice)</div><div id="tickCount">0</div></div>
           <div class="dial"><div class="tiny">Time slice</div><div id="timeSlice">1</div></div>
           <div class="dial"><div class="tiny">Free energy</div><div id="freeEnergyReadout">—</div></div>
           <div class="dial"><div class="tiny">Policy mass</div><div id="policyMassReadout">—</div></div>
@@ -522,6 +522,20 @@
 <div class="ls-print-root" id="lsPrintRoot" style="display:none;"></div>
 
 <script>
+/* Safe storage (issue #54): localStorage access can throw (SecurityError when storage/cookies are blocked,
+   quota errors). Every lab goes through labStore, which falls back to an in-memory map instead of
+   aborting the page before the first render. */
+var labStore = (function(){
+  var mem = {}, real = null;
+  try { real = window.localStorage; real.getItem('__ls_probe__'); } catch (e) { real = null; }
+  return {
+    getItem: function(k){ try { if (real) { var v = real.getItem(k); if (v !== null) return v; } } catch (e) {} return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem: function(k, v){ mem[k] = String(v); try { if (real) real.setItem(k, v); } catch (e) {} },
+    removeItem: function(k){ delete mem[k]; try { if (real) real.removeItem(k); } catch (e) {} }
+  };
+})();
+</script>
+<script>
 const EPS = 1e-16;
 const stateNames = ["Calm", "Faulty"];
 const obsNames = ["Quiet", "Rattle"];
@@ -639,11 +653,15 @@ function loadPreset(key){
   render();
 }
 
-function resetPolicyBeliefs(){
+// prior = belief over the current hidden state that every policy starts from.
+// Cold start (preset load, New episode, Reset beliefs) is D; after an action it is the carried belief
+// B(a) * q(s_t) (issue #160) so inference accumulates across time slices instead of restarting.
+function resetPolicyBeliefs(prior){
+  game.prior = clone(prior || game.model.D);
   game.q = {};
   game.v = {};
   for(const p of policies){
-    const init = [clone(game.model.D), clone(game.model.D), clone(game.model.D)];
+    const init = [clone(game.prior), clone(game.prior), clone(game.prior)];
     const v0 = init.map(s => s.map(logv));
     game.q[p.id] = init;
     game.v[p.id] = v0;
@@ -680,9 +698,9 @@ function log(text){
 
 function currentObsOneHot(){ return game.obs === 0 ? [1,0] : [0,1]; }
 
-function messageTick(){
+function messageTick(quiet){
   const A = game.model.A;
-  const D = game.model.D;
+  const D = game.prior;
   const o = currentObsOneHot();
   const eps = 1.0;
 
@@ -715,18 +733,38 @@ function messageTick(){
   }
   game.tickCount += 1;
   updatePolicyPosterior();
-  log(`Message tick ${game.tickCount}: policy-specific hidden-state trajectories were updated using Eq. 4.13.`);
+  if(!quiet) log(`Message tick ${game.tickCount}: policy-specific hidden-state trajectories were updated using Eq. 4.13.`);
 }
 
+// Log-beliefs with the per-slice normalisation constant removed (v_i - mean(v)); the raw v drifts by a
+// constant each tick, so the residual is taken on the centred values.
+function centredV(){
+  const out = [];
+  for(const pol of policies) for(const v of game.v[pol.id]){ const m = v.reduce((a,b)=>a+b,0)/v.length; v.forEach(x=>out.push(x-m)); }
+  return out;
+}
+
+// Settle = iterate message ticks to the fixed point: stop when max|dv| < tol (or at the tick cap).
+const SETTLE_TOL = 1e-6, SETTLE_MAX_TICKS = 1000;
 function settleBeliefs(){
-  for(let i=0;i<8;i++) messageTick();
-  log(`Beliefs settled by repeated message passing.`);
+  let residual = Infinity, n = 0;
+  while(n < SETTLE_MAX_TICKS){
+    const before = centredV();
+    messageTick(true);
+    const after = centredV();
+    residual = Math.max(...after.map((x,i)=>Math.abs(x-before[i])));
+    n += 1;
+    if(residual < SETTLE_TOL) break;
+  }
+  game.settleResidual = residual;
+  const ok = residual < SETTLE_TOL;
+  log(`Beliefs settled: ${n} ticks, residual max|Δv| = ${residual.toExponential(2)} ${ok ? '(< ' + SETTLE_TOL + ', converged)' : '(tick cap ' + SETTLE_MAX_TICKS + ' reached, NOT converged)'}.`);
 }
 
 function policyF(pol){
   const q = game.q[pol.id];
   const A = game.model.A;
-  const D = game.model.D;
+  const D = game.prior;
   const o = currentObsOneHot();
   const lik1 = A.map(row => dot(row, o));
   const pred2 = colMessage(game.model.B[pol.acts[0]], q[0]);
@@ -782,6 +820,7 @@ function takeAction(actionId, automatic){
   updatePolicyPosterior();
   const actionName = actionNames[actionId];
   const B = game.model.B[actionId];
+  const belief = mixStateAtTau(1); // current inferred state, before acting
   const prev = game.trueState;
   const nextDist = [B[0][prev], B[1][prev]];
   game.trueState = sampleCat(nextDist);
@@ -791,7 +830,10 @@ function takeAction(actionId, automatic){
   game.score += quiet;
   const source = automatic ? `Auto picked ${actionName} from ${bestPolicy().name}.` : `Manual override picked ${actionName}.`;
   log(`${source} Hidden state moved ${stateNames[prev]} → ${stateNames[game.trueState]}; new observation: ${obsNames[game.obs]}. Quiet score +${quiet}.`);
-  resetPolicyBeliefs();
+  // Carry the inferred state across the time slice: new prior = B(a) * (policy-weighted q(s_t)).
+  const carried = normalize(matVec(B, belief));
+  log(`Belief carried to t=${game.time}: prior ${formatVec(belief)} → ${formatVec(carried)} (tick counter restarts for the new slice; "Reset beliefs" returns to D).`);
+  resetPolicyBeliefs(carried);
   updatePolicyPosterior();
   render();
 }
@@ -878,6 +920,7 @@ function renderMatrices(){
       <tr><td>B<sub>Wait</sub></td><td>${formatMat(B0)}</td><td>P(next state | state, Wait)</td></tr>
       <tr><td>B<sub>Repair</sub></td><td>${formatMat(B1)}</td><td>P(next state | state, Repair)</td></tr>
       <tr><td>D</td><td>${formatVec(D)}</td><td>Initial state belief</td></tr>
+      <tr><td>prior now</td><td>${formatVec(game.prior)}</td><td>What every policy starts this time slice from: D at the start of an episode, the carried belief B(a)·q(s) after an action</td></tr>
       <tr><td>C</td><td>${formatVec(C)}</td><td>Preferred future outcomes</td></tr>
     </table>`;
 }
@@ -888,7 +931,7 @@ function renderEquationLedger(){
   const q = game.q[pid];
   const v = game.v[pid];
   const A = game.model.A;
-  const D = game.model.D;
+  const D = game.prior; // belief the current time slice starts from (D at episode start, carried after an action)
   const o = currentObsOneHot();
   const lik1 = A.map(row => dot(row, o));
   const fut1 = backMessage(game.model.B[pol.acts[0]], q[1]);
@@ -1006,10 +1049,10 @@ document.getElementById('tbReveal').addEventListener('click', ()=> { game.reveal
 // Intro strip persistence
 const INTRO_KEY = 'learninglabs.POMDPMachine.introDismissed';
 const introEl = document.getElementById('introStrip');
-if (localStorage.getItem(INTRO_KEY) === '1') introEl.classList.add('hidden');
+if (labStore.getItem(INTRO_KEY) === '1') introEl.classList.add('hidden');
 document.getElementById('introDismissBtn').addEventListener('click', ()=>{
   introEl.classList.add('hidden');
-  localStorage.setItem(INTRO_KEY, '1');
+  labStore.setItem(INTRO_KEY, '1');
 });
 
 // Guided tour
@@ -1095,7 +1138,7 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
         if (m && m[1]) {
           var v = decodeURIComponent(m[1]);
           if (['kid','real','equation','derivation'].indexOf(v) !== -1) {
-            localStorage.setItem('ls.' + cfg.simKey + '.path', v);
+            labStore.setItem('ls.' + cfg.simKey + '.path', v);
           }
         }
       } catch(_) {}
@@ -1107,7 +1150,7 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
         var qs = new URLSearchParams(window.location.search);
         var qpath = qs.get('path');
         if (qpath && ['kid','real','equation','derivation'].indexOf(qpath) !== -1) {
-          localStorage.setItem('ls.' + cfg.simKey + '.path', qpath);
+          labStore.setItem('ls.' + cfg.simKey + '.path', qpath);
         }
         var qbeat = parseInt(qs.get('beat') || '', 10);
         if (!isNaN(qbeat) && qbeat > 0) {
@@ -1118,15 +1161,15 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
 
 
     const dysKey = 'ls.' + cfg.simKey + '.dys';
-    const saved = localStorage.getItem(key);
-    if (localStorage.getItem(dysKey) === '1') { document.body.classList.add('ls-dys'); if (dysBtn) dysBtn.setAttribute('aria-pressed', 'true'); }
+    const saved = labStore.getItem(key);
+    if (labStore.getItem(dysKey) === '1') { document.body.classList.add('ls-dys'); if (dysBtn) dysBtn.setAttribute('aria-pressed', 'true'); }
     if (!saved) { if (picker) picker.classList.add('on'); state.path = 'real'; } else { state.path = saved; }
     applyPathButtons(); renderEqPanel(); renderBeat(); wireTooltipTerms(document.body);
     if (cfg.onPathChange) cfg.onPathChange(state.path);
   };
   LS.setPath = function(p, opts) {
     opts = opts || {}; state.path = p;
-    if (state.cfg) localStorage.setItem('ls.' + state.cfg.simKey + '.path', p);
+    if (state.cfg) labStore.setItem('ls.' + state.cfg.simKey + '.path', p);
     applyPathButtons(); renderEqPanel(); renderBeat();
     if (!opts.silent && state.cfg && state.cfg.onPathChange) state.cfg.onPathChange(p);
   };
@@ -1142,7 +1185,7 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
     document.body.classList.toggle('ls-dys');
     const on = document.body.classList.contains('ls-dys');
     dysBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (state.cfg) localStorage.setItem('ls.' + state.cfg.simKey + '.dys', on ? '1' : '0');
+    if (state.cfg) labStore.setItem('ls.' + state.cfg.simKey + '.dys', on ? '1' : '0');
   });
   function openPanel(title, bodyHTML) {
     panelTitle.textContent = title; panelBody.innerHTML = bodyHTML;
@@ -1317,9 +1360,9 @@ const POMDP_BEATS = [
   { hero:'Meet A, B, C, D', text:{ kid:'Four things describe the world: how chips tell on the hidden state, how acting changes it, what you want, and where you started.', real:'Meet the four ingredients: A (likelihood), B (transitions), C (preferences), D (start belief). Each preset sets them.', equation:'A[o,s], B(u)[s\u2032,s], C[o], D[s_1] — the building blocks.', derivation:'Finite categorical POMDP with known parameters; these four matrices fully specify the generative model.' }, action:'Load preset', do:()=>document.getElementById('loadPresetBtn').click() },
   { hero:'Observe the gauge', text:{ kid:'The machine gives one clue: Quiet or Rattle.', real:'A new episode samples the true hidden state from D and the first observation from A.', equation:'o_1 ~ P(o | s_1), s_1 ~ D.', derivation:'Sample s_1 ~ Cat(D); o_1 ~ Cat(A·s_1).' }, action:'New episode', do:()=>document.getElementById('newEpisodeBtn').click() },
   { hero:'One message tick', text:{ kid:'Do one round of "tell every part what you think". Beliefs shift.', real:'One tick applies likelihood + forward + backward + entropy-correction messages to every policy.', equation:'v_τ += messages; s_τ = softmax(v_τ).', derivation:'Gradient step on F w.r.t. v; v ← v − η ∂F/∂v.' }, action:'One tick', do:()=>document.getElementById('tickBtn').click() },
-  { hero:'Settle q(s)', text:{ kid:'Keep doing ticks until the guesses stop moving.', real:'Settle repeats ticks until the per-policy q(s) stabilizes.', equation:'Iterate until |Δv| < ε.', derivation:'Fixed point of Eq. 4.13 updates; under mild conditions, unique.' }, action:'Settle', do:()=>document.getElementById('settleBtn').click() },
+  { hero:'Settle q(s)', text:{ kid:'Keep doing ticks until the guesses stop moving.', real:'Settle repeats ticks until the per-policy q(s) stabilizes (max |Δv| < 1e-6, with a tick cap).', equation:'Iterate until max|Δv| < ε = 1e-6.', derivation:'Fixed point of Eq. 4.13 updates; under mild conditions, unique.' }, action:'Settle', do:()=>document.getElementById('settleBtn').click() },
   { hero:'Score F, G, π', text:{ kid:'Each plan gets two scores. Then add them up and pick the best with some softness.', real:'For every policy compute F (now) and G (future), then π = softmax(−G − F).', equation:'π = softmax(−G_π − F_π).', derivation:'P(π) ∝ exp(−γ(G+F)); equivalent to softmax under γ=1.' }, action:'Settle beliefs', do:()=>document.getElementById('settleBtn').click() },
-  { hero:'Auto-act', text:{ kid:'Let the machine pick the best plan and do its first action.', real:'Select the MAP plan and execute its first action.', equation:'a_1 ← argmax_π π.acts[0].', derivation:'Greedy action under posterior policy; alternative: sample from π.' }, action:'Auto-act', do:()=>document.getElementById('actBtn')?.click() },
+  { hero:'Auto-act', text:{ kid:'Let the machine pick the best plan and do its first action.', real:'Select the MAP plan and execute its first action.', equation:'a_1 ← argmax_π π.acts[0].', derivation:'Greedy action under posterior policy; alternative: sample from π.' }, action:'Auto-act', do:()=>document.getElementById('autoActBtn').click() },
   { hero:'See the hidden state move', text:{ kid:'The real hidden state changes because of what you did.', real:'The environment transitions s_{t+1} ~ B(u)·s_t.', equation:'s_{t+1} ~ Cat(B(u)·s_t).', derivation:'Action-conditioned Markov transition in the true generative process.' }, action:'Reveal chamber', do:()=>document.getElementById('revealBtn').click() },
   { hero:'Try a different preset', text:{ kid:'Switch worlds. Noisy or sticky. Watch the plans change.', real:'Change A, B, C, D and rerun. Precision choices matter.', equation:'Edit A, B, C; resettle; compare π.', derivation:'Sensitivity analysis over the generative model.' }, action:'Load preset', do:()=>document.getElementById('loadPresetBtn').click() }
 ];
@@ -1357,6 +1400,50 @@ LS.init({
   equationPanel: POMDP_EQ_PANEL,
   onPathChange: function(p) { LS.renderBeat && LS.renderBeat(); }
 });
+</script>
+<script>
+/* Shared dialog focus management for the Learning Shell (issue #64).
+   Inlined as its own <script> after the Shell block in every sim (keep the copies identical).
+   #lsPanel and #lsPickerOverlay are aria-modal: when one opens, move focus into it, keep Tab /
+   Shift+Tab inside, and give focus back to the opener when it closes. */
+(function(){
+  var SEL = 'a[href],button,input,select,textarea,[tabindex]';
+  var dlgs = ['lsPanel','lsPickerOverlay'].map(function(id){ return document.getElementById(id); }).filter(Boolean);
+  var opener = {}, wasOpen = {};
+  function isOpen(d){ return d.classList.contains('on'); }
+  function focusables(d){
+    return Array.prototype.slice.call(d.querySelectorAll(SEL)).filter(function(el){ return !el.disabled && !el.hidden && el.getAttribute('tabindex') !== '-1'; });
+  }
+  function sync(d){
+    var open = isOpen(d);
+    if (open && !wasOpen[d.id]) {
+      wasOpen[d.id] = true;
+      opener[d.id] = document.activeElement;
+      if (!d.hasAttribute('tabindex')) d.setAttribute('tabindex', '-1');
+      var f = focusables(d);
+      var first = d.id === 'lsPanel' ? (document.getElementById('lsPanelClose') || f[0]) : f[0];
+      (first || d).focus();
+    } else if (!open && wasOpen[d.id]) {
+      wasOpen[d.id] = false;
+      var o = opener[d.id]; opener[d.id] = null;
+      if (o && o !== document.body && o.focus) o.focus();
+    }
+  }
+  dlgs.forEach(function(d){
+    new MutationObserver(function(){ sync(d); }).observe(d, { attributes: true, attributeFilter: ['class'] });
+    sync(d);
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Tab') return;
+    var open = dlgs.filter(isOpen), d = open[open.length - 1];
+    if (!d) return;
+    var f = focusables(d);
+    if (!f.length) { e.preventDefault(); d.focus(); return; }
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
+})();
 </script>
 </body>
 </html>
