@@ -31,9 +31,19 @@ EXPECTED_MEMORY_KEYS = frozenset(
         "tutor_preference",
     }
 )
-MIN_PROMPT_GROUPS = 13
 VOICE_HTTP = os.environ.get("VOICE_HTTP_URL", "http://127.0.0.1:7712")
-AGENTS_YAML = HERE / "agents.yaml"
+# The production seed uses the generated catalogues (agents.py / prompts.py
+# prefer them); verify against the same files, not the 11-agent legacy yaml.
+_AG = HERE / "agents.generated.yaml"
+AGENTS_YAML = _AG if _AG.exists() else HERE / "agents.yaml"
+_PG = HERE / "prompts.generated.yaml"
+PROMPTS_YAML = _PG if _PG.exists() else HERE / "prompts.yaml"
+
+
+def expected_prompt_groups() -> dict[str, int]:
+    """{group name -> number of prompts} the seeder is supposed to create."""
+    cfg = yaml.safe_load(PROMPTS_YAML.read_text(encoding="utf-8")) or {}
+    return {g["name"]: len(g.get("prompts") or []) for g in cfg.get("groups", []) if g.get("name")}
 
 
 def _fail(msg: str) -> None:
@@ -64,7 +74,7 @@ def main() -> int:
     print(f"\n== LibreChat ({LC_BASE_URL}) ==")
     try:
         admin = load_admin()
-    except SystemExit as e:
+    except (SystemExit, RuntimeError, OSError) as e:
         _fail(f"admin auth: {e}")
         return 1
 
@@ -100,16 +110,30 @@ def main() -> int:
         _fail(f"/api/prompts/groups status {r.status_code}")
         fails += 1
     else:
-        body = r.json()
-        groups = body.get("promptGroups") or body.get("data") or body
-        if isinstance(groups, dict):
-            groups = groups.get("items", [])
-        n = len(groups) if isinstance(groups, list) else 0
-        if n < MIN_PROMPT_GROUPS:
-            _fail(f"prompt groups: need >= {MIN_PROMPT_GROUPS}, got {n}")
+        from common import extract_groups
+
+        have = {g.get("name"): g for g in extract_groups(r.json())}
+        want = expected_prompt_groups()
+        missing_groups = sorted(set(want) - set(have))
+        if missing_groups:
+            _fail(f"prompt groups: {len(missing_groups)} of {len(want)} missing, e.g. {missing_groups[:3]}")
             fails += 1
         else:
-            _ok(f"prompt groups ({n})")
+            bad = []
+            for name, n_expected in want.items():
+                pr = requests.get(f"{LC_BASE_URL}/api/prompts?groupId={have[name]['_id']}", headers=headers, timeout=30)
+                if pr.status_code != 200:
+                    bad.append(f"{name}: list HTTP {pr.status_code}")
+                    continue
+                pb = pr.json()
+                n = len(pb if isinstance(pb, list) else pb.get("prompts", []))
+                if n != n_expected:
+                    bad.append(f"{name}: {n} prompts, expected {n_expected}")
+            if bad:
+                _fail(f"prompt counts differ: {bad[:3]}")
+                fails += 1
+            else:
+                _ok(f"prompt groups ({len(want)} groups, {sum(want.values())} prompts exact)")
 
     r = requests.get(f"{LC_BASE_URL}/api/memories", headers=headers, timeout=15)
     if r.status_code != 200:

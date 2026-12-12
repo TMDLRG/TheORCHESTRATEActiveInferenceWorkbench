@@ -13,6 +13,7 @@ re-uploaded.
 Phase H of LIBRECHAT_EXTENSIONS_PLAN.md."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import uuid
@@ -23,11 +24,12 @@ import requests
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from common import BROWSER_UA, LC_BASE_URL, lc_curl, list_agents, load_admin  # noqa: E402
+from common import BROWSER_UA, LC_BASE_URL, atomic_write_text, lc_curl, list_agents, load_admin  # noqa: E402
 
 REPO_ROOT = HERE.parent.parent
 CHAPTER_DIR = REPO_ROOT / "active_inference" / "apps" / "workbench_web" / "priv" / "book" / "chapters"
 STATE_FILE = REPO_ROOT / "scripts" / ".suite" / "state" / "librechat.files.json"
+HASH_FILE = REPO_ROOT / "scripts" / ".suite" / "state" / "librechat.files.sha256.json"
 
 HOLDER_AGENT_NAME = "aif-file-holder"
 
@@ -99,6 +101,38 @@ def _upload(token: str, holder_id: str, slug: str, filename: str) -> str | None:
     return body.get("file_id")
 
 
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _load_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def plan(existing: dict[str, str], prev_ids: dict[str, str], prev_hashes: dict[str, str],
+         chapter_dir: Path = None) -> dict[str, str]:
+    """Decide per slug: "reuse" only when LibreChat still has the filename AND the
+    local content hash equals the hash recorded at upload; otherwise "upload".
+
+    Keyed by content (#127): editing ch01.txt used to print `reuse` and upload
+    nothing, so corrected extracts never reached the vector store."""
+    chapter_dir = chapter_dir or CHAPTER_DIR
+    out: dict[str, str] = {}
+    for slug, filename in CHAPTERS.items():
+        path = chapter_dir / filename
+        if not path.exists():
+            out[slug] = "missing"
+        elif filename in existing and prev_hashes.get(slug) == _sha256(path) and prev_ids.get(slug) == existing[filename]:
+            out[slug] = "reuse"
+        else:
+            out[slug] = "upload"
+    return out
+
+
 def main() -> int:
     admin = load_admin()
     print(f"[files] admin={admin.email}")
@@ -107,21 +141,39 @@ def main() -> int:
     print(f"[files] holder agent_id={holder_id}")
 
     existing = _existing_files(admin.token)
-    result: dict[str, str] = {}
-    for slug, filename in CHAPTERS.items():
-        if filename in existing:
-            fid = existing[filename]
-            print(f"  [{slug}] reuse {filename} -> {fid}")
-        else:
-            fid = _upload(admin.token, holder_id, slug, filename)
-            if fid is None:
-                continue
-            print(f"  [{slug}] uploaded {filename} -> {fid}")
-        result[slug] = fid
+    prev_ids = _load_json(STATE_FILE)
+    prev_hashes = _load_json(HASH_FILE)
+    decisions = plan(existing, prev_ids, prev_hashes)
 
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    # Start from the previous state: a failed upload must not detach a file that
+    # agents already reference (LibreChat replaces the whole file_ids list).
+    result: dict[str, str] = dict(prev_ids)
+    hashes: dict[str, str] = dict(prev_hashes)
+    failed: list[str] = []
+    for slug, filename in CHAPTERS.items():
+        decision = decisions[slug]
+        if decision == "reuse":
+            print(f"  [{slug}] reuse {filename} -> {existing[filename]}")
+            result[slug] = existing[filename]
+            continue
+        if decision == "missing":
+            print(f"  [{slug}] missing {filename}", file=sys.stderr)
+            failed.append(slug)
+            continue
+        fid = _upload(admin.token, holder_id, slug, filename)
+        if fid is None:
+            failed.append(slug)  # keep the previous id (if any) in `result`
+            continue
+        print(f"  [{slug}] uploaded {filename} -> {fid}")
+        result[slug] = fid
+        hashes[slug] = _sha256(CHAPTER_DIR / filename)
+
+    atomic_write_text(STATE_FILE, json.dumps(result, indent=2))
+    atomic_write_text(HASH_FILE, json.dumps(hashes, indent=2))
     print(f"[files] wrote {STATE_FILE} ({len(result)} entries)")
+    if failed:
+        print(f"[files] FAILED: {failed}", file=sys.stderr)
+        return 1
     return 0
 
 

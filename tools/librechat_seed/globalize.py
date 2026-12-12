@@ -1,6 +1,6 @@
 """Register every workshop agent + prompt group in the LibreChat `instance`
-project (the built-in "global" project) and flip `is_promoted: true` +
-`isCollaborative: true` on each agent.
+project (the built-in "global" project) and flip `is_promoted: true` on each agent (isCollaborative stays false: learners may
+use, not edit, shared agents).
 
 Why: LibreChat's agent picker segments results into "My Agents" (author ==
 current user), "Shared" (via ACL), and "Marketplace" (in `instance` project
@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from common import lc_curl, load_admin  # noqa: E402
+from common import extract_groups, lc_curl, load_admin  # noqa: E402
 
 INSTANCE_PROJECT = "instance"
 
@@ -65,9 +65,62 @@ def _workshop_agent_oids(token: str) -> list[str]:
 def _workshop_prompt_group_oids(token: str) -> list[str]:
     r = lc_curl("GET", "/api/prompts/groups?pageSize=200", token=token)
     r.raise_for_status()
-    body = r.json()
-    groups = body.get("promptGroups") or body
-    return [g["_id"] for g in groups if g.get("_id")]
+    return [g["_id"] for g in extract_groups(r.json()) if g.get("_id")]
+
+
+LEARNER_AGENT_ROLE = "agent_viewer"
+LEARNER_GROUP_ROLE = "promptGroup_viewer"
+VIEW_BITS = 1  # LibreChat: view=1, edit=3. Learners may USE, never edit/delete.
+
+
+def build_acl_js(agent_oids: list[str], group_oids: list[str]) -> str:
+    """mongosh script granting every user VIEW access to the seeded resources.
+
+    * viewer role / permBits 1 (not editor/3, #126): learners can use shared
+      agents and prompt groups but cannot modify or delete them;
+    * everything lives in ``$setOnInsert`` so re-runs (the watcher ticks every
+      minute) are no-ops instead of rewriting ``grantedAt/updatedAt`` on every
+      document (#125), and an admin's manual role change is not overwritten."""
+    agent_list = json.dumps(agent_oids)
+    group_list = json.dumps(group_oids)
+    return f"""
+    const roleAgent = db.accessroles.findOne({{ accessRoleId: "{LEARNER_AGENT_ROLE}" }});
+    const roleGroup = db.accessroles.findOne({{ accessRoleId: "{LEARNER_GROUP_ROLE}" }});
+    if (!roleAgent || !roleGroup) {{
+      print("[grant] ERROR accessroles missing; re-seed LibreChat roles first");
+      quit(2);
+    }}
+    const agentOids = {agent_list}.map(s => ObjectId(s));
+    const groupOids = {group_list}.map(s => ObjectId(s));
+    const users = db.users.find({{}}, {{_id: 1, email: 1}}).toArray();
+    let a = 0, g = 0;
+    const grant = (u, rid, type, role) => db.aclentries.updateOne(
+      {{ principalId: u._id, principalType: "user", resourceId: rid, resourceType: type }},
+      {{
+        $setOnInsert: {{
+          principalModel: "User",
+          resourceType: type,
+          principalType: "user",
+          principalId: u._id,
+          resourceId: rid,
+          roleId: role._id,
+          permBits: {VIEW_BITS},
+          grantedBy: u._id,
+          grantedAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }}
+      }},
+      {{ upsert: true }}
+    );
+    for (const u of users) {{
+      for (const aid of agentOids) {{ if (grant(u, aid, "agent", roleAgent).upsertedId) a++; }}
+      for (const gid of groupOids) {{ if (grant(u, gid, "promptGroup", roleGroup).upsertedId) g++; }}
+    }}
+    print("granted agent ACL entries: " + a);
+    print("granted promptGroup ACL entries: " + g);
+    print("users reached: " + users.length);
+    """
 
 
 def main() -> int:
@@ -114,7 +167,7 @@ def main() -> int:
       {{
         $set: {{
           is_promoted: true,
-          isCollaborative: true
+          isCollaborative: false
         }},
         $addToSet: {{ projectIds: inst._id }}
       }}
@@ -135,73 +188,7 @@ def main() -> int:
     """
     print(_mongo(js3))
 
-    # Back-fill ACL so every EXISTING user sees every workshop agent + every
-    # prompt group as "mine" (author==self fails, but ACL editor puts them in
-    # every "my / shared / accessible" list the client renders).  Same for
-    # prompt groups.  For each (user, agent) pair we upsert an AclEntry doc
-    # with the `agent_editor` role (permBits: 3); for (user, group) we use
-    # `promptGroup_editor` (permBits: 3).  `$setOnInsert` keeps grants
-    # idempotent — the exact same ObjectId lands in the same slot on re-runs.
-    js4 = f"""
-    const ownerAgent  = db.accessroles.findOne({{ accessRoleId: "agent_editor" }});
-    const ownerGroup  = db.accessroles.findOne({{ accessRoleId: "promptGroup_editor" }});
-    if (!ownerAgent || !ownerGroup) {{
-      print("[grant] WARN accessroles missing; re-seed LibreChat roles first");
-    }}
-    const agentOids = {agent_list}.map(s => ObjectId(s));
-    const groupOids = {group_list}.map(s => ObjectId(s));
-    const users = db.users.find({{}}, {{_id: 1, email: 1}}).toArray();
-    let a = 0, g = 0;
-    for (const u of users) {{
-      for (const aid of agentOids) {{
-        const r = db.aclentries.updateOne(
-          {{ principalId: u._id, principalType: "user", resourceId: aid, resourceType: "agent" }},
-          {{
-            $set: {{
-              principalModel: "User",
-              resourceType: "agent",
-              principalType: "user",
-              principalId: u._id,
-              resourceId: aid,
-              roleId: ownerAgent._id,
-              permBits: 3,
-              grantedBy: u._id,
-              grantedAt: new Date(),
-              updatedAt: new Date()
-            }},
-            $setOnInsert: {{ createdAt: new Date() }}
-          }},
-          {{ upsert: true }}
-        );
-        if (r.upsertedId || r.modifiedCount) a++;
-      }}
-      for (const gid of groupOids) {{
-        const r = db.aclentries.updateOne(
-          {{ principalId: u._id, principalType: "user", resourceId: gid, resourceType: "promptGroup" }},
-          {{
-            $set: {{
-              principalModel: "User",
-              resourceType: "promptGroup",
-              principalType: "user",
-              principalId: u._id,
-              resourceId: gid,
-              roleId: ownerGroup._id,
-              permBits: 3,
-              grantedBy: u._id,
-              grantedAt: new Date(),
-              updatedAt: new Date()
-            }},
-            $setOnInsert: {{ createdAt: new Date() }}
-          }},
-          {{ upsert: true }}
-        );
-        if (r.upsertedId || r.modifiedCount) g++;
-      }}
-    }}
-    print("granted agent ACL entries: " + a);
-    print("granted promptGroup ACL entries: " + g);
-    print("users reached: " + users.length);
-    """
+    js4 = build_acl_js(agent_oids, group_oids)
     print(_mongo(js4))
 
     print("[globalize] done")

@@ -1,0 +1,5 @@
+{
+  "_note": "Pinned Module 1 reference value. Checked by learninglabs/_tests/cbt_m1.test.mjs (recomputes -ln(evidence) and compares it with the value shown on the page).",
+  "evidence": 0.69,
+  "surprisal_nats": "0.3710636814"
+}

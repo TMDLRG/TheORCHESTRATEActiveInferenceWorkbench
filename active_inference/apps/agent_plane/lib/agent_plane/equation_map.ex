@@ -17,7 +17,7 @@ defmodule AgentPlane.EquationMap do
   alias ActiveInferenceCore.DiscreteTime
 
   @table %{
-    {DiscreteTime, :predict_obs, 2} => "eq_4_5_pomdp_likelihood",
+    {DiscreteTime, :predict_obs, 2} => "eq_4_10_efe_linear_algebra",
     # Every exported arity (issue #96): defaults generate the shorter arities and
     # telemetry is keyed by exact {module, fn, arity}.
     {DiscreteTime, :update_state_beliefs, 7} => "eq_4_13_state_belief_update",

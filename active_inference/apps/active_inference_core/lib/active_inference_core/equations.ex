@@ -257,7 +257,8 @@ defmodule ActiveInferenceCore.Equations do
         model_family: "POMDP generative model",
         model_type: :discrete,
         conceptual_role: "Maps hidden states to outcomes (perception channel).",
-        implementation_role: "Implemented as `ActiveInferenceCore.DiscreteTime.likelihood/2`.",
+        implementation_role:
+          "The likelihood matrix A is a bundle field built by `AgentPlane.BundleBuilder`; `DiscreteTime.predict_obs/2` computes A·s from it.",
         dependencies: [],
         verification_status: :verified_against_source,
         verification_notes: "Book lines 3294–3299."
@@ -382,7 +383,7 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Operational form of F for discrete-time POMDPs.",
         implementation_role:
-          "Implemented as `ActiveInferenceCore.DiscreteTime.variational_free_energy/5`.",
+          "Implemented as `ActiveInferenceCore.DiscreteTime.variational_free_energy/7`.",
         dependencies: ["eq_4_6_pomdp_prior_over_states", "eq_4_5_pomdp_likelihood"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 3473–3480. Reconciled with Appendix B eq. B.4."
@@ -433,7 +434,7 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Gradient-descent message passing for state beliefs.",
         implementation_role:
-          "Implemented as `ActiveInferenceCore.DiscreteTime.update_state_beliefs/6`.",
+          "Implemented as `ActiveInferenceCore.DiscreteTime.update_state_beliefs/8` (and the per-policy sweep in `sweep_state_beliefs/8`).",
         dependencies: ["eq_4_11_vfe_linear_algebra", "eq_4_12_mean_field"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes:
@@ -485,7 +486,7 @@ defmodule ActiveInferenceCore.Equations do
         conceptual_role:
           "EFE decomposition that dissolves the explore/exploit dilemma in one scalar.",
         implementation_role:
-          "The -I(π) term corresponds to H·s^π_τ − o^π_τ·ln o^π_τ in eq. 4.10 / B.29.",
+          "The -I(π) term corresponds to H·s^π_τ + o^π_τ·ln o^π_τ (= −I = H(o|s) − H(o)) in eq. 4.10 / B.29.",
         dependencies: ["eq_4_10_efe_linear_algebra"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 6226–6233."
@@ -541,7 +542,7 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Activity-dependent plasticity for the likelihood parameters.",
         implementation_role:
-          "Out of scope for the MVP maze (A is fixed); scaffolded in the registry only.",
+          "Implemented for A by `AgentPlane.Actions.DirichletUpdateA` (run from `Step` and the L4 spec when `learning_enabled`); B uses `DirichletUpdateB`.",
         dependencies: ["eq_4_5_pomdp_likelihood"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 7086–7104; Appendix B eq. B.10–B.12."
@@ -686,7 +687,7 @@ defmodule ActiveInferenceCore.Equations do
         conceptual_role:
           "Biologically-plausible gradient descent form of the state-belief update.",
         implementation_role:
-          "Implemented numerically in `ActiveInferenceCore.DiscreteTime.update_state_beliefs/6`.",
+          "Implemented numerically in `ActiveInferenceCore.DiscreteTime.update_state_beliefs/8`.",
         dependencies: ["eq_4_13_state_belief_update"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 12652–12659. Solves the same fixed-point as eq. 4.13."
@@ -734,7 +735,7 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Closed-form posterior over policies with habit term.",
         implementation_role:
-          "Canonical action-selection formula used by the agent. Equivalent to eq. 4.14 with E = 1.",
+          "Closed form of the policy posterior. `choose_action` uses it with E from the bundle, but at a softmax temperature of 2.0 and optional gamma_g by default, so the agent's posterior equals σ(ln E − F − G) only with `softmax_temperature: 1.0` and `gamma_g: 1.0`.",
         dependencies: ["eq_4_14_policy_posterior", "eq_B_7_policy_prior_with_habit"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 12725–12729."
@@ -811,6 +812,56 @@ defmodule ActiveInferenceCore.Equations do
         dependencies: ["eq_8_1_continuous_generative_model"],
         verification_status: :verified_against_source,
         verification_notes: "Book lines 13368–13386."
+      },
+      %Equation{
+        id: "eq_B_40_bmr_free_energy_change",
+        source_title: @source_title,
+        chapter: "Appendix B: The Equations of Active Inference",
+        section: "Bayesian model reduction",
+        equation_number: "B.40",
+        source_text_equation: """
+        ΔF = ln B(α) + ln B(a') − ln B(a) − ln B(α')      (B = multivariate beta function)
+        """,
+        normalized_latex: """
+        \\Delta F = \\ln B(\\alpha) + \\ln B(a') - \\ln B(a) - \\ln B(\\alpha')
+        """,
+        symbols: [
+          %{name: "a, a'", meaning: "full and reduced Dirichlet priors"},
+          %{name: "α, α'", meaning: "full and reduced Dirichlet posteriors"},
+          %{name: "B(·)", meaning: "multivariate beta function"}
+        ],
+        model_family: "Bayesian Model Reduction",
+        model_type: :hybrid,
+        conceptual_role:
+          "Change in free energy when a Dirichlet prior is replaced by a reduced prior, scored without refitting.",
+        implementation_role: "Registry-only (no solver yet).",
+        dependencies: ["eq_7_10_dirichlet_update"],
+        verification_status: :extracted_uncertain,
+        verification_notes:
+          "Reconstructed from the standard Dirichlet form of Bayesian model reduction; the equation number and exact printed form were NOT checked against the book in this environment."
+      },
+      %Equation{
+        id: "eq_B_41_bmr_reduced_posterior",
+        source_title: @source_title,
+        chapter: "Appendix B: The Equations of Active Inference",
+        section: "Bayesian model reduction",
+        equation_number: "B.41",
+        source_text_equation: """
+        α' = α + a' − a
+        """,
+        normalized_latex: """
+        \\alpha' = \\alpha + a' - a
+        """,
+        symbols: [%{name: "α'", meaning: "posterior Dirichlet counts under the reduced prior"}],
+        model_family: "Bayesian Model Reduction",
+        model_type: :hybrid,
+        conceptual_role:
+          "Reduced-model posterior counts implied by the full posterior and both priors.",
+        implementation_role: "Registry-only (no solver yet).",
+        dependencies: ["eq_B_40_bmr_free_energy_change"],
+        verification_status: :extracted_uncertain,
+        verification_notes:
+          "Reconstructed from the standard Dirichlet form; the equation number and exact printed form were NOT checked against the book in this environment."
       },
       %Equation{
         id: "eq_B_47_predictive_coding_hierarchy",

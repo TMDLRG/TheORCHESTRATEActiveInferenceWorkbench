@@ -136,6 +136,28 @@ defmodule AgentPlane.ActiveInferenceAgent do
     )
   end
 
+  @doc """
+  Run `actions` in order like `cmd/2` with a list, but STOP at the first one that
+  returns an `Error` directive (issue #107: `cmd/2` keeps going, so a failed
+  `Perceive` still let `Plan` and `Act` emit a world action).
+
+  Returns `{agent, directives, :ok}` or `{agent, directives, {:halted, error_directive}}`
+  where `agent` is the state before the failing action.
+  """
+  @spec run_chain(struct(), [module() | {module(), map()}]) ::
+          {struct(), list(), :ok | {:halted, term()}}
+  def run_chain(agent, actions) when is_list(actions) do
+    Enum.reduce_while(actions, {agent, [], :ok}, fn action, {ag, dirs, :ok} ->
+      {next, new_dirs} = cmd(ag, action)
+      new_dirs = List.wrap(new_dirs)
+
+      case Enum.find(new_dirs, &match?(%Jido.Agent.Directive.Error{}, &1)) do
+        nil -> {:cont, {next, dirs ++ new_dirs, :ok}}
+        err -> {:halt, {ag, dirs ++ new_dirs, {:halted, err}}}
+      end
+    end)
+  end
+
   # Plan §12 Phase 3 — route signals driven by `AgentPlane.Runtime` onto
   # the three Active Inference actions. Unmatched signals fall through to
   # Jido's default `{signal.type, signal.data}` behavior.

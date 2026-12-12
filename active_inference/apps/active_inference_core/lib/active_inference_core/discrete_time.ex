@@ -87,8 +87,9 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
   This core runs **mean-field variational message passing**: the state-belief
   update (eq. 4.13 / B.5) uses the expected-log transition message `(ln B) s`.
-  (The cross-function pairing with the VFE's `ln(B s)` prior term is the open
-  item routed to UNI via W-1; this declaration fixes the path the lessons teach.)
+  The VFE uses the SAME expected-log term `(ln B) s` (UNI ruling 2026-05-25), so
+  update and free energy are consistent; this declaration fixes the path the
+  lessons teach.
   """
   @spec inference_path() :: :one_step_exact | :mean_field_vmp | :marginal_message_passing
   def inference_path, do: :mean_field_vmp
@@ -249,7 +250,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
     log_b_t_per_action =
       Map.new(b_per_action, fn {k, m} -> {k, M.transpose(M.log_eps_mat(m))} end)
 
-    cache = %{log_a_t: log_a_t, log_b: log_b_per_action, log_b_t: log_b_t_per_action}
+    # Issue #141: the likelihood message ln A^T · o_0 depends only on the latest
+    # observation, NOT on the policy or the pass — compute the (dense n_states x n_obs)
+    # matvec once per sweep instead of once per policy per pass.
+    ll0 =
+      case List.last(obs_history) do
+        nil -> nil
+        o -> M.matvec(log_a_t, o)
+      end
+
+    cache = %{
+      log_a_t: log_a_t,
+      log_b: log_b_per_action,
+      log_b_t: log_b_t_per_action,
+      ll0: ll0
+    }
 
     # Issue #10: `:tol` stops early once a full pass changes no belief by more
     # than `tol`, so Perceive and Plan (each given an iteration *cap*) land on
@@ -307,6 +322,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
       s_next = if tau == len - 1, do: nil, else: Enum.at(cur, tau + 1)
       obs = Enum.at(obs_window, tau)
 
+      likelihood_msg =
+        cond do
+          is_nil(obs) -> nil
+          cache && tau == 0 && Map.has_key?(cache, :ll0) -> cache.ll0
+          true -> M.matvec(log_a_t, obs)
+        end
+
       log_b_curr =
         if tau == 0 do
           nil
@@ -339,8 +361,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
           s_prev,
           s_curr,
           s_next,
-          obs,
-          log_a_t,
+          likelihood_msg,
           log_b_curr,
           log_b_t_next,
           1.0,
@@ -357,17 +378,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
          s_prev,
          s_curr,
          s_next,
-         obs,
-         log_a_t,
+         likelihood_msg,
          log_b_curr,
          log_b_t_next,
          step_size,
          ln_prior
        ) do
-    likelihood_msg =
-      if is_nil(obs),
-        do: List.duplicate(0.0, length(s_curr)),
-        else: M.matvec(log_a_t, obs)
+    likelihood_msg = likelihood_msg || List.duplicate(0.0, length(s_curr))
 
     past_msg =
       cond do
@@ -419,7 +436,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # Use the learned expected log E[ln A] when supplied (must match the
     # sweep's accuracy term), else ln of the fixed likelihood. Hoisted out
     # of the τ-loop — the transpose is constant across the chain.
-    log_a_t = M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a))
+    # Issue #141: callers evaluating many policies pass the tau = 0 likelihood
+    # message once as `:ll0` (it is policy independent) so the dense
+    # transpose + matvec over n_obs happens once, not per policy.
+    ll0 = Keyword.get(opts, :ll0)
+
+    log_a_t =
+      if ll0, do: nil, else: M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a))
 
     chain
     |> Enum.with_index()
@@ -429,7 +452,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
       log_likelihood =
         case Enum.at(obs_window, tau) do
           nil -> List.duplicate(0.0, length(s_tau))
-          o -> M.matvec(log_a_t, o)
+          _ when tau == 0 and not is_nil(ll0) -> ll0
+          o -> M.matvec(log_a_t || M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a)), o)
         end
 
       log_prior =
@@ -485,7 +509,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # be switched off to prove the epistemic drive matters. Default keeps it on
     # so every existing caller computes the full risk + ambiguity EFE.
     include_ambiguity = Keyword.get(opts, :ambiguity, true)
-    h = M.ambiguity_vector(a)
+    h = Keyword.get(opts, :ambiguity_h) || M.ambiguity_vector(a)
 
     c_log_per_tau =
       case c_log do
@@ -558,6 +582,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
   defp do_policy_posterior(f_vec, g_vec, e_vec, opts) do
     gamma = Keyword.get(opts, :gamma, 1.0)
     temperature = Keyword.get(opts, :temperature, 1.0)
+
+    if temperature <= 0 do
+      raise ArgumentError, "policy_posterior: temperature must be > 0, got #{temperature}"
+    end
 
     # A policy with habit prior E_i <= 0 is impossible: exclude it from the
     # softmax instead of flooring ln E at -36.8, which a large enough -G could
@@ -728,6 +756,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # G — sees a single consistent precision-weighted generative model.
     bundle = apply_precision(bundle)
     %{a: a, b: b_per_action, c: c, d: d, e: e, policies: policies} = bundle
+    validate_preferences!(a, c, e, policies)
 
     # Learned-likelihood inference: when A is being learned, the state-update
     # and VFE accuracy terms use E[ln A] (Dirichlet expected log), not ln(mean).
@@ -782,6 +811,15 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # the current state and includes every rollout step.
     t_now_eff = 0
 
+    # Policy-independent quantities, computed once (issue #141).
+    ll0 =
+      case List.last(obs_history) do
+        nil -> nil
+        o -> M.matvec(M.transpose(ln_a || M.log_eps_mat(a)), o)
+      end
+
+    ambiguity_h = M.ambiguity_vector(a)
+
     f_vec =
       policies
       |> Enum.with_index()
@@ -793,7 +831,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
           a,
           obs_history,
           d,
-          ln_a: ln_a
+          ln_a: ln_a,
+          ll0: ll0
         )
       end)
 
@@ -806,7 +845,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
       |> Enum.with_index()
       |> Enum.map(fn {_policy, pi} ->
         expected_free_energy(Map.fetch!(beliefs, pi), a, c_log, t_now_eff,
-          ambiguity: efe_ambiguity
+          ambiguity: efe_ambiguity,
+          ambiguity_h: ambiguity_h
         )
       end)
 
@@ -906,6 +946,33 @@ defmodule ActiveInferenceCore.DiscreteTime do
         best_policy_chain: best_chain
       }
     }
+  end
+
+  # Issue #28 §3: an empty C made the risk term 0 and a short E made a posterior with
+  # fewer entries than policies (ArithmeticError deep inside); fail early and typed.
+  # (C is log-preferences; builders normalise it so exp(C) sums to 1 — callers
+  # supplying raw logits shift G by logsumexp(C) and should normalise.)
+  defp validate_preferences!(a, c, e, policies) do
+    n_obs = length(a)
+
+    c_ok =
+      case c do
+        [[_ | _] | _] = per_tau -> Enum.all?(per_tau, &(length(&1) == n_obs))
+        [_ | _] = vec -> length(vec) == n_obs
+        _ -> false
+      end
+
+    unless c_ok do
+      raise ArgumentError,
+            "choose_action: preference vector C must be non-empty with one entry per observation (#{n_obs})"
+    end
+
+    if is_list(e) and length(e) != length(policies) do
+      raise ArgumentError,
+            "choose_action: habit prior E has #{length(e)} entries for #{length(policies)} policies"
+    end
+
+    :ok
   end
 
   # Q(uₜ) = Σ_{π : πₜ = u} Q(π) — marginalise the policy posterior onto the
