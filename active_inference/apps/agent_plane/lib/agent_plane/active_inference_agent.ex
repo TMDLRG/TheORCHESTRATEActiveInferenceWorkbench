@@ -31,9 +31,11 @@ defmodule AgentPlane.ActiveInferenceAgent do
     * `AgentPlane.Actions.Act` — selects action, returns `Directive.Emit`
       for the `SharedContracts.ActionPacket` signal.
 
-  Under JIDO's `cmd/2` contract, a user who just wants to advance one full
-  tick can pass `[Perceive, Plan, Act]` or the convenience `Step` action which
-  invokes the same sequence internally.
+  Under JIDO's `cmd/2` contract, a full tick is
+  `cmd(agent, [{Perceive, %{observation: obs}}, Plan, Act])` — `Perceive` REQUIRES
+  an observation, so the bare module list `[Perceive, Plan, Act]` fails (and `Act`
+  refuses to emit for an agent that has not perceived, issue #107). The
+  convenience `Step` action takes the observation and runs the same sequence.
   """
 
   use Jido.Agent,

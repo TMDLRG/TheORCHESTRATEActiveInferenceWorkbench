@@ -86,6 +86,18 @@ defmodule AgentPlane.EquationMapTest do
       end
     end
 
+    # Issue #96: telemetry is keyed by {module, fn, ARITY}, so a name-level check
+    # is not enough — every exported arity (default-argument variants included)
+    # must resolve.
+    test "every public DiscreteTime {function, arity} resolves (issue #96)" do
+      non_equation = [:inference_path, :inference_tol, :inference_max_iters]
+
+      for {name, arity} <- DiscreteTime.__info__(:functions), name not in non_equation do
+        assert is_binary(EquationMap.lookup(DiscreteTime, name, arity)),
+               "DiscreteTime.#{name}/#{arity} has no EquationMap entry"
+      end
+    end
+
     test "apply_precision/1 and inference_log_a/1 resolve to registry equations (issue #24)" do
       for {f, a} <- [apply_precision: 1, inference_log_a: 1] do
         id = EquationMap.lookup(DiscreteTime, f, a)
