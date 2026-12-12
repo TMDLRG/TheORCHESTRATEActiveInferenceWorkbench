@@ -814,6 +814,56 @@ defmodule ActiveInferenceCore.Equations do
         verification_notes: "Book lines 13368–13386."
       },
       %Equation{
+        id: "eq_B_40_bmr_free_energy_change",
+        source_title: @source_title,
+        chapter: "Appendix B: The Equations of Active Inference",
+        section: "Bayesian model reduction",
+        equation_number: "B.40",
+        source_text_equation: """
+        ΔF = ln B(α) + ln B(a') − ln B(a) − ln B(α')      (B = multivariate beta function)
+        """,
+        normalized_latex: """
+        \\Delta F = \\ln B(\\alpha) + \\ln B(a') - \\ln B(a) - \\ln B(\\alpha')
+        """,
+        symbols: [
+          %{name: "a, a'", meaning: "full and reduced Dirichlet priors"},
+          %{name: "α, α'", meaning: "full and reduced Dirichlet posteriors"},
+          %{name: "B(·)", meaning: "multivariate beta function"}
+        ],
+        model_family: "Bayesian Model Reduction",
+        model_type: :hybrid,
+        conceptual_role:
+          "Change in free energy when a Dirichlet prior is replaced by a reduced prior, scored without refitting.",
+        implementation_role: "Registry-only (no solver yet).",
+        dependencies: ["eq_7_10_dirichlet_update"],
+        verification_status: :extracted_uncertain,
+        verification_notes:
+          "Reconstructed from the standard Dirichlet form of Bayesian model reduction; the equation number and exact printed form were NOT checked against the book in this environment."
+      },
+      %Equation{
+        id: "eq_B_41_bmr_reduced_posterior",
+        source_title: @source_title,
+        chapter: "Appendix B: The Equations of Active Inference",
+        section: "Bayesian model reduction",
+        equation_number: "B.41",
+        source_text_equation: """
+        α' = α + a' − a
+        """,
+        normalized_latex: """
+        \\alpha' = \\alpha + a' - a
+        """,
+        symbols: [%{name: "α'", meaning: "posterior Dirichlet counts under the reduced prior"}],
+        model_family: "Bayesian Model Reduction",
+        model_type: :hybrid,
+        conceptual_role:
+          "Reduced-model posterior counts implied by the full posterior and both priors.",
+        implementation_role: "Registry-only (no solver yet).",
+        dependencies: ["eq_B_40_bmr_free_energy_change"],
+        verification_status: :extracted_uncertain,
+        verification_notes:
+          "Reconstructed from the standard Dirichlet form; the equation number and exact printed form were NOT checked against the book in this environment."
+      },
+      %Equation{
         id: "eq_B_47_predictive_coding_hierarchy",
         source_title: @source_title,
         chapter: "Appendix B: The Equations of Active Inference",
