@@ -165,11 +165,12 @@ defmodule AgentPlane.Instances do
 
   defp reconcile_pid(%Instance{} = i), do: i
 
-  @doc false
-  # Compare-and-swap (#273): inside one transaction, write the new pid ONLY if the
-  # stored row is still the `:live` row with the stale pid the caller read. If a
-  # concurrent Stop/Archive/Trash (or another repoint) got there first, that newer
-  # row is returned untouched.
+  @doc """
+  Compare-and-swap re-point (#273): inside one transaction, write `new_pid` ONLY if
+  the stored row is still the `:live` row carrying the stale pid of `instance` (as the
+  caller read it). If a concurrent Stop/Archive/Trash (or another re-point) got there
+  first, that newer row is returned untouched. Returns the row now stored.
+  """
   @spec repoint(Instance.t(), pid()) :: Instance.t()
   def repoint(%Instance{agent_id: id, pid: stale_pid} = i, new_pid) do
     result =
