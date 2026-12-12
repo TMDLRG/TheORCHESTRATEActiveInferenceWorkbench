@@ -38,24 +38,47 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
     description: "Online per-action Dirichlet update to B (eq 7.10).",
     schema: [
       prior_concentration: [type: :float, default: 1.0],
-      learning_rate: [type: :float, default: 1.0]
+      learning_rate: [type: :float, default: 1.0],
+      decay: [type: :float, default: 1.0]
     ]
 
   alias AgentPlane.Telemetry.Context
 
   @impl true
-  def run(%{prior_concentration: alpha0, learning_rate: eta}, context) do
+  def run(params, context) do
+    # Issue #282: the whole action is one telemetry scope, so every DiscreteTime
+    # span it emits (precision, log A, marginals, ...) is aggregated and persisted
+    # -- spans outside a scope have no provenance and used to be dropped.
+    AgentPlane.Telemetry.Context.with_agent_context(context.state, fn ->
+      do_run(params, context)
+    end)
+  end
+
+  defp do_run(%{prior_concentration: alpha0, learning_rate: eta} = params, context) do
+    decay = Map.get(params, :decay, 1.0)
+
     cond do
-      err = params_error(alpha0, eta) -> err
-      Map.get(context.state.bundle, :learning_enabled, false) -> learn(context.state, alpha0, eta)
-      true -> {:ok, %{}}
+      err = params_error(alpha0, eta, decay) ->
+        err
+
+      Map.get(context.state.bundle, :learning_enabled, false) ->
+        learn(context.state, alpha0, eta, decay)
+
+      true ->
+        {:ok, %{}}
     end
   end
 
   # Issue #236: a non-positive concentration or negative rate produced negative or
   # infinite "probabilities" that poisoned all later inference.
-  defp params_error(alpha0, eta) do
+  defp params_error(alpha0, eta, decay) do
     cond do
+      not (is_number(decay) and decay > 0 and decay <= 1) ->
+        {:error,
+         Jido.Error.validation_error("decay must be in (0, 1], got #{inspect(decay)}",
+           kind: :config
+         )}
+
       not (is_number(alpha0) and alpha0 > 0) ->
         {:error,
          Jido.Error.validation_error("prior_concentration must be > 0, got #{inspect(alpha0)}",
@@ -73,7 +96,7 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
     end
   end
 
-  defp learn(state, alpha0, eta) do
+  defp learn(state, alpha0, eta, decay) do
     bundle = state.bundle
     # The action that PRODUCED q_prev -> q_now (issue #8): recorded last tick.
     action = Map.get(bundle, :prev_action)
@@ -121,7 +144,15 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
 
         alpha_b =
           Context.with_agent_context(state, fn ->
-            update_counts(Map.get(counts_map, action), b_action, alpha0, q_prev, q_now, eta)
+            update_counts(
+              Map.get(counts_map, action),
+              b_action,
+              alpha0,
+              q_prev,
+              q_now,
+              eta,
+              decay
+            )
           end)
 
         new_b_action = renormalise_columns(alpha_b)
@@ -139,14 +170,16 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
     end
   end
 
-  defp update_counts(nil, b, alpha0, q_prev, q_now, eta) do
+  defp update_counts(nil, b, alpha0, q_prev, q_now, eta, _decay) do
     # Seed from the existing B[a] (issue #8), not a uniform alpha0 matrix.
     seed = Enum.map(b, fn row -> Enum.map(row, &(alpha0 * max(&1, 1.0e-6))) end)
     apply_outer(seed, q_now, q_prev, eta)
   end
 
-  defp update_counts(counts, _b, _alpha0, q_prev, q_now, eta) do
-    apply_outer(counts, q_now, q_prev, eta)
+  defp update_counts(counts, _b, _alpha0, q_prev, q_now, eta, decay) do
+    counts
+    |> Enum.map(fn row -> Enum.map(row, &(&1 * decay)) end)
+    |> apply_outer(q_now, q_prev, eta)
   end
 
   defp apply_outer(counts, q_next, q_prev, eta) do

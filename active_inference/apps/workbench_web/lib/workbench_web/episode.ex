@@ -240,7 +240,7 @@ defmodule WorkbenchWeb.Episode do
   # Issue #45: equal dimensions are not enough -- two mazes of the same size
   # have different wall layouts, so a bundle whose likelihood A was built for one
   # would silently mis-infer in the other. Compare, per state, which wall
-  # signature (obs_idx div 4) the A column emits, against the world's own.
+  # signature (obs_idx div 40) the A column emits, against the world's own.
   # A spec with its own A (uniform, custom...) encodes no maze, so there is
   # nothing to compare (issue #187).
   defp check_structure(%{geometry: :custom}, _world_id), do: :ok
@@ -282,7 +282,8 @@ defmodule WorkbenchWeb.Episode do
     |> Enum.zip_with(& &1)
     |> Enum.map(fn column ->
       {_max, idx} = column |> Enum.with_index() |> Enum.max_by(&elem(&1, 0))
-      div(idx, 4)
+      # obs_idx = (wall_sig * 4 + goal * 2 + hit) * 10 + cue * 2 + start
+      idx |> div(10) |> div(4)
     end)
   end
 
@@ -397,7 +398,12 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp release(owned) do
-    if pid = owned[:agent_pid], do: if(Process.alive?(pid), do: Runtime.stop_agent(pid))
+    cond do
+      id = owned[:agent_id] -> Runtime.stop_agent(id)
+      pid = owned[:agent_pid] -> if(Process.alive?(pid), do: Runtime.stop_agent(pid))
+      true -> :ok
+    end
+
     if pid = owned[:world_pid], do: catch_exit_stop(pid)
     :ok
   end
@@ -479,15 +485,21 @@ defmodule WorkbenchWeb.Episode do
 
       :ok ->
         monitor_all(world_pid, agent_pid)
-        publish_owned(world_pid, if(mode == :supervised, do: agent_pid))
+        publish_owned(world_pid, if(mode == :supervised, do: agent_pid), agent_id)
         {:ok, init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid)}
     end
   end
 
-  defp publish_owned(world_pid, agent_pid) do
+  defp publish_owned(world_pid, agent_pid, agent_id) do
     for key <- Registry.keys(WorkbenchWeb.Episode.Registry, self()) do
       Registry.update_value(WorkbenchWeb.Episode.Registry, key, fn _ ->
-        %{world_pid: world_pid, agent_pid: agent_pid}
+        %{
+          world_pid: world_pid,
+          agent_pid: agent_pid,
+          # Only a supervised Episode owns its agent; by ID so a server the supervisor
+          # restarted under a new pid is stopped too (issue #274).
+          agent_id: if(agent_pid, do: agent_id)
+        }
       end)
     end
 
@@ -660,6 +672,11 @@ defmodule WorkbenchWeb.Episode do
   @impl true
   def handle_info({:DOWN, _ref, :process, pid, reason}, state) do
     if pid == state.world_pid or pid == state.agent_pid do
+      # A supervised agent that died is restarted by its (permanent) supervisor under a
+      # NEW pid; terminate/2 would stop the dead one and miss it (issue #274).
+      if pid == state.agent_pid and state.mode == :supervised,
+        do: reap_restarted_agent(state.agent_id, pid)
+
       {:stop, :normal, state}
     else
       _ = reason
@@ -679,8 +696,26 @@ defmodule WorkbenchWeb.Episode do
     # Episode stops its own world explicitly -- and the agent it started itself.
     release(%{
       world_pid: state.world_pid,
-      agent_pid: if(state.mode == :supervised, do: state.agent_pid)
+      agent_pid: if(state.mode == :supervised, do: state.agent_pid),
+      agent_id: if(state.mode == :supervised, do: state.agent_id)
     })
+  end
+
+  # Wait (briefly) for the supervisor's replacement of the dead agent and stop it by id.
+  defp reap_restarted_agent(agent_id, dead_pid, tries \\ 40) do
+    case Runtime.whereis(agent_id) do
+      pid when is_pid(pid) and pid != dead_pid ->
+        Runtime.stop_agent(agent_id)
+
+      _ when tries > 0 ->
+        receive do
+        after
+          10 -> reap_restarted_agent(agent_id, dead_pid, tries - 1)
+        end
+
+      _ ->
+        :ok
+    end
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)

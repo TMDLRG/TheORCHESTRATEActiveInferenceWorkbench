@@ -11,7 +11,7 @@ defmodule WorkbenchWeb.Regressions.Issue123CatalogCachesTest do
   alias WorkbenchWeb.Docs.ApiCatalog
   alias WorkbenchWeb.LibreChatAgents
 
-  test "ApiCatalog.all/0 is cached: the second call is a fraction of the first" do
+  test "ApiCatalog.all/0 is cached: the second call (beam-stamp check only) is much cheaper than the first" do
     :persistent_term.erase({ApiCatalog, :all})
 
     {cold, first} = :timer.tc(fn -> ApiCatalog.all() end)

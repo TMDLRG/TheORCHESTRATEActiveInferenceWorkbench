@@ -1,0 +1,325 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.920
+Welcome back, Part 3 of Chapter 7.
+
+00:00:04.920 --> 00:00:07.920
+The final part of the first application chapter.
+
+00:00:07.920 --> 00:00:15.200
+Today, learning model parameters, novelty-driven behavior, and hierarchical or deep inference
+
+00:00:15.200 --> 00:00:18.640
+that spans multiple timescales.
+
+00:00:18.640 --> 00:00:20.560
+Section 750.
+
+00:00:20.560 --> 00:00:22.480
+Learning and novelty.
+
+00:00:22.480 --> 00:00:29.800
+So far we've treated the A, B, C, D-metruses as fixed, specified by the modeler.
+
+00:00:29.800 --> 00:00:33.120
+That changes when we let the agent learn them.
+
+00:00:33.120 --> 00:00:37.760
+In active inference, learning is Bayesian parameter update.
+
+00:00:37.760 --> 00:00:42.600
+Instead of point estimates of the likelihood of matrix, the agent holds a distribution
+
+00:00:42.600 --> 00:00:48.080
+over possible a matrices, parameterized as a Diraclet distribution.
+
+00:00:48.080 --> 00:00:55.080
+Each observation updates the Diraclet concentration parameters of the rows it affect.
+
+00:00:55.080 --> 00:00:58.920
+The update is structurally identical to Hebbian learning.
+
+00:00:58.920 --> 00:01:05.680
+When you observe outcome, or while inferring state S, you increment the Diraclet concentration
+
+00:01:05.680 --> 00:01:08.600
+for the O given S entry.
+
+00:01:08.600 --> 00:01:14.280
+Cells that fire together wire together, literally synapse level Bayesian update.
+
+00:01:14.280 --> 00:01:16.840
+And here's the beautiful consequence.
+
+00:01:16.840 --> 00:01:21.080
+Once the agent has a distribution over a rather than a point value, the expected
+
+00:01:21.080 --> 00:01:24.320
+free energy decomposition gains a new term.
+
+00:01:24.320 --> 00:01:28.320
+The epistemic value of parameter learning, sometimes called novelty.
+
+00:01:28.320 --> 00:01:33.680
+So the agent doesn't just seek observations that resolve state uncertainty.
+
+00:01:33.680 --> 00:01:38.880
+It also seeks observations that resolve parameter uncertainty, that teach it about how the
+
+00:01:38.880 --> 00:01:40.840
+world works.
+
+00:01:40.840 --> 00:01:47.440
+The distinction between state epistemic and parameter epistemic value maps cleanly onto
+
+00:01:47.440 --> 00:01:52.320
+the distinction in cognitive science between information seeking and curiosity
+
+00:01:52.320 --> 00:01:54.520
+driven learning.
+
+00:01:54.520 --> 00:01:59.040
+A rat with a well-learned world model goes straight for reward.
+
+00:01:59.040 --> 00:02:05.240
+A rat with an unfamiliar world model explores first, not just to resolve context uncertainty
+
+00:02:05.240 --> 00:02:10.400
+in one trial, but to learn the contingencies of its whole environment.
+
+00:02:10.400 --> 00:02:18.040
+Same agent, same equations, different phase of behavior depending on parameter precision.
+
+00:02:18.040 --> 00:02:21.680
+Which also explains some puzzling phenomena.
+
+00:02:21.680 --> 00:02:26.240
+Cells shown a novel object in a familiar environment approach it, even without any
+
+00:02:26.240 --> 00:02:28.400
+extrinsic reward.
+
+00:02:28.400 --> 00:02:32.280
+Classical RL has to bolt on an intrinsic curiosity signal.
+
+00:02:32.280 --> 00:02:34.800
+Active inference has it already.
+
+00:02:34.800 --> 00:02:37.520
+The authors also preview structure learning.
+
+00:02:37.520 --> 00:02:43.240
+Not just updating the values inside a A and B matrices, but adding or removing entire
+
+00:02:43.240 --> 00:02:44.400
+factors.
+
+00:02:44.400 --> 00:02:49.000
+The agent infers, do I need another hidden state dimension to explain what I'm
+
+00:02:49.000 --> 00:02:50.000
+seeing?
+
+00:02:50.000 --> 00:02:54.200
+That's Bayesian model selection at the structural level, and it's a much harder
+
+00:02:54.200 --> 00:03:00.520
+optimization problem, but it's in scope for active inference in principle.
+
+00:03:00.520 --> 00:03:05.040
+Section 7-6, hierarchical or deep inference.
+
+00:03:05.040 --> 00:03:11.120
+The move from flat models, one sequence of hidden states evolving on one timescale,
+
+00:03:11.120 --> 00:03:16.240
+to deep models that represent multiple timescales nested inside each other.
+
+00:03:16.240 --> 00:03:18.720
+The canonical example is language.
+
+00:03:18.720 --> 00:03:21.480
+At the fastest scale, phonemes.
+
+00:03:21.480 --> 00:03:25.800
+A word is a sequence of phonemes, and evolves more slowly.
+
+00:03:25.800 --> 00:03:30.280
+A sentence is a sequence of words and evolves more slowly still.
+
+00:03:30.280 --> 00:03:33.880
+A narrative is a sequence of sentences.
+
+00:03:33.880 --> 00:03:36.160
+Each level conditions the level below.
+
+00:03:36.160 --> 00:03:40.760
+If I know the current sentence, the space of plausible words shrinks.
+
+00:03:40.760 --> 00:03:45.520
+Knowing the word, the space of plausible phonemes shrinks further.
+
+00:03:45.520 --> 00:03:49.640
+The formal trick, at each level of the hierarchy, you have a discrete time
+
+00:03:49.640 --> 00:03:51.120
+generative model.
+
+00:03:51.120 --> 00:03:55.200
+The hidden state of level i plus 1 acts as a top-down prior that modifies the
+
+00:03:55.200 --> 00:03:58.040
+transition matrix at level i1.
+
+00:03:58.040 --> 00:04:02.720
+Higher levels effectively supply context that shapes how lower levels
+
+00:04:02.720 --> 00:04:04.520
+evolve.
+
+00:04:04.520 --> 00:04:09.520
+Which gives a deep model a very concrete computational signature.
+
+00:04:09.520 --> 00:04:12.960
+High level variables change slowly.
+
+00:04:12.960 --> 00:04:15.760
+Low level variables change fast.
+
+00:04:15.760 --> 00:04:22.480
+The relation between them is that high level state parameterizes low level dynamics.
+
+00:04:22.480 --> 00:04:25.280
+That matches what you see in neuroscience.
+
+00:04:25.280 --> 00:04:30.120
+Frontal cortex has slower intrinsic timescales than sensory cortex, as measured directly
+
+00:04:30.120 --> 00:04:33.720
+in Murray Ball and colleagues 2014.
+
+00:04:33.720 --> 00:04:40.560
+The authors walk through a scene, construction example from Merza Adams and colleagues 2016.
+
+00:04:40.560 --> 00:04:46.440
+An agent has to figure out from a series of saccades what overall scene is present.
+
+00:04:46.440 --> 00:04:50.520
+Scenes are categorical objects at level 2.
+
+00:04:50.520 --> 00:04:54.200
+Individual objects at specific locations are at level 1.
+
+00:04:54.200 --> 00:04:58.800
+Each saccade reveals information about one object, which updates the scene level
+
+00:04:58.800 --> 00:05:00.800
+posterior.
+
+00:05:00.800 --> 00:05:07.080
+Beautifully, the agent's choice of where to saccade next is itself driven by expected
+
+00:05:07.080 --> 00:05:08.960
+free energy.
+
+00:05:08.960 --> 00:05:14.000
+Each saccade will resolve the most uncertainty about the scene level hypothesis, given what's
+
+00:05:14.000 --> 00:05:16.080
+already been seen.
+
+00:05:16.080 --> 00:05:20.120
+It's a formally grounded account of active vision.
+
+00:05:20.120 --> 00:05:24.320
+Other hierarchical PONDP examples the book mentions.
+
+00:05:24.320 --> 00:05:27.960
+Social inference where the top level variable is another agent's intention, and the
+
+00:05:27.960 --> 00:05:30.840
+lower level is their observable actions.
+
+00:05:30.840 --> 00:05:36.840
+Goal hierarchies where the top level goal modulates the subgoals that comprise it.
+
+00:05:36.840 --> 00:05:38.960
+Epistemic perception.
+
+00:05:38.960 --> 00:05:40.720
+Narrative comprehension.
+
+00:05:40.720 --> 00:05:46.800
+Any cognitive task that spans multiple timescales lives in deep pom-tips.
+
+00:05:46.800 --> 00:05:49.040
+Section 7.7.
+
+00:05:49.040 --> 00:05:51.280
+The Chapter Summary.
+
+00:05:51.280 --> 00:05:55.760
+Discretime active inference, built up one step at a time.
+
+00:05:55.760 --> 00:05:58.880
+Hmm, for pure perception.
+
+00:05:58.880 --> 00:06:02.920
+Pom-tp for perception, plus planning.
+
+00:06:02.920 --> 00:06:06.360
+Expected free energy decomposition.
+
+00:06:06.360 --> 00:06:09.440
+Parameter learning for Bayesian updates of the model's structure.
+
+00:06:09.440 --> 00:06:13.880
+Hierarchical deep models for multi-timescale cognition.
+
+00:06:13.880 --> 00:06:18.200
+And crucially, all of these are the same formalism.
+
+00:06:18.200 --> 00:06:20.640
+You don't switch theories between tasks.
+
+00:06:20.640 --> 00:06:24.040
+You just add structure to the generative model.
+
+00:06:24.040 --> 00:06:29.000
+And in becomes a pondi-p when you add a policy variable.
+
+00:06:29.000 --> 00:06:33.840
+A pondi-p is a variable that is used to calculate the
+
+00:06:33.840 --> 00:06:35.520
+policy variable.
+
+00:06:35.520 --> 00:06:39.480
+A pondi-p becomes deep when you stack levels.
+
+00:06:39.480 --> 00:06:44.160
+A fixed parameter pondi-p becomes a learner when you put a diraclet prior on
+
+00:06:44.160 --> 00:06:47.880
+a same machinery, increasingly rich domains.
+
+00:06:49.080 --> 00:06:51.560
+Next up, Chapter 8.
+
+00:06:51.560 --> 00:06:55.400
+Active inference in continuous time.
+
+00:06:55.400 --> 00:06:58.200
+Where the authors move from categorical decisions to
+
+00:06:58.200 --> 00:07:02.560
+the continuous dynamics of perception and movement.
+
+00:07:02.560 --> 00:07:07.120
+Stochastic differential equations, generalized coordinates,
+
+00:07:07.120 --> 00:07:10.640
+predictive coding, and hybrid discrete continuous models.
+
+00:07:11.840 --> 00:07:12.920
+See you in Chapter 8.

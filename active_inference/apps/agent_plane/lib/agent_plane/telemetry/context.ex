@@ -53,6 +53,18 @@ defmodule AgentPlane.Telemetry.Context do
     }
 
     previous = Process.get(@key)
+
+    # Re-entering the same context (an action wrapping its whole body and then a
+    # helper wrapping a part) must not open a second scope: one scope per agent
+    # step keeps one aggregated event per equation.
+    if previous == ctx do
+      fun.()
+    else
+      run_scoped(ctx, previous, fun)
+    end
+  end
+
+  defp run_scoped(ctx, previous, fun) do
     previous_scope = AgentPlane.Telemetry.Bus.enter_scope()
     Process.put(@key, ctx)
 

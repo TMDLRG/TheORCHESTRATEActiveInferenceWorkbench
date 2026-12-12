@@ -1,0 +1,358 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.920
+Welcome back. Part 2 of Chapter 5. Last time we mapped predictive coding message passing
+
+00:00:06.920 --> 00:00:13.120
+on to cortical microcircuits. Today we push down into the motor system and out into subcortical
+
+00:00:13.120 --> 00:00:21.600
+structures, Basil Ganglia and Thalamus. Section 5.23. Motor Commands. And this is where
+
+00:00:21.600 --> 00:00:26.840
+active inference says something genuinely surprising. A motor command is not a command
+
+00:00:26.840 --> 00:00:32.360
+at all. It's a prediction. Specifically, a prediction about what the
+
+00:00:32.360 --> 00:00:35.680
+proprioceptive signal will be when the movement has been executed.
+
+00:00:35.680 --> 00:00:41.280
+Leia V Betz tells in primary motor cortex project down the pyramidal tract,
+
+00:00:41.280 --> 00:00:46.400
+crossover in the decassation and synapse onto lower motor neurons in the
+
+00:00:46.400 --> 00:00:52.440
+ventral horn of the spinal cord. The crucial piece, and this is Adam's ship
+
+00:00:52.440 --> 00:00:59.280
+and Friston's 2013 picture, is that proprioceptive afforents arrive at the
+
+00:00:59.280 --> 00:01:04.400
+dorsal horn of the same spinal level. The spinal circuit subtracts the descending
+
+00:01:04.400 --> 00:01:09.560
+prediction from the afferent observation. The result is a proprioceptive
+
+00:01:09.560 --> 00:01:15.240
+prediction error. That error drives muscle activity until the muscles have moved
+
+00:01:15.240 --> 00:01:20.360
+enough that the actual proprioception matches the prediction. Which is
+
+00:01:20.360 --> 00:01:25.960
+exactly the active inference move we saw in chapter 2 at the abstract level. To
+
+00:01:25.960 --> 00:01:30.400
+minimize a prediction error, you can either change your beliefs or change the
+
+00:01:30.400 --> 00:01:36.480
+world. Muscles change the world. The movement is literally just. Fulfill the
+
+00:01:36.480 --> 00:01:43.240
+prediction. There's a beautiful structural consequence. In primary motor cortex, Leia
+
+00:01:43.240 --> 00:01:47.920
+IV, normally the Leia that receives ascending error signals, is unusually
+
+00:01:47.920 --> 00:01:53.880
+thin. Ship and colleagues explain this elegantly. If proprioceptive prediction
+
+00:01:53.880 --> 00:01:57.760
+errors can always be resolved by reflexes at the spinal level, you don't need
+
+00:01:57.760 --> 00:02:02.640
+prominent error collecting machinery in motor cortex itself. The anatomy matches
+
+00:02:02.640 --> 00:02:09.360
+the theory. Important subtlety. To initiate a movement, the motor system
+
+00:02:09.360 --> 00:02:14.040
+needs to predict that movement. But until the movement has started, the
+
+00:02:14.040 --> 00:02:18.520
+proprioceptive data contradicts the prediction. That would normally force
+
+00:02:18.520 --> 00:02:24.360
+belief, updating toward no movement. So the motor system has to turn down the
+
+00:02:24.360 --> 00:02:29.080
+precision of proprioceptive evidence at the moment of action initiation. This is
+
+00:02:29.080 --> 00:02:34.320
+called sensory attenuation. You're effectively telling the rest of the
+
+00:02:34.320 --> 00:02:39.600
+brain, don't take the proprioceptive signal too seriously right now. I know
+
+00:02:39.600 --> 00:02:43.640
+it disagrees with my prediction. Let the action resolve the disagreement.
+
+00:02:44.720 --> 00:02:50.000
+Sensory attenuation is the flip side of sensory attention. Attention turns
+
+00:02:50.000 --> 00:02:55.560
+precision up. Attenuation turns precision down. Both are precision
+
+00:02:55.560 --> 00:03:00.280
+control operating on prediction errors. And this has clinical
+
+00:03:00.280 --> 00:03:05.600
+implications. The authors flat. Failures of sensory attenuation may
+
+00:03:05.600 --> 00:03:10.120
+underlie passivity phenomena in psychiatry, catatonic states in
+
+00:03:10.120 --> 00:03:15.840
+schizophrenia, and at the extreme, the failure to initiate movement in
+
+00:03:15.840 --> 00:03:20.520
+Parkinson's disease. A theory that connects micro circuits to clinical
+
+00:03:20.520 --> 00:03:26.880
+syndromes is doing real work. Section 544. Subcortical structures.
+
+00:03:27.320 --> 00:03:31.200
+Specifically the basal ganglia and their role in policy selection.
+
+00:03:32.200 --> 00:03:38.000
+Quick anatomy refresher. Layer v cortex projects not just a spinal cord, but
+
+00:03:38.000 --> 00:03:42.800
+also to the striatum, the cordate nucleus plus the putamen, both deep in
+
+00:03:42.800 --> 00:03:47.480
+the cerebrum. The striatum is the input nucleus of the basal ganglia.
+
+00:03:48.240 --> 00:03:52.680
+Its medium spiny neurons come in two flavors, done dopamine receptor
+
+00:03:52.680 --> 00:03:57.960
+cells and D2 dopamine receptor cells. Dopamine enhances done cell
+
+00:03:57.960 --> 00:04:03.120
+activity and attenuates D2 cell activity. Done cells give rise to the
+
+00:04:03.120 --> 00:04:08.080
+direct pathway through the basal ganglia. D2 cells give rise to the
+
+00:04:08.080 --> 00:04:13.200
+indirect pathway. Both pathways eventually converge on the output
+
+00:04:13.200 --> 00:04:17.600
+nuclei, the internal globus pallidus and the substantia nigrapause
+
+00:04:17.600 --> 00:04:21.320
+reticulata. And because those output nuclei are
+
+00:04:21.320 --> 00:04:25.760
+inhibitory and project to cortex and brainstem, the net
+
+00:04:25.800 --> 00:04:30.280
+computational effect is activating done disinhibits behavior,
+
+00:04:30.920 --> 00:04:35.440
+activating D2 suppresses it. The basal ganglia are a
+
+00:04:35.440 --> 00:04:38.880
+selection engine. Pick a few actions to enable suppress the
+
+00:04:38.880 --> 00:04:39.320
+rest.
+
+00:04:40.440 --> 00:04:44.960
+The author's mapping shown in figure 5.4. Layer v cortex
+
+00:04:44.960 --> 00:04:48.160
+delivers predicted outcomes and preference mismatches,
+
+00:04:48.440 --> 00:04:51.800
+combining to compute the expected free energy G of each
+
+00:04:51.800 --> 00:04:56.840
+policy into the striatum. Direct pathway carries the G driven
+
+00:04:56.840 --> 00:05:00.360
+competition among policies. The output nuclei end up
+
+00:05:00.360 --> 00:05:03.640
+representing the posterior probability of a policies small
+
+00:05:03.640 --> 00:05:04.120
+pied.
+
+00:05:05.240 --> 00:05:09.320
+And there's a nice twist. The indirect pathway seems to carry a
+
+00:05:09.320 --> 00:05:13.440
+different quantity, context sensitive empirical priors labeled
+
+00:05:13.480 --> 00:05:17.400
+E in the figure. These bias policy selection by context,
+
+00:05:17.840 --> 00:05:22.360
+roughly. This is what habits are. If you're in a context you've
+
+00:05:22.360 --> 00:05:26.680
+been in before, certain policies get an a priori boost
+
+00:05:26.680 --> 00:05:28.920
+independent of their expected free energy.
+
+00:05:30.080 --> 00:05:33.120
+The book draws an explicit bridge to reinforcement learning
+
+00:05:33.120 --> 00:05:37.320
+here. E via the indirect pathway maps to model free
+
+00:05:37.320 --> 00:05:41.600
+reinforcement learning habit driven behavior. G via the
+
+00:05:41.600 --> 00:05:46.480
+direct pathway maps to model based goal directed behavior.
+
+00:05:47.160 --> 00:05:50.000
+And dopamine modulates the balance between the two,
+
+00:05:51.120 --> 00:05:54.680
+which connects to clinical observations cleanly. severe
+
+00:05:54.680 --> 00:05:58.480
+Parkinson's disease dopamine depletion causes
+
+00:05:58.480 --> 00:06:02.640
+akinesia a failure to enact specific policies. Dopamine
+
+00:06:02.640 --> 00:06:06.440
+agonists promote impulsive behavior. Dopamine is
+
+00:06:06.440 --> 00:06:09.440
+literally balancing inferring what to do and what not to
+
+00:06:09.440 --> 00:06:09.720
+do.
+
+00:06:10.880 --> 00:06:15.760
+Nambu's 2004 model of basal ganglia function fast focused
+
+00:06:15.760 --> 00:06:18.920
+inhibition of the internal globus pallidus followed by
+
+00:06:18.920 --> 00:06:22.280
+broad slow excitation, producing a center surround
+
+00:06:22.280 --> 00:06:26.480
+pattern that isolates a specific motor program fits
+
+00:06:26.480 --> 00:06:29.520
+cleanly with the idea that the fast direct pathway
+
+00:06:29.520 --> 00:06:32.800
+computes expected free energy and the slower indirect
+
+00:06:32.800 --> 00:06:36.400
+pathway contextualizes it with empirical priors.
+
+00:06:37.480 --> 00:06:41.560
+And figure 5.4 has two hierarchical levels of cortex
+
+00:06:41.560 --> 00:06:44.440
+contributing to the same basal ganglia circuit dot
+
+00:06:45.120 --> 00:06:49.600
+higher cortex frontal tends to represent slower dynamics
+
+00:06:50.400 --> 00:06:53.160
+that matches the empirical observation that frontal
+
+00:06:53.160 --> 00:06:56.080
+cortical input preferentially targets the indirect
+
+00:06:56.080 --> 00:06:59.960
+pathway, which already carries slower context
+
+00:06:59.960 --> 00:07:03.360
+sensitive priors, spatial and temporal course
+
+00:07:03.360 --> 00:07:06.920
+greening in the same circuit. It's a satisfying
+
+00:07:06.920 --> 00:07:07.480
+match.
+
+00:07:08.600 --> 00:07:10.880
+The section closes with a brief treatment of the
+
+00:07:10.880 --> 00:07:14.160
+thalamus too complex to do justice. The authors
+
+00:07:14.160 --> 00:07:17.920
+admit. But the headline primary thalamic nuclei like
+
+00:07:17.920 --> 00:07:20.920
+the lateral geniculate play the same role as a lower
+
+00:07:20.920 --> 00:07:24.560
+cortical region. They target layer four of cortex
+
+00:07:24.560 --> 00:07:27.440
+and receive layer six input, just as a lower
+
+00:07:27.440 --> 00:07:30.680
+cortex would. They receive the sensory afferent and
+
+00:07:30.680 --> 00:07:33.120
+the descending prediction. And they compute
+
+00:07:33.120 --> 00:07:34.760
+something like a prediction error.
+
+00:07:35.880 --> 00:07:39.360
+Secondary thalamic nuclei, mediodorsal pulvin are
+
+00:07:39.480 --> 00:07:42.560
+interact with frontal and posterior cortex. The
+
+00:07:42.560 --> 00:07:44.520
+proposal is that they represent second order
+
+00:07:44.520 --> 00:07:48.520
+statistics, precisions, variances, rather than
+
+00:07:48.520 --> 00:07:51.920
+first order predictions. That's associated with
+
+00:07:51.920 --> 00:07:54.080
+figure ground discrimination and with a
+
+00:07:54.080 --> 00:07:56.520
+intentional phenomena. The primary versus
+
+00:07:56.520 --> 00:07:58.760
+secondary thalamic split may be mirroring the
+
+00:07:58.760 --> 00:08:01.160
+first order versus second order split in the
+
+00:08:01.160 --> 00:08:04.800
+generative model. Next time, part three,
+
+00:08:05.280 --> 00:08:08.240
+neuro modulation and learning. The neuro
+
+00:08:08.240 --> 00:08:11.360
+modulators, dopamine, acetylcholine,
+
+00:08:11.640 --> 00:08:15.400
+norepinephrine, serotonin. Each get a precision
+
+00:08:15.400 --> 00:08:18.680
+role assigned, plus how continuous and discreet
+
+00:08:18.680 --> 00:08:21.800
+hierarchies communicate and the chapter summary.
+
+00:08:23.000 --> 00:08:23.880
+See you shortly.

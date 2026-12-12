@@ -37,7 +37,7 @@ defmodule AgentPlane.Regressions.Issue28MathBatchTest do
     n_obs = length(b.a)
     # P(hit | s=0) = sum over obs with hit bit set of A[o][0]
     p_hit =
-      for o <- 0..(n_obs - 1), rem(o, 2) == 1, reduce: 0.0 do
+      for o <- 0..(n_obs - 1), rem(div(o, 10), 2) == 1, reduce: 0.0 do
         acc -> acc + Enum.at(Enum.at(b.a, o), 0)
       end
 

@@ -9,11 +9,24 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
   """
   use WorkbenchWeb.ConnCase, async: true
 
+  # The endpoint wants the session of a browser that loaded a page (issue #288).
+  setup %{conn: conn} do
+    %{conn: Plug.Test.init_test_session(conn, %{"owner_id" => "owner-0123456789abcdef"})}
+  end
+
   describe "POST /api/uber-help" do
+    test "without a session it is a 401" do
+      conn =
+        Phoenix.ConnTest.build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/uber-help", Jason.encode!(%{user_msg: "hi"}))
+
+      assert json_response(conn, 401)
+    end
+
     test "rejects missing user_msg with 400", %{conn: conn} do
       conn =
         conn
-        |> Plug.Test.init_test_session(%{"owner_id" => "owner-0123456789abcdef"})
         |> put_req_header("content-type", "application/json")
         |> post("/api/uber-help", Jason.encode!(%{user_msg: ""}))
 

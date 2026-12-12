@@ -1,0 +1,214 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.440
+Welcome to chapter 8. Active inference in continuous time. Last chapter, we built up
+
+00:00:07.440 --> 00:00:14.480
+pom-tees for discrete categorical inference. Today we switch gears to continuous state models,
+
+00:00:14.480 --> 00:00:19.680
+the kind you need for perception of continuous signals and for control of actual movement.
+
+00:00:20.800 --> 00:00:25.120
+The punchline we foreshadowed in chapter 5 comes home to Roost here.
+
+00:00:25.120 --> 00:00:29.680
+A motor command in active inference is not a command. It's a prediction about
+
+00:00:29.680 --> 00:00:35.360
+proprioceptive input. Chapter 8 is where that idea becomes mathematically concrete.
+
+00:00:36.480 --> 00:00:45.360
+Section 8. Poon. Tone. Movement control. Equation. 8.1 gives the basic form of a
+
+00:00:45.360 --> 00:00:52.560
+continuous time generative model. Spoken. The observation y equals g of x plus
+
+00:00:52.560 --> 00:01:00.640
+an observation noise term, omega sub y. The rate of change of x x dot equals f of x and v
+
+00:01:00.640 --> 00:01:08.240
+plus a dynamics noise term, omega sub x. g is the likelihood function. How states produce
+
+00:01:08.240 --> 00:01:18.640
+observations. f is the dynamics. How states evolve. v is a slowly varying hidden cause.
+
+00:01:19.200 --> 00:01:22.160
+The two omegas a Gaussian noise with specified precisions.
+
+00:01:23.040 --> 00:01:25.600
+That's the whole skeleton of a continuous time model.
+
+00:01:26.800 --> 00:01:33.760
+And notice carefully, action u does not appear in equation 8.1. That's intentional.
+
+00:01:34.400 --> 00:01:40.720
+Action is part of the generative process, not the generative model. The generative process
+
+00:01:40.720 --> 00:01:49.840
+equation 8.2 is y equals g of x plus noise and x dot equals f of x and u plus noise.
+
+00:01:50.400 --> 00:01:56.640
+Action is in f for the real world. Which formalizes what Chapter 5 claims.
+
+00:01:56.640 --> 00:02:02.560
+The agent's model doesn't contain action explicitly. The agent just predicts what
+
+00:02:02.560 --> 00:02:07.680
+sensations it should be receiving. Action emerges because the environment,
+
+00:02:07.680 --> 00:02:11.920
+the generative process, has to move to make those predictions come true.
+
+00:02:13.200 --> 00:02:22.560
+The book walks a tiny example. Equation 8.3. g of x equals x, likelihood is identity.
+
+00:02:23.120 --> 00:02:28.960
+f of x and v equals v minus x, dynamics are a pointer tractor toward v.
+
+00:02:30.240 --> 00:02:36.400
+That tiny model says, the agent expects the state to evolve toward a point v. Whenever x is
+
+00:02:36.400 --> 00:02:43.600
+below v, x dot is positive, above v, x dot is negative. Classic fixed point attractor.
+
+00:02:44.880 --> 00:02:49.520
+Now the generative process. Equation 8.4.
+
+00:02:52.460 --> 00:03:01.100
+Ta. g of x equals x, same likelihood. f of x and u equals u. The rate of change of x in
+
+00:03:01.100 --> 00:03:07.260
+the real world equals whatever action is being commanded. Minimize a free energy on the prediction
+
+00:03:07.260 --> 00:03:14.940
+error between observed y and models, predicted g of mu x. The action that closes the error ends
+
+00:03:14.940 --> 00:03:22.700
+up being u equals v minus, drive the rate of change so that x approaches v.
+
+00:03:23.660 --> 00:03:27.260
+Which is exactly the equilibrium point hypothesis from Feldman and Levin,
+
+00:03:27.820 --> 00:03:34.540
+but derived from first principles. And here's the payoff. There's no inverse model.
+
+00:03:35.180 --> 00:03:41.820
+Classical motor control theory, Wolpert and Kowato 1998, requires mapping from desired consequences
+
+00:03:41.820 --> 00:03:48.860
+back to motor commands. That inverse computation is hard, often ill-posed, often badly behaved.
+
+00:03:49.660 --> 00:03:55.260
+Active inference doesn't need it at all. The action emerges from forward prediction plus free
+
+00:03:55.260 --> 00:04:01.900
+energy, minimization. Figure 8.1 in the book draws the full spinal reflex circuit under
+
+00:04:01.900 --> 00:04:09.660
+the scheme. Top down predictions, set desired, limb position. Prediction error between predicted and
+
+00:04:09.660 --> 00:04:17.180
+actual proprioception, drives spinal reflexes to move the limb. The limb moves until prediction
+
+00:04:17.180 --> 00:04:22.540
+error goes to zero. Motor control is just, fulfill the prediction.
+
+00:04:23.820 --> 00:04:29.900
+The point attractor model is too simple. Real physics has inertia, forces change
+
+00:04:29.900 --> 00:04:36.700
+velocity not position directly. Equation 8.5 upgrades. Pria, walk it.
+
+00:04:37.980 --> 00:04:46.780
+Let x1 be position, x2 be velocity. Then f of x and v is a two-element vector. First element,
+
+00:04:46.780 --> 00:04:54.220
+x2, the rate of change of position, is just velocity. Second element, kappa over m, times
+
+00:04:54.220 --> 00:04:59.900
+phi minus x1. The rate of change of velocity is proportional to the distance from position to
+
+00:04:59.900 --> 00:05:04.620
+the attractor point phi, with constant of proportionality kappa, over m is
+
+00:05:05.740 --> 00:05:11.260
+which is Hooke's law. A spring with stiffness capitals a mass of size m toward v.
+
+00:05:11.980 --> 00:05:19.420
+Multiply both sides by m and u, recover Newton's second law. The restoring force equals mass times
+
+00:05:19.420 --> 00:05:25.260
+acceleration. Active inference predicts the proprioception consequent on spring-like motion.
+
+00:05:25.820 --> 00:05:30.620
+Muscles generate the movement that fulfills the prediction. Biomechanics falls out.
+
+00:05:31.820 --> 00:05:42.220
+Box 8.1 revisits precision and sensory attenuation. Precision, capital pi, in continuous time
+
+00:05:42.220 --> 00:05:49.820
+notation, acts as a multiplicative synaptic gain on prediction errors. High precision.
+
+00:05:50.460 --> 00:05:56.460
+Take the error seriously. Update beliefs aggressively. Low precision. Don't bother.
+
+00:05:57.580 --> 00:06:02.620
+And to initiate movement you have a bootstrap problem. Before the movement starts,
+
+00:06:02.620 --> 00:06:08.300
+the proprioceptive signal says I'm not moving. If that signal has high precision,
+
+00:06:08.300 --> 00:06:14.620
+the agent updates, I'm not moving. The prediction collapses. No movement happens.
+
+00:06:15.900 --> 00:06:21.260
+So, before initiating a movement, the agent must turn down proprioceptive precision.
+
+00:06:21.900 --> 00:06:26.860
+That's sensory attenuation. Hold the false belief that you are moving,
+
+00:06:26.860 --> 00:06:31.580
+with low confidence in the proprioceptive contradiction, long enough for action to
+
+00:06:31.580 --> 00:06:36.780
+bring the world into alignment with the prediction. Once moving, restore precision
+
+00:06:36.860 --> 00:06:42.060
+so you can actually track position. Which gives a natural cyclic process.
+
+00:06:42.700 --> 00:06:49.820
+Attenuate, move, restore attention, attenuate again. And the authors connect that cycle to
+
+00:06:49.820 --> 00:06:55.340
+idiomotor theory from the 19th century and to empirical phenomena like saccadic suppression.
+
+00:06:56.140 --> 00:07:01.980
+Visual input is literally attenuated during saccades, then fully restored after.
+
+00:07:02.940 --> 00:07:09.740
+Failures of sensory attenuation are hypothesized to underlie passivity phenomena in schizophrenia,
+
+00:07:09.740 --> 00:07:13.980
+tickling yourself, which doesn't work because you can't attenuate your own
+
+00:07:13.980 --> 00:07:20.860
+actions' proprioceptive consequences. And the initiation failures seen in advanced
+
+00:07:20.860 --> 00:07:26.860
+Parkinson's disease. Specific, testable, clinically important.
+
+00:07:27.100 --> 00:07:33.100
+Next time, part two. Dynamical systems in active inference.
+
+00:07:33.820 --> 00:07:39.420
+Lotka Volterra, predator prey, dynamics for sequential behavior.
+
+00:07:39.420 --> 00:07:46.140
+Lorentz systems for chaotic dynamics. Plus generalized synchrony,
+
+00:07:46.140 --> 00:07:50.300
+how active inference agents end up synchronized with their environment.
+
+00:07:50.300 --> 00:07:52.860
+See you shortly.

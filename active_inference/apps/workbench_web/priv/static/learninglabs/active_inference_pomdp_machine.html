@@ -1309,7 +1309,17 @@ tourOverlay.addEventListener('click', (e)=>{ if(e.target === tourOverlay) closeT
   LS.renderBeat = renderBeat;
   LS.setBeat = function(i) { state.beatIdx = i; renderBeat(); };
   const strip = document.querySelector('.stageStrip');
-  if (strip) { strip.setAttribute('aria-live', 'polite'); strip.setAttribute('role', 'status'); }
+  if (strip && typeof MutationObserver !== 'undefined') {
+        // The strip re-renders on every tick / slider move, so it must NOT be a live
+        // region (#269). A hidden polite region repeats its text once changes settle (1.5 s).
+        const ann = document.createElement('div');
+        ann.id = 'lsAnnounce'; ann.setAttribute('role', 'status'); ann.setAttribute('aria-live', 'polite');
+        ann.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+        document.body.appendChild(ann);
+        let annT = null;
+        new MutationObserver(() => { clearTimeout(annT); annT = setTimeout(() => { ann.textContent = (strip.innerText || strip.textContent || '').replace(/\s+/g, ' ').trim(); }, 1500); })
+          .observe(strip, { childList: true, subtree: true, characterData: true });
+      }
 })();
 
 /* ---- Per-sim content: POMDP Machine ---- */

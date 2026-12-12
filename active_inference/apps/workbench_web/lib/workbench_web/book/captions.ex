@@ -8,11 +8,12 @@ defmodule WorkbenchWeb.Book.Captions do
   only emitted for an MP3 whose generated `.vtt` file is actually present.
   """
 
-  @dir Path.expand("../../../priv/static/book/captions", __DIR__)
-
-  @doc "Absolute directory the generated `.vtt` files live in."
+  @doc """
+  Absolute directory the generated `.vtt` files live in. Asked at run time: the
+  source tree this was compiled in does not exist in a release (issue #271).
+  """
   @spec dir() :: Path.t()
-  def dir, do: @dir
+  def dir, do: Application.app_dir(:workbench_web, "priv/static/book/captions")
 
   @doc """
   Public URL of the caption track for an audio path such as
@@ -22,6 +23,6 @@ defmodule WorkbenchWeb.Book.Captions do
   @spec track_url(String.t()) :: String.t() | nil
   def track_url(audio) when is_binary(audio) do
     name = audio |> Path.basename() |> Path.rootname()
-    if File.exists?(Path.join(@dir, name <> ".vtt")), do: "/book/captions/#{name}.vtt"
+    if File.exists?(Path.join(dir(), name <> ".vtt")), do: "/book/captions/#{name}.vtt"
   end
 end

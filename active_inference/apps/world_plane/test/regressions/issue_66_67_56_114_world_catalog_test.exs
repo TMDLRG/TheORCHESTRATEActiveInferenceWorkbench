@@ -171,3 +171,62 @@ defmodule WorldPlane.Regressions.WorldCatalogTest do
     end
   end
 end
+
+defmodule WorldPlane.Regressions.Issue67DeceptiveTrapTest do
+  use ExUnit.Case, async: true
+  @moduletag issue: [67]
+
+  alias WorldPlane.{Maze, Worlds}
+
+  defp dist({a, b}, {c, d}), do: abs(a - c) + abs(b - d)
+  defp open?(m, pos), do: Maze.tile_at(m, pos) != :wall
+  defp neighbours({c, r}), do: [{c, r - 1}, {c, r + 1}, {c - 1, r}, {c + 1, r}]
+
+  defp shortest(m) do
+    bfs(m, [{m.start, [m.start]}], MapSet.new([m.start]))
+  end
+
+  defp bfs(_m, [], _seen), do: nil
+
+  defp bfs(m, [{pos, path} | rest], seen) do
+    if pos == m.goal do
+      Enum.reverse(path)
+    else
+      next = for n <- neighbours(pos), open?(m, n), not MapSet.member?(seen, n), do: n
+      seen = Enum.reduce(next, seen, &MapSet.put(&2, &1))
+      bfs(m, rest ++ Enum.map(next, &{&1, [&1 | path]}), seen)
+    end
+  end
+
+  test "greedy Manhattan descent from the start walks into a local minimum that is not the goal" do
+    m = Worlds.deceptive_dead_end()
+
+    trace =
+      Stream.iterate(m.start, fn pos ->
+        best =
+          neighbours(pos)
+          |> Enum.filter(&open?(m, &1))
+          |> Enum.min_by(&dist(&1, m.goal))
+
+        if dist(best, m.goal) < dist(pos, m.goal), do: best, else: pos
+      end)
+      |> Enum.take(12)
+
+    stuck = List.last(trace)
+    assert stuck != m.goal
+    assert dist(stuck, m.goal) > 0
+
+    # no neighbour of the stuck tile is closer to the goal
+    refute Enum.any?(
+             neighbours(stuck),
+             &(open?(m, &1) and dist(&1, m.goal) < dist(stuck, m.goal))
+           )
+  end
+
+  test "the shortest path starts by moving AWAY from the goal and avoids the pocket" do
+    m = Worlds.deceptive_dead_end()
+    [s0, s1 | _] = path = shortest(m)
+    assert dist(s1, m.goal) > dist(s0, m.goal)
+    refute {3, 3} in path
+  end
+end

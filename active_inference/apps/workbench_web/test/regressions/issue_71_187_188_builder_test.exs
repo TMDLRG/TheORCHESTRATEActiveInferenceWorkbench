@@ -234,7 +234,7 @@ defmodule WorkbenchWeb.Regressions.Issue71And187And188Test do
                |> configure("n_d", %{"init" => "point_mass", "point_mass_idx" => 99})
                |> SpecCompiler.compile(@maze)
 
-      not_stochastic = for _ <- 1..64, do: List.duplicate(1.0, 9)
+      not_stochastic = for _ <- 1..640, do: List.duplicate(1.0, 9)
 
       assert {:error, {:invalid_matrix, :a}} =
                l1()
@@ -280,7 +280,8 @@ defmodule WorkbenchWeb.Regressions.Issue71And187And188Test do
 
       assert opts[:learner_params][DirichletUpdateA] == %{
                prior_concentration: 0.5,
-               learning_rate: 0.25
+               learning_rate: 0.25,
+               decay: 1.0
              }
 
       assert opts[:perceive_params] == %{n_iters: 3}

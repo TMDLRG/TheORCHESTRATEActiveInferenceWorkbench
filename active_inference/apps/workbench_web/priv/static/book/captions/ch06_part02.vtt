@@ -1,0 +1,289 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:08.040
+Welcome back. Part 2 of Chapter 6. Last time we did the 4-step recipe overview in step 1,
+
+00:00:08.040 --> 00:00:15.880
+picking a system via the Markov blanket. Today, steps 2 and 3, the form of the generative
+
+00:00:15.880 --> 00:00:22.840
+model and how to set up its variables. Section 6.4. What form should the model
+
+00:00:22.840 --> 00:00:31.880
+take through your orthogonal design decisions? 1. Discrete or continuous variables or a mixture?
+
+00:00:31.880 --> 00:00:39.880
+2. Shallow or hierarchical over multiple timescales? 3. Does the model need temporal depth,
+
+00:00:39.880 --> 00:00:44.960
+the ability to predict action-contingent future observations to support planning?
+
+00:00:44.960 --> 00:00:56.040
+1. Discrete versus continuous. Discrete variables, object identity, alternative action plans,
+
+00:00:56.040 --> 00:01:04.800
+categorical labels, continuous variables, position, velocity, muscle length, luminance contrast.
+
+00:01:04.800 --> 00:01:11.680
+In practice, most current active inference implementations use discrete variables for
+
+00:01:11.680 --> 00:01:18.600
+high-level decisions and continuous variables for fine-grained perception and motor control.
+
+00:01:18.600 --> 00:01:27.040
+Chapters 7 and 8 go deep on each. In Chapter 8 treats hybrid models,
+
+00:01:27.040 --> 00:01:33.760
+discrete state selection, sitting on top of continuous trajectory execution.
+
+00:01:33.760 --> 00:01:40.640
+The choice matters for neurobiology, not just for computation. Continuous schemes
+
+00:01:40.720 --> 00:01:47.520
+imply predictive coding style, message, passing. Discreator shames imply a different form of
+
+00:01:47.520 --> 00:01:54.960
+message passing, POMDP inference. If you care about process theories, this choice constrains
+
+00:01:54.960 --> 00:02:03.360
+the neural dynamics you're predicting. Shallow versus hierarchical. Shallow models. Every variable
+
+00:02:03.360 --> 00:02:09.520
+evolves at the same time scale. Hierarchical or deep, variables at higher levels evolve more
+
+00:02:09.520 --> 00:02:13.040
+slowly and contextualize faster variables at lower levels.
+
+00:02:14.240 --> 00:02:22.160
+Classic example the authors use is language. Short sequences of phone memes, fast time scale,
+
+00:02:22.800 --> 00:02:30.160
+are contextualized by the word being spoken. Slower. Short sequences of words are contextualized
+
+00:02:30.160 --> 00:02:37.520
+by the sentence. Slower still. You can't capture that hierarchy with a flat model. You need deep
+
+00:02:37.520 --> 00:02:45.040
+structure. Temporal depth. A model with temporal depth can predict what future observations will be
+
+00:02:45.040 --> 00:02:50.480
+conditioned on future actions. Without it, the model only handles the present,
+
+00:02:51.120 --> 00:02:55.360
+which is enough for perception and reactive action, but not for planning.
+
+00:02:56.480 --> 00:03:01.200
+And the author's flag. Planning capable models are typically discrete time,
+
+00:03:01.200 --> 00:03:05.360
+because reasoning about sequences of candidate actions is much cleaner in
+
+00:03:05.360 --> 00:03:11.360
+discrete formalism. Continuous time models tend to focus on sensorimotor dynamics.
+
+00:03:12.640 --> 00:03:19.440
+Section 6.5. Once form is fixed, you still have to pick specific variables and priors.
+
+00:03:20.640 --> 00:03:26.800
+Digger 6.2 in the book gives a hierarchical generative model for the concept of a jumping frog.
+
+00:03:27.600 --> 00:03:32.880
+A supramodal hidden state at the top, frogness, cascades down to modality specific
+
+00:03:32.880 --> 00:03:40.480
+hidden states, visual percept, auditory percept, tactile percept, interceptive percept. Each of
+
+00:03:40.480 --> 00:03:47.040
+those generate sensations in its modality. The inversion of that model is multimodal
+
+00:03:47.040 --> 00:03:53.760
+perceptual inference. You see something green, hear a croak, feel something clammy,
+
+00:03:53.760 --> 00:03:58.960
+and your prior on frog shoots up. The hierarchical structure naturally integrates
+
+00:03:58.960 --> 00:04:01.600
+across modalities through the shared upper level cause.
+
+00:04:03.040 --> 00:04:07.680
+Box 6.1 reminds us of the three kinds of sensory modality.
+
+00:04:07.680 --> 00:04:15.040
+Active inference routinely handles extraceptive, vision, audition, proprioceptive,
+
+00:04:15.920 --> 00:04:23.520
+joint and limb position, interceptive, sensing the internal organs, heart, stomach.
+
+00:04:24.480 --> 00:04:29.520
+Same active inference principles apply to all three. Visual inference is inference about
+
+00:04:29.520 --> 00:04:35.280
+the perceptual scene. Interreceptive inference is inference about the body's internal state.
+
+00:04:36.160 --> 00:04:42.800
+Motor action fulfills proprioceptive predictions. Autonomic reflexes fulfill
+
+00:04:42.800 --> 00:04:48.880
+interceptive predictions. Which, and this is a theme the authors will come back to,
+
+00:04:48.960 --> 00:04:54.000
+gives you a formal framework for a lost stasis, for emotion, and for the failure modes those
+
+00:04:54.000 --> 00:05:00.000
+produce in psychopathology. For a discrete time, pondi p, the variables
+
+00:05:00.000 --> 00:05:08.080
+you need to specify are the familiar a, b, c, d matrices. A is likelihood. B is policy
+
+00:05:08.080 --> 00:05:16.480
+conditioned transitions. C is the prior over outcomes, your preferences. D is the prior over
+
+00:05:16.480 --> 00:05:21.280
+the initial state. Plus e for the prior over policies themselves.
+
+00:05:22.480 --> 00:05:27.680
+Continuous schemes have analogous but less alphabetical components. They live in Chapter 8.
+
+00:05:28.880 --> 00:05:35.120
+1. Optimization. The author's highlight. Factorize the state space when possible.
+
+00:05:35.120 --> 00:05:38.640
+Instead of enumerating every combination of dimensions,
+
+00:05:38.640 --> 00:05:41.760
+break dimensions apart that are conditionally independent.
+
+00:05:42.560 --> 00:05:48.240
+The canonical example is the what versus where factorization in visual cortex from
+
+00:05:48.240 --> 00:05:55.840
+Ungerleider and Haxby 1994. Object identity and spatial location are largely independent.
+
+00:05:56.640 --> 00:06:00.880
+So you don't need to model every identity at every location combination.
+
+00:06:02.160 --> 00:06:08.800
+How do you pick the right variables? Formally, specify plausible alternatives.
+
+00:06:09.600 --> 00:06:14.320
+Do Bayesian model comparison. Pick the lowest free energy.
+
+00:06:15.120 --> 00:06:20.000
+Practically, the heuristic the author suggests, the generative model should be as similar as
+
+00:06:20.000 --> 00:06:23.280
+possible to how you believe the data are actually generated.
+
+00:06:24.400 --> 00:06:29.680
+For a cognitive psychology experiment, this often means modeling how the experimenter
+
+00:06:29.680 --> 00:06:35.440
+generated the stimuli. If you formalize that generative process, active inference
+
+00:06:35.440 --> 00:06:39.120
+will produce dynamics that perform the experimenter's task as a side effect.
+
+00:06:40.160 --> 00:06:48.080
+Box 6.2 introduces a result worth stressing. The complete class theorems, wall 1947,
+
+00:06:48.080 --> 00:06:52.720
+Dornezo and colleagues 2010, say that any statistical decision
+
+00:06:52.720 --> 00:06:58.160
+procedure can be framed as Bayes optimal under some set of prior beliefs.
+
+00:06:59.040 --> 00:07:02.000
+Which means if you want to explain an empirical behavior,
+
+00:07:02.640 --> 00:07:06.480
+your job isn't to determine whether the behavior is Bayes optimal.
+
+00:07:07.040 --> 00:07:12.240
+It always is under some prior. Your job is to identify which prior.
+
+00:07:13.440 --> 00:07:20.880
+Which reframes computational psychiatry. You don't ask, is this patient behaving optimally?
+
+00:07:20.880 --> 00:07:24.240
+You ask, what priors would make their behavior optimal?
+
+00:07:24.800 --> 00:07:29.680
+And then, what does it mean clinically that those are the priors they hold?
+
+00:07:30.480 --> 00:07:33.040
+That's a radically different diagnostic lens.
+
+00:07:34.320 --> 00:07:40.320
+Section 6.522. Which parts of the model are fixed which are learned?
+
+00:07:40.880 --> 00:07:45.920
+The authors emphasize that learning is itself a design choice in active inference,
+
+00:07:45.920 --> 00:07:47.360
+not something you have to have.
+
+00:07:48.640 --> 00:07:53.760
+Formerly, learning is Bayesian update of the generative model's parameters,
+
+00:07:53.760 --> 00:08:00.240
+mean, variance, transition probabilities, using the same free energy minimization machinery
+
+00:08:00.240 --> 00:08:04.640
+that drives inference about states. The algorithmic form is identical.
+
+00:08:05.440 --> 00:08:11.200
+The difference is time scale, state inference is fast, parameter learning is slow.
+
+00:08:12.480 --> 00:08:17.280
+Neurobiologically, inference maps to neuronal firing dynamics,
+
+00:08:17.280 --> 00:08:22.640
+learning maps to synaptic plasticity, cells firing together strengthening the synapse
+
+00:08:22.640 --> 00:08:28.800
+between them. Hebbian learning falls out as a special case of Bayesian parameter updating.
+
+00:08:29.920 --> 00:08:35.520
+And the bonus. Once you're doing Bayesian parameter learning, novelty-seeking behavior
+
+00:08:35.520 --> 00:08:41.280
+emerges naturally. The agent selects observations that resolve parameter uncertainty,
+
+00:08:41.280 --> 00:08:46.160
+not just state uncertainty. That's curiosity-driven exploration for free.
+
+00:08:47.120 --> 00:08:50.400
+The authors close this section by noting that in principle,
+
+00:08:51.120 --> 00:08:56.480
+any piece of a generative model can be replaced by a more sophisticated machine learning component,
+
+00:08:57.040 --> 00:09:03.120
+variational autoencoders, GANs, recursive cortical networks, world models.
+
+00:09:03.920 --> 00:09:07.120
+Scale up the likelihood or transition model with deep nets,
+
+00:09:07.120 --> 00:09:09.840
+and you can take active inference into much bigger domains.
+
+00:09:10.000 --> 00:09:17.440
+But there's a trade-off. Using a black box neural network breaks the integrative claim
+
+00:09:17.440 --> 00:09:25.760
+of active inference. That perception, action, and learning all emerge from the same free energy
+
+00:09:25.760 --> 00:09:32.400
+minimization. If your perception is a pertrained autoencoder, and your action is something else
+
+00:09:32.400 --> 00:09:38.560
+entirely, you've lost the unified process theory. So use ML components cautiously if you care
+
+00:09:38.560 --> 00:09:46.160
+about cognitive and neurobiological interpretation. Next time, part 3. Step 4 of the recipe,
+
+00:09:46.800 --> 00:09:52.320
+setting up the generative process. Plus how to simulate, visualize, analyze,
+
+00:09:52.320 --> 00:09:58.480
+and fit data to the model. Plus the chapter summary. See you shortly.

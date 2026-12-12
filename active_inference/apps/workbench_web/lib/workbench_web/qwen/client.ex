@@ -22,7 +22,8 @@ defmodule WorkbenchWeb.Qwen.Client do
   @spec chat(String.t(), String.t()) ::
           {:ok, reply()}
           | {:error, :offline}
-          | {:error, :unreachable | :malformed | {:upstream, pos_integer(), String.t()}}
+          | {:error,
+             :unreachable | :unauthorized | :malformed | {:upstream, pos_integer(), String.t()}}
   def chat(sys_prompt, user_msg), do: chat(sys_prompt, user_msg, [])
 
   @doc """
@@ -33,7 +34,8 @@ defmodule WorkbenchWeb.Qwen.Client do
   @spec chat(String.t(), String.t(), keyword()) ::
           {:ok, reply()}
           | {:error, :offline}
-          | {:error, :unreachable | :malformed | {:upstream, pos_integer(), String.t()}}
+          | {:error,
+             :unreachable | :unauthorized | :malformed | {:upstream, pos_integer(), String.t()}}
   def chat(sys_prompt, user_msg, opts)
       when is_binary(sys_prompt) and is_binary(user_msg) and is_list(opts) do
     case port() do
@@ -57,9 +59,11 @@ defmodule WorkbenchWeb.Qwen.Client do
     }
   end
 
-  @doc "Resolve the current Qwen port by reading `.qwen_port`, or nil."
+  @doc "The configured `:qwen_port`, else the one in `.qwen_port`, else the default if it answers; or nil."
   @spec port() :: pos_integer() | nil
-  def port do
+  def port, do: Application.get_env(:workbench_web, :qwen_port) || find_port()
+
+  defp find_port do
     candidates =
       [
         ".qwen_port",
@@ -101,15 +105,28 @@ defmodule WorkbenchWeb.Qwen.Client do
     Application.ensure_all_started(:ssl)
     url = "http://127.0.0.1:#{port}/v1/models" |> String.to_charlist()
 
-    case :httpc.request(:get, {url, []}, [connect_timeout: 500, timeout: 1_500],
+    case :httpc.request(:get, {url, auth()}, [connect_timeout: 500, timeout: 1_500],
            body_format: :binary
          ) do
       {:ok, {{_, 200, _}, _, _}} -> true
+      # It is running and wants a (different) key: `chat/3` reports that (#281).
+      {:ok, {{_, status, _}, _, _}} when status in [401, 403] -> true
       _ -> false
     end
   end
 
   # --- private -------------------------------------------------------------
+
+  # The key the launcher scripts pass to `llama-server --api-key`.
+  defp auth do
+    case Application.get_env(:workbench_web, :qwen_api_key) || System.get_env("QWEN_API_KEY") do
+      key when is_binary(key) and key != "" ->
+        [{~c"authorization", String.to_charlist("Bearer " <> String.trim(key))}]
+
+      _ ->
+        []
+    end
+  end
 
   defp call(port, sys_prompt, user_msg, timeout_ms) do
     Application.ensure_all_started(:inets)
@@ -129,7 +146,7 @@ defmodule WorkbenchWeb.Qwen.Client do
         chat_template_kwargs: %{enable_thinking: false}
       })
 
-    headers = [{~c"content-type", ~c"application/json"}]
+    headers = [{~c"content-type", ~c"application/json"} | auth()]
     request = {String.to_charlist(url), headers, ~c"application/json", body}
     opts = [timeout: timeout_ms, connect_timeout: @connect_timeout_ms]
     t0 = System.monotonic_time(:millisecond)
@@ -144,6 +161,9 @@ defmodule WorkbenchWeb.Qwen.Client do
         else
           _ -> {:error, :malformed}
         end
+
+      {:ok, {{_, status, _}, _h, _resp}} when status in [401, 403] ->
+        {:error, :unauthorized}
 
       {:ok, {{_, status, _}, _h, resp}} ->
         # The body may be anything, also invalid UTF-8 that JSON cannot carry.

@@ -22,7 +22,22 @@ defmodule AgentPlane.Actions.Perceive do
   @history_window 64
 
   @impl true
-  def run(%{observation: obs_packet, n_iters: n_iters}, context) do
+  def run(params, context) do
+    # Issue #282: the whole action is one telemetry scope, so every DiscreteTime
+    # span it emits (precision, log A, marginals, ...) is aggregated and persisted
+    # -- spans outside a scope have no provenance and used to be dropped.
+    obs = Map.get(params, :observation)
+
+    run_id =
+      (is_map(obs) && Map.get(obs, :world_run_id)) || Map.get(context.state, :world_run_id)
+
+    AgentPlane.Telemetry.Context.with_agent_context(
+      Map.put(context.state, :world_run_id, run_id),
+      fn -> do_run(params, context) end
+    )
+  end
+
+  defp do_run(%{observation: obs_packet, n_iters: n_iters}, context) do
     state = context.state
     # Bird Meadow extension: the bundle may declare an alternate observation
     # adapter (e.g., `AgentPlane.MeadowObsAdapter`) that knows how to project
