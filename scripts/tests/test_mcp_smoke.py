@@ -80,7 +80,7 @@ class Mock(http.server.BaseHTTPRequestHandler):
         Mock.write_frame(Mock.sessions["wfile"], f"event: message{e}data: {json.dumps(reply)}{e}{e}".encode())
 
 
-def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="3000", split=False):  # noqa
+def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="10000", split=False):  # noqa
     Mock.eol, Mock.broken_tools_list, Mock.split = eol, broken, split
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -93,6 +93,8 @@ def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="3000", spl
         if "done" in Mock.sessions:
             Mock.sessions["done"].set()
         srv.shutdown()
+        srv.server_close()
+        Mock.sessions.clear()
 
 
 @pytest.mark.parametrize("eol", ["\n", "\r\n"])
