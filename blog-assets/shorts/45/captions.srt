@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§7.2 Eq 4.13 in depth. — Softmax isn't a heuristic.
+
+2
+00:00:04,000 --> 00:00:17,000
+Eq 4.13 is exact belief propagation. — On a two-node factor graph. State + likelihood. — Not chosen. Derived.
+
+3
+00:00:17,000 --> 00:00:30,000
+Q(s) ∝ ∏ messages — Log, sum, softmax, normalise. — That's Eq 4.13.
+
+4
+00:00:30,000 --> 00:00:43,000
+Softmax is how probability normalisation falls out. — Not a knob. A consequence.
+
+5
+00:00:43,000 --> 00:00:51,000
+Every term in 4.13, wired to a node.
+
+6
+00:00:51,000 --> 00:00:56,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

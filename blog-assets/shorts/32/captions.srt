@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:05,000
+§4.1 States. Observations. Actions. — The three sets you write first.
+
+2
+00:00:05,000 --> 00:00:18,000
+States — Hidden facts about the world. — Observations — What sensors deliver. — Actions — What the agent can do.
+
+3
+00:00:18,000 --> 00:00:31,000
+A — states → obs. — Obs depend on states but don't reveal them directly. — B — actions move the state.
+
+4
+00:00:31,000 --> 00:00:43,000
+Before math. Before code. — Stand at the whiteboard. Write these down.
+
+5
+00:00:43,000 --> 00:00:51,000
+Get them right: the agent almost writes itself. — Get them wrong: nothing works.
+
+6
+00:00:51,000 --> 00:00:56,000
+Know someone who would love this? — Share it — Right now — Takes ten seconds.
