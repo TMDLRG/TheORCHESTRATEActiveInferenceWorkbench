@@ -54,7 +54,6 @@ defmodule WorldPlane.ObservationEncoder do
   defp channel_value(:wall_south, maze, pos, _blocked?), do: Maze.wall?(maze, pos, :south)
   defp channel_value(:wall_east, maze, pos, _blocked?), do: Maze.wall?(maze, pos, :east)
   defp channel_value(:wall_west, maze, pos, _blocked?), do: Maze.wall?(maze, pos, :west)
-  defp channel_value(:goal_cue, maze, pos, _blocked?), do: Maze.goal_bearing(maze, pos)
   defp channel_value(:tile, maze, pos, _blocked?), do: Maze.tile_at(maze, pos)
   defp channel_value(:wall_hit, _maze, _pos, blocked?), do: if(blocked?, do: :hit, else: :clear)
 
