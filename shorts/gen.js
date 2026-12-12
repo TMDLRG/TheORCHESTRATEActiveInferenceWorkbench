@@ -15,7 +15,7 @@
 //     { "kind": "text", "kicker": "...", "headline": "...", "sub": "...", "coral_emphasis": "..." },
 //     { "kind": "split", "kicker": "...", "left": {"h": "...", "p": "..."}, "right": {"h":"","p":""} },
 //     { "kind": "equation", "kicker": "...", "equation": "F = ...", "sub": "..." },
-//     { "kind": "image", "screenshot": "../../series-01/XX.png", "kicker": "...", "headline": "...", "sub": "" }
+//     { "kind": "image", "screenshot": "XX.png" (file name under blog-assets/series-01 or abstractionists; resolved automatically), "kicker": "...", "headline": "...", "sub": "" }
 //   ],
 //   "cta_slot": 1,
 //   "cta_custom": null   // optional; overrides the slot-based CTA
@@ -145,20 +145,29 @@ function slideEquation(spec, slide) {
     CLOSE;
 }
 
-function slideImage(spec, slide) {
-  return `${BASE_CSS_IMPORT}${BODY_IMAGE(slide.screenshot)}\n` +
+function slideImage(spec, slide, src) {
+  const coral = slide.coral ? `<div class="headline" style="margin-top:30px;font-size:${slide.coral_size||68}px;color:#FF6F61">${slide.coral}</div>\n` : '';
+  return `${BASE_CSS_IMPORT}${BODY_IMAGE(src !== undefined ? src : slide.screenshot)}\n` +
     (slide.kicker ? `<div class="kicker">${slide.kicker}</div>\n` : '') +
     (slide.headline ? `<div class="headline" style="font-size:${slide.hl_size||84}px">${slide.headline}</div>\n` : '') +
     (slide.sub ? `<div class="sub" style="margin-top:30px;font-size:${slide.sub_size||44}px">${slide.sub}</div>\n` : '') +
+    coral +
     `</div>\n<div class="foot">${spec.foot}</div>\n` +
     CLOSE;
+}
+
+// Total episodes shown in the "N / total" counter. Bonus episodes (101-111) sit
+// outside the 100-part Learn Arc, so they count against the full 111.
+function totalFor(spec) {
+  if (spec.total) return spec.total;
+  return spec.n > 100 ? 111 : 100;
 }
 
 function slideCTA(spec) {
   const cta = ctaForSlot(spec.n, spec.cta_custom);
   const l1 = cta.primary_line1.replace('N+1', String(spec.n + 1));
   return `${BASE_CSS_IMPORT}${BODY_CENTER}\n` +
-    `<div class="kicker" style="align-self:center">${spec.n} / 100</div>\n` +
+    `<div class="kicker" style="align-self:center">${spec.n} / ${totalFor(spec)}</div>\n` +
     `<div class="headline" style="text-align:center;font-size:76px">${l1}</div>\n` +
     `<div class="sub" style="text-align:center;margin-top:50px;font-size:44px;color:#FF6F61"><em style="font-style:normal;font-weight:900">${cta.primary_line2_kicker}</em></div>\n` +
     `<div class="headline" style="text-align:center;margin-top:20px;font-size:64px">${cta.primary_line2}</div>\n` +
@@ -167,43 +176,101 @@ function slideCTA(spec) {
     CLOSE;
 }
 
+// Locate a screenshot by file name under the shared image roots and return the
+// path relative to the slide's own directory (the HTML is opened from
+// blog-assets/shorts/NN/slides/, so it must climb three levels, not two).
+const IMAGE_ROOTS = ['blog-assets/series-01', 'blog-assets/abstractionists'];
+function resolveImage(screenshot, slidesDir, root) {
+  const base = path.basename(screenshot);
+  for (const r of IMAGE_ROOTS) {
+    const abs = path.join(root, r, base);
+    if (fs.existsSync(abs)) {
+      return path.relative(path.join(root, slidesDir), abs).split(path.sep).join('/');
+    }
+  }
+  throw new Error(`gen.js: screenshot "${screenshot}" not found under ${IMAGE_ROOTS.join(' or ')}`);
+}
+
+function plain(html) {
+  return String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Captions are built from the authored on-screen text of each slide, timed by
+// the slide durations. (The narration script itself is not stored in the repo.)
+function captionCues(spec, durations) {
+  const hook = [spec.hook_headline, spec.hook_sub];
+  const mids = spec.slides.map(s => {
+    const parts = [s.headline, s.equation, s.sub, s.coral, s.after_coral];
+    (s.cells || [s.left, s.right]).forEach(c => { if (c) parts.push(c.h, c.p); });
+    return parts;
+  });
+  const cta = ctaForSlot(spec.n, spec.cta_custom);
+  const ctaParts = [cta.primary_line1.replace('N+1', String(spec.n + 1)), cta.primary_line2_kicker, cta.primary_line2, cta.primary_sub];
+  const all = [hook].concat(mids, [ctaParts]);
+  let t = 0;
+  return all.map((parts, i) => {
+    const d = durations[i] === undefined ? 5 : Number(durations[i]);
+    const cue = { start: t, end: t + d, text: parts.map(plain).filter(Boolean).join(' — ') };
+    t += d;
+    return cue;
+  }).filter(c => c.text);
+}
+function ts(sec, sep) {
+  const ms = Math.round(sec * 1000);
+  const p = (v, w) => String(v).padStart(w, '0');
+  return `${p(Math.floor(ms / 3600000), 2)}:${p(Math.floor(ms / 60000) % 60, 2)}:${p(Math.floor(ms / 1000) % 60, 2)}${sep}${p(ms % 1000, 3)}`;
+}
+function toSrt(cues) {
+  return cues.map((c, i) => `${i + 1}\n${ts(c.start, ',')} --> ${ts(c.end, ',')}\n${c.text}\n`).join('\n');
+}
+function toVtt(cues) {
+  return 'WEBVTT\n\n' + cues.map(c => `${ts(c.start, '.')} --> ${ts(c.end, '.')}\n${c.text}\n`).join('\n');
+}
+
+// Pure renderer: spec -> { dir, files: {relativeName: content} } (no disk writes
+// except reading image roots to resolve screenshot paths).
+function render(spec, root) {
+  root = root || process.cwd();
+  const nn = String(spec.n).padStart(2, '0');
+  const slidesDir = `blog-assets/shorts/${nn}/slides`;
+  const renderers = { text: slideText, split: slideSplit, equation: slideEquation, image: slideImage };
+  const files = {};
+  files[`${slidesDir}/slide-01-hook.html`] = slideHook(spec);
+  spec.slides.forEach((slide, i) => {
+    const num = String(i + 2).padStart(2, '0');
+    const label = slide.label || slide.kind;
+    const html = slide.kind === 'image'
+      ? slideImage(spec, slide, resolveImage(slide.screenshot, slidesDir, root))
+      : renderers[slide.kind](spec, slide);
+    files[`${slidesDir}/slide-${num}-${label}.html`] = html;
+  });
+  const ctaLabel = `slide-${String(spec.slides.length + 2).padStart(2, '0')}-cta`;
+  files[`${slidesDir}/${ctaLabel}.html`] = slideCTA(spec);
+
+  const durations = spec.durations || [4, 13, 13, 13, 7, 5.5];
+  const names = ['slide-01-hook']
+    .concat(spec.slides.map((s, i) => `slide-${String(i + 2).padStart(2, '0')}-${s.label || s.kind}`))
+    .concat([ctaLabel]);
+  // Each slide (including the CTA) appears exactly once; the final hold is
+  // padded by build.sh (tpad) instead of repeating the CTA entry.
+  files[`blog-assets/shorts/${nn}/concat.txt`] = names.map((n2, i) => `file 'slides/${n2}.png'\nduration ${durations[i]}\n`).join('');
+
+  const cues = captionCues(spec, durations);
+  files[`blog-assets/shorts/${nn}/captions.srt`] = toSrt(cues);
+  files[`blog-assets/shorts/${nn}/captions.vtt`] = toVtt(cues);
+  return { nn, slidesDir, files };
+}
+
+module.exports = { render, resolveImage, totalFor, captionCues, toSrt, toVtt };
+
 // ---- main ----
-const specPath = process.argv[2];
-const spec = JSON.parse(fs.readFileSync(specPath, 'utf-8'));
-const n = spec.n;
-const nn = String(n).padStart(2, '0');
-const outDir = `blog-assets/shorts/${nn}/slides`;
-fs.mkdirSync(outDir, { recursive: true });
-// Copy base CSS if missing
-const baseCss = 'blog-assets/shorts/01/slides/_base.css';
-if (!fs.existsSync(`${outDir}/_base.css`)) fs.copyFileSync(baseCss, `${outDir}/_base.css`);
-
-const renderers = { text: slideText, split: slideSplit, equation: slideEquation, image: slideImage };
-
-// slide-01 is always the hook
-fs.writeFileSync(`${outDir}/slide-01-hook.html`, slideHook(spec));
-// middle slides — any N (usually 4)
-spec.slides.forEach((slide, i) => {
-  const num = String(i + 2).padStart(2, '0');
-  const html = renderers[slide.kind](spec, slide);
-  const label = slide.label || slide.kind;
-  fs.writeFileSync(`${outDir}/slide-${num}-${label}.html`, html);
-});
-// CTA is always the LAST slide (= middle_count + 2)
-const ctaNum = String(spec.slides.length + 2).padStart(2, '0');
-fs.writeFileSync(`${outDir}/slide-${ctaNum}-cta.html`, slideCTA(spec));
-
-// Write concat.txt with provided timings
-const durations = spec.durations || [4, 13, 13, 13, 7, 5.5];
-const ctaLabel = `slide-${String(spec.slides.length + 2).padStart(2,'0')}-cta`;
-const names = ['slide-01-hook']
-  .concat(spec.slides.map((s, i) => `slide-${String(i+2).padStart(2, '0')}-${s.label || s.kind}`))
-  .concat([ctaLabel]);
-let concat = '';
-names.forEach((n2, i) => {
-  concat += `file 'slides/${n2}.png'\nduration ${durations[i]}\n`;
-});
-concat += `file 'slides/${ctaLabel}.png'\n`;
-fs.writeFileSync(`blog-assets/shorts/${nn}/concat.txt`, concat);
-
-console.log(`  generated ${spec.slides.length + 2} slide HTMLs for #${nn}`);
+if (require.main === module) {
+  const specPath = process.argv[2];
+  const spec = JSON.parse(fs.readFileSync(specPath, 'utf-8'));
+  const out = render(spec, process.cwd());
+  const baseCss = 'blog-assets/shorts/01/slides/_base.css';
+  fs.mkdirSync(out.slidesDir, { recursive: true });
+  if (!fs.existsSync(`${out.slidesDir}/_base.css`)) fs.copyFileSync(baseCss, `${out.slidesDir}/_base.css`);
+  for (const [rel, content] of Object.entries(out.files)) fs.writeFileSync(rel, content);
+  console.log(`  generated ${spec.slides.length + 2} slide HTMLs for #${out.nn}`);
+}

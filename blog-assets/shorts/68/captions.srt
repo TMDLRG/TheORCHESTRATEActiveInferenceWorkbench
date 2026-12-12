@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Anatomy Studio. EFE decomposed. — One policy. Unpacked.
+
+2
+00:00:04,000 --> 00:00:15,000
+Risk terms — State + observation. — Ambiguity terms — State + observation. — Info gain — States + parameters.
+
+3
+00:00:15,000 --> 00:00:25,000
+Trace why this policy got this score. — Large term? Does it make sense?
+
+4
+00:00:25,000 --> 00:00:35,000
+Over-prioritising? — Check C. — Under-counting ambiguity? — Check horizon.
+
+5
+00:00:35,000 --> 00:00:43,000
+G from a black box. — Into a dashboard.
+
+6
+00:00:43,000 --> 00:00:47,000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

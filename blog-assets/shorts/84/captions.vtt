@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Eq 7.10. Learning, in one line. — Count the obs. Update the prior.
+
+00:00:04.000 --> 00:00:15.000
+a = A + n — A = prior counts. n = observed counts. — a = posterior counts.
+
+00:00:15.000 --> 00:00:26.000
+Normalise a by its total. — That's the new expected likelihood.
+
+00:00:26.000 --> 00:00:36.000
+a grows. — Posterior narrows. — Mean converges to the truth.
+
+00:00:36.000 --> 00:00:45.000
+Posterior is same family as prior. — Fast enough to run in a live agent.
+
+00:00:45.000 --> 00:00:49.000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

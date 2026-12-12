@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 16/100 Chapter 5. The cortex as a factor graph. Where the math meets actual brains .
+
+2
+00:00:04,000 --> 00:00:17,000
+A factor graph is A drawing of a probability distribution. Nodes The variables. Factors Constraints between them. Edges Messages flow.
+
+3
+00:00:17,000 --> 00:00:30,000
+The claim The cortex is literally doing this. Columns The nodes. Synapses The factors. Spikes The messages.
+
+4
+00:00:30,000 --> 00:00:44,000
+Neuromodulators = precision Dopamine · Acetylcholine · Noradrenaline. How much to trust each message. Not metaphorically. Mechanistically .
+
+5
+00:00:44,000 --> 00:00:50,000
+Math meets brain imaging Predictive coding falls out as a special case .
+
+6
+00:00:50,000 --> 00:00:55,000
+16 / 100 Cortex. Factor graph. Same drawing . Follow The Learn Arc.

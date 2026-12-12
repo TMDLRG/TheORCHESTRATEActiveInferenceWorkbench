@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§8.2 Eq 4.19. — The quadratic free energy.
+
+2
+00:00:04,000 --> 00:00:17,000
+F simplifies to — F = Σ π · err² — Prediction errors squared, weighted by precisions.
+
+3
+00:00:17,000 --> 00:00:30,000
+Sensory — Senses vs prediction. — Dynamical — Actual change vs modelled. — State — Belief vs prior.
+
+4
+00:00:30,000 --> 00:00:40,000
+Minimise F = gradient descent — On a sum of squared errors.
+
+5
+00:00:40,000 --> 00:00:48,000
+Continuous-time Active Inference IS predictive coding. — Not just looks like. Is.
+
+6
+00:00:48,000 --> 00:00:53,000
+Like the way I break down big math? — Get my book — ORCHESTRATE Prompting — Link in description. — Michael Polzin

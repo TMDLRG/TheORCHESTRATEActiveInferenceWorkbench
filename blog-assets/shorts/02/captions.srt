@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 2/100 You think you decide what to do. You don't.
+
+2
+00:00:04,000 --> 00:00:15,000
+Feels like a choice Reach for the coffee. Cross the street. Change lanes. A tiny spark of free will. It isn't.
+
+3
+00:00:15,000 --> 00:00:30,000
+The same equation Action is not decision. It's the same math as perception. Perception Update belief to match senses. Action Update senses to match belief. Both minimise free energy.
+
+4
+00:00:30,000 --> 00:00:43,000
+Why you reach Your body moves because moving makes your sensors agree with what your brain already predicted . Reaching is how the prediction gets fulfilled.
+
+5
+00:00:43,000 --> 00:00:50,000
+Watch a real agent do it No reward. No goal label. Just surprise. And action until surprise stops .
+
+6
+00:00:50,000 --> 00:00:55,000
+2 / 100 One equation replaces free will . Follow The Learn Arc.

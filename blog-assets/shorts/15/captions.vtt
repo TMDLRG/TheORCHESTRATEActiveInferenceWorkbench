@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 15/100 Chapter 4. Four matrices. The whole framework. In four shapes.
+
+00:00:05.000 --> 00:00:20.000
+The dynamics A Likelihood. Hidden state → observation. What does the world look like? B Transitions. State + action → next state. If I do X, what happens?
+
+00:00:20.000 --> 00:00:35.000
+The preferences + prior C Preferences. What observations would I prefer? A distribution. Not a scalar. D Prior. What do I believe at time zero? Where I start.
+
+00:00:35.000 --> 00:00:47.000
+Fill them, done A, B, C, D and you've specified the whole generative model . Inference. Planning. Learning. All run on these four.
+
+00:00:47.000 --> 00:00:54.000
+In the workbench Four matrices. One agent. Live .
+
+00:00:54.000 --> 00:01:00.000
+15 / 100 A · B · C · D. Your first agent . Follow The Learn Arc.

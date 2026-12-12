@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 18/100 Chapter 7. The muscle chapter. Discrete-time POMDPs. In full colour.
+
+00:00:05.000 --> 00:00:27.000
+Four big moves Eq 4.13 — Message passing for the belief update. Eq 7.10 — Dirichlet learning for A and B. Hierarchy — Stack POMDPs. Intents on top, movements below. Capstone — Two-layer agent. Live EFE. Live learning.
+
+00:00:27.000 --> 00:00:35.000
+The Chapter 7 capstone Dirichlet A. Dirichlet B. Two layers. Live .
+
+00:00:35.000 --> 00:00:45.000
+Hierarchy, running Upper: picks intents . Lower: picks steps . Same equation, taller graph.
+
+00:00:45.000 --> 00:00:51.000
+Why this chapter matters Neat idea becomes a tractable engineering stack. Every earlier chapter earns its keep here.
+
+00:00:51.000 --> 00:00:56.000
+18 / 100 Chapter 7 is where you get strong . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.
