@@ -229,9 +229,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
         n_iters \\ 3,
         opts \\ []
       ) do
-    with_span(:sweep_state_beliefs, 7, fn ->
-      do_sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, n_iters, opts)
-    end)
+    with_span(
+      :sweep_state_beliefs,
+      7,
+      fn ->
+        do_sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, n_iters, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_sweep_state_beliefs(beliefs, policies, b_per_action, a, obs_history, d, n_iters, opts) do
@@ -471,9 +476,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
   @spec variational_free_energy(belief(), [atom], map(), M.mat(), [M.vec()], M.vec(), keyword()) ::
           float()
   def variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts \\ []) do
-    with_span(:variational_free_energy, 6, fn ->
-      do_variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts)
-    end)
+    with_span(
+      :variational_free_energy,
+      6,
+      fn ->
+        do_variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_variational_free_energy(chain, policy, b_per_action, a, obs_history, d, opts) do
@@ -561,9 +571,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
           risk_per_tau: [float()]
         }
   def expected_free_energy(chain, a, c_log, t_now \\ -1, opts \\ []) do
-    with_span(:expected_free_energy, 4, fn ->
-      do_expected_free_energy(chain, a, c_log, t_now, opts)
-    end)
+    with_span(
+      :expected_free_energy,
+      4,
+      fn ->
+        do_expected_free_energy(chain, a, c_log, t_now, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_expected_free_energy(chain, a, c_log, t_now, opts) do
@@ -636,9 +651,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec policy_posterior([float()], [float()], M.vec() | nil, keyword()) :: M.vec()
   def policy_posterior(f_vec, g_vec, e_vec \\ nil, opts \\ []) do
-    with_span(:policy_posterior, 3, fn ->
-      do_policy_posterior(f_vec, g_vec, e_vec, opts)
-    end)
+    with_span(
+      :policy_posterior,
+      3,
+      fn ->
+        do_policy_posterior(f_vec, g_vec, e_vec, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
   end
 
   defp do_policy_posterior(f_vec, g_vec, e_vec, opts) do
@@ -711,7 +731,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec apply_precision(map()) :: map()
   def apply_precision(bundle) do
-    with_span(:apply_precision, 1, fn -> do_apply_precision(bundle) end)
+    with_span(:apply_precision, 1, fn -> do_apply_precision(bundle) end, provenance_of(bundle))
   end
 
   defp do_apply_precision(bundle) do
@@ -807,9 +827,14 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec choose_action(map(), %{non_neg_integer() => belief()}, [M.vec()], integer()) :: map()
   def choose_action(bundle, beliefs, obs_history, t_now) do
-    with_span(:choose_action, 4, fn ->
-      do_choose_action(bundle, beliefs, obs_history, t_now)
-    end)
+    with_span(
+      :choose_action,
+      4,
+      fn ->
+        do_choose_action(bundle, beliefs, obs_history, t_now)
+      end,
+      provenance_of(bundle)
+    )
   end
 
   defp do_choose_action(bundle, beliefs, obs_history, t_now) do
@@ -864,6 +889,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         if(cold?, do: @inference_max_iters, else: 3),
         ln_a: ln_a,
         precision_vector: Map.get(bundle, :precision_vector),
+        provenance: provenance_of(bundle),
         tol: @inference_tol
       )
 
@@ -880,6 +906,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
         nil -> nil
         o -> likelihood_message(a, ln_a, o, Map.get(bundle, :precision_vector))
       end
+
+    provenance = provenance_of(bundle)
 
     # Issue #235: a LEARNED A uses the Dirichlet-expected entropy (the same E[ln A] model
     # the sweep and VFE use); a fixed A keeps H(A). With gamma_a != 1 the counts' precision
@@ -905,6 +933,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
           d,
           ln_a: ln_a,
           ll0: ll0,
+          provenance: provenance,
           sparse_log_b: sparse_log_b,
           precision_vector: Map.get(bundle, :precision_vector)
         )
@@ -920,6 +949,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       |> Enum.map(fn {_policy, pi} ->
         expected_free_energy(Map.fetch!(beliefs, pi), a, c_log, t_now_eff,
           ambiguity: efe_ambiguity,
+          provenance: provenance,
           ambiguity_h: ambiguity_h
         )
       end)
@@ -934,7 +964,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # Policy precision γ on G (curriculum spec). Defaults to 1.0 — identity —
     # so existing bundles are unchanged; the Week-10 lab sweeps :gamma_g.
     gamma_g = Map.get(bundle, :gamma_g, 1.0)
-    pi_post = policy_posterior(f_vec, g_vec, e, gamma: gamma_g, temperature: temperature)
+
+    pi_post =
+      policy_posterior(f_vec, g_vec, e,
+        gamma: gamma_g,
+        temperature: temperature,
+        provenance: provenance
+      )
 
     # Receding-horizon controller: **always take the first action of the
     # selected policy**. Re-planning happens every step, so indexing into
@@ -1009,7 +1045,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       # chain[0] IS "now" under receding-horizon semantics — the
       # heatmap reads belief at τ=0 (current position estimate), not
       # the rollout endpoint.
-      marginal_state_belief: marginal_over_policies(beliefs, pi_post, 0),
+      marginal_state_belief: marginal_over_policies_p(beliefs, pi_post, 0, provenance),
       best_policy_chain: best_chain,
       # Marginal action posterior Q(uₜ) — the gate-6 readout the action came from.
       action_marginal: action_marginal,
@@ -1070,10 +1106,16 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
   @doc "Marginalise state beliefs over the policy posterior at a given time-step."
   @spec marginal_over_policies(%{non_neg_integer() => belief()}, M.vec(), integer()) :: M.vec()
-  def marginal_over_policies(beliefs, pi_post, t_now) do
-    with_span(:marginal_over_policies, 3, fn ->
-      do_marginal_over_policies(beliefs, pi_post, t_now)
-    end)
+  def marginal_over_policies(beliefs, pi_post, t_now),
+    do: marginal_over_policies_p(beliefs, pi_post, t_now, nil)
+
+  defp marginal_over_policies_p(beliefs, pi_post, t_now, provenance) do
+    with_span(
+      :marginal_over_policies,
+      3,
+      fn -> do_marginal_over_policies(beliefs, pi_post, t_now) end,
+      provenance
+    )
   end
 
   defp do_marginal_over_policies(beliefs, pi_post, t_now) do
@@ -1113,21 +1155,33 @@ defmodule ActiveInferenceCore.DiscreteTime do
   """
   @spec fresh_beliefs(map()) :: %{non_neg_integer() => belief()}
   def fresh_beliefs(bundle) do
-    with_span(:fresh_beliefs, 1, fn -> do_fresh_beliefs(bundle) end)
+    with_span(:fresh_beliefs, 1, fn -> do_fresh_beliefs(bundle) end, provenance_of(bundle))
   end
 
   defp do_fresh_beliefs(bundle) do
     %{d: d, horizon: h, b: b_per_action, policies: policies} = bundle
 
+    prov = provenance_of(bundle)
+
     policies
     |> Enum.with_index()
-    |> Enum.into(%{}, fn {policy, pi} -> {pi, rollout_forward(d, policy, b_per_action, h)} end)
+    |> Enum.into(%{}, fn {policy, pi} ->
+      {pi, rollout_span(d, policy, b_per_action, h, prov)}
+    end)
   end
 
   @doc "Pure forward predictive rollout: s^π_0 = D, s^π_{τ+1} = B^π_τ s^π_τ."
   @spec rollout_forward(M.vec(), [atom()], map(), non_neg_integer()) :: belief()
-  def rollout_forward(d, policy, b_per_action, horizon) do
-    with_span(:rollout_forward, 4, fn -> do_rollout_forward(d, policy, b_per_action, horizon) end)
+  def rollout_forward(d, policy, b_per_action, horizon),
+    do: rollout_span(d, policy, b_per_action, horizon, nil)
+
+  defp rollout_span(d, policy, b_per_action, horizon, provenance) do
+    with_span(
+      :rollout_forward,
+      4,
+      fn -> do_rollout_forward(d, policy, b_per_action, horizon) end,
+      provenance
+    )
   end
 
   # Issue #5: ONE rule for every place that indexes a policy by time step.
@@ -1154,8 +1208,23 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # the AgentPlane.Telemetry.Bus forwarder via Process.get/1, so no
   # equation registry or agent-plane concerns leak into this pure module.
   # ---------------------------------------------------------------------------
-  defp with_span(fn_name, arity, body_fn) do
-    meta = %{fn: fn_name, arity: arity}
+  # Issue #29 item 11: provenance belongs to the CALL. The bundle-derived keys ride in the
+  # span metadata (the Bus prefers them over the ambient process-dictionary context, which
+  # is wrong when one agent's context is active while another's bundle is evaluated).
+  defp provenance_of(bundle) when is_map(bundle) do
+    case Map.take(bundle, [:bundle_id, :spec_id, :family_id, :verification_status]) do
+      empty when map_size(empty) == 0 -> nil
+      prov -> prov
+    end
+  end
+
+  defp provenance_of(_), do: nil
+
+  defp with_span(fn_name, arity, body_fn, provenance \\ nil) do
+    meta =
+      if provenance,
+        do: %{fn: fn_name, arity: arity, provenance: provenance},
+        else: %{fn: fn_name, arity: arity}
 
     :telemetry.span(@telemetry_event, meta, fn ->
       result = body_fn.()
