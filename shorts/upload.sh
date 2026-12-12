@@ -14,7 +14,7 @@
 set -e
 NN="$1"
 
-REPO="/c/Users/mpolz/Documents/WorldModels"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 FILE="blog-assets/shorts/$NN/short-$NN.mp4"
 META="shorts/meta/$NN.json"
