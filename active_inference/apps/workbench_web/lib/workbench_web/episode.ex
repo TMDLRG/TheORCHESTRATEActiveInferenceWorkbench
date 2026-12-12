@@ -526,6 +526,16 @@ defmodule WorkbenchWeb.Episode do
   # that makes the "Run again" feature show cross-episode learning.
   def handle_call(:reset_world, _from, state) do
     _ = Engine.reset(state.world_pid)
+
+    # Issue #236: the agent is back at the start tile, so the B learner's memory of the last
+    # transition (marginal + action from the previous episode's final tick) must not be
+    # credited as a transition into it. Everything else the agent learned is kept.
+    state =
+      update_in(
+        state.agent.state.bundle,
+        &Map.drop(&1, [:prev_marginal_state_belief, :prev_action])
+      )
+
     {:reply, :ok, %{state | steps: 0, history: []}}
   end
 
