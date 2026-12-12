@@ -589,7 +589,7 @@ defmodule WorkbenchWeb.StudioLive.New do
             plus:
           </p>
           <ul style="font-size:13px;">
-            <li>Attach an already-running agent to a maze it fits</li>
+            <li>Attach an already-running agent to a world it fits (the picker lists the mazes; <%= WorkbenchWeb.StudioWorlds.sentence() %>)</li>
             <li>Tracked agent lifecycle (live / stopped / archived / trashed)</li>
             <li>Soft-delete to trash + Restore + Empty trash</li>
             <li>Per-agent panel with full metadata + transitions</li>

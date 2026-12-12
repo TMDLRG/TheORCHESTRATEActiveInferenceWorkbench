@@ -383,7 +383,8 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
           "50 recipes span Perception, Planning, Learning, Preferences, Sophisticated Plan, Continuous Time, Hierarchical, Multimodal, Predictive Coding, and Bayes. Recipes in the Perceive/Plan/Act loop have Builder, Labs and Studio buttons; predictive-coding and continuous-time ones are worked examples."
 
         :studio ->
-          "Studio is the flexible lab: attach any tracked agent to a maze it fits, with full live/stopped/archived/trashed lifecycle. Episodes run in mazes only; custom worlds are not supported yet."
+          "Studio is the flexible lab: attach any tracked agent to a maze it fits, with full live/stopped/archived/trashed lifecycle. " <>
+            WorkbenchWeb.StudioWorlds.sentence()
 
         :labs ->
           "Labs is the stable runner: fresh agent+world per click. Snapshot-tested; never regresses."

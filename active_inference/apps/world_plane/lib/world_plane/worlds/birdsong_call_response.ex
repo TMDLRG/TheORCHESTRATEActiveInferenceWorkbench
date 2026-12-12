@@ -77,6 +77,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   def peek(pid), do: GenServer.call(pid, :peek)
 
   @doc "Return the current observation without advancing time."
+  @impl WorldPlane.WorldBehaviour
   @spec current_observation(pid()) :: ObservationPacket.t()
   def current_observation(pid), do: GenServer.call(pid, :current_observation)
 
