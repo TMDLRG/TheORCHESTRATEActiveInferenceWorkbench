@@ -7,7 +7,7 @@ defmodule WorldModels.Spec do
   carries its `spec_id` in `%Jido.AgentServer.State{}` so Glass Engine can
   follow a signal back to the composition that produced it.
 
-  The `:hash` field (plan §7.3) is a deterministic BLAKE2b digest of the
+  The `:hash` field (plan §7.3) is a deterministic 256-bit BLAKE2b-derived digest of the
   canonical form — two specs with the same content hash identically, so
   re-runs + diffs become trivial.
   """
@@ -45,8 +45,9 @@ defmodule WorldModels.Spec do
   @doc """
   Construct a `Spec` from a bare map.
 
-  `:hash` is always computed from the content via `provenance_hash/1`; a hash in
-  `attrs` is ignored, so it cannot claim content the spec does not have (issue #29).
+  `:hash` is auto-computed via `provenance_hash/1` if not supplied, making
+  it safe for callers to hand in a content map and receive a properly
+  content-addressed struct back.
   """
   @spec new(map()) :: t()
   def new(attrs) when is_map(attrs) do
@@ -59,6 +60,7 @@ defmodule WorldModels.Spec do
 
     base = struct!(__MODULE__, Map.drop(attrs, [:hash]))
 
+    # Issue #29 item 3: the hash is content-derived; a supplied `:hash` is ignored.
     %{base | hash: provenance_hash(base)}
   end
 
@@ -111,11 +113,11 @@ defmodule WorldModels.Spec do
 
   defp canonical_node(other), do: other
 
-  @doc "Hex digest of the canonical form: the first 256 bits of its BLAKE2b-512."
+  @doc "256-bit (64 hex chars) digest of the canonical form: BLAKE2b-512 truncated to its first 32 bytes."
   @spec provenance_hash(t()) :: binary()
   def provenance_hash(%__MODULE__{} = s) do
     payload = s |> canonical_form() |> :erlang.term_to_binary([:deterministic])
-    :crypto.hash(:blake2b, payload) |> Base.encode16(case: :lower) |> binary_part(0, 64)
+    :crypto.hash(:blake2b, payload) |> binary_part(0, 32) |> Base.encode16(case: :lower)
   end
 
   # Maps sort by key order in ETS; recurse to canonicalize nested structures.

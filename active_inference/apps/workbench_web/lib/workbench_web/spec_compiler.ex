@@ -9,8 +9,11 @@ defmodule WorkbenchWeb.SpecCompiler do
 
       SpecCompiler.compile(spec, maze) -> {:ok, bundle, agent_opts}
 
-  **Pure** — no process mucking, no Mnesia writes. Given the same spec
-  and maze, the same bundle comes back.
+  No process mucking, no Mnesia writes. Given the same spec and maze the same
+  bundle content comes back, with ONE documented exception: `:bundle_id` is an
+  *instance* identity generated per build (random, so two builds of the same spec
+  are distinguishable in Glass -- see `AgentPlane.BundleBuilder`); compare bundles
+  with `Map.delete(bundle, :bundle_id)` (issue #29 item 13).
 
   Archetype rules (reused, not redefined):
 
@@ -75,19 +78,8 @@ defmodule WorkbenchWeb.SpecCompiler do
          # Issue #18/#28: a custom matrix or any other override that leaves the
          # bundle structurally invalid is a compile error, not a late crash.
          :ok <- validate_bundle(bundle) do
-      {:ok, Map.put(bundle, :bundle_id, bundle_id(bundle)), agent_opts}
+      {:ok, bundle, agent_opts}
     end
-  end
-
-  # Issue #29: the builders draw a random id; a compiled bundle is named by its
-  # content, so compiling the same spec for the same world gives the same bundle.
-  defp bundle_id(bundle) do
-    payload = bundle |> Map.delete(:bundle_id) |> :erlang.term_to_binary([:deterministic])
-
-    digest =
-      :crypto.hash(:sha256, payload) |> Base.encode16(case: :lower) |> binary_part(0, 16)
-
-    "bundle-" <> digest
   end
 
   @doc """
@@ -343,8 +335,6 @@ defmodule WorkbenchWeb.SpecCompiler do
         %{}
         |> put_int(params, "horizon", :horizon)
         |> put_int(params, "beam_width", :beam_width)
-        # Issue #154: a beam of 0 keeps no policy and a negative one the worst.
-        |> Map.replace_lazy(:beam_width, &max(&1, 1))
         |> put_float(params, "discount", :discount)
         |> put_string(params, "tree_policy", :tree_policy)
     end

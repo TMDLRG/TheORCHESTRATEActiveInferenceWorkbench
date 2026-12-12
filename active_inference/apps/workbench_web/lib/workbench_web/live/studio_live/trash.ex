@@ -59,12 +59,19 @@ defmodule WorkbenchWeb.StudioLive.Trash do
   def handle_event("empty_trash", _, socket) do
     case socket.assigns.pending_confirm do
       :empty ->
-        {:ok, ids} = Instances.empty_trash(Enum.map(my_trash(socket), & &1.agent_id))
-        Enum.each(ids, &WorkbenchWeb.RunOwners.release_agent/1)
+        case Instances.empty_trash(Enum.map(my_trash(socket), & &1.agent_id)) do
+          {:ok, ids} ->
+            Enum.each(ids, &WorkbenchWeb.RunOwners.release_agent/1)
 
-        {:noreply,
-         assign_list(socket)
-         |> put_flash(:info, "Permanently deleted #{length(ids)} agent(s) from trash.")}
+            {:noreply,
+             assign_list(socket)
+             |> put_flash(:info, "Permanently deleted #{length(ids)} agent(s) from trash.")}
+
+          {:error, reason} ->
+            {:noreply,
+             assign_list(socket)
+             |> put_flash(:error, "Could not empty the trash: #{inspect(reason)}")}
+        end
 
       _ ->
         {:noreply, assign(socket, pending_confirm: :empty)}

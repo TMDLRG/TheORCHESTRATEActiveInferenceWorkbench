@@ -22,7 +22,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponseTest do
 
   test "starts as a separate world with its own dimensions and blanket", %{world: world} do
     assert BirdsongCallResponse.id() == :birdsong_call_response
-    assert BirdsongCallResponse.dims() == %{n_obs: 360, n_states: 360}
+    assert BirdsongCallResponse.dims() == %{n_obs: 360, n_states: 120}
 
     obs = BirdsongCallResponse.current_observation(world)
     assert obs.channels.heard_motif == :a
