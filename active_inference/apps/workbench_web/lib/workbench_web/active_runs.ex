@@ -60,6 +60,8 @@ defmodule WorkbenchWeb.ActiveRuns do
 
     for sid <- WorkbenchWeb.RunOwners.session_ids_for(owner_id),
         MapSet.member?(live, sid),
+        # A /world run ends with its page; there is nothing to return to.
+        not String.starts_with?(sid, "session-world-"),
         left = deadline - System.monotonic_time(:millisecond),
         left > 0,
         summary = safe_summary(sid, left),

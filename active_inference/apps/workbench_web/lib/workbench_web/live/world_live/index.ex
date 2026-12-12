@@ -75,8 +75,18 @@ defmodule WorkbenchWeb.WorldLive.Index do
     # Issue #97: look the world up by its string id; an unknown id is ignored
     # (it used to raise ArgumentError or leave `selected_world` nil).
     case Enum.find(socket.assigns.worlds, &(Atom.to_string(&1.id) == id)) do
-      nil -> {:noreply, socket}
-      world -> {:noreply, assign(socket, selected_world_id: world.id, selected_world: world)}
+      nil ->
+        {:noreply, socket}
+
+      world ->
+        {:noreply,
+         socket
+         |> assign(
+           selected_world_id: world.id,
+           selected_world: world,
+           qwen_page_key: to_string(world.id)
+         )
+         |> WorkbenchWeb.Qwen.Hook.refresh()}
     end
   end
 
@@ -199,13 +209,12 @@ defmodule WorkbenchWeb.WorldLive.Index do
   def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
     Episode.stop(pid)
+    release_claim(socket)
 
     {:noreply,
-     assign(socket,
-       episode_pid: nil,
-       running?: false,
-       auto_running?: false
-     )}
+     socket
+     |> assign(episode_pid: nil, session_id: nil, running?: false, auto_running?: false)
+     |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
 
   def handle_event(_, _, socket), do: {:noreply, socket}
@@ -298,6 +307,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
     # One episode per page: the previous one would otherwise keep running.
     if pid = socket.assigns.episode_pid, do: Episode.stop(pid)
+    release_claim(socket)
 
     session_id = "session-world-" <> short_id()
     agent_id = "agent-world-" <> short_id()
@@ -322,6 +332,9 @@ defmodule WorkbenchWeb.WorldLive.Index do
         mode: mode
       )
 
+    # So that Qwen may look at this browser's own run (issue #287).
+    :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
+
     if connected?(socket) do
       Bus.subscribe_agent(agent_id)
     end
@@ -342,7 +355,8 @@ defmodule WorkbenchWeb.WorldLive.Index do
     if autostart?, do: send(self(), :tick)
 
     {:noreply,
-     assign(socket,
+     socket
+     |> assign(
        episode_pid: pid,
        session_id: session_id,
        agent_id: agent_id,
@@ -357,8 +371,14 @@ defmodule WorkbenchWeb.WorldLive.Index do
        episodes_completed: 0,
        episodes_solved: 0,
        episode_history: []
-     )}
+     )
+     |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
+
+  defp release_claim(%{assigns: %{session_id: id}}) when is_binary(id),
+    do: WorkbenchWeb.RunOwners.release(id)
+
+  defp release_claim(_), do: :ok
 
   defp toggle_action(socket, act_atom) do
     current = socket.assigns.selected_action_vocabulary

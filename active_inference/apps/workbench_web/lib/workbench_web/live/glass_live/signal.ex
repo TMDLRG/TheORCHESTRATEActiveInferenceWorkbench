@@ -91,7 +91,7 @@ defmodule WorkbenchWeb.GlassLive.Signal do
           <p>type: <code class="inline"><%= @event.type %></code></p>
           <p>ts_usec: <code class="inline"><%= @event.ts_usec %></code></p>
           <p>version: <code class="inline"><%= @event.version %></code></p>
-          <pre><%= Jason.encode!(@event.data, pretty: true) %></pre>
+          <pre><%= event_json(@event.data) %></pre>
         </div>
 
         <div class="card">
@@ -184,4 +184,27 @@ defmodule WorkbenchWeb.GlassLive.Signal do
     </div>
     """
   end
+
+  # Issue #284: event data is any Elixir term (a position is a tuple), JSON is not.
+  defp event_json(data), do: data |> jsonable() |> Jason.encode!(pretty: true)
+
+  defp jsonable(%_{} = struct), do: struct |> Map.from_struct() |> jsonable()
+
+  defp jsonable(%{} = map) do
+    Map.new(map, fn {k, v} ->
+      {if(is_binary(k) or is_atom(k) or is_number(k), do: k, else: inspect(k)), jsonable(v)}
+    end)
+  end
+
+  defp jsonable(tuple) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> jsonable()
+
+  defp jsonable([_ | _] = list) do
+    if List.improper?(list), do: inspect(list), else: Enum.map(list, &jsonable/1)
+  end
+
+  defp jsonable(text) when is_binary(text),
+    do: if(String.valid?(text), do: text, else: inspect(text))
+
+  defp jsonable(v) when is_number(v) or is_atom(v) or v == [], do: v
+  defp jsonable(other), do: inspect(other)
 end

@@ -589,11 +589,10 @@ defmodule WorkbenchWeb.StudioLive.New do
             plus:
           </p>
           <ul style="font-size:13px;">
-            <li>Attach an already-running agent to any world</li>
+            <li>Attach an already-running agent to a maze it fits</li>
             <li>Tracked agent lifecycle (live / stopped / archived / trashed)</li>
             <li>Soft-delete to trash + Restore + Empty trash</li>
             <li>Per-agent panel with full metadata + transitions</li>
-            <li>Forward-compat with future custom worlds (via <code class="inline">WorldPlane.WorldBehaviour</code>)</li>
           </ul>
         </div>
       </div>

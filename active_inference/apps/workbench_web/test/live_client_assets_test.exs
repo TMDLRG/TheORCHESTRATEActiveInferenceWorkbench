@@ -11,14 +11,17 @@ defmodule WorkbenchWeb.LiveClientAssetsTest do
 
   defp dep_file(dep, rel), do: Path.join(Mix.Project.deps_paths()[dep], rel)
 
+  # A Windows checkout may have CRLF line ends.
+  defp read(path), do: path |> File.read!() |> String.replace("\r\n", "\n")
+
   test "vendored phoenix.min.js equals the locked :phoenix package's client" do
-    assert File.read!(Path.join(@assets, "phoenix.min.js")) ==
-             File.read!(dep_file(:phoenix, "priv/static/phoenix.min.js"))
+    assert read(Path.join(@assets, "phoenix.min.js")) ==
+             read(dep_file(:phoenix, "priv/static/phoenix.min.js"))
   end
 
   test "vendored phoenix_live_view.min.js equals the locked :phoenix_live_view client" do
-    assert File.read!(Path.join(@assets, "phoenix_live_view.min.js")) ==
-             File.read!(dep_file(:phoenix_live_view, "priv/static/phoenix_live_view.min.js"))
+    assert read(Path.join(@assets, "phoenix_live_view.min.js")) ==
+             read(dep_file(:phoenix_live_view, "priv/static/phoenix_live_view.min.js"))
   end
 
   test "the client exposes the globals app.js reads (Phoenix.Socket, LiveView.LiveSocket)" do
