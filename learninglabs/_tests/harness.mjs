@@ -46,20 +46,27 @@ export function loadLab(file, opts = {}) {
       get innerHTML() { return el._html; }, set innerHTML(v) { el._html = String(v); el._nodes = null; },
       style: new Proxy({}, { get: (t, k) => (k in t ? t[k] : ''), set: (t, k, v) => { t[k] = v; return true; } }),
       dataset: {}, width: +attrs.width || 300, height: +attrs.height || 150, tabIndex: 0, offsetWidth: 100, offsetHeight: 20,
+      _mo: [],
       classList: {
-        add: (...c) => c.forEach(x => cls.add(x)), remove: (...c) => c.forEach(x => cls.delete(x)),
-        toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); return on; },
+        add: (...c) => { c.forEach(x => cls.add(x)); notify(el); }, remove: (...c) => { c.forEach(x => cls.delete(x)); notify(el); },
+        toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); notify(el); return on; },
         contains: c => cls.has(c),
       },
-      get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); String(v).split(/\s+/).filter(Boolean).forEach(x => cls.add(x)); },
+      get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); String(v).split(/\s+/).filter(Boolean).forEach(x => cls.add(x)); notify(el); },
       addEventListener: (t, fn) => L.add(t, fn), removeEventListener: noop,
       appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, append(c) { return el.appendChild(c); }, prepend(c) { return el.appendChild(c); },
       removeChild(c) { el.children = el.children.filter(x => x !== c); return c; }, insertBefore(c) { return el.appendChild(c); },
-      remove: noop, setAttribute(k, v) { el.attrs[k] = String(v); }, getAttribute: k => (k in el.attrs ? el.attrs[k] : null),
+      remove: noop, setAttribute(k, v) { el.attrs[k] = String(v); notify(el); }, getAttribute: k => (k in el.attrs ? el.attrs[k] : null),
       hasAttribute: k => k in el.attrs, removeAttribute(k) { delete el.attrs[k]; },
       focus() { doc.activeElement = el; }, blur() { if (doc.activeElement === el) doc.activeElement = doc.body; }, select: noop, scrollIntoView: noop,
       click() { el.dispatch('click'); },
-      dispatch(type, extra = {}) { const ev = { type, target: el, currentTarget: el, key: '', preventDefault() { ev.defaultPrevented = true; }, stopPropagation: noop, ...extra }; L.list(type).forEach(fn => fn.call(el, ev)); return ev; },
+      dispatch(type, extra = {}) {
+        const ev = { type, target: el, currentTarget: el, key: '', preventDefault() { ev.defaultPrevented = true; }, stopPropagation: noop, ...extra };
+        L.list(type).forEach(fn => fn.call(el, ev));
+        if (typeof el['on' + type] === 'function') el['on' + type].call(el, ev);
+        if (type === 'keydown' || type === 'click') docL.list(type).forEach(fn => fn.call(doc, ev));
+        return ev;
+      },
       dispatchEvent(ev) { L.list(ev.type).forEach(fn => fn.call(el, ev)); return true; },
       querySelector: sel => sel.startsWith('#') ? doc.getElementById(sel.slice(1)) : stubFor('q:' + sel),
       querySelectorAll: sel => queryParsed(el, sel), closest: () => null, matches: () => false, contains: () => false,
@@ -79,7 +86,8 @@ export function loadLab(file, opts = {}) {
     while ((t = tagRe2.exec(host._html))) {
       const attrs = {};
       for (const a of t[2].matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = a[2] === undefined ? '' : a[2];
-      const kid = makeEl(t[1], attrs, attrs.id || '');
+      const shared = attrs.id ? doc.getElementById(attrs.id) : null;
+      const kid = shared || makeEl(t[1], attrs, attrs.id || '');
       for (const k of Object.keys(attrs)) if (k.startsWith('data-')) kid.dataset[camel(k)] = attrs[k];
       kid.parentNode = host;
       out.push(kid);
@@ -103,6 +111,16 @@ export function loadLab(file, opts = {}) {
     const own = parsedNodes(host).filter(k => selMatch(sel, k));
     return own.concat(...host.children.map(c => queryParsed(c, sel)));
   }
+  // original markup between an element's open and matching close tag (so querySelectorAll sees static children)
+  function staticInner(info) {
+    if (/^(input|img|br|hr|meta|link|canvas)$/.test(info.tag)) return '';
+    const openEnd = src.indexOf('>', info.pos) + 1;
+    const re = new RegExp('<(/?)' + info.tag + '\\b[^>]*?(/?)>', 'g'); re.lastIndex = openEnd;
+    let depth = 1, m2;
+    while ((m2 = re.exec(src))) { if (m2[1]) depth--; else if (!m2[2]) depth++; if (depth === 0) return src.slice(openEnd, m2.index); }
+    return '';
+  }
+  function notify(el) { el._mo.forEach(fn => fn()); }
   const generic = new Map();
   function stubFor(key) { if (!generic.has(key)) generic.set(key, makeEl('div', {}, key)); return generic.get(key); }
 
@@ -114,6 +132,7 @@ export function loadLab(file, opts = {}) {
       const info = attrsById.get(id);
       if (!info) return null;
       const el = makeEl(info.tag, info.attrs, id);
+      el._html = staticInner(info);
       if (info.tag === 'select') {
         const re = /<option[^>]*?value="([^"]*)"([^>]*)>/g; re.lastIndex = info.pos; const sel = src.indexOf('</select>', info.pos);
         const vals = []; let o; let selected;
@@ -141,7 +160,9 @@ export function loadLab(file, opts = {}) {
     location: { hash: '', search: '', href: 'file:///lab.html' }, navigator: { userAgent: 'node', clipboard: {} }, performance: { now: () => 0 },
     alert: noop, confirm: () => true, prompt: () => null, Image: function () {}, devicePixelRatio: 1, open: noop,
     URL, Blob: function () {}, history: { replaceState: noop, pushState: noop }, ResizeObserver: function () { this.observe = noop; this.disconnect = noop; },
-    IntersectionObserver: function () { this.observe = noop; this.disconnect = noop; }, MutationObserver: function () { this.observe = noop; this.disconnect = noop; },
+    IntersectionObserver: function () { this.observe = noop; this.disconnect = noop; },
+    // synchronous stand-in: calls back whenever classList / setAttribute change on an observed element
+    MutationObserver: function (cb) { this.observe = el => { el._mo.push(() => cb([{ type: 'attributes', target: el }], this)); }; this.disconnect = noop; },
     CustomEvent: function (t, o) { this.type = t; Object.assign(this, o || {}); }, Event: function (t, o) { this.type = t; Object.assign(this, o || {}); },
     HTMLElement: function () {}, Math: Object.create(Math), Date, JSON, Number, String, Array, Object, Promise, Map, Set,
   };
