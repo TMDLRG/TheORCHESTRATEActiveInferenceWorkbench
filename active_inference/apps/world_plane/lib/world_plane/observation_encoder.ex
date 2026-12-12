@@ -10,6 +10,20 @@ defmodule WorldPlane.ObservationEncoder do
   alias SharedContracts.{Blanket, ObservationPacket}
   alias WorldPlane.Maze
 
+  @supported_channels [
+    :wall_north,
+    :wall_south,
+    :wall_east,
+    :wall_west,
+    :goal_cue,
+    :tile,
+    :wall_hit
+  ]
+
+  @doc "Observation channels this encoder can produce for maze worlds."
+  @spec supported_channels() :: [atom()]
+  def supported_channels, do: @supported_channels
+
   @spec encode(map(), Blanket.t()) :: ObservationPacket.t()
   def encode(
         %{maze: maze, pos: pos, t: t, run_id: run_id, terminal?: terminal?} = state,
