@@ -73,7 +73,7 @@ defmodule WorkbenchWeb.Components.MazeView do
 
     ~H"""
     <div class={["maze-cell", Atom.to_string(@tile)]} title={percent(@p)}
-         style={@tile != :wall && "background: rgba(52,211,153,#{@alpha});font-size:9px;"}>
+         style={@tile != :wall && "background: rgba(52,211,153,#{@alpha});font-size:9px;color:#{if @alpha > 0.5, do: "#04130d", else: "#e8ecf1"};"}>
       <%= if @tile != :wall and @p >= 0.01, do: round(@p * 100) %>
     </div>
     """
