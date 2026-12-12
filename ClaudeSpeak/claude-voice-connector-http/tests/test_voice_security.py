@@ -245,3 +245,62 @@ def test_queue_position_counts_only_same_engine():
         store._jobs[f"x{i}"] = jobs_mod.Job(id=f"x{i}", text="t", voice="xtts_female_warm", rate=None, engine="xtts")
     assert store.queued_ahead("piper") == 0
     assert store.queued_ahead("xtts") == 3
+
+
+# ---------------------------------------------------------------- #280 stop cancels running synthesis
+
+
+def test_stop_frees_the_worker_so_the_next_utterance_starts_now(monkeypatch):
+    import time
+
+    started = {}
+
+    def slow_run(self, job):
+        started.setdefault(job.id, time.time())
+        # a long "synthesis" that only ends when the cancel flag is raised (or after 8 s)
+        end = time.time() + 8
+        while time.time() < end:
+            if job.cancel.is_set():
+                raise jobs_mod.JobCancelled()
+            time.sleep(0.02)
+        return b"RIFFslow", 22050, 1000
+
+    def fast_run(self, job):
+        started.setdefault(job.id, time.time())
+        return b"RIFFfast", 22050, 10
+
+    calls = {"n": 0}
+
+    def run(self, job):
+        calls["n"] += 1
+        return slow_run(self, job) if calls["n"] == 1 else fast_run(self, job)
+
+    monkeypatch.setattr(JobStore, "_run_piper", run)
+    store = JobStore()
+
+    async def scenario():
+        a, _ = store.submit("first", "piper_jenny", None)
+        for _ in range(100):
+            if a.status == "synthesizing":
+                break
+            await asyncio.sleep(0.01)
+        b, _ = store.submit("second", "piper_jenny", None)
+        await asyncio.sleep(0.2)
+        assert b.status == "queued"  # the engine is busy with A
+        t0 = time.time()
+        store.stop(a.id)
+        for _ in range(100):
+            if b.status == "done":
+                break
+            await asyncio.sleep(0.01)
+        return a, b, time.time() - t0
+
+    a, b, waited = asyncio.run(scenario())
+    assert b.status == "done" and b.wav == b"RIFFfast"
+    assert waited < 1.0, f"B waited {waited:.2f}s behind the cancelled synthesis (was: until A's thread ended, ~8 s)"
+    assert a.status == "stopped" and a.wav == b""
+
+
+def test_sentence_splitter_keeps_text_and_cancellation_boundaries():
+    assert jobs_mod._sentences("One. Two! Three?") == ["One.", "Two!", "Three?"]
+    assert jobs_mod._sentences("no punctuation") == ["no punctuation"]

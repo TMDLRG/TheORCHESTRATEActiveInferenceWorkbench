@@ -17,7 +17,9 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import re
 import secrets
+import threading
 import time
 import uuid
 import wave
@@ -50,6 +52,13 @@ class Job:
     started_at: Optional[float] = None
     finished_at: Optional[float] = None
     error: Optional[str] = None
+    # Set by stop(): synthesis threads poll it between sentences (#280).
+    cancel: threading.Event = field(default_factory=threading.Event, repr=False)
+    stop_event: Optional[asyncio.Event] = field(default=None, repr=False)
+
+
+class JobCancelled(Exception):
+    """Raised inside a synthesis thread when its job was stopped."""
 
 
 def _pcm_to_wav(pcm: bytes, sample_rate: int) -> bytes:
@@ -69,6 +78,15 @@ def _float_to_pcm16(samples) -> bytes:
         arr = arr.reshape(-1)
     clipped = (arr * 32767.0).clip(-32768, 32767).astype(np.int16)
     return clipped.tobytes()
+
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+
+
+def _sentences(text: str) -> list[str]:
+    """Split on sentence ends; never returns an empty list for non-empty text."""
+    parts = [p.strip() for p in _SENTENCE_SPLIT.split(text) if p.strip()]
+    return parts or [text.strip()]
 
 
 class JobStore:
@@ -129,10 +147,22 @@ class JobStore:
             job.status = "synthesizing"
             job.started_at = time.time()
             try:
-                if job.engine == "piper":
-                    wav, sr, dur_ms = await asyncio.to_thread(self._run_piper, job)
-                else:
-                    wav, sr, dur_ms = await asyncio.to_thread(self._run_xtts, job)
+                runner = self._run_piper if job.engine == "piper" else self._run_xtts
+                work = asyncio.ensure_future(asyncio.to_thread(runner, job))
+                if job.stop_event is None:
+                    job.stop_event = asyncio.Event()
+                stopper = asyncio.ensure_future(job.stop_event.wait())
+                done, _pending = await asyncio.wait({work, stopper}, return_when=asyncio.FIRST_COMPLETED)
+                if work not in done:
+                    # stop_speaking arrived while the engine was busy: do NOT wait for the
+                    # thread (it exits at its next sentence boundary); free the worker so
+                    # the next queued utterance starts now (#280).
+                    work.add_done_callback(lambda f: f.exception() if not f.cancelled() else None)
+                    job.finished_at = time.time()
+                    job.text = ""
+                    continue
+                stopper.cancel()
+                wav, sr, dur_ms = work.result()
                 # stop_speaking may have run while the engine was busy: a
                 # stopped job must stay stopped and must never gain audio (#46).
                 if job.status == "synthesizing":
@@ -154,8 +184,12 @@ class JobStore:
         entry = VOICE_CATALOG[job.voice]
         tts = self._piper_lazy()
         piper_voice = entry["piper_voice"]
-        result = asyncio.run(tts.synthesize_all(job.text, voice=piper_voice, rate=job.rate))
-        pcm = result if not isinstance(result, tuple) else result[0]
+        parts: list[bytes] = []
+        for chunk in tts.iter_pcm_sync(job.text, voice=piper_voice, rate=job.rate):
+            if job.cancel.is_set():
+                raise JobCancelled()
+            parts.append(chunk)
+        pcm = b"".join(parts)
         sr = tts.get_sample_rate(piper_voice)
         dur_ms = int(1000 * (len(pcm) / 2) / max(sr, 1)) if pcm else 0
         return _pcm_to_wav(pcm, sr), sr, dur_ms
@@ -163,13 +197,20 @@ class JobStore:
     def _run_xtts(self, job: Job) -> tuple[bytes, int, int]:
         entry = VOICE_CATALOG[job.voice]
         tts = self._xtts_lazy()
-        samples = tts.tts(
-            text=job.text,
-            speaker=entry.get("xtts_speaker", "Claribel Dervla"),
-            language=entry.get("xtts_language", "en"),
-        )
+        # XTTS has no streaming hook: synthesize sentence by sentence so a stop is
+        # honoured at the next boundary instead of after the whole text (#280).
+        pcm_parts: list[bytes] = []
+        for sentence in _sentences(job.text):
+            if job.cancel.is_set():
+                raise JobCancelled()
+            samples = tts.tts(
+                text=sentence,
+                speaker=entry.get("xtts_speaker", "Claribel Dervla"),
+                language=entry.get("xtts_language", "en"),
+            )
+            pcm_parts.append(_float_to_pcm16(samples))
         sr = tts.synthesizer.output_sample_rate
-        pcm = _float_to_pcm16(samples)
+        pcm = b"".join(pcm_parts)
         dur_ms = int(1000 * (len(pcm) / 2) / max(sr, 1)) if pcm else 0
         return _pcm_to_wav(pcm, sr), sr, dur_ms
 
@@ -210,6 +251,7 @@ class JobStore:
             rate=rate,
             engine=engine,
         )
+        job.stop_event = asyncio.Event()
         self._jobs[job.id] = job
         self._queues[engine].put_nowait(job.id)
         return job, queued
@@ -226,6 +268,9 @@ class JobStore:
                     if job.finished_at is None:
                         job.finished_at = time.time()
                     job.text = ""
+                    job.cancel.set()
+                    if job.stop_event is not None:
+                        job.stop_event.set()
                     stopped.append(jid)
         return stopped
 
