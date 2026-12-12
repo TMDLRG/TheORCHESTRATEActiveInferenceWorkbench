@@ -249,10 +249,16 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # When A is being *learned*, `opts[:ln_a]` carries the Dirichlet expected
     # log E[ln A] = ψ(α) − ψ(Σα); inference must use that, NOT ln of the
     # Dirichlet mean held in `a`. Absent it, log the fixed likelihood `a`.
-    log_b_per_action = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
+    path = Keyword.get(opts, :inference_path, inference_path())
 
-    log_b_t_per_action =
-      Map.new(b_per_action, fn {k, m} -> {k, sparse_log(M.transpose(m))} end)
+    {log_b_per_action, log_b_t_per_action, b_rows} =
+      if path == :marginal_message_passing do
+        # Exact path: only the raw sparse B rows (predictive B s) are needed.
+        {%{}, %{}, Map.new(b_per_action, fn {k, m} -> {k, sparse_rows(m)} end)}
+      else
+        {Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end),
+         Map.new(b_per_action, fn {k, m} -> {k, sparse_log(M.transpose(m))} end), %{}}
+      end
 
     # Issue #141: the likelihood message ln A^T · o_0 depends only on the latest
     # observation, NOT on the policy or the pass — compute it once per sweep. For a
@@ -268,8 +274,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
       end
 
     cache = %{
+      path: path,
       log_b: log_b_per_action,
       log_b_t: log_b_t_per_action,
+      b_rows: b_rows,
       ll0: ll0
     }
 
@@ -309,6 +317,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
       end)
 
     %{c: c, rows: rows}
+  end
+
+  # Raw sparse rows of a probability matrix: [{col, value}] for the non-zero entries.
+  defp sparse_rows(m) do
+    Enum.map(m, fn row ->
+      for {x, j} <- Enum.with_index(row), x > 0.0, do: {j, x}
+    end)
+  end
+
+  defp rows_mv(rows, s) do
+    st = List.to_tuple(s)
+
+    Enum.map(rows, fn row ->
+      Enum.reduce(row, 0.0, fn {j, v}, acc -> acc + v * elem(st, j) end)
+    end)
   end
 
   defp sparse_mv(%{c: c, rows: rows}, s) do
@@ -360,6 +383,36 @@ defmodule ActiveInferenceCore.DiscreteTime do
         reduce: 0.0 do
       acc -> max(acc, abs(x - y))
     end
+  end
+
+  # Exact filtering path (`:marginal_message_passing`, issue #28 item 7). With the observation
+  # only at tau = 0, the posterior of tau = 0 is exactly softmax(ln D + ln A[o]) — messages from
+  # later slots carry no evidence and are NOT sent back — and every later slot is the exact
+  # predictive B s_prev (no softmax-of-expected-log sharpening). One pass is the fixed point.
+  defp sweep_one_policy(
+         chain,
+         policy,
+         _b_per_action,
+         _a,
+         obs_history,
+         d,
+         %{path: :marginal_message_passing} = cache
+       ) do
+    len = length(chain)
+    s0_prior = M.log_eps(d)
+
+    s0 =
+      case List.last(obs_history) do
+        nil -> M.softmax(s0_prior)
+        _ -> M.softmax(M.add(s0_prior, cache.ll0))
+      end
+
+    Enum.reduce(1..(len - 1)//1, [s0], fn tau, acc ->
+      action = policy_action(policy, tau - 1)
+      next = rows_mv(Map.fetch!(cache.b_rows, action), hd(acc)) |> M.normalise()
+      [next | acc]
+    end)
+    |> Enum.reverse()
   end
 
   defp sweep_one_policy(chain, policy, _b_per_action, a, obs_history, d, cache) do
@@ -532,13 +585,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
           action = policy_action(policy, tau - 1)
           b = Map.fetch!(b_per_action, action)
           s_prev = Enum.at(chain, tau - 1)
-          # UNI ruling (2026-05-25): the mean-field VFE transition term is the
-          # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
-          # NOT ln(B s). Using ln(B s) here would blend a marginal/Bethe term
-          # into the mean-field path (build-gate #4 forbids the blend).
-          case Keyword.get(opts, :sparse_log_b) do
-            nil -> M.matvec(M.log_eps_mat(b), s_prev)
-            cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
+
+          if Keyword.get(opts, :inference_path, inference_path()) == :marginal_message_passing do
+            # Exact path: the marginal prior ln(B s_prev) (no mean-field expected log), so
+            # KL[s_tau || B s_prev] = 0 for the exact predictive slots. Not blended with
+            # the mean-field term (build gate #4).
+            M.log_eps(M.matvec(b, s_prev))
+          else
+            # UNI ruling (2026-05-25): the mean-field VFE transition term is the
+            # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
+            # NOT ln(B s). Using ln(B s) here would blend a marginal/Bethe term
+            # into the mean-field path (build-gate #4 forbids the blend).
+            case Keyword.get(opts, :sparse_log_b) do
+              nil -> M.matvec(M.log_eps_mat(b), s_prev)
+              cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
+            end
           end
         end
 
@@ -890,6 +951,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         ln_a: ln_a,
         precision_vector: Map.get(bundle, :precision_vector),
         provenance: provenance_of(bundle),
+        inference_path: Map.get(bundle, :inference_path, inference_path()),
         tol: @inference_tol
       )
 
@@ -918,7 +980,12 @@ defmodule ActiveInferenceCore.DiscreteTime do
         _ -> M.ambiguity_vector(a)
       end
 
-    sparse_log_b = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
+    path = Map.get(bundle, :inference_path, inference_path())
+
+    sparse_log_b =
+      if path == :marginal_message_passing,
+        do: nil,
+        else: Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     f_vec =
       policies
@@ -934,6 +1001,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
           ln_a: ln_a,
           ll0: ll0,
           provenance: provenance,
+          inference_path: path,
           sparse_log_b: sparse_log_b,
           precision_vector: Map.get(bundle, :precision_vector)
         )

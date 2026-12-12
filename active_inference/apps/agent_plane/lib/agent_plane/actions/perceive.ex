@@ -75,6 +75,7 @@ defmodule AgentPlane.Actions.Perceive do
           n_iters,
           ln_a: ln_a,
           precision_vector: Map.get(state.bundle, :precision_vector),
+          inference_path: Map.get(state.bundle, :inference_path, DiscreteTime.inference_path()),
           tol: DiscreteTime.inference_tol()
         )
       end)
