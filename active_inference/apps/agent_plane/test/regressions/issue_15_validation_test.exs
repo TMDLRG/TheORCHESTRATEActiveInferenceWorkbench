@@ -164,7 +164,7 @@ defmodule AgentPlane.Regressions.Issue15ValidationTest do
 
     test "adapter width disagrees with A" do
       assert reasons(Map.put(base(), :obs_adapter, AgentPlane.ObsAdapter)) =~
-               "emits 64 observations but A has 2 rows"
+               "emits 640 observations but A has 2 rows"
     end
 
     test "ActiveInferenceAgent.fresh/4 refuses an invalid bundle with a clear error" do

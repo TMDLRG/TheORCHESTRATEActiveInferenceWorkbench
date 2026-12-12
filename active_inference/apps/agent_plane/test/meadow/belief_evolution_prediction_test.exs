@@ -216,7 +216,7 @@ defmodule AgentPlane.Meadow.BeliefEvolutionPredictionTest do
       wall_south: :open,
       wall_east: :open,
       wall_west: :open,
-      goal_cue: :east,
+      goal_cue: :unknown,
       tile: :empty,
       wall_hit: :clear
     }
@@ -237,18 +237,19 @@ defmodule AgentPlane.Meadow.BeliefEvolutionPredictionTest do
   # Each B[action] has 0.5 self-loop + 0.5 distributed across other states,
   # making predictive rollout genuinely broadening.
   defp stochastic_test_bundle do
-    # n_states = 4, n_obs = matches obs_adapter (64 for maze adapter)
+    # n_states = 4, n_obs = matches obs_adapter (640 for the maze adapter)
     n_states = 4
 
-    # A matrix: 64 obs × 4 states, sharply peaked likelihood
+    # A matrix: 640 obs × 4 states, sharply peaked likelihood
     # (each state has a sharp preferred obs index, with noise).
-    n_obs = 64
+    n_obs = AgentPlane.ObsAdapter.n_obs()
 
     a =
       for o <- 0..(n_obs - 1) do
         for s <- 0..(n_states - 1) do
-          # State s "prefers" obs index s * 16. Sharp likelihood.
-          if rem(o, 16) == 0 and div(o, 16) == s, do: 0.85, else: 0.15 / 63
+          # State s "prefers" obs index s * 16 + 8 (the neutral packet below
+          # encodes to index 8: no walls, no goal/hit, cue unknown, not start).
+          if o == s * 16 + 8, do: 0.85, else: 0.15 / (n_obs - 1)
         end
       end
 

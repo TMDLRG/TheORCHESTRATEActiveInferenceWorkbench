@@ -125,9 +125,9 @@ defmodule AgentPlane.BundleBuilder do
             "blanket.action_vocabulary must not be empty (no policies can be formed)"
     end
 
-    # The agent observes a 64-way combined modality:
+    # The agent observes a 640-way combined modality (see `AgentPlane.ObsAdapter`):
     #
-    #   obs_idx = wall_sig * 4 + goal * 2 + hit
+    #   obs_idx = (wall_sig * 4 + goal * 2 + hit) * 10 + goal_cue * 2 + start
     #
     # where `wall_sig` is a 4-bit code of which sides of the current
     # tile are walls (N=bit0, E=bit1, S=bit2, W=bit3), `goal` is 1 when
@@ -169,10 +169,17 @@ defmodule AgentPlane.BundleBuilder do
     n_omitted_sigs = Bitwise.bsl(1, 4 - popcount(wall_mask))
     hit_observed? = :wall_hit in chans
     goal_observed? = :goal_cue in chans or :tile in chans
+    cue_observed? = :goal_cue in chans
+    start_observed? = :tile in chans
+    cue_fn = build_cue_fn(width, height, walls, goal_idx)
+    cue_slots = ObsAdapter.cue_slots()
 
     a =
       for o <- 0..(n_obs - 1) do
-        {wall_sig_o, rem_after_wall} = {div(o, 4), rem(o, 4)}
+        base_o = div(o, 10)
+        cue_o = Enum.at(cue_slots, div(rem(o, 10), 2))
+        start_o? = rem(o, 2) == 1
+        {wall_sig_o, rem_after_wall} = {div(base_o, 4), rem(base_o, 4)}
         goal_o? = Bitwise.band(rem_after_wall, 2) == 2
         hit_o? = Bitwise.band(rem_after_wall, 1) == 1
 
@@ -215,7 +222,23 @@ defmodule AgentPlane.BundleBuilder do
               true -> 1.0 - p_hit_given_s
             end
 
-          p_wall * p_goal_factor * p_hit_factor
+          # Issue #52: the goal-cue direction and the start tile are observed
+          # (they used to be discarded), so look-alike tiles separate.
+          p_cue_factor =
+            cond do
+              not cue_observed? -> if cue_o == :unknown, do: 1.0, else: 0.0
+              cue_o == cue_fn.(s) -> 0.9
+              true -> 0.1 / (length(cue_slots) - 1)
+            end
+
+          p_start_factor =
+            cond do
+              not start_observed? -> if start_o?, do: 0.0, else: 1.0
+              start_o? == (s == start_idx) -> 0.95
+              true -> 0.05
+            end
+
+          p_wall * p_goal_factor * p_hit_factor * p_cue_factor * p_start_factor
         end
       end
       |> renormalise_columns()
@@ -241,7 +264,7 @@ defmodule AgentPlane.BundleBuilder do
           raise ArgumentError, "d_prior must be :start_tile or :uniform, got #{inspect(bad)}"
       end
 
-    # C on the 64-dim combined modality — per-obs preferences factorise
+    # C on the combined modality — per-obs preferences factorise
     # over (wall_sig, goal, hit). The wall signature is uninformative
     # of preference (all 16 signatures are equally "fine"), so the
     # logits depend only on the goal / hit bits:
@@ -251,7 +274,7 @@ defmodule AgentPlane.BundleBuilder do
     #   goal_clear     → +pref_strength     (goal reward)
     #   goal_hit       → +pref_strength − wall_hit_penalty / 2
     base_logit = fn o ->
-      rem_ = rem(o, 4)
+      rem_ = rem(div(o, 10), 4)
       goal? = Bitwise.band(rem_, 2) == 2
       hit? = Bitwise.band(rem_, 1) == 1
 
@@ -537,6 +560,51 @@ defmodule AgentPlane.BundleBuilder do
 
         if wall?, do: Bitwise.bor(acc, Bitwise.bsl(1, bit)), else: acc
       end)
+    end
+  end
+
+  # Returns a fun(state_idx) → the goal-cue slot the world emits at that tile:
+  # the dominant FREE direction toward the goal, `:unknown` on the goal itself or at
+  # a Manhattan local minimum. Mirrors the maze world's goal_bearing rule (agent_plane
+  # has no compile-time dependency on the world plane); a test pins the two together.
+  defp build_cue_fn(w, h, walls, goal_idx) do
+    wall_set = MapSet.new(walls)
+    {gc, gr} = {rem(goal_idx, w), div(goal_idx, w)}
+
+    free? = fn {c, r} ->
+      c >= 0 and r >= 0 and c < w and r < h and not MapSet.member?(wall_set, r * w + c)
+    end
+
+    fn s ->
+      {c, r} = {rem(s, w), div(s, w)}
+
+      if s == goal_idx do
+        :unknown
+      else
+        dc = gc - c
+        dr = gr - r
+
+        [
+          {abs(dr), 0, if(dr < 0, do: :north, else: :south), dr != 0},
+          {abs(dc), 1, if(dc > 0, do: :east, else: :west), dc != 0}
+        ]
+        |> Enum.filter(fn {_gap, _tie, dir, reduces?} ->
+          next =
+            case dir do
+              :north -> {c, r - 1}
+              :south -> {c, r + 1}
+              :east -> {c + 1, r}
+              :west -> {c - 1, r}
+            end
+
+          reduces? and free?.(next)
+        end)
+        |> Enum.sort_by(fn {gap, tie, _dir, _} -> {-gap, tie} end)
+        |> case do
+          [{_, _, dir, _} | _] -> dir
+          [] -> :unknown
+        end
+      end
     end
   end
 

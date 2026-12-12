@@ -105,3 +105,13 @@ Gates (pre-registered above): (1) L(FIXED) 0.972 ≥ 0.648 ✔; (2) R(FIXED) 0.2
 
 ## Re-run after redesigning `deceptive_dead_end` (issue #67)
 The fixture is now a real Manhattan-local-minimum trap (see `Worlds.deceptive_dead_end/0`). Same harness and 36 configs; receipt `docs/benchmarks/pr3_after_67.json`. Overall L = 0.972 and R = 0.222, per-world L and goal counts are unchanged from the previous run (`deceptive_dead_end`: L 1.000, 0/6 reach the goal within 30 steps, as before). The agent's C rewards only the goal observation, so the trap does not change its measured localization or goal reaching in this grid; it is a property of the world for recipes and policies that follow the goal bearing.
+
+## Re-run after widening the maze observation (issue #52)
+The maze observation grew from 64 to 640 codes (goal-cue direction and the start-tile bit are now observed and modelled in A). Same harness, same 36 configs, `:argmax`, FIXED code on both sides; the only variable is the #52 change. Receipts: `docs/benchmarks/pr3_after_master_before52.json` (before) and `docs/benchmarks/pr3_after_52.json` (after).
+
+| | L (localization) | mean p(true state) | R (goal reached) | steps to goal (reached runs) |
+|---|---|---|---|---|
+| before #52 | 0.972 | 0.961 | 0.222 | 2.5 |
+| after #52 | 0.972 | 0.968 | 0.222 | 2.5 |
+
+Per-config paired comparison on L: 0 wins / 36 ties / 0 losses; on R: no config gained or lost the goal. Only the mean probability on the true state moves (+0.007). The low R is not new (it is the same before and after); it comes from the harness's 30-step/`:argmax` setup on the larger mazes.

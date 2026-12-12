@@ -56,18 +56,19 @@ defmodule WorkbenchWeb.LibreChatAgents do
   (issue #123).
   """
   def all do
-    path = path()
-
-    case File.stat(path, time: :posix) do
-      {:ok, %File.Stat{mtime: mtime, size: size}} ->
-        stamp = {mtime, size}
+    # Keyed on the file CONTENT hash, not a second-resolution mtime: a same-size
+    # rewrite within one second is still picked up (#283). Reading the small file is
+    # cheap; it is the JSON decode that is cached.
+    case File.read(path()) do
+      {:ok, body} ->
+        stamp = :erlang.phash2(body)
 
         case :persistent_term.get({__MODULE__, :cache}, nil) do
           {^stamp, map} ->
             map
 
           _ ->
-            map = read_map(path)
+            map = decode_map(body)
             :persistent_term.put({__MODULE__, :cache}, {stamp, map})
             map
         end
@@ -77,11 +78,9 @@ defmodule WorkbenchWeb.LibreChatAgents do
     end
   end
 
-  defp read_map(path) do
-    with {:ok, body} <- File.read(path),
-         {:ok, %{} = map} <- Jason.decode(body) do
-      map
-    else
+  defp decode_map(body) do
+    case Jason.decode(body) do
+      {:ok, %{} = map} -> map
       _ -> %{}
     end
   end
