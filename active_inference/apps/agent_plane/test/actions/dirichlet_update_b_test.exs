@@ -24,13 +24,20 @@ defmodule AgentPlane.Actions.DirichletUpdateBTest do
   alias SharedContracts.Blanket
 
   defp fresh_agent(marginal, last_action) do
-    bundle = Meadow.simple(width: 4, height: 4, preferred_token: :t1)
+    bundle =
+      Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true)
+
     blanket = Blanket.meadow_default()
     agent = ActiveInferenceAgent.fresh("dir-b-test", bundle, blanket)
 
     agent
     |> put_in([Access.key!(:state), Access.key!(:marginal_state_belief)], marginal)
     |> put_in([Access.key!(:state), Access.key!(:last_action)], last_action)
+  end
+
+  defp seed(action, r, c) do
+    b = Meadow.simple(width: 4, height: 4, preferred_token: :t1).b
+    max(b |> Map.fetch!(action) |> Enum.at(r) |> Enum.at(c), 1.0e-6)
   end
 
   defp run_update(agent) do
@@ -78,12 +85,12 @@ defmodule AgentPlane.Actions.DirichletUpdateBTest do
       # be the prior (1.0) + learning rate × 1.0 × 1.0 = 2.0; everything
       # else is the prior 1.0.
       row_5 = Enum.at(alpha_action, 5)
-      assert_in_delta Enum.at(row_5, 2), 2.0, 1.0e-9
-      assert_in_delta Enum.at(row_5, 0), 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_5, 2), seed(:move_east, 5, 2) + 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_5, 0), seed(:move_east, 5, 0), 1.0e-9
 
       # Other rows undisturbed.
       row_0 = Enum.at(alpha_action, 0)
-      assert_in_delta Enum.at(row_0, 2), 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_0, 2), seed(:move_east, 0, 2), 1.0e-9
     end
 
     test "two scenarios with different (q_prev, q_now) pairs produce different alphas" do
@@ -117,8 +124,8 @@ defmodule AgentPlane.Actions.DirichletUpdateBTest do
              "alpha-B must differ when (q_prev, q_now) differ — guards C2 regression"
 
       # Specific incremented entries differ.
-      assert_in_delta Enum.at(Enum.at(alpha_x, 4), 1), 2.0, 1.0e-9
-      assert_in_delta Enum.at(Enum.at(alpha_y, 12), 9), 2.0, 1.0e-9
+      assert_in_delta Enum.at(Enum.at(alpha_x, 4), 1), seed(:move_west, 4, 1) + 1.0, 1.0e-9
+      assert_in_delta Enum.at(Enum.at(alpha_y, 12), 9), seed(:move_west, 12, 9) + 1.0, 1.0e-9
     end
   end
 end

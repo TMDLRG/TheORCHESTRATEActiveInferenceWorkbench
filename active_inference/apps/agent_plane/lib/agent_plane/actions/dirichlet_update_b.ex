@@ -9,6 +9,16 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
 
   The rebuilt B[a] is the column-stochastic normalisation of α_B[a].
 
+  ## Which action is credited (issue #8)
+
+  The transition `q(s_{t-1}) → q(s_t)` was produced by the action taken at the
+  PREVIOUS tick, not by `state.last_action` (which is the action just chosen for
+  the NEXT transition). The action therefore rotates through the bundle exactly
+  like the marginal does (`:prev_action` next to `:prev_marginal_state_belief`)
+  and is the one credited. Counts are seeded from the existing
+  `α_B[a] = prior_concentration · max(B[a], 1e-6)` (not a uniform prior), and the
+  action is a no-op unless `bundle.learning_enabled` is true.
+
   > #### Reference-implementation-sensitive {: .warning}
   >
   > B (and habit E) learning is **reference-implementation-sensitive**: the
@@ -35,9 +45,18 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
 
   @impl true
   def run(%{prior_concentration: alpha0, learning_rate: eta}, context) do
-    state = context.state
+    if Map.get(context.state.bundle, :learning_enabled, false) do
+      learn(context.state, alpha0, eta)
+    else
+      {:ok, %{}}
+    end
+  end
+
+  defp learn(state, alpha0, eta) do
     bundle = state.bundle
-    action = state[:last_action]
+    # The action that PRODUCED q_prev -> q_now (issue #8): recorded last tick.
+    action = Map.get(bundle, :prev_action)
+    chosen = state[:last_action]
 
     # Audit fix (external review C2, v1+v2): `marginal_state_belief` lives on
     # `state`, not the `bundle`. The previous `Map.get(bundle, :marginal_state_belief, nil)`
@@ -55,10 +74,6 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
       end
 
     cond do
-      # No action chosen yet (e.g. first tick before Plan/Act). Nothing to do.
-      is_nil(action) ->
-        {:ok, %{bundle: bundle}}
-
       # No current marginal (e.g. Perceive hasn't run). Nothing to roll forward.
       is_nil(q_now) ->
         {:ok, %{bundle: bundle}}
@@ -70,8 +85,14 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
       # wrote prev_marginal in the full-update branch, which it could never
       # reach without a prior prev_marginal). Skip the alpha update on this
       # bootstrap tick by design.
-      is_nil(q_prev) ->
-        {:ok, %{bundle: Map.put(bundle, :prev_marginal_state_belief, q_now)}}
+      is_nil(q_prev) or is_nil(action) ->
+        {:ok,
+         %{
+           bundle:
+             bundle
+             |> Map.put(:prev_marginal_state_belief, q_now)
+             |> Map.put(:prev_action, chosen)
+         }}
 
       true ->
         counts_map = Map.get(bundle, :dirichlet_b_counts, %{})
@@ -92,13 +113,14 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
              %{bundle | b: new_b}
              |> Map.put(:dirichlet_b_counts, new_counts)
              |> Map.put(:prev_marginal_state_belief, q_now)
+             |> Map.put(:prev_action, chosen)
          }}
     end
   end
 
   defp update_counts(nil, b, alpha0, q_prev, q_now, eta) do
-    n = length(b)
-    seed = for _ <- 1..n, do: List.duplicate(alpha0, n)
+    # Seed from the existing B[a] (issue #8), not a uniform alpha0 matrix.
+    seed = Enum.map(b, fn row -> Enum.map(row, &(alpha0 * max(&1, 1.0e-6))) end)
     apply_outer(seed, q_now, q_prev, eta)
   end
 

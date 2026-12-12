@@ -12,6 +12,14 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
 
   The rebuilt A is then `A[o, s] = α_A[o, s] / Σ_o' α_A[o', s]` —
   column-stochastic, interpretable as Dirichlet means.
+
+  ## Prior and gating (issue #7)
+
+  The first update seeds the counts from the bundle's EXISTING likelihood,
+  `α_A = prior_concentration · max(A, 1e-6)`, so `prior_concentration` is the
+  pseudo-count weight of the hand-built A (it used to be discarded for a uniform
+  prior). The action is a no-op unless `bundle.learning_enabled` is true, which
+  is also what makes inference use the expected log E[ln A].
   """
 
   use Jido.Action,
@@ -28,6 +36,15 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   def run(%{prior_concentration: alpha0, learning_rate: eta}, context) do
     state = context.state
     bundle = state.bundle
+
+    if Map.get(bundle, :learning_enabled, false) do
+      learn(state, bundle, alpha0, eta)
+    else
+      {:ok, %{}}
+    end
+  end
+
+  defp learn(state, bundle, alpha0, eta) do
     a = bundle.a
     obs = List.last(state.obs_history) || List.duplicate(0.0, length(a))
 
@@ -56,8 +73,8 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   end
 
   defp update_counts(nil, a, alpha0, obs, q_s, eta) do
-    shape = {length(a), length(hd(a))}
-    seed = for _ <- 1..elem(shape, 0), do: List.duplicate(alpha0, elem(shape, 1))
+    # Seed from the existing A (issue #7), not a uniform alpha0 matrix.
+    seed = Enum.map(a, fn row -> Enum.map(row, &(alpha0 * max(&1, 1.0e-6))) end)
     apply_outer(seed, obs, q_s, eta)
   end
 

@@ -23,7 +23,9 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
   alias SharedContracts.Blanket
 
   defp fresh_agent_with_obs(marginal) do
-    bundle = Meadow.simple(width: 4, height: 4, preferred_token: :t1)
+    bundle =
+      Meadow.simple(width: 4, height: 4, preferred_token: :t1) |> Map.put(:learning_enabled, true)
+
     blanket = Blanket.meadow_default()
     agent = ActiveInferenceAgent.fresh("dir-a-test", bundle, blanket)
     n_obs = length(bundle.a)
@@ -59,13 +61,13 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
       # other columns by 0.0. Initial alpha is `prior_concentration = 1.0`
       # for all entries, so we expect row 7 ≈ [1.0, 1.0, 1.0, 2.0, 1.0, ...]
       row_7 = Enum.at(alpha, 7)
-      assert_in_delta Enum.at(row_7, 3), 2.0, 1.0e-9
-      assert_in_delta Enum.at(row_7, 0), 1.0, 1.0e-9
-      assert_in_delta Enum.at(row_7, 5), 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_7, 3), seed(7, 3) + 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_7, 0), seed(7, 0), 1.0e-9
+      assert_in_delta Enum.at(row_7, 5), seed(7, 5), 1.0e-9
 
       # Other obs-rows (e.g. row 0) should not have shifted at all.
       row_0 = Enum.at(alpha, 0)
-      assert_in_delta Enum.at(row_0, 3), 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_0, 3), seed(0, 3), 1.0e-9
     end
 
     test "two scenarios with different marginal produce different alphas" do
@@ -87,11 +89,11 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
              "alpha matrices must differ when state.marginal_state_belief differs " <>
                "(this is the bug we're guarding against)"
 
-      assert_in_delta Enum.at(row_7_a, 3), 2.0, 1.0e-9
-      assert_in_delta Enum.at(row_7_a, 11), 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_7_a, 3), seed(7, 3) + 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_7_a, 11), seed(7, 11), 1.0e-9
 
-      assert_in_delta Enum.at(row_7_b, 11), 2.0, 1.0e-9
-      assert_in_delta Enum.at(row_7_b, 3), 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_7_b, 11), seed(7, 11) + 1.0, 1.0e-9
+      assert_in_delta Enum.at(row_7_b, 3), seed(7, 3), 1.0e-9
     end
 
     test "uniform-marginal fallback preserved when state has no posterior yet" do
@@ -99,6 +101,7 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
       # for an agent that hasn't run Plan yet.
       agent =
         Meadow.simple(width: 4, height: 4, preferred_token: :t1)
+        |> Map.put(:learning_enabled, true)
         |> then(fn b ->
           ActiveInferenceAgent.fresh("dir-a-empty", b, Blanket.meadow_default())
         end)
@@ -112,11 +115,13 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
       row_7 = Enum.at(alpha, 7)
 
       # Uniform 1/16 across 16 states means every column gets +1/16.
-      Enum.each(row_7, fn v ->
-        assert_in_delta v, 1.0 + 1.0 / 16.0, 1.0e-9
-      end)
+      row_7
+      |> Enum.with_index()
+      |> Enum.each(fn {v, c} -> assert_in_delta v, seed(7, c) + 1.0 / 16.0, 1.0e-9 end)
     end
   end
+
+  defp seed(r, c), do: max(hd_a() |> Enum.at(r) |> Enum.at(c), 1.0e-6)
 
   defp hd_a do
     Meadow.simple(width: 4, height: 4, preferred_token: :t1).a
