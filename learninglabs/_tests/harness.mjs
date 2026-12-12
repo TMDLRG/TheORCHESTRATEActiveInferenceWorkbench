@@ -108,8 +108,14 @@ export function loadLab(file, opts = {}) {
     });
   }
   function queryParsed(host, sel) {
-    const own = parsedNodes(host).filter(k => selMatch(sel, k));
-    return own.concat(...host.children.map(c => queryParsed(c, sel)));
+    const kids = parsedNodes(host);
+    const seen = new Set();
+    const res = [];
+    for (const k of [...kids, ...host.children]) {
+      if (selMatch(sel, k) && !seen.has(k)) { seen.add(k); res.push(k); }
+      for (const d of queryParsed(k, sel)) if (!seen.has(d)) { seen.add(d); res.push(d); }
+    }
+    return res;
   }
   // original markup between an element's open and matching close tag (so querySelectorAll sees static children)
   function staticInner(info) {
