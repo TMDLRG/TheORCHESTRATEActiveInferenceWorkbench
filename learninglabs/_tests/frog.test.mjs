@@ -69,3 +69,13 @@ test('#160 likelihood editor clamps to a valid probability range (no >1, negativ
     assert.ok(Number.isFinite(c.exact) && c.exact >= 0 && c.exact <= 1, `posterior after "${bad}" = ${c.exact}`);
   }
 });
+
+test('#63 the status strip shows the current preset target, not a hard-coded > 0.90', () => {
+  const lab = open(1);
+  assert.ok(!/0\.90/.test(lab.text('stripPostTarget')), lab.text('stripPostTarget'));
+  assert.match(lab.text('stripPostTarget'), /< 0\.05/);
+  setObs(lab, 'actionChoice', 'touch'); steps(lab);
+  assert.match(lab.text('stripPostTarget'), /cleared/);
+  const lab2 = open(0);
+  assert.match(lab2.text('stripPostTarget'), /> 0\.90/);
+});

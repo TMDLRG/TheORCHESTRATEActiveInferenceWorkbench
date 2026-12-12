@@ -865,7 +865,8 @@ function update(){
     $('stripBestA').textContent = bestA;
     $('stripBestAInfo').textContent = `info = ${utilsByAction[bestA].toFixed(3)}`;
   } catch(e){ /* noop on edge cases */ }
-  $('stripPostTarget').textContent = model.posterior > 0.90 ? '✓ cleared (>0.90)' : 'target > 0.90';
+  { const g = presets[currentPreset].goal, tgt = g ? (g.dir === 'above' ? '> ' : '< ') + g.value.toFixed(2) : 'open';
+    $('stripPostTarget').textContent = missionCleared() ? '✓ cleared (' + tgt + ')' : 'target ' + tgt; }
 
   $('summaryEq').textContent =
 `Core teaching equations
