@@ -37,21 +37,14 @@ defmodule WorkbenchWeb.Origin do
   def socket_origin_allowed?(_), do: false
 
   @doc """
-  True when the `Origin` header value (a string) is allowed for requests to
-  `conn`: either it equals the request's own origin or it is in the allow list.
+  True when the `Origin` header value (a string) is in the allow list. The
+  request's own `Host` does not count: in a DNS-rebinding attack the attacker's page
+  and the `Host` agree with each other (issue #285).
   A missing header is the caller's decision (non-browser clients).
   """
   @spec request_origin_allowed?(Plug.Conn.t(), String.t()) :: boolean()
-  def request_origin_allowed?(%Plug.Conn{} = conn, origin) when is_binary(origin) do
-    case URI.parse(origin) do
-      %URI{scheme: s, host: h, port: p} when is_binary(s) and is_binary(h) ->
-        own? = s == Atom.to_string(conn.scheme) and h == conn.host and p == conn.port
-        own? or allowed?(s, h, p)
-
-      _ ->
-        false
-    end
-  end
+  def request_origin_allowed?(%Plug.Conn{}, origin) when is_binary(origin),
+    do: origin |> URI.parse() |> socket_origin_allowed?()
 
   def request_origin_allowed?(_conn, _origin), do: false
 

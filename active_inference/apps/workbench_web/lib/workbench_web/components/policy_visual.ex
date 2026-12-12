@@ -124,7 +124,8 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
           says the agent will be in the next steps, anchored at its current
           position (wall-bumps are shown in place).
         </p>
-        <div class="maze-grid" style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
+        <div class="maze-grid" role="img" aria-label={describe_path(@markers)}
+             style={"grid-template-columns: repeat(#{@maze.width}, 24px);"}>
           <%= for r <- 0..(@maze.height - 1), c <- 0..(@maze.width - 1) do %>
             <.traj_cell
               tile={Map.get(@maze.grid, {c, r}, :empty)}
@@ -217,4 +218,14 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
 
   defp fmt(x) when is_float(x), do: :erlang.float_to_binary(x, decimals: 3)
   defp fmt(x), do: to_string(x)
+
+  # Markers are `{column, row, {"1,3", revisited?}}`, not in step order.
+  defp describe_path(markers) do
+    steps =
+      for {c, r, {label, _}} <- markers,
+          step <- String.split(label, ","),
+          do: {String.to_integer(step), "step #{step} at column #{c + 1}, row #{r + 1}"}
+
+    "Predicted path: " <> (steps |> Enum.sort() |> Enum.map_join("; ", &elem(&1, 1))) <> "."
+  end
 end

@@ -151,6 +151,8 @@ defmodule WorkbenchWeb.Regressions.Issue40And41And23Test do
       try do
         case Process.alive?(pid) && Episode.step(sid) do
           {:error, {:agent_unavailable, _}} -> :ok
+          # Gone between the two calls: an error reply since #184, not an exit.
+          {:error, :noproc} -> :ok
           false -> :ok
           other -> flunk("unexpected #{inspect(other)}")
         end

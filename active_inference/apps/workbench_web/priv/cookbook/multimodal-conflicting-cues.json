@@ -14,6 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
+    "d_prior": "uniform",
     "cue_reliability": 0.75,
     "expected_outcome": "frog_pond's goal cue is noisy (a deterministic 25% of cues point the wrong way) while tile and wall channels are exact, so the cue genuinely conflicts with the other evidence. The recipe sets cue_reliability = 0.75, which is how much the agent's model trusts the cue relative to the exact channels; a wrong cue lowers the posterior on the true tile only as far as that reliability allows."
   },

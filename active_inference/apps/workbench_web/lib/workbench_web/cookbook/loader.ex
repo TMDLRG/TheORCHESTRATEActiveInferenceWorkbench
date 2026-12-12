@@ -297,6 +297,12 @@ defmodule WorkbenchWeb.Cookbook.Loader do
       {["math", "latex"], text?, "a string"},
       {["math", "symbols"], text_map?, "a map of strings"},
       {["runtime", "expected_outcome"], text?, "a string"},
+      {["runtime", "agent_module"], text?, "a string"},
+      {["runtime", "bundle"], text?, "a string"},
+      {["runtime", "world"], text?, "a string"},
+      {["runtime", "horizon"], &is_number/1, "a number"},
+      {["runtime", "policy_depth"], &is_number/1, "a number"},
+      {["runtime", "preference_strength"], &is_number/1, "a number"},
       {["runtime", "actions_used"], texts?, "a list of strings"},
       {["runtime", "skills_used"], texts?, "a list of strings"}
     ]
