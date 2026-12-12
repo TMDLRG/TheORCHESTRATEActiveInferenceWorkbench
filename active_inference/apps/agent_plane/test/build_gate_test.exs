@@ -5,8 +5,11 @@ defmodule AgentPlane.BuildGateTest do
   Mirrors `curriculum_app/content/lessons/weeks-08-12-build-gate.md` — UNI's
   governing correction layer. Each `describe` block is one gate; the suite is
   the machine-checkable form of "no Week 8–12 lesson OR lab ships until the gate
-  holds." All nine gates are now asserted; the (lnB)s/ln(Bs) form was ruled on by
-  UNI (2026-05-25: mean-field `(ln B) s` in both the update and the VFE).
+  holds." All nine gates are now asserted; the (lnB)s/ln(Bs) form was first ruled on by
+  UNI (2026-05-25: mean-field `(ln B) s` in both the update and the VFE). The default path
+  is now the exact `:marginal_message_passing` (user direction, issue #28 item 7); the
+  gate that survives is that each path uses ONE consistent form and the two are never
+  blended.
   """
   use ExUnit.Case, async: true
 
@@ -91,12 +94,13 @@ defmodule AgentPlane.BuildGateTest do
                :marginal_message_passing
              ]
 
-      # Default is the exact marginal path (issue #28 item 7); the mean-field path stays
-      # selectable per bundle and keeps its own consistent expected-log VFE (next test).
+      # Default: the exact marginal path (supersedes the 2026-05-25 mean-field default per the
+      # user's direction, issue #28 item 7). The mean-field path stays selectable per bundle
+      # with its own consistent expected-log VFE (next test).
       assert DiscreteTime.inference_path() == :marginal_message_passing
     end
 
-    test "VFE transition term is the expected log (ln B)s, not ln(B s) — no blend (UNI 2026-05-25)" do
+    test "mean-field VFE transition term is the expected log (ln B)s, not ln(B s) — no blend (UNI 2026-05-25, mean-field path)" do
       b = %{go: [[0.7, 0.4], [0.3, 0.6]]}
       s0 = [0.5, 0.5]
       s1 = [0.6, 0.4]

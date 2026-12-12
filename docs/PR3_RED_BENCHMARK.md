@@ -116,12 +116,14 @@ Per-config paired comparison on L: 0 wins / 36 ties / 0 losses; on R: no config 
 ## Addendum: the exact filtering path (`:marginal_message_passing`, issue #28 item 7)
 The mean-field sweep sends messages from future slots that carry no observation back into tau = 0 (an echo through a near-identity B), which over-sharpens any factor the observation does not constrain. The exact path computes tau = 0 as `softmax(ln D + ln A[o])`, later slots as the exact predictive `B s_prev`, and uses the matching marginal VFE term. Same harness (argmax, 36 configs, 0 failures, commit-stamped rows in `docs/benchmarks/pr3_MARGINAL.json`), arm selected with `BENCH_PATH=marginal_message_passing`:
 
-| Arm | L | mean p(true) | R | steps to goal |
-|---|---|---|---|---|
-| FIXED (mean-field, 64-code maze observation) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
-| MARGINAL (exact path, 64-code observation, `pr3_MARGINAL.json`) | 1.000 | 0.996 | 0.583 (21/36) | 5.1 |
-| FIXED after #52 (mean-field, 640-code observation) | 0.972 | 0.968 | 0.222 (8/36) | 2.5 |
-| **MARGINAL after #52 (exact path, merged code, `pr3_MARGINAL_after_52.json`)** | **1.000** | **0.996** | **0.556** (20/36) | 5.2 |
+| Arm | commit it ran on | L | mean p(true) | R | steps to goal |
+|---|---|---|---|---|---|
+| FIXED (mean-field, 64-code observation) | `130a16d` (master at the time) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
+| MARGINAL (exact path, 64-code observation, `pr3_MARGINAL.json`) | `8fceb00` (this branch, before the #52 merge) | 1.000 | 0.996 | 0.583 (21/36) | 5.1 |
+| FIXED after #52 (mean-field, 640-code observation, `pr3_after_52.json`) | master after #52 (`a2920c7`) | 0.972 | 0.968 | 0.222 (8/36) | 2.5 |
+| **MARGINAL after #52 (exact path, `pr3_MARGINAL_after_52.json`)** | `5c36cf9` (this branch merged with master incl. #52) | **1.000** | **0.996** | **0.556** (20/36) | 5.2 |
 
-Paired on the merged code, MARGINAL vs mean-field FIXED: localization 2 wins / 34 ties / 0 losses; goal reaching 12 / 24 / 0. Per world (goal reached out of 6): tiny_open_goal 6, corridor_turns 4 (was 0), forked_paths 0, deceptive_dead_end 4 (was 0), hierarchical_maze 0, frog_pond 6 (was 2). The pre-registered gates are met with margin (L ≥ OLD − 0.02, R ≥ OLD − 0.05, no world worse than OLD on both, L > BROKEN), so the exact path became the default; `inference_path: :mean_field_vmp` keeps the previous behaviour per bundle.
+The like-for-like comparison is the last two rows (same 640-code maze observation, same harness v2, argmax, 36 configs, 0 failures). Paired MARGINAL vs mean-field on that tree: localization 2 wins / 34 ties / 0 losses; goal reaching 12 / 24 / 0. Per world (goal reached out of 6): tiny_open_goal 6, corridor_turns 4 (was 0), forked_paths 0, deceptive_dead_end 4 (was 0), hierarchical_maze 0, frog_pond 6 (was 2). The pre-registered gates are met with margin (L ≥ OLD − 0.02, R ≥ OLD − 0.05, no world worse than OLD on both, L > BROKEN).
+
+**Default and provenance.** `:marginal_message_passing` is the default path; `inference_path: :mean_field_vmp` selects the previous behaviour per bundle (tested). This supersedes the 2026-05-25 UNI path ruling as the default: the user directed that the mean-field saturation be fixed properly instead of being defended by that ruling (issue #28 item 7). The ruling's consistency requirement still holds inside each path (one transition form per path, never blended; build gate #4).
 Caveats: one run per config (argmax is deterministic); forked_paths and hierarchical_maze are still never solved by either path.

@@ -88,14 +88,20 @@ defmodule ActiveInferenceCore.DiscreteTime do
   The DEFAULT is **`:marginal_message_passing`**: with the observation only at
   tau = 0 the posterior of tau = 0 is exactly `softmax(ln D + ln A[o])` (later slots
   carry no evidence, so nothing is sent back), later slots are the exact predictive
-  `B s_prev`, and the VFE uses the matching marginal term `ln(B s_prev)`. A bundle can
-  select the teaching path with `inference_path: :mean_field_vmp`, which keeps the
-  mean-field expected-log message `(ln B) s` in BOTH the sweep and the VFE (UNI ruling
-  2026-05-25: never blended). The default changed (issue #28 item 7) because the
-  mean-field echo through a near-identity B over-sharpens factors the observation does
-  not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154], mean-field
-  [0.003, 0.995, 0.003]); on the PR-3 benchmark the exact path raises goal reaching
-  from 0.222 to 0.583 with localization 1.000 (docs/PR3_RED_BENCHMARK.md).
+  `B s_prev`, and the VFE uses the matching marginal term `ln(B s_prev)`.
+
+  **Why this supersedes the 2026-05-25 UNI path ruling** (which fixed the mean-field
+  expected-log message `(ln B) s` in the update and the VFE): the user directed that the
+  mean-field saturation be fixed properly rather than defended by that ruling (issue #28
+  item 7). The echo of unobserved future slots through a near-identity B over-sharpens a
+  factor the observation does not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154],
+  mean-field [0.003, 0.995, 0.003]). On the PR-3 benchmark (merged tree, 36 configs) the
+  exact path raises goal reaching from 0.222 to 0.556 with localization 1.000
+  (docs/PR3_RED_BENCHMARK.md).
+
+  The ruling's consistency requirement survives inside each path: a bundle can select
+  `inference_path: :mean_field_vmp`, which keeps `(ln B) s` in BOTH the sweep and the VFE,
+  and the two transition forms are never blended within one path (build gate #4).
   """
   @spec inference_path() :: :one_step_exact | :mean_field_vmp | :marginal_message_passing
   def inference_path, do: :marginal_message_passing
@@ -576,9 +582,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
       F_{πτ} = s^π_τ · ( ln s^π_τ − (ln A) · o_τ − (ln B^π_τ) s^π_{τ-1} )
 
-  The transition term is the **expected log** `(ln B) s` (mean-field VMP, UNI
-  ruling 2026-05-25) — consistent with the eq. 4.13 update message, NOT the
-  marginal `ln(B s)` form. At τ=0, `ln D` replaces the transition prior.
+  The transition term depends on the inference path (never blended): on
+  `:mean_field_vmp` it is the **expected log** `(ln B) s` — consistent with the eq. 4.13
+  update message; on the default `:marginal_message_passing` it is the marginal
+  `ln(B s_prev)`, which is zero-KL for the exact predictive slots. At τ=0, `ln D` replaces
+  the transition prior.
   """
   @spec variational_free_energy(belief(), [atom], map(), M.mat(), [M.vec()], M.vec(), keyword()) ::
           float()
@@ -641,9 +649,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
           s_prev = Enum.at(chain, tau - 1)
 
           if Keyword.get(opts, :inference_path, inference_path()) == :marginal_message_passing do
-            # Exact path: the marginal prior ln(B s_prev) (no mean-field expected log), so
+            # Default (exact) path: the marginal prior ln(B s_prev), so
             # KL[s_tau || B s_prev] = 0 for the exact predictive slots. Not blended with
-            # the mean-field term (build gate #4).
+            # the mean-field term (build gate #4); supersedes the 2026-05-25 ruling's
+            # mean-field default, see `inference_path/0`.
             rows =
               case Keyword.get(opts, :b_rows) do
                 nil -> sparse_rows(b)
@@ -652,10 +661,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
             M.log_eps(rows_mv(rows, s_prev))
           else
-            # UNI ruling (2026-05-25): the mean-field VFE transition term is the
-            # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
-            # NOT ln(B s). Using ln(B s) here would blend a marginal/Bethe term
-            # into the mean-field path (build-gate #4 forbids the blend).
+            # Mean-field path (UNI ruling 2026-05-25, kept for this path): the VFE transition
+            # term is the EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
+            # NOT ln(B s); mixing the forms would blend a marginal/Bethe term into the
+            # mean-field path (build-gate #4 forbids the blend).
             case Keyword.get(opts, :sparse_log_b) do
               nil -> M.matvec(M.log_eps_mat(b), s_prev)
               cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
