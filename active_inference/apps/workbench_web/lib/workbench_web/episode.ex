@@ -638,6 +638,16 @@ defmodule WorkbenchWeb.Episode do
   def handle_call(:reset_world, _from, state) do
     with :ok <- take_lease(state.mode, state.agent_id) do
       _ = Engine.reset(state.world_pid)
+
+      # Issue #236: the agent is back at the start tile, so the B learner's memory of the
+      # last transition (marginal + action from the previous episode's final tick) must not
+      # be credited as a transition into it. Everything else the agent learned is kept.
+      state =
+        update_in(
+          state.agent.state.bundle,
+          &Map.drop(&1, [:prev_marginal_state_belief, :prev_action])
+        )
+
       {:reply, :ok, %{resumed(state) | steps: 0, history: []}}
     else
       taken -> {:reply, taken, state}

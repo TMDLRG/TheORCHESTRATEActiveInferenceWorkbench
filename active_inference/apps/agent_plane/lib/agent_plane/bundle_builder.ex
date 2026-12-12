@@ -25,6 +25,17 @@ defmodule AgentPlane.BundleBuilder do
   # source_basis.
   @pomdp_family_name "Partially Observable Markov Decision Process (POMDP)"
 
+  # Channels assumed when a caller passes a blanket-like map without them.
+  @default_maze_channels [
+    :wall_north,
+    :wall_south,
+    :wall_east,
+    :wall_west,
+    :goal_cue,
+    :tile,
+    :wall_hit
+  ]
+
   @doc """
   Build a bundle for a maze-style task.
 
@@ -54,8 +65,9 @@ defmodule AgentPlane.BundleBuilder do
       tiles, so the first observation reweights them; issue #155).
     * `:action_selection` — `:sample` (default) or `:argmax`. Forwarded onto the
       bundle (issue #148); `:argmax` makes the agent deterministic.
-    * `:rng_seed` — integer seed for `:sample` mode (default 0); the draw is a pure
-      function of this seed and the call inputs (issue #6).
+    * `:rng_seed` — integer seed for `:sample` mode; the draw is a pure function of this
+      seed and the call inputs (issue #6). Every builder carries it (issue #224).
+      Default 0 (deterministic); pass distinct seeds for independent runs.
     * `:learning_enabled` — boolean.  When true, the Dirichlet-update actions
       (`AgentPlane.Actions.DirichletUpdateA` / `DirichletUpdateB`) are allowed
       to mutate the A / B posteriors.  Default false.
@@ -73,7 +85,12 @@ defmodule AgentPlane.BundleBuilder do
     blanket = Keyword.fetch!(opts, :blanket)
     horizon = Keyword.get(opts, :horizon, 6)
     pref_strength = Keyword.get(opts, :preference_strength, 4.0)
-    wall_hit_penalty = Keyword.get(opts, :wall_hit_penalty, pref_strength)
+    # A hit channel the blanket does not expose cannot be penalised (#52).
+    wall_hit_penalty =
+      if :wall_hit in Map.get(blanket, :observation_channels, @default_maze_channels),
+        do: Keyword.get(opts, :wall_hit_penalty, pref_strength),
+        else: 0.0
+
     action_selection = Keyword.get(opts, :action_selection, :sample)
 
     unless action_selection in [:sample, :argmax] do
@@ -134,6 +151,24 @@ defmodule AgentPlane.BundleBuilder do
     p_match = 0.55
     p_miss_each = (1.0 - p_match) / 15.0
 
+    # Issue #52: build A from the blanket's ACTUAL channels. An omitted wall
+    # direction / hit / goal channel is not observed: the adapter reports its
+    # canonical value (0), and A gives that observation the probability of the
+    # whole equivalence class (marginalising the unobserved bits) instead of
+    # treating "omitted" as a confident "open"/"clear". Non-canonical
+    # observations of an unobserved factor are impossible.
+    chans = Map.get(blanket, :observation_channels, @default_maze_channels)
+
+    wall_mask =
+      [{:wall_north, 0}, {:wall_east, 1}, {:wall_south, 2}, {:wall_west, 3}]
+      |> Enum.reduce(0, fn {ch, bit}, acc ->
+        if ch in chans, do: Bitwise.bor(acc, Bitwise.bsl(1, bit)), else: acc
+      end)
+
+    n_omitted_sigs = Bitwise.bsl(1, 4 - popcount(wall_mask))
+    hit_observed? = :wall_hit in chans
+    goal_observed? = :goal_cue in chans or :tile in chans
+
     a =
       for o <- 0..(n_obs - 1) do
         {wall_sig_o, rem_after_wall} = {div(o, 4), rem(o, 4)}
@@ -148,7 +183,17 @@ defmodule AgentPlane.BundleBuilder do
           # P(wall_sig_o | s): sharply peaked at the state's true
           # signature. The other 15 entries share 0.10 equally, so
           # a wrong signature is 15× less likely than the right one.
-          p_wall = if wall_sig_o == wall_sig_s, do: p_match, else: p_miss_each
+          p_wall =
+            cond do
+              Bitwise.band(wall_sig_o, Bitwise.bnot(wall_mask)) != 0 ->
+                0.0
+
+              Bitwise.band(wall_sig_o, wall_mask) == Bitwise.band(wall_sig_s, wall_mask) ->
+                p_match + (n_omitted_sigs - 1) * p_miss_each
+
+              true ->
+                n_omitted_sigs * p_miss_each
+            end
 
           # P(goal_o | s) and P(hit_o | s) are state-dependent; the
           # joint P(obs | s) is their product (factorised).
@@ -156,10 +201,18 @@ defmodule AgentPlane.BundleBuilder do
           p_hit_given_s = hit_rate
 
           p_goal_factor =
-            if goal_o?, do: p_goal_given_s, else: 1.0 - p_goal_given_s
+            cond do
+              not goal_observed? -> if goal_o?, do: 0.0, else: 1.0
+              goal_o? -> p_goal_given_s
+              true -> 1.0 - p_goal_given_s
+            end
 
           p_hit_factor =
-            if hit_o?, do: p_hit_given_s, else: 1.0 - p_hit_given_s
+            cond do
+              not hit_observed? -> if hit_o?, do: 0.0, else: 1.0
+              hit_o? -> p_hit_given_s
+              true -> 1.0 - p_hit_given_s
+            end
 
           p_wall * p_goal_factor * p_hit_factor
         end
@@ -269,7 +322,7 @@ defmodule AgentPlane.BundleBuilder do
       learning_enabled: Keyword.get(opts, :learning_enabled, false),
       # Issue #148 / #6: forwarded (was silently dropped, so :argmax never applied).
       action_selection: action_selection,
-      rng_seed: Keyword.get(opts, :rng_seed, 0),
+      rng_seed: rng_seed(opts),
 
       # Plan §7.1 provenance tuple — foreign keys into the taxonomy + registry.
       # Filled in at build time so the agent, the signal, and the Glass Engine
@@ -284,6 +337,18 @@ defmodule AgentPlane.BundleBuilder do
 
   defp generate_bundle_id do
     "bundle-" <> (:crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false))
+  end
+
+  @doc """
+  The `:rng_seed` for a bundle: `opts[:rng_seed]` when an integer, else 0 (deterministic;
+  callers that want independent runs pass distinct seeds — see issue #224).
+  """
+  @spec rng_seed(keyword()) :: non_neg_integer()
+  def rng_seed(opts) do
+    case Keyword.get(opts, :rng_seed, 0) do
+      seed when is_integer(seed) -> seed
+      other -> raise ArgumentError, "rng_seed must be an integer, got #{inspect(other)}"
+    end
   end
 
   @max_policy_depth 10
@@ -429,6 +494,8 @@ defmodule AgentPlane.BundleBuilder do
   defp normalise_d_prior("start_tile"), do: :start_tile
   defp normalise_d_prior("uniform"), do: :uniform
   defp normalise_d_prior(other), do: other
+
+  defp popcount(n), do: for(i <- 0..3, Bitwise.band(n, Bitwise.bsl(1, i)) != 0, do: 1) |> length()
 
   defp renormalise_columns(m) do
     cols = M.transpose(m)

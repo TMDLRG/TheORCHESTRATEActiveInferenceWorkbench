@@ -46,6 +46,45 @@ def _list_prompts_in_group(token: str, group_id: str) -> set[str]:
     return {p.get("prompt") for p in items if p.get("prompt")}
 
 
+def expand_groups(cfg: dict) -> list[dict]:
+    """Turn the authored catalogue into the groups that get seeded.
+
+    LibreChat allows ONE slash ``command`` per prompt group, but the authored
+    YAML puts ``command:`` on individual prompts. To carry *every* authored
+    command (#98) the first command-bearing prompt stays in its group; each
+    further prompt that has its own command becomes a single-prompt group named
+    ``"<group> / <command>"`` carrying that command. Prompts without a command
+    stay in the original group."""
+    out: list[dict] = []
+    for g in cfg.get("groups") or []:
+        keep: list[dict] = []
+        extra: list[dict] = []
+        group_command = g.get("command")
+        seen_command = bool(group_command)
+        for p in g.get("prompts") or []:
+            cmd = p.get("command")
+            if cmd and seen_command:
+                extra.append(
+                    {
+                        **{k: v for k, v in g.items() if k not in ("prompts", "command")},
+                        "name": f"{g['name']} / {cmd}",
+                        "command": cmd,
+                        "prompts": [p],
+                    }
+                )
+                continue
+            if cmd:
+                seen_command = True
+                group_command = cmd
+            keep.append(p)
+        head = {**g, "prompts": keep}
+        if group_command:
+            head["command"] = group_command
+        out.append(head)
+        out.extend(extra)
+    return out
+
+
 def group_payload(group: dict, first: dict) -> dict:
     """Group fields for POST /api/prompts.
 
@@ -112,7 +151,7 @@ def main() -> int:
 
     created_groups = 0
     created_prompts = 0
-    for g in cfg["groups"]:
+    for g in expand_groups(cfg):
         prompts = g.get("prompts") or []
         if not prompts:
             print(f"  [{g['name']}] has no prompts, skipping")

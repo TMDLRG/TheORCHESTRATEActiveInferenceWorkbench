@@ -293,6 +293,26 @@ defmodule ActiveInferenceCore.Math do
     |> transpose()
   end
 
+  @doc """
+  Expected entropy of each column of a Dirichlet-count matrix (issue #235):
+
+      E[H(A_·j)] = ψ(α_0j + 1) − Σ_i (α_ij / α_0j) · ψ(α_ij + 1),   α_0j = Σ_i α_ij
+
+  This is the ambiguity a learned likelihood really has — NOT the entropy of the mean
+  `H(E[A])`, which Jensen overestimates (by ~2 nats on a fresh low-count column).
+  Returns a vector over columns (hidden states).
+  """
+  @spec dirichlet_expected_entropy(mat()) :: vec()
+  def dirichlet_expected_entropy(alpha) do
+    alpha
+    |> transpose()
+    |> Enum.map(fn col ->
+      col = Enum.map(col, &max(&1, @eps))
+      a0 = sum(col)
+      digamma(a0 + 1.0) - Enum.sum(Enum.map(col, fn a -> a / a0 * digamma(a + 1.0) end))
+    end)
+  end
+
   # ---------------------------------------------------------------------------
   # Convenience: build categorical distributions
   # ---------------------------------------------------------------------------

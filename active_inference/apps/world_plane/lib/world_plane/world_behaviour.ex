@@ -4,8 +4,15 @@ defmodule WorldPlane.WorldBehaviour do
 
   S1 of the Studio plan.  Formalised as a behaviour so the future
   custom-world builder has a narrow target: implement these 8 callbacks and
-  your world plugs into `WorkbenchWeb.Episode` + `/studio/run/:session_id`
-  with no further glue.
+  list the module under `config :world_plane, :behaviour_worlds`; then
+  `WorldPlane.WorldRegistry` lists, describes, boots (in a holder process that
+  outlives the caller), steps, resets and stops it like a maze.
+
+  What this does NOT give you yet: `WorkbenchWeb.Episode` still special-cases
+  the maze `Engine`, and the Bird Meadow / Birdsong worlds run through their own
+  episode runners (`MeadowEpisode`, `BirdsongEpisode`). A new behaviour world is
+  therefore dispatchable through the registry, but needs its own episode adapter
+  to appear in `/studio/run`.
 
   The contract is intentionally world-agnostic: it cares about dims, a
   blanket, and the generative-process step interface.  Mazes, continuous
