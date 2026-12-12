@@ -244,23 +244,25 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # When A is being *learned*, `opts[:ln_a]` carries the Dirichlet expected
     # log E[ln A] = ψ(α) − ψ(Σα); inference must use that, NOT ln of the
     # Dirichlet mean held in `a`. Absent it, log the fixed likelihood `a`.
-    log_a_t = M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a))
-    log_b_per_action = Map.new(b_per_action, fn {k, m} -> {k, M.log_eps_mat(m)} end)
+    log_b_per_action = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     log_b_t_per_action =
-      Map.new(b_per_action, fn {k, m} -> {k, M.transpose(M.log_eps_mat(m))} end)
+      Map.new(b_per_action, fn {k, m} -> {k, sparse_log(M.transpose(m))} end)
 
     # Issue #141: the likelihood message ln A^T · o_0 depends only on the latest
-    # observation, NOT on the policy or the pass — compute the (dense n_states x n_obs)
-    # matvec once per sweep instead of once per policy per pass.
+    # observation, NOT on the policy or the pass — compute it once per sweep. For a
+    # one-hot observation it is just the (log of the) matching row of A, so neither
+    # the dense transpose of ln A nor a n_states x n_obs matvec is needed.
     ll0 =
       case List.last(obs_history) do
-        nil -> nil
-        o -> M.matvec(log_a_t, o)
+        nil ->
+          nil
+
+        o ->
+          likelihood_message(a, Keyword.get(opts, :ln_a), o, Keyword.get(opts, :precision_vector))
       end
 
     cache = %{
-      log_a_t: log_a_t,
       log_b: log_b_per_action,
       log_b_t: log_b_t_per_action,
       ll0: ll0
@@ -287,6 +289,65 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end)
   end
 
+  # Sparse representation of ln B (issue #141). `M.log_eps` floors ln 0 at the constant
+  # `c = ln eps`, so ln B = c·1·1^T + Δ with Δ nonzero only where B > eps. Then
+  # (ln B) s = c·Σs + Δ s — exact, but O(nnz(B)) instead of O(n²) (the meadow B
+  # matrices are overwhelmingly zeros).
+  defp sparse_log(m) do
+    c = hd(M.log_eps([0.0]))
+
+    # Entries at or below the floor contribute exactly c, so they are skipped without
+    # taking a log (the same 1.0e-16 floor `Math.log_eps/1` uses).
+    rows =
+      Enum.map(m, fn row ->
+        for {x, j} <- Enum.with_index(row), x > 1.0e-16, do: {j, :math.log(x) - c}
+      end)
+
+    %{c: c, rows: rows}
+  end
+
+  defp sparse_mv(%{c: c, rows: rows}, s) do
+    base = c * Enum.sum(s)
+    st = List.to_tuple(s)
+
+    Enum.map(rows, fn row ->
+      Enum.reduce(row, base, fn {j, v}, acc -> acc + v * elem(st, j) end)
+    end)
+  end
+
+  # Likelihood (accuracy) message  (ln A)^T o  for the latest observation, optionally
+  # weighted per observation by `precision` (the bundle's `:precision_vector`, issue
+  # #28 §6). One-hot observations take a fast path: the message is the matching row
+  # of ln A (times that observation's precision) — O(n_states), not O(n_obs·n_states).
+  # `ln_a` is the learned expected log E[ln A] when A is being learned, else nil.
+  defp likelihood_message(a, ln_a, obs, precision) do
+    case one_hot_index(obs) do
+      {i, x} ->
+        row = if ln_a, do: Enum.at(ln_a, i), else: M.log_eps(Enum.at(a, i))
+        w = x * precision_at(precision, i)
+        if w == 1.0, do: row, else: M.scale(row, w)
+
+      nil ->
+        weighted =
+          if precision,
+            do: Enum.zip_with(obs, precision, &(&1 * &2)),
+            else: obs
+
+        M.matvec(M.transpose(ln_a || M.log_eps_mat(a)), weighted)
+    end
+  end
+
+  defp precision_at(nil, _i), do: 1.0
+  defp precision_at(precision, i), do: Enum.at(precision, i, 1.0)
+
+  # `{index, value}` when exactly one entry of `obs` is non-zero, else nil.
+  defp one_hot_index(obs) do
+    case for({x, i} <- Enum.with_index(obs), x != 0.0, do: {i, x}) do
+      [{_, _} = hit] -> hit
+      _ -> nil
+    end
+  end
+
   defp max_belief_change(before, after_) do
     for {pi, chain} <- after_,
         {s_new, s_old} <- Enum.zip(chain, Map.fetch!(before, pi)),
@@ -296,15 +357,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end
   end
 
-  defp sweep_one_policy(chain, policy, b_per_action, a, obs_history, d, cache) do
+  defp sweep_one_policy(chain, policy, _b_per_action, a, obs_history, d, cache) do
     len = length(chain)
-
-    # Precompute the expensive log-space transforms once per sweep when
-    # no cache was threaded in. Every τ update previously re-computed
-    # log(A)^T and log(B[a]) on the fly — dominant cost on the 64-obs
-    # A matrix. Reused across the mean-field iterations too.
-    log_a_t =
-      if cache, do: cache.log_a_t, else: M.transpose(M.log_eps_mat(a))
 
     _ = a
 
@@ -325,8 +379,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
       likelihood_msg =
         cond do
           is_nil(obs) -> nil
-          cache && tau == 0 && Map.has_key?(cache, :ll0) -> cache.ll0
-          true -> M.matvec(log_a_t, obs)
+          tau == 0 -> cache.ll0
+          true -> nil
         end
 
       log_b_curr =
@@ -335,9 +389,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else
           action = policy_action(policy, tau - 1)
 
-          if cache,
-            do: Map.get(cache.log_b, action),
-            else: M.log_eps_mat(Map.get(b_per_action, action))
+          Map.get(cache.log_b, action)
         end
 
       log_b_t_next =
@@ -346,9 +398,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         else
           action = policy_action(policy, tau)
 
-          if cache,
-            do: Map.get(cache.log_b_t, action),
-            else: M.transpose(M.log_eps_mat(Map.get(b_per_action, action)))
+          Map.get(cache.log_b_t, action)
         end
 
       # Issue #4: at tau = 0 the prior message is ln D (the same term the VFE
@@ -390,13 +440,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
       cond do
         not is_nil(ln_prior) -> ln_prior
         is_nil(s_prev) or is_nil(log_b_curr) -> List.duplicate(0.0, length(s_curr))
-        true -> M.matvec(log_b_curr, s_prev)
+        true -> sparse_mv(log_b_curr, s_prev)
       end
 
     future_msg =
       if is_nil(s_next) or is_nil(log_b_t_next),
         do: List.duplicate(0.0, length(s_curr)),
-        else: M.matvec(log_b_t_next, s_next)
+        else: sparse_mv(log_b_t_next, s_next)
 
     log_s = M.log_eps(s_curr)
 
@@ -439,10 +489,20 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # Issue #141: callers evaluating many policies pass the tau = 0 likelihood
     # message once as `:ll0` (it is policy independent) so the dense
     # transpose + matvec over n_obs happens once, not per policy.
-    ll0 = Keyword.get(opts, :ll0)
+    ll0 =
+      Keyword.get(opts, :ll0) ||
+        case last_obs do
+          nil ->
+            nil
 
-    log_a_t =
-      if ll0, do: nil, else: M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a))
+          o ->
+            likelihood_message(
+              a,
+              Keyword.get(opts, :ln_a),
+              o,
+              Keyword.get(opts, :precision_vector)
+            )
+        end
 
     chain
     |> Enum.with_index()
@@ -452,8 +512,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       log_likelihood =
         case Enum.at(obs_window, tau) do
           nil -> List.duplicate(0.0, length(s_tau))
-          _ when tau == 0 and not is_nil(ll0) -> ll0
-          o -> M.matvec(log_a_t || M.transpose(Keyword.get(opts, :ln_a) || M.log_eps_mat(a)), o)
+          _ when tau == 0 -> ll0
         end
 
       log_prior =
@@ -467,7 +526,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
           # EXPECTED log (ln B) s — the same message the eq-4.13 update uses —
           # NOT ln(B s). Using ln(B s) here would blend a marginal/Bethe term
           # into the mean-field path (build-gate #4 forbids the blend).
-          M.matvec(M.log_eps_mat(b), s_prev)
+          case Keyword.get(opts, :sparse_log_b) do
+            nil -> M.matvec(M.log_eps_mat(b), s_prev)
+            cached -> sparse_mv(Map.fetch!(cached, action), s_prev)
+          end
         end
 
       contribution =
@@ -801,6 +863,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         d,
         if(cold?, do: @inference_max_iters, else: 3),
         ln_a: ln_a,
+        precision_vector: Map.get(bundle, :precision_vector),
         tol: @inference_tol
       )
 
@@ -815,10 +878,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
     ll0 =
       case List.last(obs_history) do
         nil -> nil
-        o -> M.matvec(M.transpose(ln_a || M.log_eps_mat(a)), o)
+        o -> likelihood_message(a, ln_a, o, Map.get(bundle, :precision_vector))
       end
 
     ambiguity_h = M.ambiguity_vector(a)
+    sparse_log_b = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     f_vec =
       policies
@@ -832,7 +896,9 @@ defmodule ActiveInferenceCore.DiscreteTime do
           obs_history,
           d,
           ln_a: ln_a,
-          ll0: ll0
+          ll0: ll0,
+          sparse_log_b: sparse_log_b,
+          precision_vector: Map.get(bundle, :precision_vector)
         )
       end)
 

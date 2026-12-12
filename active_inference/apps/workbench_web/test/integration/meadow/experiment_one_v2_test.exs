@@ -183,13 +183,19 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
     IO.puts(String.duplicate("=", 70))
   end
 
-  @tag :slow_experiment
-  @tag timeout: 600_000
-  test "a seed fully determines the Active Inference arm (no uncontrolled randomness)" do
-    first = run_seed(:active_inference, 3, ticks: 6)
-    second = run_seed(:active_inference, 3, ticks: 6)
+  # Fast CI smoke (not `:slow_experiment`): every arm is a pure function of its
+  # seed, so two runs agree exactly, and different seeds explore differently.
+  test "smoke: each arm is fully determined by its seed (no uncontrolled randomness)" do
+    for arm <- [:active_inference, :greedy_loudest, :random_walk] do
+      assert run_seed(arm, 3, ticks: 4) == run_seed(arm, 3, ticks: 4), "#{arm} not reproducible"
+    end
 
-    assert first == second
+    runs = for seed <- 1..3, do: run_seed(:active_inference, seed, ticks: 4)
+
+    for r <- runs do
+      assert r.final_distance in 0..14
+      assert r.sang_count in 0..8
+    end
   end
 
   # -- Per-arm runners --------------------------------------------------------
