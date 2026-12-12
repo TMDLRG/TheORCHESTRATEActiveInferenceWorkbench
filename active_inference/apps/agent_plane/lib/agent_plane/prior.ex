@@ -36,6 +36,23 @@ defmodule AgentPlane.Prior do
     end
   end
 
+  @doc """
+  The tau = 0 prior a planner must use this tick.
+
+  When `Perceive` already ran for the current `t` it recorded the prior it used
+  (`:prior_state_belief`, stamped `:prior_for_t`); reusing it keeps Perceive and
+  Plan on the same prior even though Perceive has since advanced
+  `:marginal_state_belief` to the new posterior (issue #150). Otherwise (a planner
+  called directly) it is `predictive/1`.
+  """
+  @spec for_planning(map()) :: [float()]
+  def for_planning(state) do
+    case state do
+      %{prior_state_belief: [_ | _] = prior, prior_for_t: t, t: t} -> prior
+      _ -> predictive(state)
+    end
+  end
+
   defp propagate(bundle, prev, action) do
     b = DiscreteTime.apply_precision(bundle).b
 

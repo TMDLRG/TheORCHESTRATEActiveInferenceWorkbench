@@ -141,14 +141,26 @@ defmodule AgentPlane.ExactInference do
   distributions over hidden states (forward-backward).
 
   Returned: list of length T, each entry a length-n_states distribution.
+
+  An observation sequence the model assigns zero probability has no posterior
+  (`log_evidence/4` is `:neg_infinity`); it is reported as all-zero vectors, NOT a
+  fabricated uniform distribution (issue #149).
   """
   @spec posterior_exact(hmm_bundle(), [M.vec()], [atom()]) :: [M.vec()]
-  def posterior_exact(%{a: a, b: b, d: d}, obs_seq, actions) do
+  def posterior_exact(%{a: a, b: b, d: d} = bundle, obs_seq, actions) do
     if length(obs_seq) - 1 != length(actions) do
       raise ArgumentError,
             "posterior_exact: |obs_seq| - 1 must equal |actions|"
     end
 
+    if log_evidence(bundle, obs_seq, actions) == :neg_infinity do
+      Enum.map(obs_seq, fn _ -> List.duplicate(0.0, length(d)) end)
+    else
+      do_posterior_exact(a, b, d, obs_seq, actions)
+    end
+  end
+
+  defp do_posterior_exact(a, b, d, obs_seq, actions) do
     [first_obs | rest_obs] = obs_seq
 
     # Forward
@@ -242,8 +254,8 @@ defmodule AgentPlane.ExactInference do
   `q_t · (log_B_a · q_{t-1})` where `log_B_a` is the element-wise log
   of `B_a` (rows = x_t, cols = x_{t-1}).
   """
-  @spec free_energy(hmm_bundle(), [M.vec()], [M.vec()], [atom()]) :: float()
-  def free_energy(%{a: a, b: b, d: d}, q_chain, obs_seq, actions) do
+  @spec free_energy(hmm_bundle(), [M.vec()], [M.vec()], [atom()]) :: float() | :infinity
+  def free_energy(%{a: a, b: b, d: d} = bundle, q_chain, obs_seq, actions) do
     if length(q_chain) != length(obs_seq) do
       raise ArgumentError, "free_energy: |q_chain| must equal |obs_seq|"
     end
@@ -252,6 +264,16 @@ defmodule AgentPlane.ExactInference do
       raise ArgumentError, "free_energy: |actions| must equal |q_chain| - 1"
     end
 
+    # An impossible observation sequence has ln p(y) = -inf, hence F >= -ln p(y) = +inf
+    # for EVERY q; the log_eps floor would otherwise report a finite number (#149).
+    if log_evidence(bundle, obs_seq, actions) == :neg_infinity do
+      :infinity
+    else
+      chain_free_energy(a, b, d, q_chain, obs_seq, actions)
+    end
+  end
+
+  defp chain_free_energy(a, b, d, q_chain, obs_seq, actions) do
     log_a_t = M.transpose(M.log_eps_mat(a))
 
     Enum.zip([q_chain, obs_seq, [nil | actions]])
@@ -284,9 +306,12 @@ defmodule AgentPlane.ExactInference do
   arithmetic identity — this function is just sugar around `free_energy/4`
   to keep the bound-test names readable.
   """
-  @spec elbo(hmm_bundle(), [M.vec()], [M.vec()], [atom()]) :: float()
+  @spec elbo(hmm_bundle(), [M.vec()], [M.vec()], [atom()]) :: float() | :neg_infinity
   def elbo(bundle, q_chain, obs_seq, actions) do
-    -free_energy(bundle, q_chain, obs_seq, actions)
+    case free_energy(bundle, q_chain, obs_seq, actions) do
+      :infinity -> :neg_infinity
+      f -> -f
+    end
   end
 
   # -- Internal ---------------------------------------------------------------
