@@ -93,12 +93,15 @@ defmodule WorkbenchWeb.Regressions.TransportHardeningTest do
     test "CDN scripts have SRI" do
       html = html_response(get(session_conn(), "/learn"), 200)
 
-      for needle <- [
-            "phoenix.min.js",
-            "phoenix_live_view.min.js",
-            "litegraph.core.min.js",
-            "litegraph.css"
-          ] do
+      # Phoenix + LiveView clients are vendored (same origin, byte-compared with
+      # deps/ in live_client_assets_test); only third-party CDN assets need SRI.
+      for needle <- ["phoenix.min.js", "phoenix_live_view.min.js"] do
+        [tag] = Regex.run(~r/<script[^>]*#{Regex.escape(needle)}[^>]*>/s, html)
+        assert tag =~ ~s(src="/assets/), needle
+        refute tag =~ "cdn.jsdelivr.net", needle
+      end
+
+      for needle <- ["litegraph.core.min.js", "litegraph.css"] do
         [tag] = Regex.run(~r/<(?:script|link)[^>]*#{Regex.escape(needle)}[^>]*>/s, html)
         assert tag =~ ~s(integrity="sha384-), needle
       end

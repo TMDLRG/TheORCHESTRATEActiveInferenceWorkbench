@@ -51,3 +51,11 @@ blog-assets/shorts/*/video.mp4
 blog-assets/shorts/*/short-*.mp4
 blog-assets/shorts/*/narration.mp3
 blog-assets/shorts/*/slides/*.png
+
+# Mnesia/Erlang runtime artefacts - never commit (can hold in-memory data)
+MnesiaCore.*
+Mnesia.*/
+erl_crash.dump
+*.DCD
+*.DCL
+*.LOG

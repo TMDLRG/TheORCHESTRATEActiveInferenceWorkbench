@@ -84,7 +84,7 @@ defmodule WorkbenchWeb.CookbookLive.Index do
     </p>
 
     <div class="card" style="background:#0f1730;border-color:#1e2a48;">
-      <form phx-change="filter_level" style="display:inline-block;margin-right:16px;">
+      <form id="cookbook-index-filter-level" phx-change="filter_level" style="display:inline-block;margin-right:16px;">
         <label for="cookbook-level">AI-UMM level</label>
         <select id="cookbook-level" name="level">
           <option value="">All levels</option>
@@ -96,7 +96,7 @@ defmodule WorkbenchWeb.CookbookLive.Index do
         </select>
       </form>
 
-      <form phx-change="filter_tag" style="display:inline-block;">
+      <form id="cookbook-index-filter-tag" phx-change="filter_tag" style="display:inline-block;">
         <label for="cookbook-tag">Tag</label>
         <select id="cookbook-tag" name="tag">
           <option value="">All tags</option>
