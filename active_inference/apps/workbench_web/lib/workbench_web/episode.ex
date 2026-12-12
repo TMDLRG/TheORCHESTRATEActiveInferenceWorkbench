@@ -188,7 +188,8 @@ defmodule WorkbenchWeb.Episode do
            ) do
       [
         planner_mode: Keyword.get(agent_opts, :planner, :naive),
-        planner_params: Keyword.get(agent_opts, :planner_params, %{})
+        planner_params: Keyword.get(agent_opts, :planner_params, %{}),
+        extra_actions: Keyword.get(agent_opts, :extra_actions, [])
       ]
     else
       _ -> []
@@ -312,7 +313,7 @@ defmodule WorkbenchWeb.Episode do
   @spec inspect_state(pid() | String.t()) :: map()
   def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state, @step_timeout_ms)
 
-  @spec reset(pid() | String.t()) :: :ok
+  @spec reset(pid() | String.t()) :: :ok | {:error, :agent_beliefs_kept}
   def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset, @step_timeout_ms)
 
   @doc """
@@ -488,6 +489,15 @@ defmodule WorkbenchWeb.Episode do
     }
 
     {:reply, brief, state}
+  end
+
+  # Issue #23: an attached/supervised agent lives in its AgentServer (shared
+  # with Glass, other tabs); rebuilding the local struct would NOT reset it
+  # (the next step re-reads the live agent). Reset the world and the episode
+  # counters and say honestly that the agent's beliefs were kept.
+  def handle_call(:reset, _from, %{mode: mode} = state) when mode in [:supervised, :attached] do
+    _ = Engine.reset(state.world_pid)
+    {:reply, {:error, :agent_beliefs_kept}, %{state | steps: 0, history: []}}
   end
 
   def handle_call(:reset, _from, state) do
@@ -764,7 +774,13 @@ defmodule WorkbenchWeb.Episode do
     end)
   end
 
-  defp apply_extras(%{mode: mode}, agent) when mode in [:supervised, :attached], do: agent
+  # Issue #23: learners also run in supervised/attached mode, through the
+  # AgentServer's signal routes; the updated agent is re-read from the server.
+  defp apply_extras(%{mode: mode, extra_actions: modules} = state, agent)
+       when mode in [:supervised, :attached] do
+    Enum.each(modules, fn mod -> runtime!(fn -> Runtime.learn(state.agent_id, mod) end) end)
+    if modules == [], do: agent, else: agent_struct!(state.agent_id)
+  end
 
   # -- Event publishing -------------------------------------------------------
 
