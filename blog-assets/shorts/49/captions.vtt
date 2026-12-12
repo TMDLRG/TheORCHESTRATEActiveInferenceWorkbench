@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+§8.1 Generalized coordinates. — The move that makes continuous time tractable.
+
+00:00:05.000 --> 00:00:17.000
+Position. Velocity. Acceleration. Jerk. — One tower. One instant.
+
+00:00:17.000 --> 00:00:30.000
+To predict what happens next, — you predict the dynamics, not just the state. — Velocity → future position. Accel → future velocity.
+
+00:00:30.000 --> 00:00:42.000
+s(t+dt) = s(t) + s'·dt — Integrate one differential equation. — No discrete steps.
+
+00:00:42.000 --> 00:00:50.000
+Watch the tower. Live.
+
+00:00:50.000 --> 00:00:55.000
+Part 50 drops tomorrow. — Do the thing — 👍 + Subscribe — So you don't miss it.

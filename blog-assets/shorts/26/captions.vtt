@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+The Learn Arc · 26/100 §2.3 The cost of being wrong . F decomposes. Here's how.
+
+00:00:04.000 --> 00:00:17.000
+One decomposition F = Complexity − Accuracy Accuracy How well Q explains the observations. Complexity How far Q drifted from the prior.
+
+00:00:17.000 --> 00:00:30.000
+Same F, different lens G(π) = Risk + Ambiguity Risk Predicted- bad outcomes. Ambiguity Predicted- uncertain outcomes.
+
+00:00:30.000 --> 00:00:43.000
+Why the complexity term matters Every belief shift costs . Bad predictions? You pay. Overly committed beliefs? Also pay. Active Inference doesn't overfit.
+
+00:00:43.000 --> 00:00:50.000
+What the decomposition gives Ch 2 · teaches the split. Ch 3 · uses it to score plans .
+
+00:00:50.000 --> 00:00:55.000
+26 / 100 Like the way I break down big math? Get my book ORCHESTRATE Prompting Link in description. — Michael Polzin

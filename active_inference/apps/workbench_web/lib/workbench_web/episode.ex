@@ -188,7 +188,8 @@ defmodule WorkbenchWeb.Episode do
            ) do
       [
         planner_mode: Keyword.get(agent_opts, :planner, :naive),
-        planner_params: Keyword.get(agent_opts, :planner_params, %{})
+        planner_params: Keyword.get(agent_opts, :planner_params, %{}),
+        extra_actions: Keyword.get(agent_opts, :extra_actions, [])
       ]
     else
       _ -> []
@@ -220,7 +221,7 @@ defmodule WorkbenchWeb.Episode do
 
       if agent_dims[:n_obs] == world_dims.n_obs and
            agent_dims[:n_states] == world_dims.n_states do
-        :ok
+        check_structure(srv.agent.state.bundle, world_id)
       else
         {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
       end
@@ -229,6 +230,51 @@ defmodule WorkbenchWeb.Episode do
       nil -> {:error, {:unknown_world, world_id}}
       other -> {:error, other}
     end
+  end
+
+  # Issue #45: equal dimensions are not enough -- two mazes of the same size
+  # have different wall layouts, so a bundle whose likelihood A was built for one
+  # would silently mis-infer in the other. Compare, per state, which wall
+  # signature (obs_idx div 4) the A column emits, against the world's own.
+  defp check_structure(bundle, world_id) do
+    with %WorldPlane.Maze{} = maze <- WorldPlane.Worlds.fetch(world_id),
+         agent_a when is_list(agent_a) <- bundle[:a] do
+      walls =
+        maze.grid
+        |> Enum.filter(fn {_, t} -> t == :wall end)
+        |> Enum.map(fn {{c, r}, _} -> r * maze.width + c end)
+
+      expected =
+        AgentPlane.BundleBuilder.for_maze(
+          width: maze.width,
+          height: maze.height,
+          start_idx: 0,
+          goal_idx: 0,
+          walls: walls,
+          blanket: SharedContracts.Blanket.maze_default(),
+          horizon: 1,
+          policy_depth: 1
+        )
+
+      if wall_signatures(agent_a) == wall_signatures(expected.a) do
+        :ok
+      else
+        {:error, {:structure, %{world: world_id, reason: :wall_layout_differs}}}
+      end
+    else
+      _ -> :ok
+    end
+  rescue
+    _ -> :ok
+  end
+
+  defp wall_signatures(a) do
+    a
+    |> Enum.zip_with(& &1)
+    |> Enum.map(fn column ->
+      {_max, idx} = column |> Enum.with_index() |> Enum.max_by(&elem(&1, 0))
+      div(idx, 4)
+    end)
   end
 
   @doc """
@@ -267,7 +313,7 @@ defmodule WorkbenchWeb.Episode do
   @spec inspect_state(pid() | String.t()) :: map()
   def inspect_state(ref), do: GenServer.call(ref_to_pid(ref), :inspect_state, @step_timeout_ms)
 
-  @spec reset(pid() | String.t()) :: :ok
+  @spec reset(pid() | String.t()) :: :ok | {:error, :agent_beliefs_kept}
   def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset, @step_timeout_ms)
 
   @doc """
@@ -443,6 +489,15 @@ defmodule WorkbenchWeb.Episode do
     }
 
     {:reply, brief, state}
+  end
+
+  # Issue #23: an attached/supervised agent lives in its AgentServer (shared
+  # with Glass, other tabs); rebuilding the local struct would NOT reset it
+  # (the next step re-reads the live agent). Reset the world and the episode
+  # counters and say honestly that the agent's beliefs were kept.
+  def handle_call(:reset, _from, %{mode: mode} = state) when mode in [:supervised, :attached] do
+    _ = Engine.reset(state.world_pid)
+    {:reply, {:error, :agent_beliefs_kept}, %{state | steps: 0, history: []}}
   end
 
   def handle_call(:reset, _from, state) do
@@ -719,7 +774,13 @@ defmodule WorkbenchWeb.Episode do
     end)
   end
 
-  defp apply_extras(%{mode: mode}, agent) when mode in [:supervised, :attached], do: agent
+  # Issue #23: learners also run in supervised/attached mode, through the
+  # AgentServer's signal routes; the updated agent is re-read from the server.
+  defp apply_extras(%{mode: mode, extra_actions: modules} = state, agent)
+       when mode in [:supervised, :attached] do
+    Enum.each(modules, fn mod -> runtime!(fn -> Runtime.learn(state.agent_id, mod) end) end)
+    if modules == [], do: agent, else: agent_struct!(state.agent_id)
+  end
 
   # -- Event publishing -------------------------------------------------------
 

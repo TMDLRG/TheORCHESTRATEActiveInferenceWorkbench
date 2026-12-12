@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 20/100 Chapter 9. Fit the model to data. Know when to trust it.
+
+00:00:05.000 --> 00:00:18.000
+The flip Generative: parameters → behaviour. Inferential: behaviour → parameters . Promote every parameter to a latent variable.
+
+00:00:18.000 --> 00:00:32.000
+Three levels of inference States What's the world doing now? Parameters What are the settings? Models Which model explains the data? One equation. All three.
+
+00:00:32.000 --> 00:00:45.000
+Free because F Complexity penalty built in. No separate AIC. No cross-validation. Lower F = more evidence.
+
+00:00:45.000 --> 00:00:54.000
+Where framework meets science One subject. One dataset. One Bayes factor .
+
+00:00:54.000 --> 00:01:00.000
+20 / 100 Chapter 9 is where it meets science . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.

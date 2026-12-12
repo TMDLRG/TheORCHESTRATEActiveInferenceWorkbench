@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Laplace Tower. Order truncation. — How many levels do you need?
+
+00:00:04.000 --> 00:00:15.000
+2 levels — Can't handle acceleration changes. — 3 levels — Smooth + accel. — 4+ levels — Diminishing returns.
+
+00:00:15.000 --> 00:00:26.000
+Pick order by world wiggliness. — Smooth world → few levels. Jerky world → more.
+
+00:00:26.000 --> 00:00:35.000
+Fewer — Faster compute. Less memory. — More — Robust to noisy derivatives.
+
+00:00:35.000 --> 00:00:42.000
+One slider. One decision. — See the lag yourself.
+
+00:00:42.000 --> 00:00:46.000
+Part 74 drops tomorrow. — Do the thing — 👍 + Subscribe — So you don't miss it.

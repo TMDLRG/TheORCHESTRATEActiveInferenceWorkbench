@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+PoMDP Machine. Beat 5. — EFE policy choice.
+
+2
+00:00:04,000 --> 00:00:16,000
+Agent has run. Time to plan. — G per candidate policy. — Plus the two subterms.
+
+3
+00:00:16,000 --> 00:00:25,000
+Epistemic — Info gain from the plan. — Pragmatic — Preferred-obs match.
+
+4
+00:00:25,000 --> 00:00:36,000
+Winner highlighted. — Softmax probs next to each row.
+
+5
+00:00:36,000 --> 00:00:44,000
+Early: explore dominates. — Later: exploit dominates.
+
+6
+00:00:44,000 --> 00:00:48,000
+Like the way I break down big math? — Get my book — ORCHESTRATE Prompting — Link in description. — Michael Polzin

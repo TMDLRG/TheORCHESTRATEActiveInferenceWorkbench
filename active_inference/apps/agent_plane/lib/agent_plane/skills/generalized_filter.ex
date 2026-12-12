@@ -12,6 +12,20 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
   For the cookbook's sinusoid-tracker fixture, f(x) = 0 (a free particle
   prior), so the second update collapses to a smoothing term on x'.
 
+  ## Velocity data and stability (issue #58)
+
+  When the caller supplies the observed derivative `dy` (order-1 data), the
+  velocity error includes the order-1 sensory term `dy - v`, so `pi_f` actually
+  matters (it used to scale only `v - f_prior`, leaving `v` at exactly 0):
+
+      v <- v - dt * kappa * pi_f * ((v - f_prior) - (dy - v))
+
+  Explicit Euler is only stable while `h * kappa * max(pi_s, pi_f) <= 1` (the
+  per-coordinate amplification is `1 - h * kappa * pi`). A step that would
+  violate that is split into equal sub-steps, so a large `pi_s * dt` (e.g. the
+  `continuous-precision-tradeoff` recipe's 100 * 0.05) stays bounded instead of
+  diverging to ~1e100.
+
   Scope is deliberately narrow (1 hidden state, 1 sensor, 2 orders) per
   the plan's G4 DONE criterion.
   """
@@ -27,6 +41,7 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
       pi_f: [type: :float, default: 1.0, doc: "dynamics precision"],
       kappa: [type: :float, default: 0.5, doc: "learning rate"],
       dt: [type: :float, default: 0.05],
+      dy: [type: {:or, [:float, nil]}, default: nil, doc: "observed derivative y' (order-1 data)"],
       f_prior: [type: :float, default: 0.0, doc: "f(x) prior drift; 0 = free particle"]
     ]
 
@@ -41,17 +56,29 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
           kappa: kappa,
           dt: dt,
           f_prior: fp
-        },
+        } = params,
         _ctx
       ) do
+    dy = Map.get(params, :dy)
     err_sensor = x - y
     err_dynamics = v - fp
+    err_velocity = if is_nil(dy), do: 0.0, else: v - dy
 
-    x_new = x + dt * (v - kappa * pi_s * err_sensor)
-    v_new = v - dt * kappa * pi_f * err_dynamics
+    # Sub-step so the explicit Euler update is stable (see moduledoc).
+    n = max(1, ceil(dt * kappa * max(pi_s, pi_f)))
+    h = dt / n
+
+    {x_new, v_new} =
+      Enum.reduce(1..n, {x, v}, fn _, {xi, vi} ->
+        ev = if is_nil(dy), do: 0.0, else: vi - dy
+        {xi + h * (vi - kappa * pi_s * (xi - y)), vi - h * kappa * pi_f * (vi - fp + ev)}
+      end)
 
     # Gaussian free energy approximation for diagnostics.
-    f = 0.5 * (pi_s * err_sensor * err_sensor + pi_f * err_dynamics * err_dynamics)
+    f =
+      0.5 *
+        (pi_s * err_sensor * err_sensor + pi_f * err_dynamics * err_dynamics +
+           pi_f * err_velocity * err_velocity)
 
     {:ok,
      %{
@@ -80,9 +107,11 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
     kappa = Keyword.get(opts, :kappa, 0.5)
     dt = Keyword.get(opts, :dt, 0.05)
 
-    Enum.reduce(0..(steps - 1), %{x: 0.0, v: 0.0, acc: []}, fn k, acc ->
+    Enum.reduce(0..(steps - 1), %{x: 0.0, v: 0.0, y_prev: nil, acc: []}, fn k, acc ->
       t = k * dt
       y = sampler_fn.(t)
+      # Order-1 data from a finite difference of the observed signal.
+      dy = if acc.y_prev, do: (y - acc.y_prev) / dt, else: nil
 
       {:ok, r} =
         run(
@@ -94,6 +123,7 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
             pi_f: pi_f,
             kappa: kappa,
             dt: dt,
+            dy: dy,
             f_prior: 0.0
           },
           %{}
@@ -102,6 +132,7 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
       %{
         x: r.x,
         v: r.v,
+        y_prev: y,
         acc: acc.acc ++ [%{t: t, y: y, x: r.x, v: r.v, f: r.f}]
       }
     end)

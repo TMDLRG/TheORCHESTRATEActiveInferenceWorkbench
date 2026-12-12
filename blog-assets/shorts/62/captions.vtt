@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Bayes Chips. Sequential evidence. — One by one by one.
+
+00:00:04.000 --> 00:00:14.000
+Each sample multiplies the likelihood. — 10 samples → confident. 100 → certain.
+
+00:00:14.000 --> 00:00:24.000
+Neurons — Accumulate evidence. — Juries — Weigh testimony. — Meeting people — Build confidence over time.
+
+00:00:24.000 --> 00:00:33.000
+Watch the posterior sharpen.
+
+00:00:33.000 --> 00:00:40.000
+Sequential Bayes. — Nothing more complicated. — One multiplication per observation.
+
+00:00:40.000 --> 00:00:44.000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

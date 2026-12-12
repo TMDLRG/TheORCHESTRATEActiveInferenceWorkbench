@@ -126,15 +126,14 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       slug: "l5-hierarchical-composition",
       level: "L5",
       name: "Hierarchical composition",
-      tagline: "A meta-agent sets the preferences of a sub-agent through the signal broker.",
+      tagline: "A meta-agent sets the preference of a sub-agent through a composition wire.",
       world: "hierarchical_maze",
       world_note:
         "11×11 maze logically partitioned into sectors. The meta-agent treats sectors as hidden states; the sub-agent treats tiles as hidden states. Each macro step, the meta's policy posterior writes the sub's preference vector C.",
       blocks: [
         "meta_agent (archetype)",
         "sub_agent (archetype)",
-        "composition_wire (meta.π → sub.C)",
-        "signal_broker (runtime)"
+        "wire: meta.preference → sub.preference (the topology seeded in seeds/examples.ex)"
       ],
       teaches:
         "Hierarchical active inference. Two Jido agents coordinate with no raw `send/2` — only `Jido.Signal` routed by the composition broker. Glass shows signals flowing between agent_ids, not pids.",

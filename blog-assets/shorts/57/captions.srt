@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§10.2 Limitations. — Where the framework is honest.
+
+2
+00:00:04,000 --> 00:00:17,000
+Eq 4.14 blows up. — Amortised policies help. Still open. — Long horizons. Big action spaces.
+
+3
+00:00:17,000 --> 00:00:30,000
+Posterior over precision tells you what. — Mapping to symptoms is still in progress. — Rarely tells you why.
+
+4
+00:00:30,000 --> 00:00:43,000
+When F fits badly, we often enrich the model. — Honest question. — When does theory become universal fitter?
+
+5
+00:00:43,000 --> 00:00:51,000
+Doesn't dodge. — That's the mark of a mature theory.
+
+6
+00:00:51,000 --> 00:00:56,000
+Part 58 drops tomorrow. — Do the thing — 👍 + Subscribe — So you don't miss it.

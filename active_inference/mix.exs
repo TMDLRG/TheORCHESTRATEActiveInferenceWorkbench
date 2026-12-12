@@ -10,8 +10,8 @@ defmodule ActiveInferenceWorkbench.MixProject do
       aliases: aliases(),
       elixirc_options: [warnings_as_errors: false],
       name: "ORCWorkbench",
-      source_url: "https://github.com/TMDLRG/ORCWorkbench",
-      homepage_url: "https://github.com/TMDLRG/ORCWorkbench",
+      source_url: "https://github.com/TMDLRG/TheORCHESTRATEActiveInferenceWorkbench",
+      homepage_url: "https://github.com/TMDLRG/TheORCHESTRATEActiveInferenceWorkbench",
       docs: docs(),
       releases: releases()
     ]

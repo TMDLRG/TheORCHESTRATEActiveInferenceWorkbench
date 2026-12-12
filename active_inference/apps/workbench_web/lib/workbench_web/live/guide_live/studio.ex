@@ -59,7 +59,7 @@ defmodule WorkbenchWeb.GuideLive.Studio do
       <ul>
         <li><strong><code class="inline">:live</code></strong> -- Jido process running.</li>
         <li><strong><code class="inline">:stopped</code></strong> -- process gone, metadata kept.</li>
-        <li><strong><code class="inline">:archived</code></strong> -- hidden from the dashboard.</li>
+        <li><strong><code class="inline">:archived</code></strong> -- shown in a separate &ldquo;Archived&rdquo; card on the dashboard (restorable).</li>
         <li><strong><code class="inline">:trashed</code></strong> -- soft-deleted; visible only in <.link navigate={~p"/studio/trash"}>/studio/trash</.link>.</li>
       </ul>
     </div>

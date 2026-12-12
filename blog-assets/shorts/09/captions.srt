@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 9/100 Dreams are your brain running the model backwards .
+
+2
+00:00:04,000 --> 00:00:14,000
+Awake Senses in. Prediction out. Correction back. The loop that keeps your model tethered to reality.
+
+3
+00:00:14,000 --> 00:00:27,000
+Asleep Senses go quiet. The error signal disappears. The model keeps generating — with nothing to anchor it.
+
+4
+00:00:27,000 --> 00:00:39,000
+Extending the same math Hallucinations are daytime dreams . The priors overwhelm the senses. The model's output leaks through as if it were real.
+
+5
+00:00:39,000 --> 00:00:49,000
+Same circuits, different input Sleeping. Waking. Hallucinating. One equation.
+
+6
+00:00:49,000 --> 00:00:54,700
+9 / 100 All the same math . Follow The Learn Arc.

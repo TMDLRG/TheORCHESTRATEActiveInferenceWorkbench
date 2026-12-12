@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Eq 2.6. The surprise bound. — Most important inequality in AI.
+
+00:00:04.000 --> 00:00:15.000
+F ≥ −log P(o) — F is always at least surprise. — Tight when Q = true posterior.
+
+00:00:15.000 --> 00:00:26.000
+Minimise F → bound surprise from above. — Not always zero. Always shrinking.
+
+00:00:26.000 --> 00:00:38.000
+Gap = KL(Q ∥ true posterior). — Until then, F is a proxy you can actually optimise. — Close the gap → F = surprise.
+
+00:00:38.000 --> 00:00:45.000
+Hangs on this one line.
+
+00:00:45.000 --> 00:00:49.000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

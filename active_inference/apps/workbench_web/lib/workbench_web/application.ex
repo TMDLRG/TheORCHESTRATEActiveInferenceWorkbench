@@ -26,6 +26,7 @@ defmodule WorkbenchWeb.Application do
     opts = [strategy: :one_for_one, name: WorkbenchWeb.Supervisor]
 
     with {:ok, sup} <- Supervisor.start_link(children, opts) do
+      WorkbenchWeb.KbPaths.assert_available!()
       # Issue #41: persisted `:live` rows whose process died with the last VM
       # must not survive a restart.
       Task.start(&reconcile_runtime/0)

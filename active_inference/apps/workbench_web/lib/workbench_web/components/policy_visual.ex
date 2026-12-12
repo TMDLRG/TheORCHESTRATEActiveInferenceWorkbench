@@ -32,9 +32,18 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
         Map.update(acc, first, p, &(&1 + p))
       end)
 
+    # Issue #111: no posterior -> no rows and no winner (it used to fabricate a
+    # 0.000 `move_north` winner); every first action gets a bar, not just the
+    # four cardinal ones, so stay/sing/listen policies keep their mass.
+    cardinal = [:move_north, :move_south, :move_east, :move_west]
+    others = buckets |> Map.keys() |> Enum.reject(&(&1 in cardinal)) |> Enum.sort()
+
     rows =
-      [:move_north, :move_south, :move_east, :move_west]
-      |> Enum.map(fn a -> {a, Map.get(buckets, a, 0.0)} end)
+      if pi_post == [] or buckets == %{} do
+        []
+      else
+        Enum.map(cardinal ++ others, fn a -> {a, Map.get(buckets, a, 0.0)} end)
+      end
 
     winner =
       case rows do
@@ -46,6 +55,7 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
 
     ~H"""
     <div class="policy-bars">
+      <p :if={@rows == []} style="color:#9cb0d6;font-size:12px;margin:0;">No plan yet.</p>
       <%= for {a, p} <- @rows do %>
         <div class={"policy-bar " <> if a == @winner, do: "winner", else: ""}>
           <div class="label"><%= direction_glyph(a) %>&nbsp;<%= a %></div>
@@ -92,9 +102,15 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
     # the @ glyph the user sees, even when the agent's belief is
     # uncertain. This is the honest "what does the planner intend to
     # do next?" view — a UX choice, not an inference shortcut.
+    # Issue #111: only draw a path the planner actually produced -- before the
+    # first Plan there is a bundle policy list but no chosen action/posterior.
+    planned? =
+      get_in(assigns.summary, [:agent, :last_action]) != nil and
+        (get_in(assigns.summary, [:agent, :policy_posterior]) || []) != []
+
     markers =
       case start_pos do
-        {_, _} = pos -> project_path(pos, actions, maze)
+        {_, _} = pos when planned? -> project_path(pos, actions, maze)
         _ -> []
       end
 
@@ -153,9 +169,13 @@ defmodule WorkbenchWeb.Components.PolicyVisual do
     |> Enum.with_index(1)
     |> Enum.reduce({{c0, r0}, %{}}, fn {action, tau}, {{c, r}, markers} ->
       {nc, nr} = step_with_walls(c, r, action, maze)
-      revisit? = Map.has_key?(markers, {nc, nr})
-      marker = {tau, revisit?}
-      {{nc, nr}, Map.put_new(markers, {nc, nr}, marker)}
+      # Every visit is kept ("1,3"), and a tile visited twice is flagged.
+      marker =
+        Map.update(markers, {nc, nr}, {Integer.to_string(tau), false}, fn {label, _} ->
+          {label <> "," <> Integer.to_string(tau), true}
+        end)
+
+      {{nc, nr}, marker}
     end)
     |> elem(1)
     |> Enum.map(fn {{c, r}, marker} -> {c, r, marker} end)
