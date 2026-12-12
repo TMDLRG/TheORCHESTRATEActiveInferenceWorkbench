@@ -44,15 +44,27 @@ defmodule WorldModels.AgentRegistry do
 
   @spec delete_spec(String.t()) :: :ok | {:error, {:live_agents, [String.t()]}} | {:error, term()}
   def delete_spec(id) when is_binary(id) do
-    case live_for_spec(id) do
-      [] ->
-        case :mnesia.sync_transaction(fn -> :mnesia.delete({@specs, id}) end) do
-          {:atomic, :ok} -> :ok
-          {:aborted, reason} -> {:error, reason}
-        end
+    # Issue #73: the live-agent check and the delete are ONE transaction that
+    # write-locks the spec row, so a concurrent `attach_live/3` (which read-locks
+    # the same row) is serialised against it -- a live agent can never be
+    # attached to a spec that is being deleted.
+    result =
+      :mnesia.sync_transaction(fn ->
+        _ = :mnesia.read(@specs, id, :write)
 
-      live ->
-        {:error, {:live_agents, live}}
+        case :mnesia.index_read(@live, id, :spec_id) do
+          [] ->
+            :mnesia.delete({@specs, id})
+
+          live ->
+            :mnesia.abort({:live_agents, Enum.map(live, &elem(&1, 1))})
+        end
+      end)
+
+    case result do
+      {:atomic, :ok} -> :ok
+      {:aborted, {:live_agents, _} = reason} -> {:error, reason}
+      {:aborted, reason} -> {:error, reason}
     end
   end
 
@@ -65,18 +77,27 @@ defmodule WorldModels.AgentRegistry do
   Register a live agent under the pid of the process that actually runs it
   (the `Jido.AgentServer`), not the caller (issue #41).
   """
-  @spec attach_live(String.t(), String.t(), pid()) :: :ok | {:error, :unknown_spec}
+  @spec attach_live(String.t(), String.t(), pid()) :: :ok | {:error, :unknown_spec | term()}
   def attach_live(agent_id, spec_id, pid)
       when is_binary(agent_id) and is_binary(spec_id) and is_pid(pid) do
-    case fetch_spec(spec_id) do
-      :error ->
-        {:error, :unknown_spec}
+    # Issue #73: existence check + write in one transaction holding a read lock
+    # on the spec row (see `delete_spec/1`).
+    result =
+      :mnesia.sync_transaction(fn ->
+        case :mnesia.read(@specs, spec_id, :read) do
+          [] ->
+            :mnesia.abort(:unknown_spec)
 
-      {:ok, _} ->
-        started = System.system_time(:microsecond)
-        record = {@live, agent_id, spec_id, pid, started}
-        :mnesia.dirty_write(record)
-        :ok
+          [_spec] ->
+            started = System.system_time(:microsecond)
+            :mnesia.write({@live, agent_id, spec_id, pid, started})
+        end
+      end)
+
+    case result do
+      {:atomic, :ok} -> :ok
+      {:aborted, :unknown_spec} -> {:error, :unknown_spec}
+      {:aborted, reason} -> {:error, reason}
     end
   end
 
