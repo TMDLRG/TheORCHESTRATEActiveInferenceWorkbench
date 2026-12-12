@@ -57,8 +57,13 @@ defmodule AgentPlane.Actions.Perceive do
     ln_a = DiscreteTime.inference_log_a(model)
     prior = AgentPlane.Prior.predictive(state)
 
+    # Issue #84: the run id travels with the observation; record it so every
+    # later span of this agent (Plan/Act too) carries `world_run_id`.
+    run_id =
+      (is_map(obs_packet) && Map.get(obs_packet, :world_run_id)) || Map.get(state, :world_run_id)
+
     updated_beliefs =
-      Context.with_agent_context(state, fn ->
+      Context.with_agent_context(Map.put(state, :world_run_id, run_id), fn ->
         DiscreteTime.sweep_state_beliefs(
           ensure_beliefs_initialised(state),
           model.policies,
@@ -79,6 +84,7 @@ defmodule AgentPlane.Actions.Perceive do
        beliefs: updated_beliefs,
        obs_history: new_history,
        t: new_t,
+       world_run_id: run_id,
        # Issue #150: publish the CURRENT posterior (tau = 0 slot, averaged over
        # the policy posterior when one exists) so perception-only runs (planner
        # :none) advance instead of re-using the initial D forever, and so the

@@ -48,6 +48,7 @@ defmodule AgentPlane.Telemetry.Context do
       spec_id: Map.get(state, :spec_id),
       bundle_id: Map.get(state, :bundle_id),
       family_id: Map.get(state, :family_id),
+      world_run_id: Map.get(state, :world_run_id),
       verification_status: Map.get(state, :verification_status)
     }
 

@@ -3,18 +3,20 @@ defmodule WorkbenchWeb.CookbookLive.Index do
   Cookbook landing — filterable grid of every recipe loaded by
   `WorkbenchWeb.Cookbook.Loader`.  D3 (plan).
 
-  50 recipes planned in waves (D7: 10, D8: 20, D9: 20).  Every recipe
-  runs end-to-end on real native Jido -- see `RUNTIME_GAPS.md` for the
-  coverage map.
+  Recipes whose actions are part of the episode loop run end-to-end on native
+  Jido with their own configuration (`Cookbook.RecipeSpec`); the others are
+  worked examples and are marked as such.
   """
   use WorkbenchWeb, :live_view
 
-  alias WorkbenchWeb.Cookbook.Loader
+  alias WorkbenchWeb.Components.LevelBadge
+  alias WorkbenchWeb.Cookbook.{Loader, RecipeSpec}
 
   @impl true
   def mount(_params, _session, socket) do
     recipes = Loader.list()
-    all_tags = recipes |> Enum.flat_map(&Map.get(&1, "tags", [])) |> Enum.uniq() |> Enum.sort()
+    all_tags = recipes |> Enum.flat_map(&(&1["tags"] || [])) |> Enum.uniq() |> Enum.sort()
+    runnable = for r <- recipes, RecipeSpec.runnable(r) == :ok, into: MapSet.new(), do: r["slug"]
 
     {:ok,
      socket
@@ -23,6 +25,8 @@ defmodule WorkbenchWeb.CookbookLive.Index do
        level_filter: nil,
        tag_filter: nil,
        recipes: recipes,
+       total: length(recipes),
+       runnable: runnable,
        all_tags: all_tags,
        qwen_page_type: :cookbook_index,
        qwen_page_key: nil,
@@ -35,17 +39,17 @@ defmodule WorkbenchWeb.CookbookLive.Index do
     do: {:noreply, socket |> assign(level_filter: nil) |> refresh()}
 
   def handle_event("filter_level", %{"level" => lvl}, socket) do
-    # Issue #137: only 1..5 is a level; anything else is ignored.
-    case Integer.parse(to_string(lvl)) do
-      {n, ""} when n in 1..5 -> {:noreply, socket |> assign(level_filter: n) |> refresh()}
-      _ -> {:noreply, socket}
+    # Issues #137, #225: only 1..5 is a level; anything else is ignored.
+    case WorkbenchWeb.Params.int_in_range(lvl, 1, 5) do
+      {:ok, n} -> {:noreply, socket |> assign(level_filter: n) |> refresh()}
+      :error -> {:noreply, socket}
     end
   end
 
   def handle_event("filter_tag", %{"tag" => ""}, socket),
     do: {:noreply, socket |> assign(tag_filter: nil) |> refresh()}
 
-  def handle_event("filter_tag", %{"tag" => tag}, socket) do
+  def handle_event("filter_tag", %{"tag" => tag}, socket) when is_binary(tag) do
     {:noreply, socket |> assign(tag_filter: tag) |> refresh()}
   end
 
@@ -71,17 +75,18 @@ defmodule WorkbenchWeb.CookbookLive.Index do
     ~H"""
     <h1>Cookbook</h1>
     <p style="color:#9cb0d6;max-width:900px;">
-      50 runnable Active Inference recipes.  Every card runs end-to-end on real native Jido
-      -- drop it into <.link navigate={~p"/builder/new"}>the builder</.link> for tweaks or
-      send it straight to <.link navigate={~p"/labs"}>the labs</.link>.  Each recipe ships
-      with pure math, four audience tiers (kid / real / equation / derivation), and an
-      AI-UMM level badge.
+      <%= @total %> Active Inference recipes.  <%= MapSet.size(@runnable) %> of them run on native
+      Jido agents with the settings printed on the card -- in
+      <.link navigate={~p"/builder/new"}>the Builder</.link>,
+      <.link navigate={~p"/labs"}>Labs</.link> or Studio.  The others are worked examples of
+      maths that has no maze episode.  Every recipe has its equation, four explanations
+      (kid / real / equation / derivation) and an AI-UMM level.
     </p>
 
     <div class="card" style="background:#0f1730;border-color:#1e2a48;">
       <form phx-change="filter_level" style="display:inline-block;margin-right:16px;">
-        <label>AI-UMM level</label>
-        <select name="level">
+        <label for="cookbook-level">AI-UMM level</label>
+        <select id="cookbook-level" name="level">
           <option value="">All levels</option>
           <option value="1" selected={@level_filter == 1}>1 -- Skeptical Supervisor</option>
           <option value="2" selected={@level_filter == 2}>2 -- Quality Controller</option>
@@ -92,8 +97,8 @@ defmodule WorkbenchWeb.CookbookLive.Index do
       </form>
 
       <form phx-change="filter_tag" style="display:inline-block;">
-        <label>Tag</label>
-        <select name="tag">
+        <label for="cookbook-tag">Tag</label>
+        <select id="cookbook-tag" name="tag">
           <option value="">All tags</option>
           <%= for t <- @all_tags do %>
             <option value={t} selected={@tag_filter == t}><%= t %></option>
@@ -104,7 +109,7 @@ defmodule WorkbenchWeb.CookbookLive.Index do
 
     <%= if @recipes == [] do %>
       <div class="card">
-        <p>No recipes match the current filters.  The cookbook ships in waves (D7/D8/D9 of the plan).  Wave 1 MVP recipes are authored first.</p>
+        <p>No recipes match the current filters.</p>
       </div>
     <% end %>
 
@@ -113,7 +118,8 @@ defmodule WorkbenchWeb.CookbookLive.Index do
         <div class="card">
           <h3 style="margin:0 0 4px;"><%= r["title"] %></h3>
           <p style="color:#9cb0d6;margin:0 0 6px;font-size:12px;">
-            Level <%= r["level"] %> · <%= r["tier_label"] %> · <%= r["minutes"] %>min
+            <LevelBadge.level_badge level={r["level"]} /> · <%= r["minutes"] %>min ·
+            <%= if r["slug"] in @runnable, do: "runnable", else: "worked example" %>
           </p>
           <p style="margin:6px 0;">
             <%= for tag <- (r["tags"] || []) do %>
@@ -133,7 +139,7 @@ defmodule WorkbenchWeb.CookbookLive.Index do
   defp short_excerpt(recipe) do
     recipe
     |> Map.get("audiences", %{})
-    |> Map.get("real", Map.get(recipe, "orchestrate", %{}) |> Map.get("objective", ""))
+    |> Map.get("real", "")
     |> String.slice(0, 140)
   end
 end

@@ -14,13 +14,35 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.Synth do
 
   @type motif :: :a | :b | :c | :d
 
+  @renderable [:a, :b, :c, :d, :silence, :unknown]
+
   @doc "Sample rate used by generated WAV files."
   @spec sample_rate() :: pos_integer()
   def sample_rate, do: @sample_rate
 
-  @doc "Render a sequence of motifs to a PCM WAV binary."
-  @spec render_wav([motif()]) :: binary()
+  @doc """
+  Render a sequence of motifs to a PCM WAV binary. `:silence` and `:unknown`
+  render a silent token (a call with no audible content). Any other atom raises
+  `ArgumentError`; use `render_wav_checked/1` for a typed error instead.
+  """
+  @spec render_wav([motif() | :silence | :unknown]) :: binary()
   def render_wav(motifs) when is_list(motifs) do
+    case render_wav_checked(motifs) do
+      {:ok, wav} -> wav
+      {:error, reason} -> raise ArgumentError, "Synth.render_wav/1: #{inspect(reason)}"
+    end
+  end
+
+  @doc "Like `render_wav/1` but returns `{:error, {:invalid_motif, m}}` instead of raising."
+  @spec render_wav_checked([atom()]) :: {:ok, binary()} | {:error, {:invalid_motif, term()}}
+  def render_wav_checked(motifs) when is_list(motifs) do
+    case Enum.find(motifs, &(&1 not in @renderable)) do
+      nil -> {:ok, do_render_wav(motifs)}
+      bad -> {:error, {:invalid_motif, bad}}
+    end
+  end
+
+  defp do_render_wav(motifs) do
     samples =
       motifs
       |> Enum.flat_map(fn motif -> chirp_samples(motif) ++ silence_samples(@gap_ms) end)
@@ -37,6 +59,9 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.Synth do
   @doc "Built-in demo input call used by tests and the LiveView."
   @spec demo_call_wav(atom()) :: binary()
   def demo_call_wav(motif \\ :a), do: render_wav([motif])
+
+  defp chirp_samples(motif) when motif in [:silence, :unknown],
+    do: silence_samples(@token_duration_ms)
 
   defp chirp_samples(motif) do
     {f0, f1} = freqs(motif)

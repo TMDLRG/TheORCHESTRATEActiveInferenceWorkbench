@@ -74,9 +74,17 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
           style="width:100%;"
           src={"/book/audio/" <> hd(@chapter.podcasts)}
           data-playlist={Jason.encode!(Enum.map(@chapter.podcasts, &("/book/audio/" <> &1)))}
+          data-captions={Jason.encode!(Enum.map(@chapter.podcasts, &(WorkbenchWeb.Book.Captions.track_url(&1) || "")))}
           data-part="0"
-          onended="var l=JSON.parse(this.dataset.playlist),i=(+this.dataset.part||0)+1;if(i<l.length){this.dataset.part=i;this.src=l[i];this.play();var s=document.getElementById('part-label-'+this.id);if(s)s.textContent='Part '+(i+1)+' of '+l.length}"
+          onended="var l=JSON.parse(this.dataset.playlist),i=(+this.dataset.part||0)+1;if(i<l.length){this.dataset.part=i;this.src=l[i];this.play();var t=this.querySelector('track'),c=JSON.parse(this.dataset.captions||'[]')[i];if(t){if(c){t.src=c;t.track.mode='showing'}else{t.track.mode='disabled'}}var s=document.getElementById('part-label-'+this.id);if(s)s.textContent='Part '+(i+1)+' of '+l.length}"
         >
+          <track
+            :if={WorkbenchWeb.Book.Captions.track_url(hd(@chapter.podcasts))}
+            kind="captions"
+            srclang="en"
+            label="English"
+            src={WorkbenchWeb.Book.Captions.track_url(hd(@chapter.podcasts))}
+          />
           Your browser does not support audio.
         </audio>
         <div

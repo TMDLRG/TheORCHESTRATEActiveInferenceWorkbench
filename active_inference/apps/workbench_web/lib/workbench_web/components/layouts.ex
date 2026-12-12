@@ -16,12 +16,13 @@ defmodule WorkbenchWeb.Layouts do
         <style><%= raw(inline_css()) %></style>
       </head>
       <body style="margin:0;min-height:100%;background:#0b1020;color:#e8ecf1;font-family:ui-monospace,Menlo,Consolas,monospace">
+        <a href="#main" class="skip-link">Skip to content</a>
         <header class="top-bar">
           <div class="brand">
             <span class="brand-name">The ORCHESTRATE Active Inference Learning Workbench</span>
             <span class="brand-tagline">ORCHESTRATE × Active Inference — runs on pure Jido</span>
           </div>
-          <nav>
+          <nav aria-label="Main">
             <.link navigate={~p"/"}>Overview</.link>
             <.link navigate={~p"/learn"} style="color:#d8b56c;">Learn ▸</.link>
             <.link navigate={~p"/guide"}>Guide</.link>
@@ -40,16 +41,18 @@ defmodule WorkbenchWeb.Layouts do
             </span>
           </nav>
         </header>
-        <main class="main"><%= @inner_content %></main>
+        <main id="main" class="main" tabindex="-1"><%= @inner_content %></main>
         <.citation_footer />
 
         <!-- Uber-help drawer (Qwen). Floating button bottom-right; click to open.
              Page awareness: WorkbenchWeb.Qwen.Hook pushes a "qwen:page" event on
              every handle_params; the QwenDrawer JS hook writes payload into
              drawer.dataset and re-renders the chip row. -->
-        <button id="uber-help-fab" aria-label="Ask Qwen">✨ Ask Qwen</button>
+        <button id="uber-help-fab" aria-label="Ask Qwen" aria-haspopup="dialog"
+                aria-expanded="false" aria-controls="uber-help-drawer">✨ Ask Qwen</button>
         <aside id="uber-help-drawer"
                role="dialog" aria-modal="false" aria-hidden="true"
+               aria-labelledby="uber-help-title"
                data-page-type="unknown"
                data-page-key=""
                data-page-title=""
@@ -57,13 +60,14 @@ defmodule WorkbenchWeb.Layouts do
                data-path="real"
                data-seed="">
           <header>
-            <strong style="color:#d8b56c;">✨ Qwen · tutor-mentor</strong>
+            <strong id="uber-help-title" style="color:#d8b56c;">✨ Qwen · tutor-mentor</strong>
             <button id="uber-help-close" aria-label="Close">✕</button>
           </header>
           <div id="uber-help-context" class="qwen-context" aria-live="polite"></div>
           <div id="uber-help-log" aria-live="polite"></div>
           <form id="uber-help-form">
             <input id="uber-help-input" type="text" autocomplete="off"
+                   aria-label="Question for Qwen"
                    placeholder="Ask about the current page, or paste a concept…" />
             <button type="submit" class="primary">Send</button>
           </form>
@@ -81,6 +85,10 @@ defmodule WorkbenchWeb.Layouts do
         <link rel="stylesheet"
               href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css"
               integrity="sha384-ARYiVAOBpxtGcCrhM11G/uIFH+5NFY0+/uPTFEEtBReBMHd7R3PVxHrgTrNUeONU" crossorigin="anonymous" />
+        <!-- KaTeX typesets the LaTeX on recipe and equation pages (hook "Math"). -->
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
+              integrity="sha384-5TcZemv2l/9On385z///+d7MSYlvIEw9FuZTIdZ14vJLqWphw7e7ZPuOiCHJcFCP" crossorigin="anonymous" />
+        <script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" integrity="sha384-cMkvdD8LoxVzGF/RPUKAcvmm49FQ0oxwDF3BGKtDXcEc+T1b2N+teh/OJfpU0jr6" crossorigin="anonymous"></script>
         <script src={~p"/assets/composition_canvas.js"}></script>
         <script src={~p"/assets/qwen_markdown.js"}></script>
         <script src={~p"/assets/app.js"}></script>
@@ -100,7 +108,16 @@ defmodule WorkbenchWeb.Layouts do
   end
 
   def app(assigns) do
+    # Flash messages were set all over the app but no layout drew them.
     ~H"""
+    <div :if={msg = Phoenix.Flash.get(@flash, :info)} id="flash-info" role="status" class="flash">
+      <span><%= msg %></span>
+      <button type="button" phx-click="lv:clear-flash" phx-value-key="info" aria-label="Dismiss message">✕</button>
+    </div>
+    <div :if={msg = Phoenix.Flash.get(@flash, :error)} id="flash-error" role="alert" class="flash error">
+      <span><%= msg %></span>
+      <button type="button" phx-click="lv:clear-flash" phx-value-key="error" aria-label="Dismiss error">✕</button>
+    </div>
     <%= @inner_content %>
     """
   end
@@ -286,6 +303,16 @@ defmodule WorkbenchWeb.Layouts do
     #uber-help-drawer .full-chat-link { display: block; padding: 8px 16px; text-align: right;
       border-top: 1px solid #263257; color: #7dd3fc; font-size: 12px; text-decoration: none; }
     #uber-help-drawer .full-chat-link:hover { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 0; z-index: 600;
+      background: #1d4ed8; color: white; padding: 10px 16px; }
+    .skip-link:focus { left: 8px; top: 8px; }
+    :focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+    .main:focus { outline: none; }
+    .flash { display: flex; justify-content: space-between; gap: 12px; align-items: center;
+      background: #13352a; border: 1px solid #34d399; color: #d1fae5;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+    .flash.error { background: #2a1619; border-color: #fb7185; color: #fecdd3; }
+    .flash button { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; }
     .main { padding: 20px; max-width: 1280px; margin: 0 auto; }
     h1 { margin: 0 0 8px; font-size: 22px; }
     h2 { margin: 20px 0 8px; font-size: 18px; color: #ffd59e; }
@@ -345,6 +372,22 @@ defmodule WorkbenchWeb.Layouts do
     }
     .bar.green { background: #34d399; }
     .bar.orange { background: #fb923c; }
+
+    /* Small screens: one column, a wrapping nav, nothing wider than the page. */
+    select { max-width: 100%; }
+    .grid-2 > *, .grid-3 > * { min-width: 0; }
+    .card { overflow-wrap: anywhere; }
+    @media (max-width: 900px) {
+      .top-bar { position: static; flex-direction: column; align-items: flex-start; gap: 8px; }
+      .top-bar nav { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+      .top-bar nav a, .persona-chip-nav, .running-chip { margin-left: 0; }
+      .running-chip-dropdown { left: 0; right: auto; min-width: 0; width: min(320px, 92vw); }
+      .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+      .builder-grid { grid-template-columns: minmax(0, 1fr) !important; }
+      .main { padding: 12px; }
+      .maze-grid, table { display: block; overflow-x: auto; max-width: 100%; }
+      .maze-grid { display: grid; }
+    }
     """
   end
 end
