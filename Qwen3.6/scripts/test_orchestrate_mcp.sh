@@ -18,8 +18,14 @@ if ! command -v node >/dev/null 2>&1; then
     exit 1
 fi
 
-: "${MCP_HOST:=127.0.0.1}" "${MCP_PORT:=7711}" "${MCP_PATH:=/sse}"
-export MCP_HOST MCP_PORT MCP_PATH
+# Git Bash/MSYS rewrites env values that look like POSIX paths ("/sse" ->
+# "C:/Program Files/Git/sse") for native programs such as node.exe: switch that off
+# and leave MCP_PATH unset unless the caller wants another path (node defaults to /sse).
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+: "${MCP_HOST:=127.0.0.1}" "${MCP_PORT:=7711}"
+export MCP_HOST MCP_PORT
 [[ -n "${VOICE_API_TOKEN:-}" && -z "${MCP_KEY:-}" ]] && export MCP_KEY="$VOICE_API_TOKEN"
 
-exec node "$HERE/mcp_smoke.mjs" "$@"
+SMOKE="$HERE/mcp_smoke.mjs"
+command -v cygpath >/dev/null 2>&1 && SMOKE="$(cygpath -m "$SMOKE")"  # native node needs a Windows path
+exec node "$SMOKE" "$@"
