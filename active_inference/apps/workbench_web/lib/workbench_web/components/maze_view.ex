@@ -110,7 +110,7 @@ defmodule WorkbenchWeb.Components.MazeView do
   # Label colour for a belief tile of the given opacity: whichever of near-black
   # and white has the higher WCAG contrast against the tile (the green blended
   # over the empty-tile background), so 9 px text stays >= 4.5:1 for every alpha.
-  @doc false
+  @doc "Label colour (black or white) with the higher contrast at tile opacity `alpha`."
   @spec belief_text_color(float()) :: String.t()
   def belief_text_color(alpha) do
     bg = belief_background(alpha)
