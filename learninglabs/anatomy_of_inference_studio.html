@@ -360,6 +360,9 @@ var labStore = (function(){
 <script>
 (()=>{
 const $=id=>document.getElementById(id); let autoTimer=null; let currentPreset=0;
+// Editor values: ignore empty / non-numeric text and clamp to the declared range so precisions stay finite and > 0 (#160).
+const EDIT_LIM={px:[0.1,8],pv:[0.1,8],alpha:[-2,2],beta:[-2,2],predX:[-2,2],predV:[-2,2],aObsX:[-3,3],aObsV:[-3,3],mux:[-5,5],muv:[-5,5],eta:[-5,5],control:[-3,3],target:[-3,3],habit:[-2,2],ambiguity:[-1,2]};
+function cleanNum(raw,key){const v=parseFloat(raw); if(!Number.isFinite(v))return null; const r=EDIT_LIM[key]||[-5,5]; return Math.min(r[1],Math.max(r[0],v));}
 function bindPair(a,b){$(a).addEventListener('input',()=>{$(b).value=$(a).value; update();}); $(b).addEventListener('input',()=>{$(a).value=$(b).value; update();});}
 ['lrMu','lrU','lrPi','py','yBase','actGain','gamma','chi'].forEach(id=>bindPair(id,id+'N'));
 const presets=[
@@ -377,9 +380,17 @@ function log(msg){const d=document.createElement('div'); d.className='entry'; d.
 function yFromAction(m){return m.yBase+m.actGain*m.u;}
 function Dshift(arr){return arr.map((_,k)=>k<arr.length-1?arr[k+1]:0);}
 function obsPred(L){return L.aObsX*L.mux[0]+L.aObsV*L.muv[0];}
-function dynPred(L){return L.mux.map((_,k)=>{const next=k<L.mux.length-1?L.mux[k+1]:0; return L.alpha*next+L.beta*L.muv[k];});}
+// f_k = alpha*mu_x[k] + beta*mu_v[k]; it must not use mu_x[k+1] (= D mu_x[k]) or ex cancels at alpha=1 (#54)
+function dynPred(L){return L.mux.map((_,k)=>L.alpha*L.mux[k]+L.beta*L.muv[k]);}
 function downPred(U,O){return Array.from({length:O},(_,k)=>U.predX*U.mux[k]+U.predV*U.muv[k]);}
-function computePolicies(m,sensory){const pols=m.policies.map(p=>{const predictedY=sensory+p.control; const risk=0.5*m.chi*Math.pow(predictedY-p.target,2); const G=risk+p.ambiguity-p.habit; return {...p,predictedY,risk,G};}); const exps=pols.map(p=>Math.exp(-m.gamma*p.G)); const Z=exps.reduce((a,b)=>a+b,0); pols.forEach((p,i)=>p.posterior=exps[i]/Z); const best=pols.reduce((a,b)=>a.posterior>b.posterior?a:b); const Gbar=pols.reduce((s,p)=>s+p.posterior*p.G,0); const bridgeTarget=pols.reduce((s,p)=>s+p.posterior*p.target,0); const bridgeControl=pols.reduce((s,p)=>s+p.posterior*p.control,0); return {pols,best,Gbar,bridgeTarget,bridgeControl};}
+function computePolicies(m,sensory){
+  // Executing policy p sets u = p.control (policyStep moves u toward the posterior-weighted control), so the
+  // reading it predicts is y(u=control) = yBase + actGain*control, the same map as yFromAction (#54).
+  const pols=m.policies.map(p=>{const predictedY=m.yBase+m.actGain*p.control; const risk=0.5*m.chi*Math.pow(predictedY-p.target,2); const G=Math.max(-1e6,Math.min(1e6,risk+p.ambiguity-p.habit)); return {...p,predictedY,risk,G};});
+  // Stable softmax (log-sum-exp): subtract the max logit so exp() cannot underflow to 0/0 (NaN).
+  const gam=Number.isFinite(m.gamma)?m.gamma:0; const logits=pols.map(p=>-gam*p.G); const lmax=Math.max(...logits); const exps=logits.map(l=>Math.exp(l-lmax)); const Z=exps.reduce((a,b)=>a+b,0);
+  return finishPolicies(pols,exps,Z);}
+function finishPolicies(pols,exps,Z){ pols.forEach((p,i)=>p.posterior=exps[i]/Z); const best=pols.reduce((a,b)=>a.posterior>b.posterior?a:b); const Gbar=pols.reduce((s,p)=>s+p.posterior*p.G,0); const bridgeTarget=pols.reduce((s,p)=>s+p.posterior*p.target,0); const bridgeControl=pols.reduce((s,p)=>s+p.posterior*p.control,0); return {pols,best,Gbar,bridgeTarget,bridgeControl};}
 function compute(m){const y=yFromAction(m); const out={y,levels:[],Fy:0,Fx:0,Fv:0,F:0}; out.ey=y-obsPred(m.levels[0]); out.Fy=0.5*m.py*out.ey*out.ey; for(let i=0;i<m.levels.length;i++){const L=m.levels[i],Dmx=Dshift(L.mux),f=dynPred(L),ex=Dmx.map((v,k)=>v-f[k]); let ev,predFromAbove=null; if(i===m.levels.length-1){ev=L.muv.map((v,k)=>v-L.eta[k]);} else {predFromAbove=downPred(m.levels[i+1],m.orders); ev=L.muv.map((v,k)=>v-predFromAbove[k]);} const Fx_i=0.5*L.px*ex.reduce((s,v)=>s+v*v,0), Fv_i=0.5*L.pv*ev.reduce((s,v)=>s+v*v,0); out.Fx+=Fx_i; out.Fv+=Fv_i; out.levels.push({Dmx,f,ex,ev,predFromAbove,Fx_i,Fv_i});} out.F=out.Fy+out.Fx+out.Fv; out.policy=computePolicies(m,y); return out;}
 function flattenMu(m){const a=[]; m.levels.forEach(L=>{L.mux.forEach(v=>a.push(v)); L.muv.forEach(v=>a.push(v));}); return a;}
 function unflattenMu(m,arr){let c=0; m.levels.forEach(L=>{for(let k=0;k<m.orders;k++)L.mux[k]=arr[c++]; for(let k=0;k<m.orders;k++)L.muv[k]=arr[c++];});}
@@ -397,7 +408,7 @@ function removeLevel(){if(model.levels.length<=1)return; model.levels.pop(); mod
 function addOrder(){if(model.orders>=4)return; model.orders+=1; model.levels.forEach(L=>{L.mux.push(0);L.muv.push(0);L.eta.push(0);}); renderEditors(); update(); log('Added a generalized order.');}
 function removeOrder(){if(model.orders<=1)return; model.orders-=1; model.levels.forEach(L=>{L.mux.pop();L.muv.pop();L.eta.pop();}); renderEditors(); update(); log('Removed a generalized order.');}
 function exportModel(){const blob=new Blob([JSON.stringify(model,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='anatomy_of_inference_model.json'; a.click(); URL.revokeObjectURL(a.href);}
-function renderPolicyEditor(){const el=$('policyEditor'); el.innerHTML=model.policies.map((p,i)=>`<div class="group"><h3>${p.name}</h3><div class="line"><span>control</span><input type="range" min="-3" max="3" step="0.1" value="${p.control}" data-p="${i}" data-k="control"><input type="number" step="0.1" value="${p.control}" data-pn="${i}" data-kn="control"></div><div class="line"><span>target</span><input type="range" min="-3" max="3" step="0.1" value="${p.target}" data-p="${i}" data-k="target"><input type="number" step="0.1" value="${p.target}" data-pn="${i}" data-kn="target"></div><div class="line"><span>habit</span><input type="range" min="-2" max="2" step="0.1" value="${p.habit}" data-p="${i}" data-k="habit"><input type="number" step="0.1" value="${p.habit}" data-pn="${i}" data-kn="habit"></div><div class="line"><span>ambiguity</span><input type="range" min="-1" max="2" step="0.1" value="${p.ambiguity}" data-p="${i}" data-k="ambiguity"><input type="number" step="0.1" value="${p.ambiguity}" data-pn="${i}" data-kn="ambiguity"></div></div>`).join(''); el.querySelectorAll('input[data-p]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.p,k=e.target.dataset.k,v=parseFloat(e.target.value); model.policies[i][k]=v; el.querySelector(`input[data-pn="${i}"][data-kn="${k}"]`).value=v; update();})); el.querySelectorAll('input[data-pn]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.pn,k=e.target.dataset.kn,v=parseFloat(e.target.value); model.policies[i][k]=v; el.querySelector(`input[data-p="${i}"][data-k="${k}"]`).value=v; update();}));}
+function renderPolicyEditor(){const el=$('policyEditor'); el.innerHTML=model.policies.map((p,i)=>`<div class="group"><h3>${p.name}</h3><div class="line"><span>control</span><input type="range" min="-3" max="3" step="0.1" value="${p.control}" data-p="${i}" data-k="control"><input type="number" step="0.1" value="${p.control}" data-pn="${i}" data-kn="control"></div><div class="line"><span>target</span><input type="range" min="-3" max="3" step="0.1" value="${p.target}" data-p="${i}" data-k="target"><input type="number" step="0.1" value="${p.target}" data-pn="${i}" data-kn="target"></div><div class="line"><span>habit</span><input type="range" min="-2" max="2" step="0.1" value="${p.habit}" data-p="${i}" data-k="habit"><input type="number" step="0.1" value="${p.habit}" data-pn="${i}" data-kn="habit"></div><div class="line"><span>ambiguity</span><input type="range" min="-1" max="2" step="0.1" value="${p.ambiguity}" data-p="${i}" data-k="ambiguity"><input type="number" step="0.1" value="${p.ambiguity}" data-pn="${i}" data-kn="ambiguity"></div></div>`).join(''); el.querySelectorAll('input[data-p]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.p,k=e.target.dataset.k,v=cleanNum(e.target.value,k); if(v===null)return; model.policies[i][k]=v; el.querySelector(`input[data-pn="${i}"][data-kn="${k}"]`).value=v; update();})); el.querySelectorAll('input[data-pn]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.pn,k=e.target.dataset.kn,v=cleanNum(e.target.value,k); if(v===null)return; model.policies[i][k]=v; el.querySelector(`input[data-p="${i}"][data-k="${k}"]`).value=v; update();}));}
 function renderEditors(){
   const wrap=$('levelsEditor');
   wrap.innerHTML='';
@@ -429,8 +440,8 @@ function renderEditors(){
       orderRows+etaRows;
     wrap.appendChild(div);
   });
-  wrap.querySelectorAll('input[data-key]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.level,k=e.target.dataset.key; model.levels[i][k]=parseFloat(e.target.value); update();}));
-  wrap.querySelectorAll('input[data-vec]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.level,k=+e.target.dataset.k,vec=e.target.dataset.vec; if(k>=model.orders)return; model.levels[i][vec][k]=parseFloat(e.target.value); update();}));
+  wrap.querySelectorAll('input[data-key]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.level,k=e.target.dataset.key,v=cleanNum(e.target.value,k); if(v===null)return; model.levels[i][k]=v; update();}));
+  wrap.querySelectorAll('input[data-vec]').forEach(inp=>inp.addEventListener('input',e=>{const i=+e.target.dataset.level,k=+e.target.dataset.k,vec=e.target.dataset.vec; if(k>=model.orders)return; const v=cleanNum(e.target.value,vec); if(v===null)return; model.levels[i][vec][k]=v; update();}));
   renderPolicyEditor();
 }
 function updateGlobalsFromUI(){model.py=parseFloat($('py').value); model.yBase=parseFloat($('yBase').value); model.actGain=parseFloat($('actGain').value); model.gamma=parseFloat($('gamma').value); model.chi=parseFloat($('chi').value);}
@@ -453,11 +464,13 @@ F = 1/2 Py ey^2 + sum_i 1/2 Px_i ||ex_i||^2 + sum_i 1/2 Pv_i ||ev_i||^2
 
 Errors
 ey = y(u) - g0(mu_x^1, mu_v^1)
-ex_i = D mu_x^i - f_i(mu_x^i, mu_v^i)
+ex_i = D mu_x^i - f_i(mu_x^i, mu_v^i),  (D mu_x)[k] = mu_x[k+1]
+f_i[k] = alpha_i * mu_x^i[k] + beta_i * mu_v^i[k]
 ev_i = mu_v^i - g^(i+1)(mu_x^(i+1), mu_v^(i+1))
 
 Categorical policy layer
-G_pi = 1/2 chi ( y + control_pi - target_pi )^2 + ambiguity_pi - habit_pi
+G_pi = 1/2 chi ( y_pi - target_pi )^2 + ambiguity_pi - habit_pi
+y_pi = y_base + gain * control_pi   (the reading you get if policy pi is executed: u = control_pi)
 pi = softmax( - gamma G )
 
 Bridge
@@ -631,7 +644,7 @@ loadPreset(0); renderEditors(); update();
 /* ---- Per-sim content: Anatomy of Inference Studio ---- */
 const ANAT_TERMS = {
   'F':{name:'F',kid:'How wrong the sensor story looks right now.',adult:'Variational free energy (continuous, quadratic, Laplace form).',phd:'F = ½ Σ εᵀ Π ε over levels; lower bound on −ln p(y).'},
-  'G':{name:'G',kid:'Expected cost of each plan.',adult:'Scalar-EFE proxy: ½ χ (y + control_π − target_π)² + ambiguity_π − habit_π. Teaching simplification.',phd:'Scalar surrogate for EFE; full form is risk + ambiguity − epistemic value. See Eq 4.14.'},
+  'G':{name:'G',kid:'Expected cost of each plan.',adult:'Scalar-EFE proxy: ½ χ (y_π − target_π)² + ambiguity_π − habit_π, with y_π = y_base + gain·control_π (the reading if π is executed). Teaching simplification.',phd:'Scalar surrogate for EFE; full form is risk + ambiguity − epistemic value. See Eq 4.14.'},
   'π':{name:'π',kid:'Which plan is most likely chosen.',adult:'Posterior over policies: π = softmax(−γ G).',phd:'Categorical posterior over discrete actions; softened by γ.'},
   'γ':{name:'γ',kid:'How decisive the planner is.',adult:'Policy precision (inverse temperature).',phd:'Dopaminergic-style gain on softmax; controls concentration.'},
   'χ':{name:'χ',kid:'How much the planner cares about the goal.',adult:'Preference weight multiplying (y − target)² in G.',phd:'Scalar on risk term in the EFE proxy.'},

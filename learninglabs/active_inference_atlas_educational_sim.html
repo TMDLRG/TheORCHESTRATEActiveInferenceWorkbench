@@ -499,6 +499,14 @@ var labStore = (function(){
   let autoTimer = null;
   let currentPreset = 0;
 
+  // Editor values: ignore empty / non-numeric text and clamp to the declared range so precisions stay finite and > 0 (#160).
+  const EDIT_LIM = {px:[0.1,8],pv:[0.1,8],alpha:[-2,2],beta:[-2,2],predX:[-2,2],predV:[-2,2],aObsX:[-3,3],aObsV:[-3,3],mux:[-5,5],muv:[-5,5],eta:[-5,5],chol:[0.2,8],nor:[0.2,8],dop:[0.2,8],ser:[0.2,8]};
+  function cleanNum(raw,key){
+    const v = parseFloat(raw);
+    if(!Number.isFinite(v)) return null;
+    const r = EDIT_LIM[key] || [-5,5];
+    return Math.min(r[1], Math.max(r[0], v));
+  }
   function bindPair(a,b){
     $(a).addEventListener('input',()=>{$(b).value=$(a).value; update();});
     $(b).addEventListener('input',()=>{$(a).value=$(b).value; update();});
@@ -532,7 +540,7 @@ var labStore = (function(){
     },
     {
       name:'Cortex + policy selection',
-      mission:'Bring F below 1.00 and push the best policy posterior above 0.70.',
+      mission:'Bring F below 1.00 and push the best policy posterior above 0.55 (raise dopamine γ; the posterior no longer moves with u, so it is set by γ, χ and the policy G values).',
       target:1.00,
       build:()=>makeModel(2,3,{
         py:2.0,yBase:0.1,actGain:1.0,
@@ -614,8 +622,8 @@ var labStore = (function(){
   function obsPred(L){ return L.aObsX*L.mux[0] + L.aObsV*L.muv[0]; }
   function dynPred(L){
     return L.mux.map((_,k)=>{
-      const nextx = (k<L.mux.length-1 ? L.mux[k+1] : 0);
-      return L.alpha*nextx + L.beta*L.muv[k];
+      // f_k = alpha*mu_x[k] + beta*mu_v[k]; it must not use mu_x[k+1] (= D mu_x[k]) or eps_x cancels at alpha=1 (#54)
+      return L.alpha*L.mux[k] + L.beta*L.muv[k];
     });
   }
   function downPred(upper,O){
@@ -624,12 +632,18 @@ var labStore = (function(){
 
   function computePolicyStuff(m, sensory){
     const pols = m.policies.map(p=>{
-      const predictedY = sensory + p.control;
+      // Executing policy p sets u = p.control (policyStep moves u toward it), so the sensor reading
+      // it predicts is y(u = control) = yBase + actGain*control -- the same map yFromAction uses (#54).
+      const predictedY = m.yBase + m.actGain * p.control;
       const risk = 0.5 * m.chi * Math.pow(predictedY - p.target, 2);
-      const G = risk + p.ambiguity - p.habit;
+      const G = Math.max(-1e6, Math.min(1e6, risk + p.ambiguity - p.habit));
       return {...p, predictedY, risk, G};
     });
-    const exps = pols.map(p=>Math.exp(-m.gamma * p.G));
+    // Stable softmax (log-sum-exp): subtract the max of -gamma*G so exp() never underflows to 0/0.
+    const gam = Number.isFinite(m.gamma) ? m.gamma : 0;
+    const logits = pols.map(p=>-gam * p.G);
+    const lmax = Math.max(...logits);
+    const exps = logits.map(l=>Math.exp(l - lmax));
     const Z = exps.reduce((a,b)=>a+b,0);
     pols.forEach((p,i)=> p.posterior = exps[i]/Z);
     const Gbar = pols.reduce((s,p)=> s + p.posterior * p.G, 0);
@@ -817,14 +831,16 @@ var labStore = (function(){
     }
     neuroGroup.querySelectorAll('input[data-k]').forEach(inp=>{
       inp.addEventListener('input',e=>{
-        const k=e.target.dataset.k, v=parseFloat(e.target.value);
+        const k=e.target.dataset.k, v=cleanNum(e.target.value,k);
+        if(v===null) return;
         if(k==='chol'){ syncChol(v); } else { model[k]=v; }
         neuroGroup.querySelector(`input[data-k2="${k}"]`).value=v; update();
       });
     });
     neuroGroup.querySelectorAll('input[data-k2]').forEach(inp=>{
       inp.addEventListener('input',e=>{
-        const k=e.target.dataset.k2, v=parseFloat(e.target.value);
+        const k=e.target.dataset.k2, v=cleanNum(e.target.value,k);
+        if(v===null) return;
         if(k==='chol'){ syncChol(v); } else { model[k]=v; }
         neuroGroup.querySelector(`input[data-k="${k}"]`).value=v; update();
       });
@@ -868,14 +884,18 @@ var labStore = (function(){
     wrap.querySelectorAll('input[data-key]').forEach(inp=>{
       inp.addEventListener('input',e=>{
         const i=+e.target.dataset.level, key=e.target.dataset.key;
-        model.levels[i][key] = parseFloat(e.target.value);
+        const v = cleanNum(e.target.value, key);
+        if(v===null) return;
+        model.levels[i][key] = v;
         update();
       });
     });
     wrap.querySelectorAll('input[data-vec]').forEach(inp=>{
       inp.addEventListener('input',e=>{
         const i=+e.target.dataset.level, key=e.target.dataset.vec, k=+e.target.dataset.k;
-        model.levels[i][key][k] = parseFloat(e.target.value);
+        const v = cleanNum(e.target.value, key);
+        if(v===null) return;
+        model.levels[i][key][k] = v;
         update();
       });
     });
@@ -946,7 +966,8 @@ F = 1/2 Πy εy² + Σ_i 1/2 Πx^(i) ||εx^(i)||² + Σ_i 1/2 Πv^(i) ||εv^(i)|
 
 Errors:
 εy = y(u) - g_0(μx^(1), μv^(1))
-εx^(i) = Dμx^(i) - f^(i)(μx^(i), μv^(i))
+εx^(i) = Dμx^(i) - f^(i)(μx^(i), μv^(i)),   (Dμx)[k] = μx[k+1]
+f^(i)[k] = α·μx^(i)[k] + β·μv^(i)[k]
 εv^(i) = μv^(i) - g^(i+1)(μx^(i+1), μv^(i+1))
 
 Action:
@@ -1009,7 +1030,8 @@ Each policy p has:
 - preference target
 
 Expected free-energy proxy:
-G_p = 1/2 χ ( y + u_p - target_p )² + ambiguity_p - habit_p
+G_p = 1/2 χ ( y_p - target_p )² + ambiguity_p - habit_p
+y_p = y_base + gain·u_p   (the reading you get if you execute policy p: u = u_p)
 
 Posterior:
 π_p = exp( -γ G_p ) / Σ_q exp( -γ G_q )
@@ -1065,7 +1087,7 @@ This keeps the per-level editor and the NA slider both meaningful.`;
     // Only fire the "cleared" badge after the learner has interacted,
     // so the default preset doesn't spuriously claim credit on load.
     if(target != null && C.F < target && hasInteracted){
-      $('mission').innerHTML = `<div class="small">${presets[currentPreset].mission}<br><span class="pill">F target cleared</span>${best.posterior>0.7?' <span class="pill">Policy target cleared</span>':''}</div>`;
+      $('mission').innerHTML = `<div class="small">${presets[currentPreset].mission}<br><span class="pill">F target cleared</span>${best.posterior>0.55?' <span class="pill">Policy target cleared</span>':''}</div>`;
     }
   }
 
