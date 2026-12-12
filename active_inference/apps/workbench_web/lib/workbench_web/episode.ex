@@ -218,7 +218,7 @@ defmodule WorkbenchWeb.Episode do
       agent_dims = srv.agent.state.bundle[:dims] || %{}
 
       if agent_dims[:n_obs] == world_dims.n_obs and
-           agent_dims[:n_states] == world_dims.n_states do
+           world_dims.n_states in [:any, agent_dims[:n_states]] do
         check_structure(srv.agent.state.bundle, world_id)
       else
         {:error, {:dims, %{agent: agent_dims, world: world_dims}}}

@@ -55,9 +55,10 @@ defmodule WorldPlane.Worlds.BirdMeadow do
   @impl WorldPlane.WorldBehaviour
   def dims do
     # Per-bird observation cardinality is fixed by `MeadowObsAdapter.n_obs/0`
-    # (1000); state cardinality depends on the bird tier and the grid size,
-    # so it isn't returned here. Episodes do tier-specific dim checks.
-    %{n_obs: 1000, n_states: 0}
+    # (1000); state cardinality depends on the bird tier and the grid size, so it is
+    # reported as `:any` (the old `0` violated the pos_integer contract and never matched
+    # a tier bundle, issue #28 section 6). Episodes do tier-specific dim checks.
+    %{n_obs: 1000, n_states: :any}
   end
 
   @impl WorldPlane.WorldBehaviour

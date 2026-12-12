@@ -46,7 +46,9 @@ defmodule AgentPlane.Actions.Act do
   defp do_act(state, dispatch) do
     packet =
       ActionPacket.new(%{
-        t: state.t + 1,
+        # Issue #28 section 9: the tick index the action was chosen at (state.t after
+        # Perceive), matching the Episode-applied packet (t = steps), not state.t + 1.
+        t: state.t,
         action: state.last_action,
         agent_id: state.agent_id,
         blanket: state.blanket

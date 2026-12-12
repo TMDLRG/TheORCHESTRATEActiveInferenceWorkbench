@@ -25,9 +25,11 @@ defmodule WorldPlane.WorldBehaviour do
 
   @doc """
   Dimensional summary of the generative process surface.  Used by
-  `Episode.check_compatibility/2` to reject mismatched agent bundles.
+  `Episode.check_compatibility/2` to reject mismatched agent bundles. A world whose
+  state cardinality depends on the agent (e.g. the bird meadow's tiers) reports
+  `n_states: :any`, which matches every bundle.
   """
-  @callback dims() :: %{n_obs: pos_integer(), n_states: pos_integer()}
+  @callback dims() :: %{n_obs: pos_integer(), n_states: pos_integer() | :any}
 
   @doc "Boot a new running instance.  Returns the process pid."
   @callback boot(keyword()) :: {:ok, pid()} | {:error, term()}
