@@ -9,8 +9,17 @@ cd "$ROOT"
 if [[ ! -d venv ]]; then
     uv venv --python 3.12 venv
 fi
-# shellcheck disable=SC1091
-source venv/Scripts/activate
+# venv layout differs: Scripts/ on Windows (Git Bash), bin/ on Linux/macOS.
+if [[ -f venv/bin/activate ]]; then
+    # shellcheck disable=SC1091
+    source venv/bin/activate
+elif [[ -f venv/Scripts/activate ]]; then
+    # shellcheck disable=SC1091
+    source venv/Scripts/activate
+else
+    echo "No venv activate script found under $ROOT/venv" >&2
+    exit 1
+fi
 uv pip install -q huggingface_hub openai hf_transfer
 
 export HF_HUB_ENABLE_HF_TRANSFER=1

@@ -19,13 +19,13 @@ defmodule WorkbenchWeb.GlassLive.Signal do
     case EventLog.fetch_event(id) do
       {:ok, event} ->
         equation =
-          case event.provenance.equation_id do
+          case Map.get(event.provenance, :equation_id) do
             nil -> nil
             eq_id -> Equations.fetch(eq_id)
           end
 
         spec =
-          case event.provenance.spec_id do
+          case Map.get(event.provenance, :spec_id) do
             nil ->
               nil
 
@@ -37,7 +37,7 @@ defmodule WorkbenchWeb.GlassLive.Signal do
           end
 
         family =
-          case event.provenance.family_id do
+          case Map.get(event.provenance, :family_id) do
             nil -> nil
             fid -> Models.fetch(fid)
           end
@@ -103,7 +103,11 @@ defmodule WorkbenchWeb.GlassLive.Signal do
             <% end %>
           </dl>
           <p>
-            <.link class="btn" navigate={~p"/glass/agent/#{@event.provenance.agent_id}"}>
+            <.link
+              :if={is_binary(Map.get(@event.provenance, :agent_id))}
+              class="btn"
+              navigate={~p"/glass/agent/#{Map.get(@event.provenance, :agent_id)}"}
+            >
               open agent
             </.link>
           </p>

@@ -88,6 +88,18 @@ USER app
 
 COPY --from=builder --chown=app:app /build/_build/prod/rel/orcworkbench /app
 
+# Licence + attribution travel with the image (#139): the root MIT LICENSE, the
+# NOTICE (book CC BY-NC-ND attribution, Jido Apache-2.0) and upstream Jido's
+# LICENSE, which would otherwise die with the builder stage.
+COPY LICENSE NOTICE /licenses/
+COPY --from=builder /jido/LICENSE /licenses/jido-LICENSE
+
+# /guide/jido reads the curated knowledgebase and upstream guides at runtime
+# (WorkbenchWeb.KbPaths resolves ../knowledgebase/jido and ../jido/guides from
+# the release cwd /app, i.e. /knowledgebase/jido and /jido/guides) (#138).
+COPY knowledgebase/jido /knowledgebase/jido
+COPY --from=builder /jido/guides /jido/guides
+
 ENV MNESIA_DIR=/data/mnesia \
     PORT=4000 \
     PHX_HOST=localhost \

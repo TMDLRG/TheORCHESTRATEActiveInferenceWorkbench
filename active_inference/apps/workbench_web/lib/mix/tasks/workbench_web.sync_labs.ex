@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.WorkbenchWeb.SyncLabs do
   @moduledoc """
-  Copies the seven standalone learning-lab HTML files from the repo-root
+  Copies every standalone learning-lab HTML file from the repo-root
   `learninglabs/` directory into `apps/workbench_web/priv/static/learninglabs/`
   so the Phoenix endpoint can serve them via `Plug.Static`.
 
@@ -14,9 +14,21 @@ defmodule Mix.Tasks.WorkbenchWeb.SyncLabs do
 
   use Mix.Task
 
+  @doc """
+  Absolute path of the repo-root `learninglabs/` source directory.
+
+  This file lives at `apps/workbench_web/lib/mix/tasks/`, so the repository
+  root is six levels up (`tasks → mix → lib → workbench_web → apps →
+  active_inference → root`). The same arithmetic gives `/learninglabs` inside
+  the Docker builder, where the umbrella is copied to `/build`. (#47: five
+  levels resolved to `active_inference/learninglabs`, which does not exist.)
+  """
+  @spec source_dir() :: Path.t()
+  def source_dir, do: Path.expand("../../../../../../learninglabs", __DIR__)
+
   @impl true
   def run(_args) do
-    src = Path.expand("../../../../../learninglabs", __DIR__)
+    src = source_dir()
     dest = Path.expand("../../../priv/static/learninglabs", __DIR__)
 
     unless File.dir?(src) do
