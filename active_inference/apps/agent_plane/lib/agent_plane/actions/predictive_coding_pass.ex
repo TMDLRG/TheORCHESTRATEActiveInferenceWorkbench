@@ -9,6 +9,17 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
   errors flow bottom-up (precision-weighted residual), beliefs are updated
   by one gradient step on the local free energy.
 
+  ## Prior mode (issue #59)
+
+  By default both levels are *inferred* jointly: `mu2` is also updated by the
+  prediction error, so for any `pi2 > 0` the sweep converges to
+  `mu1 = mu2 = y` and the "top-down prior" equilibrium is unreachable. With
+  `prior: true` the level-2 mean is HELD FIXED as a prior and `mu1` converges to
+  the precision-weighted equilibrium `(pi1*y + pi2*mu2) / (pi1 + pi2)`.
+  Gradient descent on this quadratic converges only for
+  `learning_rate * (pi1 + pi2) < 2` (the Hessian's largest eigenvalue of the
+  joint problem is larger still — see the cookbook oscillation recipe).
+
   Scope is deliberately narrow -- two levels, scalar states, Gaussian
   messages.  This is the Parr/Pezzulo/Friston (2022) Chapter 5 "canonical
   predictive-coding microcircuit" reduced to pure code with no
@@ -25,7 +36,8 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
       mu2: [type: :float, required: true, doc: "level-2 belief mean (prior)"],
       pi1: [type: :float, default: 1.0, doc: "level-1 precision"],
       pi2: [type: :float, default: 1.0, doc: "level-2 precision"],
-      learning_rate: [type: :float, default: 0.1]
+      learning_rate: [type: :float, default: 0.1],
+      prior: [type: :boolean, default: false, doc: "hold mu2 fixed as a top-down prior"]
     ]
 
   alias AgentPlane.Skills.VariationalFreeEnergy
@@ -39,7 +51,7 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
           pi1: pi1,
           pi2: pi2,
           learning_rate: lr
-        },
+        } = params,
         _ctx
       ) do
     # Level 1: observation error weighted by pi1.
@@ -52,7 +64,7 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
 
     # Belief updates: one gradient step on local free energy.
     mu1_new = mu1 + lr * (pi1 * err_obs - pi2 * err_top_down)
-    mu2_new = mu2 + lr * (pi2 * err_top_down)
+    mu2_new = if Map.get(params, :prior, false), do: mu2, else: mu2 + lr * (pi2 * err_top_down)
 
     # Diagnostic: approximate free energy at each level for Glass traces.
     f1 = 0.5 * pi1 * err_obs * err_obs
@@ -74,9 +86,9 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
   Convenience API used by unit tests and cookbook recipes:
   run `n` passes and return the trajectory of (mu1, mu2) pairs.
   """
-  @spec sweep(float(), float(), float(), float(), float(), float(), pos_integer()) ::
+  @spec sweep(float(), float(), float(), float(), float(), float(), pos_integer(), boolean()) ::
           %{mus: [{float(), float()}], final_f: float()}
-  def sweep(y, mu1, mu2, pi1 \\ 1.0, pi2 \\ 1.0, lr \\ 0.1, n \\ 20) do
+  def sweep(y, mu1, mu2, pi1 \\ 1.0, pi2 \\ 1.0, lr \\ 0.1, n \\ 20, prior? \\ false) do
     Enum.reduce(1..n, %{mu1: mu1, mu2: mu2, mus: [{mu1, mu2}], final_f: 0.0}, fn _, acc ->
       {:ok, r} =
         run(
@@ -86,7 +98,8 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
             mu2: acc.mu2,
             pi1: pi1,
             pi2: pi2,
-            learning_rate: lr
+            learning_rate: lr,
+            prior: prior?
           },
           %{}
         )

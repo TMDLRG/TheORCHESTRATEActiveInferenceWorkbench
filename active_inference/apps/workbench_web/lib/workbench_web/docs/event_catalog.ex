@@ -1,9 +1,10 @@
 defmodule WorkbenchWeb.Docs.EventCatalog do
   @moduledoc """
-  Declarative catalog of every event type the system emits.
+  Declarative catalog of the event types the system emits (a test compares the
+  telemetry entries and the `agent.stopped` / `spec.saved` names with the code).
 
   Sources (code-cited):
-    * `AgentPlane.Telemetry.Bus.@events` — 11 telemetry event names
+    * `AgentPlane.Telemetry.Bus.@events` — 10 telemetry event names (9 Jido + the DiscreteTime `:stop` span)
       (`../../agent_plane/lib/agent_plane/telemetry/bus.ex:20-32`)
     * `WorkbenchWeb.Episode` publishes `world.observation`,
       `agent.perceived`, `agent.planned`, `agent.action_emitted`,
@@ -27,11 +28,11 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
   @entries [
     %{
       kind: :telemetry,
-      name: "[:active_inference_core, :discrete_time, :call, :start|:stop|:exception]",
+      name: "[:active_inference_core, :discrete_time, :call, :stop]",
       emitter: "ActiveInferenceCore.DiscreteTime",
       file: "apps/active_inference_core/lib/active_inference_core/discrete_time.ex:60",
       purpose:
-        "Pure-math span for every public DiscreteTime call. Re-emitted as \"equation.evaluated\" event.",
+        "Pure-math span for public DiscreteTime calls. Only `:stop` is subscribed and re-emitted as an \"equation.evaluated\" event (`:start`/`:exception` are not forwarded).",
       payload: "measurements: %{duration: native} (on :stop); metadata: %{fn: atom, arity: int}"
     },
     %{
@@ -115,7 +116,7 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       emitter: "WorkbenchWeb.Episode",
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
       purpose: "Post-Plan F, G, and policy posterior.",
-      payload: "%{f: [float], g: [float], policy_posterior: [float], best_policy_idx: int}"
+      payload: "%{f: [float], g: [float], policy_posterior: [float], best_policy_index: int}"
     },
     %{
       kind: :event_log,
@@ -130,8 +131,24 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       name: "world.terminal",
       emitter: "WorkbenchWeb.Episode",
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
-      purpose: "Terminal condition reached (goal or max_steps).",
-      payload: "%{reason: :goal | :max_steps, summary: map}"
+      purpose: "Terminal observation reached.",
+      payload: "%{t: int, pos: {col, row}}"
+    },
+    %{
+      kind: :event_log,
+      name: "agent.stopped",
+      emitter: "AgentPlane.Runtime.stop/1",
+      file: "apps/agent_plane/lib/agent_plane/runtime.ex",
+      purpose: "A supervised agent was actually stopped.",
+      payload: "%{} (provenance carries the agent identity)"
+    },
+    %{
+      kind: :event_log,
+      name: "spec.saved",
+      emitter: "WorkbenchWeb.BuilderLive.Compose",
+      file: "apps/workbench_web/lib/workbench_web/live/builder_live/compose.ex",
+      purpose: "A spec was registered from the builder.",
+      payload: "%{hash: String.t()}"
     },
     %{
       kind: :jido_signal,

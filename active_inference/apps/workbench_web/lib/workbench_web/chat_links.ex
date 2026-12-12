@@ -36,16 +36,20 @@ defmodule WorkbenchWeb.ChatLinks do
   Optional opts:
     * `:agent` — explicit agent slug (e.g. `aif-lab-bayes`).  Overrides the
       path-default tutor.
-    * `:path` — learner path atom (`:real` default).  Used when no agent is
-      given to pick the matching tutor.
+    * `:path` — accepted for API compatibility but **currently ignored**: the
+      chat-bridge controller picks the tutor from the learner's stored path
+      (cookie/session), not from the URL.
   """
   def session_url(chapter_num, slug, opts \\ [])
       when is_integer(chapter_num) and is_binary(slug) do
     base = "/learn/chat-bridge/session/" <> Integer.to_string(chapter_num) <> "/" <> slug
 
     case Keyword.get(opts, :agent) do
-      nil -> base
-      agent_slug when is_binary(agent_slug) -> base <> "?agent=" <> agent_slug
+      nil ->
+        base
+
+      agent_slug when is_binary(agent_slug) ->
+        base <> "?agent=" <> URI.encode_www_form(agent_slug)
     end
   end
 
@@ -54,8 +58,11 @@ defmodule WorkbenchWeb.ChatLinks do
     base = chapter_url(num)
 
     case Keyword.get(opts, :agent) do
-      nil -> base
-      agent_slug when is_binary(agent_slug) -> base <> "?agent=" <> agent_slug
+      nil ->
+        base
+
+      agent_slug when is_binary(agent_slug) ->
+        base <> "?agent=" <> URI.encode_www_form(agent_slug)
     end
   end
 end
