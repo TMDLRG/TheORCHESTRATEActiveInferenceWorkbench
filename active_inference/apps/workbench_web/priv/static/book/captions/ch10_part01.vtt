@@ -1,0 +1,247 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.560
+Welcome to chapter 10. Active inference as a unified theory of sentient behavior.
+
+00:00:06.560 --> 00:00:13.280
+The final chapter. We've done the theory half, the applied half, and the data analysis half.
+
+00:00:14.000 --> 00:00:19.200
+In chapter 10 the authors stand back and ask, where does active inference sit in the broader
+
+00:00:19.200 --> 00:00:26.320
+landscape of theories about the mind? I'm Alex. Chapter epigraph from Marvin Minsky d'Auto.
+
+00:00:26.880 --> 00:00:34.320
+And the chapter does three big things. Section 10.2 recaps the whole book in about two pages.
+
+00:00:34.960 --> 00:00:41.200
+Section 10.3 argues that active inference is a genuinely unified theory, not just a theory
+
+00:00:41.200 --> 00:00:48.400
+of one cognitive function. Then sections 10.4 through 10.3 compare active inference,
+
+00:00:48.400 --> 00:00:52.240
+one psychological function at a time, to the other major theories.
+
+00:00:52.320 --> 00:01:00.960
+Today in part 1 we cover sections 10.1 through 10.4, the recap, the unification argument,
+
+00:01:00.960 --> 00:01:07.760
+and the relationship to predictive processing. Section 10.2 is the whole book
+
+00:01:08.320 --> 00:01:11.520
+in compressed form. We'll quickly retrace it.
+
+00:01:12.800 --> 00:01:18.880
+Chapter 1 Normative approach. First principles. Action perception loops.
+
+00:01:19.520 --> 00:01:24.320
+Chapter 2 The low road. Perception as Bayesian inference.
+
+00:01:24.320 --> 00:01:28.640
+Extended to action and planning. Variational free energy.
+
+00:01:29.280 --> 00:01:35.840
+Expected free energy. Chapter 3 The high road. Markov blankets.
+
+00:01:36.560 --> 00:01:43.040
+Self evidencing. Surprise minimization. Hamilton's principle of least action.
+
+00:01:44.000 --> 00:01:49.440
+Chapter 4 Formal generative models. POMPS in discreta time.
+
+00:01:50.000 --> 00:01:53.360
+Stochastic differential equations in continuous time.
+
+00:01:54.000 --> 00:01:56.240
+Variational message. Passing.
+
+00:01:56.800 --> 00:02:01.360
+Chapter 5 Process theory. Cortical microcircuits.
+
+00:02:02.160 --> 00:02:10.320
+Decision as neuromodulator gain. Dopamine, acetylcholine, noradrenaline, serotonin.
+
+00:02:10.480 --> 00:02:16.720
+Chapter 6 The four-step recipe. Draw the Markov blanket.
+
+00:02:16.720 --> 00:02:21.200
+Choose the form of the model. Set up variables and priors.
+
+00:02:21.200 --> 00:02:28.000
+Define the generative process. Chapter 7 Discrete time applications.
+
+00:02:28.960 --> 00:02:34.320
+HMMM, SPOMTs, the team A's. Information seeking, learning, deep hierarchies.
+
+00:02:34.880 --> 00:02:38.960
+Chapter 8 Continuous time applications.
+
+00:02:39.680 --> 00:02:44.960
+Movement as prediction. Lotka-Volterra and Lorenz dynamics.
+
+00:02:45.600 --> 00:02:48.560
+Generalized synchrony. Hybrid models.
+
+00:02:49.840 --> 00:02:52.880
+Chapter 9 Model-based data analysis.
+
+00:02:53.520 --> 00:03:00.800
+Meta-Bayesian inference. Variational a-plus. Parametric empirical Bayes.
+
+00:03:01.520 --> 00:03:06.800
+Computational phenotyping. And now Chapter 10, which puts it all in context.
+
+00:03:08.000 --> 00:03:13.440
+Section 1033 opens with a lovely quote from Dennett. He said decades ago,
+
+00:03:14.400 --> 00:03:20.240
+that cognitive scientists devoted too much effort to modeling isolated subsystems.
+
+00:03:21.280 --> 00:03:28.640
+Perception here, language there. Decision making somewhere else. Whose boundaries are often
+
+00:03:28.640 --> 00:03:36.800
+arbitrary? He suggested modeling quote, the whole iguana. A complete cognitive creature in its environment.
+
+00:03:38.000 --> 00:03:44.880
+Active inference answers that call. It doesn't start by assembling separate cognitive functions.
+
+00:03:45.760 --> 00:03:50.480
+It starts by providing a complete solution to the problem's organisms have to solve.
+
+00:03:50.480 --> 00:03:56.160
+Self-evidencing under a generative model. And then derives implications for specific
+
+00:03:56.160 --> 00:04:03.600
+cognitive functions from that single solution. Which gives you, the authors argue, a genuine
+
+00:04:03.600 --> 00:04:11.120
+unification. Perception and action both minimize variational free energy. Memory and attention
+
+00:04:11.120 --> 00:04:16.880
+both do too. They're just different pieces of the same optimization. Planning is temporarily
+
+00:04:16.880 --> 00:04:23.040
+extended free energy minimization. Emotion regulation is allostatic prediction.
+
+00:04:23.600 --> 00:04:27.680
+Same machinery. Different parts of the generative model being updated.
+
+00:04:28.880 --> 00:04:34.080
+And the authors go further. They suggest that the cognitive science taxonomy we've inherited,
+
+00:04:34.880 --> 00:04:40.960
+what they call Jamesian categories, might be candidates for how our generative models explain
+
+00:04:40.960 --> 00:04:46.320
+our engagement with the world. Rather than being the categories that actually implement cognition.
+
+00:04:47.120 --> 00:04:52.320
+The solipsistic belief that I'm perceiving might just be my own higher level explanation
+
+00:04:52.320 --> 00:04:56.000
+for a pattern of free energy minimization happening under the hood.
+
+00:04:57.120 --> 00:05:03.760
+That's a strong claim. It means, a theory of mind that starts from first principles
+
+00:05:03.760 --> 00:05:09.040
+might dissolve some of the categories that psychology textbooks treat as natural kinds.
+
+00:05:09.040 --> 00:05:11.920
+Perception and attention might not be two things.
+
+00:05:12.960 --> 00:05:17.120
+Working memory and inference might be one thing. We won't know until we carry the
+
+00:05:17.120 --> 00:05:22.640
+formalism through. The authors offer one concrete example of this unifying move.
+
+00:05:23.280 --> 00:05:30.560
+The exploration exploitation trade off. You see it in foraging behavior. You see it in memory search.
+
+00:05:31.200 --> 00:05:38.000
+You see it in resource limited deliberation. In every case, the tension is exploit the
+
+00:05:38.000 --> 00:05:43.680
+current best option versus investigate a potentially better one. Active inference
+
+00:05:43.680 --> 00:05:49.680
+says all of those are the same phenomenon. They're all manifestations of the epistemic plus
+
+00:05:49.680 --> 00:05:56.480
+pragmatic decomposition of expected free energy. Deep similarity, where the textbooks see
+
+00:05:56.480 --> 00:06:03.040
+superficially different domains. Section 10 for tour. Predictive processing.
+
+00:06:03.680 --> 00:06:07.680
+This is the closest cousin to active inference in the philosophy of mind literature.
+
+00:06:07.680 --> 00:06:16.480
+Andy Clark 2013 and 2015. Yacob Hawi 2013. Predictive processing or PP
+
+00:06:17.200 --> 00:06:25.120
+sees prediction as central to brain and cognition. Active inference and PP overlap heavily. Both
+
+00:06:25.120 --> 00:06:30.320
+reject the old feet forward sandwich model where stimulus comes in. Cognition happens in the
+
+00:06:30.320 --> 00:06:37.120
+middle. Response goes out. Both see the brain as a probabilistic inference machine continuously
+
+00:06:37.120 --> 00:06:44.800
+generating predictions. Both take predictive coding as the canonical neuro implementation for continuous
+
+00:06:44.800 --> 00:06:52.800
+variables where they differ is scope. Predictive processing tends to focus on perception and
+
+00:06:52.800 --> 00:06:59.280
+prediction. Active inference is more ambitious. It extends the same framework to action planning
+
+00:06:59.280 --> 00:07:05.120
+and learning, treating them all as free energy minimization, not just as perception plus motor
+
+00:07:05.120 --> 00:07:11.200
+output. The book notes that active inference provided much of the technical scaffolding for PPT.
+
+00:07:11.760 --> 00:07:18.400
+The predictive coding story, the precision waiting story, the generative model centered framing
+
+00:07:19.200 --> 00:07:26.080
+all borrowed from the Friston tradition. PP in turn gave active inference its philosophical
+
+00:07:26.080 --> 00:07:32.720
+articulation. Clark and Hawi translated the technical machinery into claims about minds,
+
+00:07:32.720 --> 00:07:40.560
+intentionality, and consciousness. So they're complementary. Active inference is the mathematics.
+
+00:07:40.560 --> 00:07:46.000
+Predictive processing is the philosophical articulation. A book reader who wants the full
+
+00:07:46.000 --> 00:07:53.120
+theory has both. And the chapter flags the epistemic versus pragmatic decomposition of expected
+
+00:07:53.120 --> 00:07:59.840
+free energy as the unique signature that active inference brings over and above standard
+
+00:07:59.840 --> 00:08:07.280
+predictive processing. Organisms don't just predict. They actively sample the world to resolve
+
+00:08:07.280 --> 00:08:15.360
+uncertainty. That epistemic imperative is what makes perception an active, not passive, process.
+
+00:08:16.480 --> 00:08:22.960
+Next time, part two, we walk through how active inference treats specific cognitive
+
+00:08:22.960 --> 00:08:29.920
+functions one at a time. Perception, action control, utility, and decision making,
+
+00:08:30.480 --> 00:08:35.680
+bounded rationality, each one compared to the dominant theories in its own subfield.
+
+00:08:36.880 --> 00:08:38.880
+See you shortly.

@@ -1,0 +1,352 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.600
+Welcome back, Part 2 of Chapter 4.
+
+00:00:04.600 --> 00:00:09.440
+Last time we derived variational free energy from Jensen's inequality.
+
+00:00:09.440 --> 00:00:13.800
+Today we stop talking about free energy in the abstract and start writing down the specific
+
+00:00:13.800 --> 00:00:18.280
+generative models that active inference actually uses.
+
+00:00:18.280 --> 00:00:20.640
+There are two workhorse families.
+
+00:00:20.640 --> 00:00:27.320
+One for categorical variables in discrete time, think decisions, discrete events.
+
+00:00:27.320 --> 00:00:34.200
+One for continuous variables in continuous time, think perception, movement, stuff with
+
+00:00:34.200 --> 00:00:36.760
+sensors and muscles.
+
+00:00:36.760 --> 00:00:41.760
+Today we set up both, starting from a graphical formalism.
+
+00:00:41.760 --> 00:00:43.160
+Section 4-3.
+
+00:00:43.160 --> 00:00:47.960
+The authors open with factor graphs, figure 4.2 in the book.
+
+00:00:47.960 --> 00:00:52.280
+These are a way of drawing probabilistic models, so you can see their dependency structure
+
+00:00:52.280 --> 00:00:54.320
+to glance.
+
+00:00:54.320 --> 00:01:01.480
+The convention, random variables, things you hold beliefs about, are drawn as circles.
+
+00:01:01.480 --> 00:01:08.680
+Probability distributions that relate variables, priors and likelihoods are drawn as squares.
+
+00:01:08.680 --> 00:01:14.400
+Arrows from a circle, through a square, to another circle mean the second variable depends
+
+00:01:14.400 --> 00:01:21.120
+on the first, and the dependency is described by the probability distribution in the square.
+
+00:01:21.120 --> 00:01:27.280
+The simplest case, one hidden state x causes one observation, y.
+
+00:01:27.280 --> 00:01:34.120
+Factor 1 is the prior p of, x factor 2 is the likelihood p of y given, a x draw it and
+
+00:01:34.120 --> 00:01:37.960
+you have the smallest possible generative model.
+
+00:01:37.960 --> 00:01:45.520
+The authors give a diagnostic test example, x is presence or absence of a disease, y is
+
+00:01:45.520 --> 00:01:47.400
+the result of the test.
+
+00:01:47.400 --> 00:01:50.920
+The prior is prevalence in the population.
+
+00:01:50.920 --> 00:01:58.520
+The likelihood encodes sensitivity, probability of a positive test given the disease, and specificity,
+
+00:01:58.520 --> 00:02:02.280
+probability of a negative test given no disease.
+
+00:02:02.280 --> 00:02:06.800
+Every generative model works the same way in principle, only the number and shape
+
+00:02:06.800 --> 00:02:09.520
+of variables changes.
+
+00:02:09.520 --> 00:02:11.600
+And the book extends it.
+
+00:02:11.600 --> 00:02:15.800
+Two hidden states that both influence one, observation.
+
+00:02:15.800 --> 00:02:20.840
+Two observations from two different tests, both informative about the same state.
+
+00:02:20.840 --> 00:02:28.440
+Or a hierarchical model where some upstream variable v causes x, which causes y.
+
+00:02:28.440 --> 00:02:31.440
+You can stack these indefinitely.
+
+00:02:31.440 --> 00:02:35.880
+But here's what makes models for active inference different from static perception
+
+00:02:35.880 --> 00:02:36.880
+models.
+
+00:02:36.880 --> 00:02:39.360
+They evolve over time.
+
+00:02:39.360 --> 00:02:45.560
+And the observations that get added depend, via action, on beliefs about variables in
+
+00:02:45.560 --> 00:02:46.560
+the model.
+
+00:02:46.560 --> 00:02:48.560
+Two consequences.
+
+00:02:49.480 --> 00:02:53.800
+First, the model has to include time index dependencies.
+
+00:02:53.800 --> 00:02:58.440
+Hidden states at time t depend on states at time, t minus one.
+
+00:02:58.440 --> 00:03:04.000
+Second, the model sometimes includes hypotheses about the agent's own behavior as hidden
+
+00:03:04.000 --> 00:03:09.080
+variables, which is the move that turns inference into active inference.
+
+00:03:09.080 --> 00:03:12.160
+The agent infers what it is doing.
+
+00:03:12.160 --> 00:03:17.440
+Bigger 4-3 in the book shows the two canonical dynamic generative models.
+
+00:03:17.440 --> 00:03:18.880
+Upper graph.
+
+00:03:18.880 --> 00:03:22.160
+The partially observable Markov decision process.
+
+00:03:22.160 --> 00:03:24.640
+The POMDP title wall.
+
+00:03:24.640 --> 00:03:29.720
+In a POMDP, hidden states are written s, observations are o, and there's a policy
+
+00:03:29.720 --> 00:03:31.240
+variable pi.
+
+00:03:31.240 --> 00:03:36.640
+At each time step tau, the current state s sub tau depends on two things.
+
+00:03:36.640 --> 00:03:42.360
+The state at the previous time, step sub tau minus one, and the policy pi e.
+
+00:03:42.360 --> 00:03:47.040
+Each time step has an observation o sub tau that depends only on the current
+
+00:03:47.040 --> 00:03:50.360
+state s sub tau dot.
+
+00:03:50.360 --> 00:03:54.160
+So the policy pi acts like a parameter that picks out which trajectory of
+
+00:03:54.160 --> 00:03:56.200
+states the agent is on.
+
+00:03:56.200 --> 00:04:01.360
+The book describes it as indexing alternative trajectories or sequences
+
+00:04:01.360 --> 00:04:04.280
+of actions that could be followed.
+
+00:04:04.280 --> 00:04:07.560
+This model is perfect for sequential planning problems.
+
+00:04:07.560 --> 00:04:12.880
+For example, navigating a maze and for decision-making tasks where the agent
+
+00:04:12.880 --> 00:04:16.680
+has to select among categorical alternatives.
+
+00:04:16.680 --> 00:04:19.800
+Lower graph of figure 4-3.
+
+00:04:19.800 --> 00:04:24.880
+The continuous time version, instead of a sequence of discrete states, the model
+
+00:04:24.880 --> 00:04:30.400
+represents the current position, velocity, acceleration, and higher temporal
+
+00:04:30.400 --> 00:04:34.560
+derivatives of a continuous state x.
+
+00:04:34.560 --> 00:04:39.400
+The trick the authors use is called generalized coordinates of motion.
+
+00:04:39.400 --> 00:04:47.600
+The state at time, t, is represented not as one number but as a stack, x, x prime, x
+
+00:04:47.600 --> 00:04:53.560
+double prime, and so on, where the primes are successive temporal derivatives.
+
+00:04:53.560 --> 00:04:58.240
+From that stack you can reconstruct any smooth trajectory using a Taylor series
+
+00:04:58.240 --> 00:05:03.960
+expansion, which is actually what appendix A of the book walks through in detail.
+
+00:05:03.960 --> 00:05:10.320
+Where policy pi is sat in the discrete model, a slowly varying cause, v, sits in the
+
+00:05:10.320 --> 00:05:12.160
+continuous time model.
+
+00:05:12.160 --> 00:05:17.480
+v plays the same structural role, a parameter that shapes the trajectory.
+
+00:05:17.480 --> 00:05:21.480
+And the relationship between a state and its first temporal derivative is written
+
+00:05:21.480 --> 00:05:26.520
+as a distribution, p of x prime given x and v, which is just a
+
+00:05:26.640 --> 00:05:30.400
+probabilistic encoding of a differential equation.
+
+00:05:30.400 --> 00:05:34.680
+Active inference in continuous time ends up being a set of coupled
+
+00:05:34.680 --> 00:05:38.240
+stochastic differential equations.
+
+00:05:38.240 --> 00:05:42.920
+The authors set a notation convention here that runs through the rest of the book.
+
+00:05:42.920 --> 00:05:48.040
+Upper case p and q for probability distributions over categorical variables,
+
+00:05:48.040 --> 00:05:50.640
+used in discrete time models.
+
+00:05:50.640 --> 00:05:56.160
+Lower case p and q for probability densities over continuous variables,
+
+00:05:56.160 --> 00:05:59.760
+used in continuous time models.
+
+00:05:59.760 --> 00:06:02.320
+And the letters differ too.
+
+00:06:02.320 --> 00:06:08.400
+Discrete a time uses s, pi, o for state, policy, observation.
+
+00:06:08.400 --> 00:06:16.440
+Continuous time uses x, v, y for state, cause, observation.
+
+00:06:16.440 --> 00:06:21.200
+Worth tattooing somewhere before you dive into sections 4, 4 to 4 and 4.5,
+
+00:06:21.200 --> 00:06:24.560
+because the authors never ease up on the notation.
+
+00:06:24.560 --> 00:06:29.520
+The end of section 4, 3 previews, how you actually parameterize a
+
+00:06:29.520 --> 00:06:34.360
+pom to p dot i, three factors you specify.
+
+00:06:34.360 --> 00:06:41.000
+One, don't, the likelihood p of o tau given s tau is a categorical
+
+00:06:41.000 --> 00:06:47.040
+distribution parameterized by a matrix a each entry s sub.
+
+00:06:47.040 --> 00:06:53.000
+Each entry a sub i j is the probability that observation is i given state,
+
+00:06:53.000 --> 00:06:56.680
+is j equation 4.5 in the book.
+
+00:06:56.680 --> 00:07:02.800
+2, dinde, the prior over the initial state p of s1 is a categorical
+
+00:07:02.800 --> 00:07:10.280
+distribution parameterized by a vector d equation 4.6 first piece.
+
+00:07:10.280 --> 00:07:17.360
+n, 1, n, a, the transition probability p of s tau plus 1,
+
+00:07:17.360 --> 00:07:21.880
+given s tau and pi is a categorical distribution
+
+00:07:21.880 --> 00:07:26.600
+parameterized by a matrix p k1, b matrix per policy.
+
+00:07:26.600 --> 00:07:31.760
+A equation 4.6 third piece.
+
+00:07:31.760 --> 00:07:36.440
+So a pom dp is fully specified by three pieces of structure,
+
+00:07:36.440 --> 00:07:41.040
+and a matrix for the likelihood, a d vector for the initial prior,
+
+00:07:41.040 --> 00:07:46.080
+and a family of b matrices for the policy conditioned transitions.
+
+00:07:46.080 --> 00:07:49.360
+Everything active inference does with a discrete model,
+
+00:07:49.360 --> 00:07:52.240
+it does with those three pieces.
+
+00:07:52.240 --> 00:07:54.760
+Plus one more thing, a prior over policies
+
+00:07:54.760 --> 00:07:57.240
+themselves, which is where expected free energy
+
+00:07:57.240 --> 00:07:59.200
+will come back in next episode.
+
+00:07:59.200 --> 00:08:01.480
+We need a principled way to say which policies
+
+00:08:01.480 --> 00:08:04.160
+are more probable a priori.
+
+00:08:04.160 --> 00:08:09.200
+Next time, part three, active inference in discrete time,
+
+00:08:09.200 --> 00:08:12.560
+the pom dp fully wired up, and the message passing update
+
+00:08:12.560 --> 00:08:15.000
+rules that make free energy minimization
+
+00:08:15.000 --> 00:08:18.080
+into a biologically plausible algorithm.
+
+00:08:18.080 --> 00:08:21.160
+Plus active inference in continuous time,
+
+00:08:21.160 --> 00:08:23.960
+predictive coding as a special case.
+
+00:08:23.960 --> 00:08:26.880
+Plus the summary of chapter four.
+
+00:08:26.880 --> 00:08:29.160
+See you shortly.

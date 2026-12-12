@@ -1,0 +1,202 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.320
+Welcome back, Part 2 of Chapter 8. Last time we covered the basic continuous-time framework
+
+00:00:07.320 --> 00:00:15.040
+and movement as prediction. Today we look at richer dynamics, specifically Lotka-Volterra
+
+00:00:15.040 --> 00:00:22.440
+and Lorenz systems, and at the striking phenomenon of generalized synchrony between active inference
+
+00:00:22.440 --> 00:00:31.560
+agents. Section 8. .3. Dynamical systems. The continuous-time formulation of active
+
+00:00:31.560 --> 00:00:36.760
+inference handles not just simple attractors but nonlinear dynamical systems of arbitrary
+
+00:00:36.760 --> 00:00:44.600
+complexity. The authors focus on two canonical families. First, Lotka-Volterra dynamics.
+
+00:00:44.600 --> 00:00:56.160
+Originally ecological. Predator prey population dynamics. Few predators prey grows. Prey surplus.
+
+00:00:56.160 --> 00:01:07.000
+Predators grow. Now, too many predators prey crashes. Predators, staff and crash prey re-grows.
+
+00:01:07.000 --> 00:01:21.920
+Zynandi. Oscillatory. Equation 8.6 gives a generalized version. Spoken f of x and v equals x
+
+00:01:21.920 --> 00:01:31.520
+element-wise multiplied by the quantity v plus ax. x is a population vector. v is intrinsic birth
+
+00:01:31.520 --> 00:01:38.440
+death rates. A is a matrix of cross-species effects. Positive entries mean one species
+
+00:01:38.440 --> 00:01:46.240
+feeds on another, negative entries the reverse. Plug in three populations. A food chain.
+
+00:01:46.240 --> 00:01:52.080
+And you get a sequence of peaks. Population one peaks, then two, then three, then
+
+00:01:52.080 --> 00:01:58.240
+back to one. Which is why active inference uses Lotka-Volterra dynamics whenever there
+
+00:01:58.240 --> 00:02:05.520
+is an inherent sequential ordering to a cognitive process. The authors mention bird song generation,
+
+00:02:05.520 --> 00:02:10.520
+where the song is structured as a sequence of syllables produced by a Lotka-Volterra-like
+
+00:02:10.520 --> 00:02:17.560
+cascade of internal states. The second family. Lorenz systems. Three coupled
+
+00:02:17.560 --> 00:02:22.880
+ordinary differential equations that produce chaotic dynamics, the famous butterfly attractor
+
+00:02:22.960 --> 00:02:29.280
+trajectory. Systems with a Lorenz-shaped attractor are sensitive to initial conditions,
+
+00:02:29.280 --> 00:02:34.880
+but globally bounded. They look autonomous and seem to have agency, but they're fully
+
+00:02:34.880 --> 00:02:40.240
+deterministic. Which is exactly the reason the authors like them for active inference
+
+00:02:40.240 --> 00:02:45.120
+simulations. If a system that seems sentient can be specified with three Lorenz-like
+
+00:02:45.120 --> 00:02:50.720
+equations, that's a way to study the boundary between mechanical and agentive behavior
+
+00:02:50.720 --> 00:02:56.720
+intractable simulations. Figure 8-4 in the book shows a Lorenz system's trajectory.
+
+00:02:57.440 --> 00:03:05.440
+Chaotic, itinerant, never settling. Section 8-40, Tatrowice. Generalize
+
+00:03:05.440 --> 00:03:11.040
+synchrony. This is one of the deepest ideas in the chapter. Active inference agents,
+
+00:03:11.040 --> 00:03:16.400
+in virtue of minimizing their free energy about their environment, end up statistically
+
+00:03:16.480 --> 00:03:20.800
+synchronized with that environment. The technical claim,
+
+00:03:20.800 --> 00:03:24.640
+we met it back in chapter 3 with the pendulums attached to a Beeman analogy,
+
+00:03:24.640 --> 00:03:29.680
+is that internal states of an agent over time. Come to occupy a low-dimensional
+
+00:03:29.680 --> 00:03:33.360
+synchronization manifold with the external states they're inferring.
+
+00:03:34.160 --> 00:03:38.960
+Their joint trajectory lives in a smaller subspace than their joint state space allows.
+
+00:03:40.160 --> 00:03:44.880
+And the most striking application. Synthetic birdsong with two birds.
+
+00:03:44.960 --> 00:03:52.320
+Friston and Frith, 2015b. Each bird has a hierarchical generative model with Lorenz-like
+
+00:03:52.320 --> 00:03:57.520
+attractors at two levels. The higher level variable drives the sequence of song syllables.
+
+00:03:58.400 --> 00:04:02.800
+The lower level variable drives the acoustic waveform within each syllable.
+
+00:04:03.840 --> 00:04:09.840
+The generative process includes action on the larynx. When a bird predicts hearing a given song
+
+00:04:09.840 --> 00:04:16.640
+fragment, action fulfills the prediction. The bird sings. When it predicts not hearing,
+
+00:04:16.640 --> 00:04:21.360
+it stays silent. Now put two birds in the same environment,
+
+00:04:21.360 --> 00:04:26.320
+each with the same generative model. As long as one is singing, the other doesn't need to,
+
+00:04:26.320 --> 00:04:31.840
+prediction error is zero. When one stops, the other has to continue. Because the predicted
+
+00:04:31.840 --> 00:04:38.640
+song keeps going, and now its sensory channel says silence. That creates a turn-taking dynamic.
+
+00:04:39.840 --> 00:04:46.720
+Why doesn't one bird just sing the whole song? Sensory attenuation. To sing, each bird has to
+
+00:04:46.720 --> 00:04:53.840
+attenuate its own auditory precision. Otherwise the auditory feedback contradicts the singing
+
+00:04:53.840 --> 00:05:00.800
+prediction. And sensory attenuation can't be maintained forever without costing perception.
+
+00:05:01.360 --> 00:05:05.920
+So there's a natural cycle. Listen, sing, listen, sing.
+
+00:05:06.000 --> 00:05:14.640
+The emergent result is conversation. Two agents, same generative model, free energy minimizing.
+
+00:05:15.200 --> 00:05:19.760
+Turn-taking falls out. Singing from the same hymn sheet, that a
+
+00:05:20.400 --> 00:05:26.640
+no hand-coded conversational protocol. Figure eight-fifth in the book plots the
+
+00:05:26.640 --> 00:05:31.920
+synchronization manifold. Before the two birds have learned each other's parameters,
+
+00:05:31.920 --> 00:05:38.080
+their higher-level beliefs diverge. The joint trajectory wanders away from the x equals y-line.
+
+00:05:38.880 --> 00:05:43.840
+After enough exposure, they converge onto a near-perfect identical synchronization.
+
+00:05:44.400 --> 00:05:50.000
+Each bird's internal state tracks the others. They share a conversational state.
+
+00:05:51.120 --> 00:05:56.080
+Which the authors frame as a primitive theory of might. By minimizing free energy about your
+
+00:05:56.080 --> 00:06:00.880
+conspecifics behavior, you end up with an internal model whose states approximately match theirs.
+
+00:06:01.680 --> 00:06:08.400
+You don't just predict their behavior, you predict their internal state, because yours tracks theirs.
+
+00:06:09.760 --> 00:06:15.360
+And generalized synchrony doesn't have to be the straight line x equals y-case. The
+
+00:06:15.360 --> 00:06:21.040
+synchronization manifold can be a curved one-dimensional subspace in a higher-dimensional joint space.
+
+00:06:21.920 --> 00:06:26.480
+Like the two-dimensional surface of a sphere living in three-dimensional space.
+
+00:06:27.120 --> 00:06:32.480
+That's called generalized synchronization, and it's the general form of inferential coupling
+
+00:06:32.480 --> 00:06:40.080
+between system and environment. Clinical aside, failures of generalized synchrony
+
+00:06:40.080 --> 00:06:46.400
+are hypothesized to underline neuropsychiatric conditions, like autism spectrum conditions,
+
+00:06:46.960 --> 00:06:51.040
+where the social synchronization piece seems to be selectively impaired.
+
+00:06:51.840 --> 00:06:56.160
+That's not a settled claim, but it's a testable research direction the framework
+
+00:06:56.160 --> 00:07:03.520
+makes possible. Next time, part 3. Hybrid models that combine discrete decisions at the top with
+
+00:07:03.520 --> 00:07:08.640
+continuous dynamics at the bottom. The piece that explains how discrete choices get translated
+
+00:07:08.640 --> 00:07:14.640
+into continuous movements. Plus the chapter summary. See you shortly.

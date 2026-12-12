@@ -1,0 +1,367 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.480
+Welcome to Chapter 2, The Low Road to Active Inference.
+
+00:00:04.480 --> 00:00:11.520
+If Chapter 3 took the high road, starting from the physics of self-organization, Chapter 2
+
+00:00:11.520 --> 00:00:17.000
+starts from the opposite direction, from Helmholtz, from perception as inference, and from the
+
+00:00:17.000 --> 00:00:19.120
+Bayesian braid.
+
+00:00:19.120 --> 00:00:22.440
+Same destination, different starting point.
+
+00:00:22.440 --> 00:00:24.920
+Hi, everyone.
+
+00:00:24.920 --> 00:00:28.120
+The William James epigraph the author's pick for this chapter is,
+
+00:00:28.120 --> 00:00:33.400
+My thinking is first and last, and always for the sake of my doing, which is exactly
+
+00:00:33.400 --> 00:00:35.880
+the move this chapter is going to make.
+
+00:00:35.880 --> 00:00:41.760
+It extends inference from perception out to action, planning, and learning.
+
+00:00:41.760 --> 00:00:43.240
+And I'm Priya.
+
+00:00:43.240 --> 00:00:51.000
+Part 1, today, covers sections 2.1 through 2.3.
+
+00:00:51.000 --> 00:00:57.360
+What perception as inference actually means, Bayes' rule, the generative model, and
+
+00:00:57.360 --> 00:01:04.430
+the distinction between the model and the real process out in the world.
+
+00:01:04.430 --> 00:01:09.350
+Section 2.2 is called perception as inference.
+
+00:01:09.350 --> 00:01:13.430
+Maya set up the Helmholtz tradition.
+
+00:01:13.430 --> 00:01:18.790
+Going back to Helmholtz in 1866, there's been a long tradition of seeing the brain
+
+00:01:18.790 --> 00:01:24.790
+as a predictive machine, an organ that infers hidden causes of sensations.
+
+00:01:24.790 --> 00:01:28.270
+Helmholtz called it unconscious inference.
+
+00:01:28.270 --> 00:01:35.190
+The modern version is the Bayesian brain hypothesis, doya 2007.
+
+00:01:35.190 --> 00:01:38.990
+The key shift in framing, perception is not passive bottom-up
+
+00:01:38.990 --> 00:01:40.510
+transduction.
+
+00:01:40.510 --> 00:01:44.990
+It's not data coming in from the retina being turned into a representation.
+
+00:01:44.990 --> 00:01:49.030
+It's an inferential process, top-down priors about likely causes combining with
+
+00:01:49.030 --> 00:01:53.710
+bottom-up sensory evidence, updating via Bayes' rule.
+
+00:01:53.710 --> 00:01:56.270
+The Mackay line the authors invoke.
+
+00:01:56.270 --> 00:01:59.950
+Perception is a constructive inside-out process, where sensations are used to
+
+00:01:59.950 --> 00:02:04.830
+confirm or disconfirm hypotheses about how the sensations were generated.
+
+00:02:04.830 --> 00:02:07.990
+Not outside-in, inside-out.
+
+00:02:07.990 --> 00:02:11.350
+And to do Bayesian inference, you need a generative model, sometimes
+
+00:02:11.350 --> 00:02:13.350
+called a forward model.
+
+00:02:13.350 --> 00:02:17.030
+This is a construct from statistical theory.
+
+00:02:17.030 --> 00:02:20.230
+It generates predictions about observations.
+
+00:02:20.750 --> 00:02:25.870
+Formally, it's the joint probability p of y and x, the probability of observing
+
+00:02:25.870 --> 00:02:29.870
+sensations i together with hidden states x.
+
+00:02:29.870 --> 00:02:34.270
+And the book decomposes that joint in the standard Bayesian way.
+
+00:02:34.270 --> 00:02:41.430
+The joint p of y and x factors into p of x times p of y given x.
+
+00:02:41.430 --> 00:02:44.230
+p of x is the prior.
+
+00:02:44.230 --> 00:02:47.910
+What the organism believes about the hidden states before any sensory data
+
+00:02:47.910 --> 00:02:48.910
+comes in.
+
+00:02:48.910 --> 00:02:55.070
+p of y given x is the likelihood, how observations are generated from states.
+
+00:02:55.070 --> 00:02:57.990
+And Bayes' rule tells you how to combine the two.
+
+00:02:57.990 --> 00:03:02.870
+Priya, speak it the way a human would say it.
+
+00:03:02.870 --> 00:03:04.470
+Bayes' rule.
+
+00:03:04.470 --> 00:03:08.270
+The posterior probability of the hidden state given the observation equals the
+
+00:03:08.270 --> 00:03:13.230
+likelihood of the observation given the state times the prior over the state
+
+00:03:13.230 --> 00:03:16.350
+divided by the probability of the observation.
+
+00:03:16.350 --> 00:03:20.390
+In plain English, update your belief about the hidden cause by reweighting your
+
+00:03:20.390 --> 00:03:24.870
+prior, by how well each hypothesis predicts what you actually saw, then
+
+00:03:24.870 --> 00:03:26.750
+renormalize.
+
+00:03:26.750 --> 00:03:31.910
+Box 2.1 in the book even gives the sum and product rules of probability for
+
+00:03:31.910 --> 00:03:33.990
+readers who need a refresher.
+
+00:03:33.990 --> 00:03:38.670
+The sum rule, probabilities over all possible events sum to one.
+
+00:03:38.670 --> 00:03:44.470
+The product rule, joint probability of x and y equals the probability of x times
+
+00:03:44.470 --> 00:03:48.230
+the conditional probability of y given x.
+
+00:03:48.230 --> 00:03:51.750
+The worked example is the apple and frog 1.
+
+00:03:51.750 --> 00:03:55.070
+The author's figure, 2.1.
+
+00:03:55.070 --> 00:03:57.710
+Priya, tell it.
+
+00:03:57.710 --> 00:04:00.630
+Someone has a strong belief they're looking at an apple.
+
+00:04:00.630 --> 00:04:03.870
+Their prior assigns, 0.9.
+
+00:04:03.870 --> 00:04:07.350
+Probability to apple and 0.1 probability to frog.
+
+00:04:07.350 --> 00:04:10.350
+Just two hypotheses, summing to one.
+
+00:04:10.350 --> 00:04:16.910
+The likelihood model says, frogs jump with high probability, apples basically don't.
+
+00:04:16.910 --> 00:04:21.310
+That's a probabilistic mapping from hidden state to observation.
+
+00:04:21.310 --> 00:04:25.230
+Now suppose they observe jumping, applying Bayes' rule.
+
+00:04:25.230 --> 00:04:29.950
+The observation of jumping is far more likely under the frog hypothesis
+
+00:04:29.950 --> 00:04:31.750
+than the apple hypothesis.
+
+00:04:31.750 --> 00:04:36.990
+So even though the prior heavily favored apple, the posterior flips toward frog.
+
+00:04:36.990 --> 00:04:40.110
+The prior gets overridden by strong evidence.
+
+00:04:41.110 --> 00:04:47.110
+And the book notes that the resulting surprise is large, about 4.6 knots,
+
+00:04:47.110 --> 00:04:50.110
+because it really is unlikely for an apple to jump.
+
+00:04:50.110 --> 00:04:55.110
+Surprise is, once again, just negative log probability of the observation.
+
+00:04:55.110 --> 00:05:01.110
+Section 2-3 connects this inferential scheme to biological and psychological theory.
+
+00:05:01.110 --> 00:05:05.110
+Maya, two important points.
+
+00:05:05.110 --> 00:05:07.110
+First point.
+
+00:05:07.110 --> 00:05:11.110
+The inferential procedure inherently requires both top-down predictions
+
+00:05:11.110 --> 00:05:17.110
+from the prior and bottom-up sensory evidence via the likelihood.
+
+00:05:17.110 --> 00:05:23.110
+This is what distinguishes the inferential view from purely bottom-up theories of perception.
+
+00:05:23.110 --> 00:05:30.110
+And it's exactly what predictive coding, discussed in chapter 4, implements at the algorithmic level.
+
+00:05:30.110 --> 00:05:32.110
+Second point.
+
+00:05:32.110 --> 00:05:37.110
+Bayesian inference is optimal, but you have to be careful what that means.
+
+00:05:37.110 --> 00:05:41.110
+Optimality here is defined with respect to a cost function being minimized,
+
+00:05:41.110 --> 00:05:47.110
+and that cost function is variational free energy, which we get to in section 2.6.
+
+00:05:47.110 --> 00:05:52.110
+Crucially, Bayesian inference handles uncertainty naturally
+
+00:05:52.110 --> 00:05:56.110
+because it operates on the full distribution over hidden states.
+
+00:05:56.110 --> 00:05:59.110
+The alternative, maximum likelihood estimation,
+
+00:05:59.110 --> 00:06:05.110
+which just picks the single most likely state, throws away uncertainty and ignores priors.
+
+00:06:05.110 --> 00:06:08.110
+Bayesian inference doesn't have those blind spots.
+
+00:06:08.110 --> 00:06:13.110
+But, and this is the subtlety the authors want us to get.
+
+00:06:13.110 --> 00:06:15.110
+Inference is always subjective.
+
+00:06:15.110 --> 00:06:22.110
+The results of inference are not necessarily accurate in any objective sense, for two reasons.
+
+00:06:22.110 --> 00:06:27.110
+1. Biological creatures have limited computational and energetic resources.
+
+00:06:27.110 --> 00:06:33.110
+Exact Bayesian inference is intractable, though they use approximations.
+
+00:06:33.110 --> 00:06:39.110
+The variational posterior, the mean field approximation, which chapter 4 unpacks.
+
+00:06:39.110 --> 00:06:43.110
+Approximations don't give you exact Bayesian optimality.
+
+00:06:43.110 --> 00:06:47.110
+2. And this is the more interesting point.
+
+00:06:47.110 --> 00:06:51.110
+Organisms operate with their own subjective generative model.
+
+00:06:51.110 --> 00:06:58.110
+That model might not match the real generative process that actually produces the observations.
+
+00:06:58.110 --> 00:07:00.110
+And the book is very clear here.
+
+00:07:00.110 --> 00:07:04.110
+There is no requirement that the model should correspond to the process.
+
+00:07:04.110 --> 00:07:12.110
+Sometimes the model is a better, simpler explanation of the data than the actual causes.
+
+00:07:12.110 --> 00:07:16.110
+Which is, famously, how illusions work.
+
+00:07:16.110 --> 00:07:24.110
+A psychophysicist engineers a stimulus that the visual system explains in a simpler, but wrong way.
+
+00:07:24.110 --> 00:07:31.110
+The brain isn't broken. It's applying its generative model, which finds a parsimonious explanation.
+
+00:07:31.110 --> 00:07:34.110
+That explanation just happens to be the wrong one.
+
+00:07:34.110 --> 00:07:39.110
+Figure 2.2 makes the distinction graphical.
+
+00:07:39.110 --> 00:07:45.110
+On one side, the generative process, the true causal structure that generates data.
+
+00:07:45.110 --> 00:07:52.110
+On the other side, the generative model, the organism's internal construct for drawing inferences about causes.
+
+00:07:52.110 --> 00:08:00.110
+The authors use X star for the true hidden state in the process, and plain X for the hidden state in the model.
+
+00:08:00.110 --> 00:08:03.110
+And they want us to hold two facts in our heads.
+
+00:08:03.110 --> 00:08:08.110
+X star and X are both hidden. Neither is directly observable.
+
+00:08:08.110 --> 00:08:13.110
+But they're not the same variable. They don't have to live in the same space.
+
+00:08:13.110 --> 00:08:18.110
+The brain's X might be categorical while the world's X star is continuous.
+
+00:08:18.110 --> 00:08:24.110
+The model might include variables that don't exist in the world, or misvariables that do.
+
+00:08:24.110 --> 00:08:30.110
+This is important precisely because you can't ever say an organism is objectively optimal.
+
+00:08:30.110 --> 00:08:34.110
+Optimality is always contingent on the organism's resources.
+
+00:08:34.110 --> 00:08:40.110
+Its specific generative model, its limited compute, its finite memory.
+
+00:08:40.110 --> 00:08:43.110
+Next time, Part 2.
+
+00:08:43.110 --> 00:08:47.110
+We move from perception as inference to action as inference.
+
+00:08:47.110 --> 00:08:51.110
+The move that turns Bayesian brain theory into active inference.
+
+00:08:51.110 --> 00:09:00.110
+And we'll formally introduce variational free energy as the cost function, perception and action are jointly minimizing.
+
+00:09:00.110 --> 00:09:02.110
+See you shortly.

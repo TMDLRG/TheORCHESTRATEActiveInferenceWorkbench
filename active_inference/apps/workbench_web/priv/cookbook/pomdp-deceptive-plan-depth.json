@@ -14,7 +14,7 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "Compare policy_depth 1 with 4 on this maze. The pocket is NOT a greedy-distance trap (no Manhattan local minimum), so do not expect depth 1 to be stuck; depth changes how far ahead whole policies are scored."
+    "expected_outcome": "The maze is a real greedy trap: following the goal bearing east walks into a pocket (a Manhattan local minimum), while the route to the goal first moves away from it. The agent's preferences only reward the goal observation itself, so whether it enters the pocket depends on its policy depth; compare depth 1 with depth 4 (the outcome is measured, not guaranteed)."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=pomdp-deceptive-plan-depth",
@@ -30,7 +30,7 @@
   },
   "audiences": {
     "kid": "A short-sighted agent walks into a dead end because it can't see around the corner. A farther-sighted one backs out and finds the goal.",
-    "real": "This maze has a pocket off the shortest route. Policy depth controls how far ahead the agent scores whole policies before executing the first action; a one-step agent is not guaranteed to be trapped here.",
+    "real": "The maze has a pocket on the straight line to the goal: every step east reduces the distance, then the corridor ends. Policy depth controls how far ahead the agent scores whole policies before executing the first action, so a deeper agent can price the pocket in; the recipe asks you to measure whether it does.",
     "equation": "G(pi) sums per-step EFE over the policy's D actions. Longer D scores longer routes; whether it changes the first action depends on the preference and the belief.",
     "derivation": "Under a factorised policy q(a_1, ..., a_D) = prod q(a_t), depth-D planning enumerates sequences of length D. Policy posterior pi* = softmax(-G) over the enumerated set."
   },
@@ -41,7 +41,7 @@
   "orchestrate": {
     "objective": "Demonstrate that plan depth determines whether the agent escapes a deceptive dead end.",
     "role": "Plan-depth tutor anchored in the deceptive_dead_end maze.",
-    "context": "deceptive_dead_end 7x6 maze; run policy_depth 1 and 4 and compare steps-to-goal and the chosen actions."
+    "context": "deceptive_dead_end 7x6 maze; run policy_depth 1 and 4 and compare steps-to-goal, the chosen actions and whether the agent enters the pocket at {3,3}."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4 & App B."
