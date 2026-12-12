@@ -318,6 +318,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
              spec_id: spec.id
            },
            source: :builder,
+           world_id: maze.id,
            name: spec.id
          ) do
       {:ok, _instance, _pid} ->

@@ -27,7 +27,7 @@ defmodule WorkbenchWeb.Regressions.Issue43Test do
     sid = "sess-i43-#{System.unique_integer([:positive])}"
     {:ok, pid} = start_episode(sid)
     :ok = RunOwners.claim(sid, @owner_a)
-    on_exit(fn -> if Process.alive?(pid), do: catch_exit(Episode.stop(pid)) end)
+    on_exit(fn -> if Process.alive?(pid), do: Episode.stop(pid) end)
     %{sid: sid, pid: pid}
   end
 

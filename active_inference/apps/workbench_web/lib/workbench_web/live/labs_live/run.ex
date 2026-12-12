@@ -151,16 +151,19 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
-    Episode.reset(pid)
-
-    {:noreply,
-     assign(socket,
-       history: [],
-       summary: Episode.inspect_state(pid),
-       running?: true,
-       auto_running?: false,
-       recent_events: []
-     )}
+    with :ok <- Episode.reset(pid),
+         %{} = summary <- fresh_summary(pid) do
+      {:noreply,
+       assign(socket,
+         history: [],
+         summary: summary,
+         running?: true,
+         auto_running?: false,
+         recent_events: []
+       )}
+    else
+      {:error, reason} -> {:noreply, episode_lost(socket, reason)}
+    end
   end
 
   def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
@@ -279,6 +282,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
        session_id: session_id,
        agent_id: agent_id,
        spec_id: spec.id,
+       error: nil,
        running?: true,
        auto_running?: false,
        history: [],
@@ -290,15 +294,41 @@ defmodule WorkbenchWeb.LabsLive.Run do
   defp do_step(%{assigns: %{episode_pid: pid}} = socket) do
     case Episode.step(pid) do
       {:ok, entry} ->
-        summary = Episode.inspect_state(pid)
-        {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
+        case fresh_summary(pid) do
+          %{} = summary ->
+            {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
+
+          {:error, reason} ->
+            {episode_lost(socket, reason), true}
+        end
 
       {:done, summary} ->
         {assign(socket, summary: summary, auto_running?: false, running?: false), true}
 
-      {:error, _} ->
-        {assign(socket, auto_running?: false), true}
+      {:error, reason} ->
+        {episode_lost(socket, reason), true}
     end
+  end
+
+  # A summary map carries `:steps`; everything else is `{:error, reason}`.
+  defp fresh_summary(pid), do: Episode.inspect_state(pid)
+
+  # Issue #184: a crashed or stuck Episode used to take the page down with it.
+  # The last state stays on screen; a dead Episode is let go of.
+  defp episode_lost(socket, :timeout) do
+    assign(socket, auto_running?: false, error: "The episode is still busy with a long step.")
+  end
+
+  defp episode_lost(socket, _reason) do
+    if is_binary(socket.assigns[:session_id]),
+      do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
+
+    assign(socket,
+      auto_running?: false,
+      running?: false,
+      episode_pid: nil,
+      error: "The episode ended unexpectedly. Create a new one to continue."
+    )
   end
 
   defp max_steps(maze), do: maze.width * maze.height * 4
@@ -326,6 +356,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
         </p>
       </div>
     <% end %>
+
+    <div :if={@error} role="alert" class="card" style="border-color:#fb7185;background:#2a1619;">
+      <p style="color:#fb7185;margin:0;"><%= @error %></p>
+    </div>
 
     <p style="color:#9cb0d6; max-width:780px;">
       Open a dedicated Workbench lab, or use the matrix runner below to pick a
