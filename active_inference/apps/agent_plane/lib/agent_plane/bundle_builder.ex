@@ -455,10 +455,11 @@ defmodule AgentPlane.BundleBuilder do
     end
   end
 
-  # Returns a fun(state_idx) → hit_rate ∈ [0.0, 0.5]. Uses the fraction of
-  # the state's four cardinal neighbours that are walls or out-of-bounds.
-  # A state completely surrounded by walls has hit_rate 0.5 (the cap is
-  # chosen so that the softmax in C never saturates on this term).
+  # Returns a fun(state_idx) → hit_rate ∈ [0.0, 1.0]: the fraction of the state's
+  # four cardinal moves that are blocked (walls / out of bounds), i.e. the
+  # action-averaged probability of a bump under a uniform action (issue #28 §2: the
+  # old `* 0.5` halved it, and the justification given for it was false — C is built
+  # from fixed logits and never reads this term).
   defp build_hit_rate_fn(w, h, walls) do
     wall_set = MapSet.new(walls)
 
@@ -482,7 +483,7 @@ defmodule AgentPlane.BundleBuilder do
           end
         end)
 
-      wall_count / 4.0 * 0.5
+      wall_count / 4.0
     end
   end
 end

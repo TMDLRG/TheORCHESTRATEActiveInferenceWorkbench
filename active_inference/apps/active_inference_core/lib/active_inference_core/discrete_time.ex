@@ -87,8 +87,9 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
   This core runs **mean-field variational message passing**: the state-belief
   update (eq. 4.13 / B.5) uses the expected-log transition message `(ln B) s`.
-  (The cross-function pairing with the VFE's `ln(B s)` prior term is the open
-  item routed to UNI via W-1; this declaration fixes the path the lessons teach.)
+  The VFE uses the SAME expected-log term `(ln B) s` (UNI ruling 2026-05-25), so
+  update and free energy are consistent; this declaration fixes the path the
+  lessons teach.
   """
   @spec inference_path() :: :one_step_exact | :mean_field_vmp | :marginal_message_passing
   def inference_path, do: :mean_field_vmp
@@ -559,6 +560,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
     gamma = Keyword.get(opts, :gamma, 1.0)
     temperature = Keyword.get(opts, :temperature, 1.0)
 
+    if temperature <= 0 do
+      raise ArgumentError, "policy_posterior: temperature must be > 0, got #{temperature}"
+    end
+
     # A policy with habit prior E_i <= 0 is impossible: exclude it from the
     # softmax instead of flooring ln E at -36.8, which a large enough -G could
     # still overcome (issue #50). If *every* prior is zero, fall back to flat.
@@ -728,6 +733,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # G — sees a single consistent precision-weighted generative model.
     bundle = apply_precision(bundle)
     %{a: a, b: b_per_action, c: c, d: d, e: e, policies: policies} = bundle
+    validate_preferences!(a, c, e, policies)
 
     # Learned-likelihood inference: when A is being learned, the state-update
     # and VFE accuracy terms use E[ln A] (Dirichlet expected log), not ln(mean).
@@ -906,6 +912,33 @@ defmodule ActiveInferenceCore.DiscreteTime do
         best_policy_chain: best_chain
       }
     }
+  end
+
+  # Issue #28 §3: an empty C made the risk term 0 and a short E made a posterior with
+  # fewer entries than policies (ArithmeticError deep inside); fail early and typed.
+  # (C is log-preferences; builders normalise it so exp(C) sums to 1 — callers
+  # supplying raw logits shift G by logsumexp(C) and should normalise.)
+  defp validate_preferences!(a, c, e, policies) do
+    n_obs = length(a)
+
+    c_ok =
+      case c do
+        [[_ | _] | _] = per_tau -> Enum.all?(per_tau, &(length(&1) == n_obs))
+        [_ | _] = vec -> length(vec) == n_obs
+        _ -> false
+      end
+
+    unless c_ok do
+      raise ArgumentError,
+            "choose_action: preference vector C must be non-empty with one entry per observation (#{n_obs})"
+    end
+
+    if is_list(e) and length(e) != length(policies) do
+      raise ArgumentError,
+            "choose_action: habit prior E has #{length(e)} entries for #{length(policies)} policies"
+    end
+
+    :ok
   end
 
   # Q(uₜ) = Σ_{π : πₜ = u} Q(π) — marginalise the policy posterior onto the

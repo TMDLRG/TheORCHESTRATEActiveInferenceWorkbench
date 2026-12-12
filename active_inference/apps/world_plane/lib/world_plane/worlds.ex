@@ -34,7 +34,7 @@ defmodule WorldPlane.Worlds do
         "S.G",
         "###"
       ],
-      "Smallest solvable maze. One-step corridor to verify end-to-end plumbing."
+      "Smallest solvable maze: a two-step corridor (S . G) to verify end-to-end plumbing."
     )
   end
 
@@ -65,7 +65,7 @@ defmodule WorldPlane.Worlds do
         "#...#G#",
         "#######"
       ],
-      "Two routes of different lengths. Shortest path wins under uniform preferences."
+      "A fork: the left branch is a dead end and the goal is reachable only through the right branch."
     )
   end
 

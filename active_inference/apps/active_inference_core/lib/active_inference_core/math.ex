@@ -20,9 +20,25 @@ defmodule ActiveInferenceCore.Math do
   # Vector / matrix utilities
   # ---------------------------------------------------------------------------
 
-  @doc "Element-wise natural log with `@eps` floor to prevent −∞."
+  @doc """
+  Element-wise natural log with `@eps` floor to prevent −∞.
+
+  Probabilities may not be negative: an entry below `-1.0e-9` raises
+  `ArgumentError` (a negative value used to be silently floored, hiding a bug;
+  round-off noise within the tolerance is still floored).
+
+  Note (issue #28 §7): flooring `ln 0` at `ln 1e-16` makes the expected-log
+  transition message `(ln B) s` of a near-deterministic B very strong, so the
+  mean-field sweep can saturate a posterior (it is not exact Bayes). This is the
+  declared mean-field path (see `ActiveInferenceCore.DiscreteTime.inference_path/0`).
+  """
   @spec log_eps(vec()) :: vec()
-  def log_eps(v) when is_list(v), do: Enum.map(v, fn x -> :math.log(max(x, @eps)) end)
+  def log_eps(v) when is_list(v) do
+    Enum.map(v, fn x ->
+      if x < -1.0e-9, do: raise(ArgumentError, "log_eps: negative probability #{x}")
+      :math.log(max(x, @eps))
+    end)
+  end
 
   @doc "Element-wise natural log of a matrix."
   @spec log_eps_mat(mat()) :: mat()
@@ -121,7 +137,9 @@ defmodule ActiveInferenceCore.Math do
 
   def softmax(v) do
     m = Enum.max(v)
-    ex = Enum.map(v, fn x -> :math.exp(x - m) end)
+    # Compare before subtracting: `x - m` can itself overflow for finite opposite-sign
+    # extremes (issue #28 §8); anything >700 below the max contributes exactly 0.
+    ex = Enum.map(v, fn x -> if x < m - 700.0, do: 0.0, else: :math.exp(x - m) end)
     z = Enum.sum(ex)
     Enum.map(ex, &(&1 / z))
   end

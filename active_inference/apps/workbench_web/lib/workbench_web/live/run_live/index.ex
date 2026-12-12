@@ -85,6 +85,57 @@ defmodule WorkbenchWeb.RunLive.Index do
       {:noreply, put_flash(socket, :error, "Model too large to build: " <> Exception.message(e))}
   end
 
+  def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    {socket, _} = do_step(socket)
+    {:noreply, socket}
+  end
+
+  def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    send(self(), :tick)
+    {:noreply, assign(socket, auto_running?: true)}
+  end
+
+  def handle_event("pause", _params, socket) do
+    {:noreply, assign(socket, auto_running?: false)}
+  end
+
+  def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    Episode.reset(pid)
+
+    {:noreply,
+     assign(socket,
+       history: [],
+       summary: Episode.inspect_state(pid),
+       running?: true,
+       auto_running?: false
+     )}
+  end
+
+  def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    Episode.stop(pid)
+    {:noreply, assign(socket, episode_pid: nil, running?: false, auto_running?: false)}
+  end
+
+  def handle_event(_, _, socket), do: {:noreply, socket}
+
+  defp toggle_channel(socket, ch_atom) do
+    current = socket.assigns.selected_observation_channels
+
+    new =
+      if ch_atom in current do
+        List.delete(current, ch_atom)
+      else
+        current ++ [ch_atom]
+      end
+
+    blanket = Blanket.with_observation_channels(socket.assigns.blanket, new)
+    {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
+  end
+
   defp do_create_episode(_params, socket) do
     world = socket.assigns.selected_world
     blanket = socket.assigns.blanket
@@ -135,57 +186,6 @@ defmodule WorkbenchWeb.RunLive.Index do
        running?: true,
        auto_running?: false
      )}
-  end
-
-  def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    {socket, _} = do_step(socket)
-    {:noreply, socket}
-  end
-
-  def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    send(self(), :tick)
-    {:noreply, assign(socket, auto_running?: true)}
-  end
-
-  def handle_event("pause", _params, socket) do
-    {:noreply, assign(socket, auto_running?: false)}
-  end
-
-  def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    Episode.reset(pid)
-
-    {:noreply,
-     assign(socket,
-       history: [],
-       summary: Episode.inspect_state(pid),
-       running?: true,
-       auto_running?: false
-     )}
-  end
-
-  def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    Episode.stop(pid)
-    {:noreply, assign(socket, episode_pid: nil, running?: false, auto_running?: false)}
-  end
-
-  def handle_event(_, _, socket), do: {:noreply, socket}
-
-  defp toggle_channel(socket, ch_atom) do
-    current = socket.assigns.selected_observation_channels
-
-    new =
-      if ch_atom in current do
-        List.delete(current, ch_atom)
-      else
-        current ++ [ch_atom]
-      end
-
-    blanket = Blanket.with_observation_channels(socket.assigns.blanket, new)
-    {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
   end
 
   defp toggle_action(socket, act_atom) do

@@ -121,6 +121,90 @@ defmodule WorkbenchWeb.WorldLive.Index do
       {:noreply, put_flash(socket, :error, "Model too large to build: " <> Exception.message(e))}
   end
 
+  def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    {socket, _} = do_step(socket)
+    {:noreply, socket}
+  end
+
+  def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    # Each click on Run starts a **fresh batch** of `@episode_target`
+    # episodes while **keeping the agent's bundle / beliefs / Dirichlet
+    # counts intact**. If the agent has already completed a batch, we
+    # zero the counters so a new batch of the current target size can
+    # begin; the prior history list is preserved for comparison.
+    # If the world is already at a terminal tile (last batch ended on
+    # the goal), `reset_world/1` moves the agent back to the start
+    # without touching the agent's state.
+    if socket.assigns.summary && socket.assigns.summary.terminal? do
+      :ok = Episode.reset_world(pid)
+    end
+
+    send(self(), :tick)
+
+    {:noreply,
+     assign(socket,
+       auto_running?: true,
+       running?: true,
+       episodes_completed: 0,
+       episodes_solved: 0,
+       history: [],
+       summary: Episode.inspect_state(pid)
+     )}
+  end
+
+  def handle_event("clear_history", _params, socket) do
+    # Reset only the cross-batch episode history so the table shows the
+    # next run cleanly. Agent state and current-batch counters are
+    # untouched.
+    {:noreply, assign(socket, episode_history: [])}
+  end
+
+  def handle_event("pause", _params, socket) do
+    {:noreply, assign(socket, auto_running?: false)}
+  end
+
+  def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    Episode.reset(pid)
+
+    {:noreply,
+     assign(socket,
+       history: [],
+       summary: Episode.inspect_state(pid),
+       running?: true,
+       auto_running?: false,
+       recent_events: []
+     )}
+  end
+
+  def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
+      when not is_nil(pid) do
+    Episode.stop(pid)
+
+    {:noreply,
+     assign(socket,
+       episode_pid: nil,
+       running?: false,
+       auto_running?: false
+     )}
+  end
+
+  def handle_event(_, _, socket), do: {:noreply, socket}
+
+  defp toggle_channel(socket, ch_atom) do
+    current = socket.assigns.selected_observation_channels
+
+    new =
+      if ch_atom in current,
+        do: List.delete(current, ch_atom),
+        else: current ++ [ch_atom]
+
+    blanket = Blanket.with_observation_channels(socket.assigns.blanket, new)
+    {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
+  end
+
   defp do_create_episode(_params, socket) do
     world = socket.assigns.selected_world
     blanket = socket.assigns.blanket
@@ -249,90 +333,6 @@ defmodule WorkbenchWeb.WorldLive.Index do
        episodes_solved: 0,
        episode_history: []
      )}
-  end
-
-  def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    {socket, _} = do_step(socket)
-    {:noreply, socket}
-  end
-
-  def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    # Each click on Run starts a **fresh batch** of `@episode_target`
-    # episodes while **keeping the agent's bundle / beliefs / Dirichlet
-    # counts intact**. If the agent has already completed a batch, we
-    # zero the counters so a new batch of the current target size can
-    # begin; the prior history list is preserved for comparison.
-    # If the world is already at a terminal tile (last batch ended on
-    # the goal), `reset_world/1` moves the agent back to the start
-    # without touching the agent's state.
-    if socket.assigns.summary && socket.assigns.summary.terminal? do
-      :ok = Episode.reset_world(pid)
-    end
-
-    send(self(), :tick)
-
-    {:noreply,
-     assign(socket,
-       auto_running?: true,
-       running?: true,
-       episodes_completed: 0,
-       episodes_solved: 0,
-       history: [],
-       summary: Episode.inspect_state(pid)
-     )}
-  end
-
-  def handle_event("clear_history", _params, socket) do
-    # Reset only the cross-batch episode history so the table shows the
-    # next run cleanly. Agent state and current-batch counters are
-    # untouched.
-    {:noreply, assign(socket, episode_history: [])}
-  end
-
-  def handle_event("pause", _params, socket) do
-    {:noreply, assign(socket, auto_running?: false)}
-  end
-
-  def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    Episode.reset(pid)
-
-    {:noreply,
-     assign(socket,
-       history: [],
-       summary: Episode.inspect_state(pid),
-       running?: true,
-       auto_running?: false,
-       recent_events: []
-     )}
-  end
-
-  def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
-      when not is_nil(pid) do
-    Episode.stop(pid)
-
-    {:noreply,
-     assign(socket,
-       episode_pid: nil,
-       running?: false,
-       auto_running?: false
-     )}
-  end
-
-  def handle_event(_, _, socket), do: {:noreply, socket}
-
-  defp toggle_channel(socket, ch_atom) do
-    current = socket.assigns.selected_observation_channels
-
-    new =
-      if ch_atom in current,
-        do: List.delete(current, ch_atom),
-        else: current ++ [ch_atom]
-
-    blanket = Blanket.with_observation_channels(socket.assigns.blanket, new)
-    {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
   end
 
   defp toggle_action(socket, act_atom) do

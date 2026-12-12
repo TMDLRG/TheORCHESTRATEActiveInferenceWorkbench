@@ -138,7 +138,7 @@ defmodule ActiveInferenceCore.Models do
         required_runtime_objects: ["Dirichlet count tensors", "digamma implementation"],
         mvp_suitability: :mvp_registry_only,
         future_extensibility:
-          "Scaffolded via a `:learning` flag on the agent; not enabled in the maze MVP."
+          "Learning is implemented behind the bundle's `:learning_enabled` flag (DirichletUpdateA/B); the registry entry stays MVP-registry-only."
       },
       %Model{
         model_name: "Continuous-time Generative Model (generalized filtering)",
