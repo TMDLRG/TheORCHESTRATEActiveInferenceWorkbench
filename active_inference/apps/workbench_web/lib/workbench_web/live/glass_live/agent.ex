@@ -517,14 +517,6 @@ defmodule WorkbenchWeb.GlassLive.Agent do
     """
   end
 
-  attr :v, :any, required: true
-
-  defp render_value(assigns) do
-    ~H"""
-    <code class="inline"><%= inspect(@v, limit: 8, printable_limit: 80) %></code>
-    """
-  end
-
   defp format_list(list, n) when is_list(list) do
     head = Enum.take(list, n)
 
