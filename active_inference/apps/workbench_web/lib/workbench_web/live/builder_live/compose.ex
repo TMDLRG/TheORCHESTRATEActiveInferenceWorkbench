@@ -679,7 +679,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
     <div class="builder-grid">
       <aside class="palette">
-        <form phx-change="search" phx-submit="search">
+        <form id="builder-compose-search" phx-change="search" phx-submit="search">
           <label for="palette-search">Search the palette</label>
           <input id="palette-search" type="text" name="q" value={@query} placeholder="search palette…" />
         </form>
@@ -982,7 +982,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
       <%= if @schema do %>
         <p class="hint" style="font-size:11px;color:#7a8cb3;"><%= @schema.description %></p>
 
-        <form phx-change="update_node_params" phx-submit="update_node_params">
+        <form id="builder-compose-update-node-params" phx-change="update_node_params" phx-submit="update_node_params">
           <%= for field <- @schema.fields do %>
             <div class="field">
               <label for={field_id(@node.id, field)}><%= field.name %>

@@ -402,7 +402,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
       <div>
         <div class="card">
           <h2>1. Pick agent spec</h2>
-          <form phx-change="select_spec">
+          <form id="labs-run-select-spec" phx-change="select_spec">
             <label for="labs-spec">Agent spec</label>
             <select id="labs-spec" name="spec_id">
               <option :if={is_nil(@selected_spec_id)} value="" selected>(select)</option>
@@ -417,7 +417,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
         <div class="card">
           <h2>2. Pick world</h2>
-          <form phx-change="select_world">
+          <form id="labs-run-select-world" phx-change="select_world">
             <label for="labs-world">World</label>
             <select id="labs-world" name="world_id">
               <%= for m <- @mazes do %>

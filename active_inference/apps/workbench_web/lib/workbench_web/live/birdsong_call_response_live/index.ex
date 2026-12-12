@@ -254,7 +254,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
             <button phx-click="load_demo" phx-value-motif="d">Demo D</button>
           </div>
 
-          <form phx-submit="load_upload" phx-change="noop">
+          <form id="birdsong_call_response-index-noop" phx-submit="load_upload" phx-change="noop">
             <label>Or upload a short motif WAV</label>
             <.live_file_input upload={@uploads.birdsong} />
             <button type="submit">Load WAV</button>

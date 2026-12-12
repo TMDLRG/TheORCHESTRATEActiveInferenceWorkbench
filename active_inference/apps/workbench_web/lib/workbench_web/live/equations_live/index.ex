@@ -53,7 +53,7 @@ defmodule WorkbenchWeb.EquationsLive.Index do
 
     <div class="card">
       <label>Filter by model type</label>
-      <form phx-change="filter">
+      <form id="equations-index-filter" phx-change="filter">
         <select name="type">
           <option value="all" selected={@filter_type == :all}>All</option>
           <option value="discrete" selected={@filter_type == :discrete}>Discrete-time</option>
@@ -64,7 +64,7 @@ defmodule WorkbenchWeb.EquationsLive.Index do
       </form>
 
       <label style="margin-top: 10px;">Filter by model family</label>
-      <form phx-change="filter_family">
+      <form id="equations-index-filter-family" phx-change="filter_family">
         <select name="family">
           <option value="">All families</option>
           <%= for f <- @families do %>

@@ -75,14 +75,15 @@ defmodule WorkbenchWeb.Layouts do
           <a id="uber-full-chat-link" href="http://localhost:3080/" target="_blank" rel="noopener noreferrer" class="full-chat-link">Open full chat ▸ (new tab)</a>
         </aside>
 
-        <!-- Phase 7 JS pipeline: Phoenix LiveView + litegraph.js from CDN,
-             plus our authored composition-canvas hook. The CDN dependency
-             keeps the MVP single-file-deployable; a bundler (Phase 10) can
-             replace these with local vendored files. LiteGraph is its "core" build:
+        <!-- Phase 7 JS pipeline: the Phoenix + LiveView clients are VENDORED from
+             deps/ (priv/static/assets/phoenix.min.js, phoenix_live_view.min.js)
+             so the browser client always matches the locked server versions
+             (a test compares the files byte for byte). litegraph.js stays on
+             the CDN, plus our authored composition-canvas hook. LiteGraph is its "core" build:
              the full one adds sample nodes that evaluate strings as code, which the
              page's script policy (PageCsp) forbids. -->
-        <script nonce={assigns[:csp_nonce]} src="https://cdn.jsdelivr.net/npm/phoenix@1.7.14/priv/static/phoenix.min.js" integrity="sha384-Komz5yfwf0lY/mnbF8KNumv7pAookCyyPNCn5KwiKgIk7n73F4nWB3/ZEk2bQPaW" crossorigin="anonymous"></script>
-        <script nonce={assigns[:csp_nonce]} src="https://cdn.jsdelivr.net/npm/phoenix_live_view@0.20.17/priv/static/phoenix_live_view.min.js" integrity="sha384-BnlSngx48fB40UQyTdzAxVLOLso4uBLZdumLRRchAYi60Y15E3rp/67lpoeUP9Gg" crossorigin="anonymous"></script>
+        <script nonce={assigns[:csp_nonce]} src={~p"/assets/phoenix.min.js"}></script>
+        <script nonce={assigns[:csp_nonce]} src={~p"/assets/phoenix_live_view.min.js"}></script>
         <script nonce={assigns[:csp_nonce]} src="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/build/litegraph.core.min.js" integrity="sha384-uc3L53Nk7hEg1CBQbi/28P3iDt8sSQ8R4x1s3XjD3jCf4+i2MDJlqe/iqz7hxXEv" crossorigin="anonymous"></script>
         <link rel="stylesheet"
               href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css"
