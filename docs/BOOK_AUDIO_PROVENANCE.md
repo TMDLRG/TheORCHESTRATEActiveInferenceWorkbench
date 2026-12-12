@@ -70,6 +70,7 @@ not automatically need the author's permission.
 3. **Third-party rights in the figures.** Only the book's own pages were checked, not
    each figure's original publication, and MIT Press's rights pages could not be fetched
    by the tooling used for this note (HTTP 403).
+
 ## Stated by the owner (2026-12-12)
 
 * **Use is non-commercial.** The project owner states that no use of this project is
