@@ -49,14 +49,14 @@ defmodule WorldPlane.Worlds do
         "#..G#",
         "#####"
       ],
-      "Agent must take two turns. Tests planning depth > 1."
+      "A corridor with one turn: east, east, then south, south. Tests planning depth > 1."
     )
   end
 
   def forked_paths do
     Maze.from_rows(
       :forked_paths,
-      "Forked Paths (7×5)",
+      "Forked Paths (7×6)",
       [
         "#######",
         "#S....#",
@@ -81,7 +81,9 @@ defmodule WorldPlane.Worlds do
         "#....G#",
         "#######"
       ],
-      "Greedy descent fails — the agent must back out of a dead end to reach the goal."
+      "A pocket (top right) off the shortest path next to the route to the goal. NOT a greedy-distance trap: " <>
+        "no Manhattan local minimum exists, so a one-step greedy planner is not fooled; the pocket only tempts " <>
+        "an agent that explores it. Cue/bearing channels never point into walls."
     )
   end
 
@@ -114,6 +116,10 @@ defmodule WorldPlane.Worlds do
   Phase D — sector mapping for the hierarchical maze. Maps every tile
   `{col, row}` to a sector id ∈ 0..(sector_count - 1). Used by L5's
   meta-agent to project tile-level state down to abstract sectors.
+
+  Not yet consumed: `AgentPlane.Hierarchical` currently builds its upper level
+  from the same tile-level model (issue #65), so this mapping has no production
+  caller. It is the intended hook for a real sector-level model.
   """
   @spec sectors_for(atom()) :: %{optional(Maze.coord()) => non_neg_integer()} | nil
   def sectors_for(:hierarchical_maze) do
@@ -137,11 +143,16 @@ defmodule WorldPlane.Worlds do
 
   def sectors_for(_), do: nil
 
-  # G2 (RUNTIME_GAPS.md) -- multi-modal fixture.  A 5x3 pond exercises the
+  # G2 (RUNTIME_GAPS.md) -- multi-channel fixture.  A 5x3 pond exercises the
   # Jumping Frog cookbook lineage: recipes subscribe `:goal_cue`, `:tile`,
   # and `:wall_hit` as three observation channels and combine them under a
   # single generative model.  Structurally still a Maze so the Engine +
   # ObservationEncoder contracts stay unchanged.
+  #
+  # Honest limit (issue #66): all three channels are deterministic functions of
+  # the frog's position (every non-goal tile emits goal_cue :east), so the three
+  # interior tiles are observationally identical (perceptual aliasing) and the
+  # channels can be FUSED (they agree) but cannot genuinely CONFLICT.
   def frog_pond do
     Maze.from_rows(
       :frog_pond,
@@ -151,7 +162,8 @@ defmodule WorldPlane.Worlds do
         "S...G",
         "#####"
       ],
-      "Multi-modal pond: a 4-step corridor where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior."
+      "Multi-channel pond: a 4-step corridor where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
+        "The channels agree by construction (all are functions of position), so the pond supports fusion and perceptual aliasing, not conflicting cues."
     )
   end
 end
