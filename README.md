@@ -4,7 +4,7 @@
 
 > *Built with wisdom from [THE ORCHESTRATE METHOD™](https://www.amazon.com/ORCHESTRATE-Prompting-Professional-AI-Outputs-ebook/dp/B0G2B9LG6V) and [LEVEL UP](https://www.amazon.com/Level-Usage-Maturity-Model-Excellence-ebook/dp/B0GS4WDVFZ) by [Michael Polzin](https://www.linkedin.com/in/mpolzin/) — running on pure [Jido](https://github.com/agentjido/jido) on the BEAM, teaching Active Inference from Parr, Pezzulo & Friston (2022, MIT Press, CC BY-NC-ND).*
 
-A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with mean-field variational message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus a 10-chapter curriculum with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 50-recipe cookbook, and an integrated chat UI with 27 custom tutors. Every agent is a real `Jido.AgentServer` running on Elixir/OTP — no external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
+A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with mean-field variational message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus a 10-chapter curriculum with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 50-recipe cookbook, and an integrated chat UI with 27 custom tutors. Agents are Jido agents on Elixir/OTP: the default Labs/Studio/Meadow/Birdsong paths run the Jido actions through `cmd/2` on a pure agent struct (`mode: :pure`), and only the `:supervised` / `:attached` modes run a real `Jido.AgentServer` process. No external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
 
 > **Scope honesty.** The mathematical content here implements one derivation under Friston's free-energy principle: discrete-time, finite-state, mean-field VMP, EFE policy posterior. Other derivations (continuous-time, hierarchical, particle-based, sampling-based) are not implemented. The framework is broader than what runs here. Operational ceilings (per-action timeout, depth-vs-substrate limits) and the planned Nx port are documented in [OPS.md](OPS.md). Reviewer findings drive ongoing remediation; see [_local_guides/](_local_guides/) for ADRs.
 
@@ -30,7 +30,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 
 ### Active Inference Workbench (Phoenix LiveView)
 
-- **Equation registry** — every equation from Parr/Pezzulo/Friston (2022) with source trace, verification status (verified / scaffolded / uncertain), cross-references.
+- **Equation registry** — every equation from Parr/Pezzulo/Friston (2022) with source trace, verification status (`verified_against_source`, `verified_against_source_and_appendix`, `extracted_uncertain`, `unavailable`), cross-references.
 - **Model taxonomy** — filterable registry of generative-model archetypes.
 - **Builder** (`/builder/new`) — Lego-style composition canvas with a schema-bound Inspector. Nodes, ports, and type checking come from the topology registry.
 - **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, boots a supervised episode, renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.
@@ -345,7 +345,7 @@ WorldModels/
 
 Honesty policy borrowed from the equation registry ([`ActiveInferenceCore.Equation.verification_status`](active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex)):
 
-- **Verified**: discrete-time POMDP inference (eq. 4.10 / 4.11 / 4.13 / 4.14, appendix B.5 / B.9 / B.29 / B.30), Labs + Studio episode loops end-to-end.
+- **Implemented and tested** (not a blanket "verified" claim — high-severity correctness issues are still open in the tracker): discrete-time POMDP inference (eq. 4.10 / 4.11 / 4.13 / 4.14, appendix B.5 / B.9 / B.29 / B.30) and the Labs + Studio episode loops.
 - **Scaffolded**: continuous-time generalised filtering, Dirichlet learning, hybrid + hierarchical models — registry + runtime hooks in place.
 - **Uncertain**: flagged per-function in `@doc` when present.
 

@@ -1,6 +1,6 @@
 {
   "slug": "sophisticated-plan-prune",
-  "title": "Pruning the Policy Tree",
+  "title": "Pruning the Policy Set with a Beam",
   "level": 5,
   "tier_label": "Amplified Human",
   "minutes": 11,
@@ -14,33 +14,33 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 3.0,
-    "expected_outcome": "Pruning away tiny-probability branches in the softmax policy posterior preserves nearly all quality at a fraction of the compute."
+    "expected_outcome": "A beam of width w keeps only the w best policy prefixes by single-step ambiguity at each depth, so far fewer policies are scored. The result is a heuristic: it is not guaranteed to match exhaustive search."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-prune",
     "labs_url": "/labs?recipe=sophisticated-plan-prune&world=hierarchical_maze"
   },
   "math": {
-    "latex": "\\text{prune}(\\pi) \\text{ if } q(\\pi) < \\epsilon",
+    "latex": "\\text{keep the top-}w\\text{ prefixes by } \\mathbb{E}_{q(s)}\\,H[P(o|s)] \\text{ at each depth}",
     "symbols": {
-      "epsilon": "policy-probability cutoff",
-      "q(pi)": "softmax over -G at inverse temperature beta"
+      "w": "beam width",
+      "H[P(o|s)]": "single-step ambiguity of a policy prefix"
     }
   },
   "audiences": {
-    "kid": "You don't have to think through every possible move -- just the ones that might actually happen.",
-    "real": "Prune low-probability branches before expanding them in the tree-search. Most of the probability mass lives on a few policies.",
-    "equation": "Skip expansion when q(pi) < epsilon. Quality degradation is O(epsilon * n_pruned).",
-    "derivation": "Branch pruning is equivalent to a variational approximation where pruned branches are assigned 0 probability. The O(epsilon) error bound follows from the softmax Lipschitz constant."
+    "kid": "You do not have to think through every possible plan: keep the few plan starts that look most promising and drop the rest.",
+    "real": "Beam pruning scores a handful of policies instead of every action sequence. It ranks prefixes by ambiguity, not by policy probability, so it is a heuristic.",
+    "equation": "At each depth keep the w prefixes with the lowest single-step ambiguity; score only the policies built from them.",
+    "derivation": "Exhaustive enumeration costs |A|^T policies; a beam bounds the work by w times |A| per depth. The ranking criterion (ambiguity) is a heuristic and carries no error bound relative to exhaustive search."
   },
   "equation_refs": ["eq-b-22"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Get sophisticated-plan quality at naive-plan cost via pruning.",
+    "objective": "Compare exhaustive and beam search in cost and in the actions they choose.",
     "role": "Compute-efficiency tutor.",
-    "context": "hierarchical_maze 11x11; prune policies with q(pi) < 1e-3 and compare quality and compute."
+    "context": "hierarchical_maze 11x11; compare beam_width 8 with exhaustive search on compute and chosen actions."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), App B."

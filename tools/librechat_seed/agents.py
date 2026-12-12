@@ -16,7 +16,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from common import lc_curl, list_agents, load_admin  # noqa: E402
+from common import atomic_write_text, lc_curl, list_agents, load_admin  # noqa: E402
 
 REPO_ROOT = HERE.parent.parent
 # Prefer the generated catalogue (base agents + per-chapter specialists + role
@@ -110,6 +110,11 @@ def _ensure_file_ids_attached(token: str, agent_id: str, file_ids: list[str]) ->
     r.raise_for_status()
 
 
+def stale_agents(previous: dict[str, str], current: dict[str, str]) -> list[tuple[str, str]]:
+    """(slug, id) pairs seeded before that are no longer in the catalogue."""
+    return [(s, i) for s, i in previous.items() if s not in current]
+
+
 def main() -> int:
     admin = load_admin()
     print(f"[agents] admin={admin.email}")
@@ -121,6 +126,12 @@ def main() -> int:
         file_map = json.loads(FILES_STATE.read_text(encoding="utf-8"))
 
     existing = {a.get("name"): a for a in list_agents(admin.token)}
+    previous: dict[str, str] = {}
+    if AGENTS_STATE.exists():
+        try:
+            previous = json.loads(AGENTS_STATE.read_text(encoding="utf-8"))
+        except ValueError:
+            previous = {}
 
     slug_to_id: dict[str, str] = {}
     for cfg in yaml_cfg["agents"]:
@@ -146,10 +157,22 @@ def main() -> int:
         # agent (separate flow) stays admin-only.
         _share_agent_public(admin.token, agent_id, mongo_id, cfg.get("shared", True))
 
-    AGENTS_STATE.parent.mkdir(parents=True, exist_ok=True)
-    AGENTS_STATE.write_text(json.dumps(slug_to_id, indent=2), encoding="utf-8")
+    # Prune agents this seeder created earlier that left the catalogue (renamed
+    # or removed): they stay server-side and public otherwise (#181). Only ids
+    # recorded in our own state file are ever deleted.
+    failed = 0
+    for slug, agent_id in stale_agents(previous, slug_to_id):
+        d = lc_curl("DELETE", f"/api/agents/{agent_id}", token=admin.token)
+        if d.status_code in (200, 204, 404):
+            print(f"  [{slug}] pruned stale agent {agent_id}")
+        else:
+            failed += 1
+            print(f"  [{slug}] prune failed: HTTP {d.status_code}", file=sys.stderr)
+            slug_to_id[slug] = agent_id  # keep tracking it so the next run retries
+
+    atomic_write_text(AGENTS_STATE, json.dumps(slug_to_id, indent=2))
     print(f"[agents] wrote {AGENTS_STATE} ({len(slug_to_id)} entries)")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

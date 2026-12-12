@@ -6,7 +6,7 @@ A runnable Elixir/OTP umbrella that extracts, classifies, and operationalises
 the mathematics of *Active Inference* (Parr, Pezzulo, Friston 2022). It
 ships:
 
-1. A **source-traced equation registry** of 28 records spanning Chapters 2,
+1. A **source-traced equation registry** of 33 records spanning Chapters 2,
    3, 4, 7, 8 and Appendix B, each with verbatim source form, normalized
    LaTeX, symbol glossary, model-family tag, and verification status.
 2. A **model taxonomy** with 8 model-family records, each grounded in the
@@ -15,13 +15,14 @@ ships:
    process) from `agent_plane` (generative model) via `shared_contracts`.
    Cross-plane dependency is prevented at the mix.exs level.
 4. A **native JIDO agent** (`AgentPlane.ActiveInferenceAgent`) implementing
-   discrete-time POMDP active inference. Three JIDO actions
-   (`Perceive`, `Plan`, `Act`) drive eq. 4.13 / 4.14 / B.9.
+   discrete-time POMDP active inference. The core loop is three JIDO actions
+   (`Perceive`, `Plan`, `Act`; eq. 4.13 / 4.14 / B.9); the agent plane now
+   ships 11 action modules in total.
 5. A **Phoenix LiveView UI** for equation browsing, model taxonomy, and
    an interactive maze episode with live telemetry.
-6. An **MVP** with 4 prebuilt mazes; the agent reliably reaches the goal on
+6. An **MVP** with 6 prebuilt worlds; the agent reliably reaches the goal on
    the solvable-two-step maze (`tiny_open_goal`) in the automated test.
-7. **38 passing tests** across 5 apps.
+7. A test suite across all umbrella apps (run `mix test` at the umbrella root; this record no longer pins a count).
 
 ## Section 2 — Assumptions and environment inspection
 
@@ -78,7 +79,7 @@ for fidelity audits.
 
 The full ledger is
 `apps/active_inference_core/lib/active_inference_core/equations.ex`. The
-following table is the executive summary (28 records).
+following table is the executive summary (a subset of the 33 records).
 
 | ID                                      | # | Chapter        | Family                    | Type        | Status |
 | --------------------------------------- | - | -------------- | ------------------------- | ----------- | ------ |
@@ -233,7 +234,7 @@ Core implementation-to-equation mapping (inside
 
 ## Section 8 — Test implementation
 
-`mix test` at the umbrella root runs **38 tests across 5 apps**, all passing.
+`mix test` at the umbrella root runs the whole suite (the count changes with every PR; CI is the authority).
 
 - **T1 — Extraction completeness** (`equation_registry_test.exs`):
   every record has all required fields, unique ids, all referenced
@@ -265,19 +266,24 @@ mix phx.server     # then open http://localhost:4000
 
 ## Section 10 — Completion status and extension path
 
-### Fully complete
+### Delivered at MVP (status is a snapshot, not a verification claim)
 
-- Equation registry (28 records) with full source traceability and
+This section records what the original MVP delivered. It is **not** a statement
+that the runtime is verified today: open correctness issues are tracked in the
+issue tracker, and equation-level status lives in the registry
+(`verification_status`).
+
+- Equation registry (33 records) with full source traceability and
   verification metadata.
 - Model taxonomy (8 families).
 - Two-plane architecture with mix.exs-enforced separation.
-- Native JIDO agent + 4 actions (Perceive, Plan, Act, Step).
-- Maze world engine with 4 prebuilt worlds.
+- Native JIDO agent + 11 action modules (Perceive, Plan, Act, Step, ...). By default (`mode: :pure`) the UI paths apply these actions to a pure agent struct via `cmd/2`; `:supervised` / `:attached` run a real `Jido.AgentServer`.
+- Maze world engine with 6 prebuilt worlds.
 - Blanket-configurable observation and action channels.
 - Phoenix LiveView workbench with equation browser, model browser, and
   interactive maze run page.
 - Telemetry pub-sub through a per-agent `Registry`.
-- Full test suite (38 tests, all passing).
+- Full test suite (see CI for the current count).
 
 ### Scaffolded (registry present + architecture hooks; not executed in MVP)
 
@@ -286,7 +292,7 @@ mix phx.server     # then open http://localhost:4000
   the `Models` taxonomy lists the family as `mvp_registry_only`. A future
   `AgentPlane.ContinuousInferenceAgent` could reuse the same JIDO
   infrastructure.
-- **Dirichlet learning** (eq. 7.10 / B.10–B.12): registered, flagged
+- **Dirichlet learning** (eq. 7.10 only; B.10–B.12 are not separate registry entries): registered, flagged
   `mvp_registry_only`. The POMDP model family entry documents the
   concrete plug-in point.
 - **Hybrid models**: taxonomy entry exists; no implementation.

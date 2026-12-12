@@ -15,3 +15,7 @@ config :workbench_web, :grants_watcher, false
 
 config :logger, level: :warning
 config :phoenix, :plug_init_mode, :runtime
+
+# LiveView 1.x warns about forms with phx-change but no id (form recovery).
+# Treat as an error so a new form cannot reintroduce it (#104).
+config :phoenix_live_view, :test_warnings, missing_form_id: :raise

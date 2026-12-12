@@ -21,7 +21,7 @@
     "labs_url": "/labs?recipe=preference-precision-vs-strength&world=tiny_open_goal"
   },
   "math": {
-    "latex": "C' = \\text{strength} \\cdot C,\\quad A' = \\text{softmax}(\\text{precision} \\cdot \\log A)",
+    "latex": "C' = \\text{strength} \\cdot C,\\quad \\ln q(s) \\mathrel{+}= \\pi_o \\ln A[o, s]",
     "symbols": {
       "preference strength": "scale on C (pragmatic term)",
       "precision (G6 vector)": "scale on log A (likelihood)"
@@ -30,8 +30,8 @@
   "audiences": {
     "kid": "Do you want the snack more? Or do you just see it more clearly? Two different knobs, two different outcomes.",
     "real": "Don't conflate preference strength with observation precision. Strength reshapes -ln p(o); precision reshapes p(o|s).",
-    "equation": "Pragmatic(pi) grows with strength. Accuracy grows with precision. Cookbook sweeps both independently.",
-    "derivation": "Preference strength scales the C vector; precision scales the log-likelihood. They enter G at different points: preference through the pragmatic term, precision through the KL term via accuracy."
+    "equation": "Pragmatic(pi) grows with preference strength. The perception update scales with the observation precision pi_o. The two knobs act on different terms.",
+    "derivation": "Preference strength scales the C vector, which enters G through the pragmatic (risk) term. precision_vector scales each observation code's accuracy message in the state sweep and VFE; it is not read by the expected free energy."
   },
   "equation_refs": ["eq-4-10", "eq-4-11"],
   "figure_refs": [],
@@ -40,7 +40,7 @@
   "orchestrate": {
     "objective": "Disambiguate preference_strength and precision_vector in the bundle builder.",
     "role": "Knob-disambiguation tutor.",
-    "context": "tiny_open_goal; sweep (strength, precision_vector scale) in a 3x3 grid."
+    "context": "tiny_open_goal; sweep preference_strength and a precision_vector scale in a 3x3 grid (precision_vector is a 64-number runtime list, one weight per observation code)."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4."

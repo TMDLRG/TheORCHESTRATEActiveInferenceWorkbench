@@ -498,7 +498,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
       <div>
         <div class="card">
           <h2>1. Choose world</h2>
-          <form phx-change="select_world">
+          <form id="world-index-select-world" phx-change="select_world">
             <select name="world">
               <%= for w <- @worlds do %>
                 <option value={w.id} selected={@selected_world_id == w.id}><%= w.name %></option>
@@ -533,7 +533,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
         <div class="card">
           <h2>3. Model parameters</h2>
-          <form phx-change="update_params">
+          <form id="world-index-update-params" phx-change="update_params">
             <label>Planning horizon (T)</label>
             <input type="number" name="horizon" value={@horizon} min="1" max="10" />
             <label style="margin-top: 8px;">Policy depth</label>

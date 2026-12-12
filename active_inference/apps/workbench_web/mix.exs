@@ -37,7 +37,11 @@ defmodule WorkbenchWeb.MixProject do
       # Phoenix stack — pinned to versions compatible with Elixir 1.17+ / OTP 26+.
       {:phoenix, "~> 1.7.14"},
       {:phoenix_html, "~> 4.1"},
-      {:phoenix_live_view, "~> 0.20.17"},
+      {:phoenix_live_view, "~> 1.0"},
+      {:lazy_html, ">= 0.1.0", only: :test},
+      # jido_action pins req ~> 0.5 (HIGH advisory, #104); the umbrella root forces 0.7.
+      # Repeated here so `mix` run from inside apps/workbench_web resolves too.
+      {:req, "~> 0.7.5", override: true},
       {:phoenix_pubsub, "~> 2.1"},
       {:bandit, "~> 1.5"},
       {:jason, "~> 1.4"},

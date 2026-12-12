@@ -14,6 +14,7 @@
     "horizon": 3,
     "policy_depth": 2,
     "preference_strength": 3.0,
+    "softmax_beta": 2.0,
     "expected_outcome": "Policy posterior concentrates as temperature falls toward 0 (pi* -> argmin G); flattens toward uniform at high temperature."
   },
   "runnable": {
@@ -30,7 +31,7 @@
   },
   "audiences": {
     "kid": "Turn the dial up: the agent almost always picks the best plan. Turn it down: it starts trying other plans too.",
-    "real": "Softmax temperature is the knob between greedy and stochastic planning. Precision beta scales the gap between policies before the softmax.",
+    "real": "Softmax temperature is the knob between greedy and stochastic planning. The engine's softmax_temperature is the inverse temperature beta; this recipe starts at beta = 2 (runtime softmax_beta). In the Builder the Plan block's temperature field is 1/beta: change it and re-run to sweep beta.",
     "equation": "q(pi) = exp(-beta G) / Z. Beta -> infinity collapses on argmin G; beta -> 0 gives the uniform.",
     "derivation": "Softmax is the max-entropy distribution given a constraint on E[-G]. Beta is the Lagrange multiplier on that constraint (Ortega & Braun 2013)."
   },
@@ -41,7 +42,7 @@
   "orchestrate": {
     "objective": "Demonstrate how beta reshapes the policy posterior between deterministic and uniform.",
     "role": "Planning-precision tutor; shows the softmax temperature effect on committed-policy probability.",
-    "context": "forked_paths with fixed preference_strength=3.0; sweep softmax beta to visualise the policy-posterior entropy."
+    "context": "forked_paths with fixed preference_strength=3.0; the recipe compiles beta = 2 into the Plan block (temperature 0.5); sweep it in the Builder to see the policy-posterior entropy change."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4.",

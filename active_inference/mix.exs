@@ -44,7 +44,10 @@ defmodule ActiveInferenceWorkbench.MixProject do
 
   defp deps do
     [
-      {:ex_doc, "~> 0.34", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false},
+      # Security (#104): jido_action pins req ~> 0.5, which has an open HIGH
+      # advisory (decompression bomb); force the patched 0.7 line umbrella-wide.
+      {:req, "~> 0.7.5", override: true}
     ]
   end
 

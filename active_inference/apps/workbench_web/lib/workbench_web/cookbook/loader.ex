@@ -71,8 +71,16 @@ defmodule WorkbenchWeb.Cookbook.Loader do
              {:ok, policy_depth} <- pos_int(rt["policy_depth"], horizon, "policy_depth"),
              {:ok, pref} <- number(rt["preference_strength"], 4.0, "preference_strength"),
              :ok <- obs_vector(rt["c_preference_override"], "c_preference_override"),
-             :ok <- obs_vector(rt["precision_vector"], "precision_vector") do
+             :ok <- obs_vector(rt["precision_vector"], "precision_vector"),
+             {:ok, d_prior} <- d_prior(rt["d_prior"]),
+             {:ok, beta} <- positive_number(rt["softmax_beta"], "softmax_beta") do
           opts = [horizon: horizon, policy_depth: policy_depth, preference_strength: pref]
+
+          # Issue #155 / #158: the prior on the first state and the policy
+          # softmax's inverse temperature are runtime knobs a recipe may declare.
+          # `RecipeSpec` turns them into canvas blocks (prior_vector / plan).
+          opts = if d_prior == :uniform, do: Keyword.put(opts, :d_prior, :uniform), else: opts
+          opts = if beta, do: Keyword.put(opts, :softmax_beta, beta), else: opts
 
           # Optional bundle-builder knobs (G6).
           opts =
@@ -106,6 +114,19 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   end
 
   defp fetch_world(other), do: {:error, "world must be a string, got #{inspect(other)}"}
+
+  defp d_prior(nil), do: {:ok, :start_tile}
+  defp d_prior("start_tile"), do: {:ok, :start_tile}
+  defp d_prior("uniform"), do: {:ok, :uniform}
+
+  defp d_prior(bad),
+    do: {:error, ~s(d_prior must be "start_tile" or "uniform", got #{inspect(bad)})}
+
+  defp positive_number(nil, _), do: {:ok, nil}
+  defp positive_number(n, _) when is_number(n) and n > 0, do: {:ok, n * 1.0}
+
+  defp positive_number(bad, name),
+    do: {:error, "#{name} must be a positive number, got #{inspect(bad)}"}
 
   # Issue #234: one number per observation code, checked before it reaches the
   # bundle builder (which raises) or the maths (which crashes).
@@ -281,6 +302,43 @@ defmodule WorkbenchWeb.Cookbook.Loader do
       :error -> :error
     end
   end
+
+  # Phrases that described behaviour the runtime does NOT implement. A recipe
+  # that brings one back fails `mix cookbook.validate`; to teach the feature,
+  # implement it first.
+  @unsupported_claims [
+    {~r/is a forward-backward smoother|smoothing effect|retrospectively sharpen/i,
+     "perception is a filter; there is no backward message (issue #156)"},
+    {~r/recursive lookahead|best next-step policy given|conditioned on the imagined obs|commit in \{|execute k actions before replanning|min_\{pi_\{t\+1\}\}/i,
+     "SophisticatedPlan is deep policy enumeration with an optional beam: no recursion over imagined observations, no commit-k (issue #157)"},
+    {~r/a\(t\+1\) = gamma|a := gamma|gamma \* a\(t\)|Dirichlet decay gamma/i,
+     "the Dirichlet learners have no decay/forgetting factor (issue #158)"},
+    {~r/C = softmax\(logits\)|bundle\.c = softmax\(/i,
+     "the stored C is log softmax(logits) (issue #158)"},
+    {~r/epistemic \(info-gain\) and pragmatic \(preference\) columns/i,
+     "the engine reports risk and ambiguity columns; ambiguity is not information gain (issue #158)"},
+    {~r/prune policies with q\(pi\) < 1e-3|Skip expansion when q\(pi\)/i,
+     "the beam prunes by ambiguity, not by policy probability (issue #157)"}
+  ]
+
+  @doc """
+  Problems with what a recipe's teaching text *claims* the runtime does (issues
+  #156-#158): each entry names a feature the code does not implement. Shared by
+  `mix cookbook.validate` and the regression tests.
+  """
+  @spec claim_errors(map()) :: [String.t()]
+  def claim_errors(recipe) do
+    text = recipe |> collect_strings() |> Enum.join("\n")
+    for {re, why} <- @unsupported_claims, Regex.match?(re, text), do: why
+  end
+
+  defp collect_strings(v) when is_binary(v), do: [v]
+
+  defp collect_strings(v) when is_map(v),
+    do: v |> Map.values() |> Enum.flat_map(&collect_strings/1)
+
+  defp collect_strings(v) when is_list(v), do: Enum.flat_map(v, &collect_strings/1)
+  defp collect_strings(_), do: []
 
   defp cookbook_dir do
     Path.join([:code.priv_dir(:workbench_web) |> to_string(), "cookbook"])
