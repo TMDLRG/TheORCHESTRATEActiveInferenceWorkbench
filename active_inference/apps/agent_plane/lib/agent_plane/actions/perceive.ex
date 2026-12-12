@@ -11,7 +11,7 @@ defmodule AgentPlane.Actions.Perceive do
     description: "Update state beliefs via variational message passing (eq. 4.13 / B.5).",
     schema: [
       observation: [type: :any, required: true],
-      n_iters: [type: :integer, default: 8]
+      n_iters: [type: :integer, default: 4]
     ]
 
   alias ActiveInferenceCore.DiscreteTime
