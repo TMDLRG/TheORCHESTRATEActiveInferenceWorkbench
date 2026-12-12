@@ -118,8 +118,10 @@ The mean-field sweep sends messages from future slots that carry no observation 
 
 | Arm | L | mean p(true) | R | steps to goal |
 |---|---|---|---|---|
-| FIXED (mean-field, current master before this change) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
-| MARGINAL (exact path) | **1.000** | **0.996** | **0.583** (21/36) | 5.1 |
+| FIXED (mean-field, 64-code maze observation) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
+| MARGINAL (exact path, 64-code observation, `pr3_MARGINAL.json`) | 1.000 | 0.996 | 0.583 (21/36) | 5.1 |
+| FIXED after #52 (mean-field, 640-code observation) | 0.972 | 0.968 | 0.222 (8/36) | 2.5 |
+| **MARGINAL after #52 (exact path, merged code, `pr3_MARGINAL_after_52.json`)** | **1.000** | **0.996** | **0.556** (20/36) | 5.2 |
 
-Paired MARGINAL vs FIXED: localization 2 wins / 34 ties / 0 losses; goal reaching 14 / 21 / 1. Per world (goal reached out of 6): tiny_open_goal 6, corridor_turns 6 (was 0), forked_paths 0, deceptive_dead_end 4 (was 0), hierarchical_maze 0, frog_pond 5 (was 2). The pre-registered gates are met with margin (L ≥ OLD − 0.02, R ≥ OLD − 0.05, no world worse than OLD on both, L > BROKEN), so the exact path became the default; `inference_path: :mean_field_vmp` keeps the previous behaviour per bundle.
-Caveats: one run per config (argmax is deterministic); the one world-config where MARGINAL loses to FIXED on goal reaching is a single pair; forked_paths and hierarchical_maze are still never solved by either path.
+Paired on the merged code, MARGINAL vs mean-field FIXED: localization 2 wins / 34 ties / 0 losses; goal reaching 12 / 24 / 0. Per world (goal reached out of 6): tiny_open_goal 6, corridor_turns 4 (was 0), forked_paths 0, deceptive_dead_end 4 (was 0), hierarchical_maze 0, frog_pond 6 (was 2). The pre-registered gates are met with margin (L ≥ OLD − 0.02, R ≥ OLD − 0.05, no world worse than OLD on both, L > BROKEN), so the exact path became the default; `inference_path: :mean_field_vmp` keeps the previous behaviour per bundle.
+Caveats: one run per config (argmax is deterministic); forked_paths and hierarchical_maze are still never solved by either path.
