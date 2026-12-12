@@ -18,6 +18,15 @@ defmodule AgentPlane.Hierarchical do
   the minimal pattern that satisfies Ch 10's "context gates goals"
   interpretation without requiring a full Jido.Pod deployment.
 
+  ## What the "meta" level is (and is not)
+
+  The only coupling between levels is **context -> base C** (`switch_context/2`).
+  The `:meta_bundle` is NOT a sector/abstraction-level generative model: unless
+  `:meta_opts` says otherwise it is the same tile-level maze model as the base
+  (same A and B) at a shorter horizon, and `WorldPlane.Worlds.sectors_for/1` is
+  not used. There is no inference over sectors yet (issue #65). Recipes that use
+  this module teach *context-gated preferences*, not abstraction hierarchies.
+
   The module is pure -- callers own the actual `Jido.Agent` instances
   and step them via the standard actions; `Hierarchical.step/2` is a
   convenience that sequences one upper tick + one lower tick.
