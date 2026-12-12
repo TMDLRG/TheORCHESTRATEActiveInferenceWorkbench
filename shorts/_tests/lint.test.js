@@ -32,7 +32,7 @@ test('lint flags duplicate queue ids', () => {
 
 test('lint flags unresolved image paths', () => {
   const root = tmpRoot(); okShort(root, 29);
-  write(root, 'blog-assets/shorts/29/slides/slide-01-hook.html', '<img src="../../series-01/a.png">');
+  write(root, 'blog-assets/shorts/29/slides/slide-01-hook.html', '<html><img class="bad" src="../../series-01/a.png"></html>');
   assert.ok(lint(root).some(e => /does not resolve/.test(e)));
 });
 
