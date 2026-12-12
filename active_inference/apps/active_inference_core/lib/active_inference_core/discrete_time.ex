@@ -189,7 +189,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # One shared iteration CAP for every inference path (Perceive and Plan /
   # SophisticatedPlan), issue #146. With the Gauss-Seidel sweep and `:tol` the
   # cap is almost never reached; it only bounds pathological models.
-  @inference_max_iters 8
+  @inference_max_iters 4
 
   @doc "Shared cap on state-sweep passes used by Perceive and Plan (issue #146)."
   @spec inference_max_iters() :: pos_integer()
@@ -749,14 +749,19 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # forward. On subsequent steps we reuse the previous chain so the
     # per-policy rollouts retain their history-informed future
     # predictions.
+    # A cold start (no chains yet) gets the full shared cap; a warm start continues
+    # a descent Perceive already ran (monotone under Gauss-Seidel), so a short
+    # continuation budget keeps the per-tick cost where it was (issue #146).
+    cold? = map_size(beliefs) == 0
+
     beliefs =
-      if map_size(beliefs) == 0,
+      if cold?,
         do: fresh_beliefs(bundle),
         else: beliefs
 
-    # Issue #146: the SAME cap as Perceive (inference_max_iters/0). With :tol it
-    # exits after one pass when Perceive already converged, so it costs no
-    # more than the old fixed 3 sweeps in the common case.
+    # Issue #146: cold starts use the SAME cap as Perceive (inference_max_iters/0);
+    # warm starts get a 3-pass continuation. Either way :tol ends it after one pass
+    # when Perceive already converged.
     beliefs =
       sweep_state_beliefs(
         beliefs,
@@ -765,7 +770,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
         a,
         obs_history,
         d,
-        @inference_max_iters,
+        if(cold?, do: @inference_max_iters, else: 3),
         ln_a: ln_a,
         tol: @inference_tol
       )

@@ -155,7 +155,7 @@ defmodule AgentPlane.Regressions.Issue147Test do
   end
 
   test "Perceive's schema default iteration cap is the shared one" do
-    assert DT.inference_max_iters() == 8
+    assert DT.inference_max_iters() == 4
     {:ok, schema_default} = Perceive.validate_params(%{observation: %{}})
     assert schema_default.n_iters == DT.inference_max_iters()
   end
