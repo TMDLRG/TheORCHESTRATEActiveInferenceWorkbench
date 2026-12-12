@@ -39,7 +39,8 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
           })
         )
 
-      assert conn.status in [200, 502, 503]
+      # :qwen_live tests need a running model; 502/503 means "not running", not "passed" (#116).
+      assert conn.status == 200
     end
 
     @tag :qwen_live
@@ -57,7 +58,8 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
           })
         )
 
-      assert conn.status in [200, 502, 503]
+      # :qwen_live tests need a running model; 502/503 means "not running", not "passed" (#116).
+      assert conn.status == 200
     end
   end
 end
