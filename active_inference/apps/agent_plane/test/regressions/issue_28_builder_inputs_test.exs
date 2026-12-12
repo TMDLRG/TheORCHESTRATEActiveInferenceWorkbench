@@ -84,7 +84,7 @@ defmodule AgentPlane.Regressions.Issue28BuilderInputsTest do
   describe "Hierarchical meta bundle (#29 §1)" do
     test "base horizon/depth 2/2 and 3/3 build a meta bundle that plans" do
       for h <- [2, 3] do
-        ctx = %{a: List.duplicate(0.0, 64), b: List.duplicate(0.0, 64)}
+        ctx = %{a: List.duplicate(0.0, 640), b: List.duplicate(0.0, 640)}
 
         hier =
           Hierarchical.new(
