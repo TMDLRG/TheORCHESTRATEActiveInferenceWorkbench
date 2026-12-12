@@ -80,6 +80,6 @@ defmodule AgentPlane.Regressions.Issue8LearningPathsTest do
     assert Map.has_key?(st.agent.state.bundle, :dirichlet_a_counts)
 
     assert {:ok, _} = Runtime.learn(id, DirichletUpdateB)
-    assert {:error, :unknown_learner} = Runtime.learn(id, String)
+    assert {:error, {:unsupported_learner, String}} = Runtime.learn(id, String)
   end
 end

@@ -196,14 +196,8 @@ defmodule AgentPlane.Runtime do
     do: call_signal(ref, "active_inference.sophisticated_plan", params)
 
   @doc """
-<<<<<<< HEAD
-  Run an online learner (`DirichletUpdateA` / `DirichletUpdateB`) on a supervised
-  or attached agent as a JIDO signal (issue #8: B learning used to run only in
-  `:pure` Episode mode). Unknown modules return `{:error, :unknown_learner}`.
-=======
   Run a post-Act learner (`DirichletUpdateA` / `DirichletUpdateB`) on the live
   agent through its signal route (issue #23). Other modules are rejected.
->>>>>>> origin/master
   """
   @spec learn(String.t() | pid(), module()) :: {:ok, struct()} | {:error, term()}
   def learn(ref, AgentPlane.Actions.DirichletUpdateA),
@@ -212,11 +206,7 @@ defmodule AgentPlane.Runtime do
   def learn(ref, AgentPlane.Actions.DirichletUpdateB),
     do: call_signal(ref, "active_inference.dirichlet_update_b", %{})
 
-<<<<<<< HEAD
-  def learn(_ref, _other), do: {:error, :unknown_learner}
-=======
   def learn(_ref, mod), do: {:error, {:unsupported_learner, mod}}
->>>>>>> origin/master
 
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid()) :: {:ok, struct(), atom()} | {:error, term()}
