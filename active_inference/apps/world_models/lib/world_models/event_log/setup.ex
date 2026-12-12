@@ -74,28 +74,7 @@ defmodule WorldModels.EventLog.Setup do
         File.mkdir_p!(dir)
     end
 
-    # Mnesia may have been auto-started by a transitive dep with a RAM-only
-    # schema on the current node; `create_schema/1` is a silent no-op in
-    # that case, which then rejects `disc_copies` tables with `:bad_type`.
-    # Stop it first so we can create a disc-backed schema from scratch.
-    _ = :mnesia.stop()
-
-    case :mnesia.create_schema([node()]) do
-      :ok ->
-        :ok
-
-      {:error, {_, {:already_exists, _}}} ->
-        :ok
-
-      {:error, reason} ->
-        if already_exists?(reason) do
-          :ok
-        else
-          raise "Mnesia schema create failed: #{inspect(reason)}"
-        end
-    end
-
-    :ok = :mnesia.start()
+    ensure_disc_schema!()
 
     create_table!(@table,
       attributes: @attributes,
@@ -187,6 +166,74 @@ defmodule WorldModels.EventLog.Setup do
   end
 
   defp env(key, default), do: Application.get_env(:world_models, key, default)
+
+  # A disc schema already on disk (every boot after the first) must be left alone:
+  # the OTP :mnesia application has usually already started and is loading the tables
+  # from disc, and stopping it mid-load made the loader insert into a table that had
+  # just been removed (ArgumentError :ets.insert on every boot with data).
+  defp ensure_disc_schema! do
+    cond do
+      disc_schema_running?() ->
+        :ok
+
+      disc_schema_on_disk?() ->
+        :ok = :mnesia.start()
+
+      true ->
+        create_disc_schema!()
+    end
+  end
+
+  defp disc_schema_running? do
+    :mnesia.system_info(:is_running) == :yes and
+      :mnesia.table_info(:schema, :storage_type) == :disc_copies
+  catch
+    _, _ -> false
+  end
+
+  defp disc_schema_on_disk? do
+    case Application.get_env(:mnesia, :dir) do
+      nil -> false
+      dir -> File.exists?(Path.join(to_string(dir), "schema.DAT"))
+    end
+  end
+
+  # No usable disc schema: Mnesia may have been auto-started with a RAM-only schema,
+  # where `create_schema/1` is a silent no-op that later rejects `disc_copies` tables
+  # with `:bad_type`. Stop it first, then create a disc-backed schema from scratch.
+  defp create_disc_schema!(retries \\ 2) do
+    _ = :mnesia.stop()
+
+    case :mnesia.create_schema([node()]) do
+      :ok ->
+        :ok = :mnesia.start()
+
+      {:error, {_, {:already_exists, _}}} ->
+        :ok = :mnesia.start()
+
+      {:error, reason} ->
+        cond do
+          already_exists?(reason) ->
+            :ok = :mnesia.start()
+
+          # Seen once on Windows: "Cannot install fallback, :enoent" when the schema
+          # directory vanished between mkdir_p and the install (a racing cleanup).
+          retries > 0 and :binary.match(:erlang.term_to_binary(reason), "enoent") != :nomatch ->
+            ensure_mnesia_dir!()
+            create_disc_schema!(retries - 1)
+
+          true ->
+            raise "Mnesia schema create failed: #{inspect(reason)}"
+        end
+    end
+  end
+
+  defp ensure_mnesia_dir! do
+    case Application.get_env(:mnesia, :dir) do
+      nil -> :ok
+      dir -> File.mkdir_p!(to_string(dir))
+    end
+  end
 
   defp create_table!(name, opts) do
     case :mnesia.create_table(name, opts) do
