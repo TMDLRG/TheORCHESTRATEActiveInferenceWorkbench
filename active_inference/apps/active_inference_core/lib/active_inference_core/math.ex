@@ -55,9 +55,14 @@ defmodule ActiveInferenceCore.Math do
   @doc "Dot product of two vectors."
   @spec dot(vec(), vec()) :: float()
   def dot(a, b) do
-    same_length!(a, b, "dot")
-    Enum.zip_with(a, b, &(&1 * &2)) |> Enum.sum()
+    # One pass, no intermediate list: this is the planner's innermost loop. A
+    # length mismatch leaves a non-empty tail on one side and raises below.
+    dot(a, b, 0, a, b)
   end
+
+  defp dot([x | xs], [y | ys], acc, a, b), do: dot(xs, ys, acc + x * y, a, b)
+  defp dot([], [], acc, _a, _b), do: acc
+  defp dot(_, _, _, a, b), do: same_length!(a, b, "dot")
 
   # Issue #149: zipping silently truncates to the shorter vector, which turned a
   # shape bug into a plausible (even negative-KL) number. Fail loudly instead.
