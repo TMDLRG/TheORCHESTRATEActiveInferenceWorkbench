@@ -33,6 +33,7 @@ defmodule WorkbenchWeb.MixProject do
       {:world_models, in_umbrella: true},
       {:world_plane, in_umbrella: true},
       {:agent_plane, in_umbrella: true},
+      {:composition_runtime, in_umbrella: true},
       # Phoenix stack — pinned to versions compatible with Elixir 1.17+ / OTP 26+.
       {:phoenix, "~> 1.7.14"},
       {:phoenix_html, "~> 4.1"},

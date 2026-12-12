@@ -62,7 +62,11 @@ defmodule WorkbenchWeb.MVPMazeStatisticalTest do
               walls: walls,
               blanket: blanket,
               horizon: 3,
-              policy_depth: 3
+              policy_depth: 3,
+              # The planner's draw is a pure function of the bundle seed (#148), so
+              # the per-episode seed must be on the bundle -- `:rand.seed` above does
+              # not reach it (#224: all 100 episodes were one trajectory).
+              rng_seed: episode
             )
 
           {:ok, pid} =

@@ -52,11 +52,15 @@ defmodule AgentPlane.Telemetry.Context do
     }
 
     previous = Process.get(@key)
+    previous_scope = AgentPlane.Telemetry.Bus.enter_scope()
     Process.put(@key, ctx)
 
     try do
       fun.()
     after
+      # Emit this scope's aggregated equation spans (issue #99) while the scope's
+      # own context is still current, then restore the enclosing one.
+      AgentPlane.Telemetry.Bus.flush_scope(ctx, previous_scope)
       if previous, do: Process.put(@key, previous), else: Process.delete(@key)
     end
   end

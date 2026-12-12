@@ -54,7 +54,7 @@ defmodule WorldPlane.WorldRegistry do
   Mazes share a common observation layout via `AgentPlane.ObsAdapter`
   (64-way combined modality); `n_states` is width × height.
   """
-  @spec dims(world_id()) :: %{n_obs: pos_integer(), n_states: pos_integer()} | nil
+  @spec dims(world_id()) :: %{n_obs: pos_integer(), n_states: pos_integer() | :any} | nil
   def dims(world_id) do
     case Worlds.fetch(world_id) do
       %Maze{} = maze -> %{n_obs: 64, n_states: maze.width * maze.height}
@@ -70,14 +70,17 @@ defmodule WorldPlane.WorldRegistry do
         blanket = Keyword.get(opts, :blanket, Blanket.maze_default())
         run_id = Keyword.get(opts, :run_id, "world-#{rand_id()}")
 
-        # Studio fix: unlinked start so the world engine survives LV
-        # push_navigate.  Uses the same registry Engine.start_link uses,
-        # so subsequent `Engine.apply_action/2` lookups by run_id succeed.
-        GenServer.start(
-          WorldPlane.Engine,
-          %{maze: maze, blanket: blanket, run_id: run_id},
-          name: {:via, Registry, {WorldPlane.Registry, run_id}}
-        )
+        with :ok <- validate_run_id(run_id),
+             :ok <- validate_blanket(blanket) do
+          # Studio fix: unlinked start so the world engine survives LV
+          # push_navigate.  Uses the same registry Engine.start_link uses,
+          # so subsequent `Engine.apply_action/2` lookups by run_id succeed.
+          GenServer.start(
+            WorldPlane.Engine,
+            %{maze: maze, blanket: blanket, run_id: run_id},
+            name: {:via, Registry, {WorldPlane.Registry, run_id}}
+          )
+        end
 
       nil ->
         {:error, {:unknown_world, world_id}}
@@ -87,27 +90,56 @@ defmodule WorldPlane.WorldRegistry do
   @doc "Apply an action to a running world instance."
   @spec step(pid(), ActionPacket.t()) ::
           {:ok, SharedContracts.ObservationPacket.t()} | {:error, term()}
-  def step(pid, %ActionPacket{} = action), do: Engine.apply_action(pid, action)
+  def step(pid, %ActionPacket{} = action) do
+    if live?(pid), do: Engine.apply_action(pid, action), else: {:error, :not_running}
+  end
 
   @doc "Is this running world instance in a terminal state?"
   @spec terminal?(pid()) :: boolean()
   def terminal?(pid) do
-    case Engine.peek(pid) do
-      %{terminal?: t} -> t
-      _ -> false
+    if live?(pid) do
+      case Engine.peek(pid) do
+        %{terminal?: t} -> t
+        _ -> false
+      end
+    else
+      false
     end
+  catch
+    :exit, _ -> false
   end
 
   @doc "Reset a running world instance to its initial state."
-  @spec reset(pid()) :: :ok
+  @spec reset(pid()) :: :ok | {:error, :not_running}
   def reset(pid) do
-    _ = Engine.reset(pid)
-    :ok
+    if live?(pid) do
+      _ = Engine.reset(pid)
+      :ok
+    else
+      {:error, :not_running}
+    end
+  catch
+    :exit, _ -> {:error, :not_running}
   end
 
   @doc "Stop a running world instance."
   @spec stop(pid()) :: :ok
   def stop(pid), do: Engine.stop(pid)
+
+  defp live?(pid) when is_pid(pid), do: Process.alive?(pid)
+  defp live?(_), do: false
+
+  defp validate_run_id(id) when is_binary(id) and id != "", do: :ok
+  defp validate_run_id(id), do: {:error, {:invalid_run_id, id}}
+
+  defp validate_blanket(%Blanket{observation_channels: chans}) do
+    case Enum.reject(chans, &(&1 in WorldPlane.ObservationEncoder.supported_channels())) do
+      [] -> :ok
+      bad -> {:error, {:unsupported_channels, bad}}
+    end
+  end
+
+  defp validate_blanket(other), do: {:error, {:invalid_blanket, other}}
 
   defp rand_id, do: :crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false)
 end

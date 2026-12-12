@@ -69,17 +69,27 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @doc """
   Fetch a single module_entry by module name. Accepts atoms or strings
   (`"ActiveInferenceCore.DiscreteTime"` or
-  `ActiveInferenceCore.DiscreteTime`). Returns `nil` if the module is
-  unknown or has no loaded docs.
+  `"Elixir.ActiveInferenceCore.DiscreteTime"`). Returns `nil` if the module is
+  not a public module of an umbrella app.
+
+  Strings are resolved against the umbrella apps' own module lists (not
+  `String.to_existing_atom/1`), so a real module that has not been loaded yet is
+  found, and a non-umbrella module (`"Elixir.File"`) or an unknown name is not
+  (issue #140).
   """
   @spec fetch(module() | String.t()) :: module_entry() | nil
   def fetch(module) when is_atom(module), do: describe(module)
 
   def fetch(module) when is_binary(module) do
-    try do
-      module |> String.to_existing_atom() |> describe()
-    rescue
-      ArgumentError -> nil
+    name = String.replace_prefix(module, "Elixir.", "")
+
+    @umbrella_apps
+    |> Enum.flat_map(&(Application.spec(&1, :modules) || []))
+    |> Enum.reject(&hidden?/1)
+    |> Enum.find(&(Atom.to_string(&1) == "Elixir." <> name))
+    |> case do
+      nil -> nil
+      mod -> describe(mod)
     end
   end
 

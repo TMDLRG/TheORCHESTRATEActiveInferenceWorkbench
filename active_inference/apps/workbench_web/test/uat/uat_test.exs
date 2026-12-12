@@ -8,8 +8,10 @@ defmodule WorkbenchWeb.UATTest do
   world interaction visibility, Glass introspection, state evolution via
   scrub, and full-loop provenance.
 
-  Every UAT uses live infrastructure (Mnesia EventLog, Bus, AgentRegistry,
-  real `Jido.AgentServer` via `AgentPlane.Runtime`). Nothing mocked.
+  Every UAT uses live infrastructure (Mnesia EventLog, Bus, AgentRegistry).
+  UAT-2 starts a real supervised `Jido.AgentServer` via `AgentPlane.Runtime`;
+  UAT-3..6 drive an `Episode` in `mode: :supervised`, i.e. a real AgentServer
+  too (issue #178) -- not the pure-math path.
   """
 
   use WorldModels.MnesiaCase, async: false
@@ -140,7 +142,9 @@ defmodule WorkbenchWeb.UATTest do
       {:ok, spec_echo} = AgentRegistry.fetch_spec(spec_id)
       assert spec_echo.hash == spec.hash
 
-      # The `/world` page at minimum loads (smoke).
+      # Smoke only: a fresh `/world` mount has no agent/spec selected and never
+      # reads the registry, so the Builder -> Runtime handoff is asserted above
+      # (Glass pages + registry round-trip), not by this page.
       {:ok, _, world_html} = live(build_conn(), "/world")
       assert world_html =~ "Run maze"
 
@@ -162,8 +166,6 @@ defmodule WorkbenchWeb.UATTest do
       agent_id = "agent-uat3"
 
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
-
       pid = start_episode(spec_id, agent_id)
 
       {:ok, _entry} = Episode.step(pid)
@@ -196,8 +198,6 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat4"
       agent_id = "agent-uat4"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
-
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
       :ok = Episode.stop(pid)
@@ -237,8 +237,6 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat5"
       agent_id = "agent-uat5"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
-
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
       :ok = Episode.stop(pid)
@@ -271,10 +269,22 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat6"
       agent_id = "agent-uat6"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
-      :ok = AgentRegistry.attach_live(agent_id, spec_id)
 
+      # `mode: :supervised` -- the Episode starts a REAL Jido.AgentServer through
+      # `Runtime.start_agent/1`, which registers it in the live directory under
+      # its own pid (issue #178: no `attach_live/2` storing the test process).
       pid = start_episode(spec_id, agent_id)
+      live_pid = Runtime.whereis(agent_id)
+      assert is_pid(live_pid)
       _ = drain(pid)
+
+      # Backward trace: spec_id → live_for_spec → agent_id → the running server.
+      assert agent_id in AgentRegistry.live_for_spec(spec_id)
+      assert {:ok, %{pid: ^live_pid}} = AgentRegistry.fetch_live(agent_id)
+      assert live_pid != self()
+      assert live_pid == Runtime.whereis(agent_id)
+      assert Process.alive?(live_pid)
+
       :ok = Episode.stop(pid)
 
       [event | _] = EventLog.query(agent_id: agent_id, type: "agent.action_emitted")
@@ -300,15 +310,14 @@ defmodule WorkbenchWeb.UATTest do
       assert is_binary(eq.normalized_latex)
       assert is_list(eq.symbols) and eq.symbols != []
 
-      # Backward trace: spec_id → live_for_spec → agent_id.
-      assert agent_id in AgentRegistry.live_for_spec(spec_id)
-
       # And from the Glass Signal page the full chain is visible.
       {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{event.id}")
       assert signal_html =~ spec_id
       assert signal_html =~ agent_id
       assert signal_html =~ "eq_4_14_policy_posterior"
       assert signal_html =~ "POMDP"
+
+      _ = Runtime.stop_agent(agent_id)
     end
   end
 
@@ -384,7 +393,7 @@ defmodule WorkbenchWeb.UATTest do
         agent_id: agent_id,
         max_steps: 8,
         goal_idx: goal_idx,
-        mode: :pure
+        mode: :supervised
       )
 
     pid
