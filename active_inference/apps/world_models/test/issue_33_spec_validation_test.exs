@@ -131,8 +131,8 @@ defmodule WorldModels.Issue33SpecValidationTest do
 
     test "garbage cells are an error, never a silent []" do
       for bad <- ["nope", "{}", %{"a" => 1}, [1, 2], [[1], [1, 2]], [["x"]], 7] do
-        assert {_, %{"cells" => _}} = BlockSchema.validate("likelihood_matrix", %{"cells" => bad}),
-               inspect(bad)
+        {_params, errors} = BlockSchema.validate("likelihood_matrix", %{"cells" => bad})
+        assert Map.has_key?(errors, "cells"), inspect(bad)
       end
     end
 
