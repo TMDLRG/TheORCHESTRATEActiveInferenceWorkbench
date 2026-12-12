@@ -63,7 +63,19 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @doc "Catalog for every umbrella app, grouped by app atom."
   @spec all() :: [{atom(), [module_entry()]}]
   def all do
-    Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
+    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms; the result only
+    # changes when the loaded module set does, so cache it keyed on that (#123).
+    key = :erlang.phash2(Enum.map(@umbrella_apps, &Application.spec(&1, :modules)))
+
+    case :persistent_term.get({__MODULE__, :all}, nil) do
+      {^key, catalog} ->
+        catalog
+
+      _ ->
+        catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
+        :persistent_term.put({__MODULE__, :all}, {key, catalog})
+        catalog
+    end
   end
 
   @doc """
