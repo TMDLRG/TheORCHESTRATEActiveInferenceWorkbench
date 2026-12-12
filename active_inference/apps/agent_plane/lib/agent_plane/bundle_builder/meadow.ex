@@ -652,38 +652,122 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
   # -- A matrix construction --------------------------------------------------
 
-  # SimpleBird: A factorises as P(wall_sig|s)·P(amp)·P(token)·P(bearing)·P(self_sang)
-  # The hearing factors are uniform conditional on s — SimpleBird does not have
-  # a generative model of other birds. This is the falsifiable simplification.
+  # SimpleBird: wall_sig depends on the position; the hearing factors depend on
+  # the position through a NOMINAL ACOUSTIC LANDSCAPE (issue #14): the simple bird
+  # has no model of other birds, so it assumes four fixed song posts, one per
+  # token, at the quadrant centres of the meadow, and hears the loudest of them
+  # with the world's own attenuation / bearing / tie-break rules. This is what lets
+  # the bird's preference steer it (moving toward the post that sings its
+  # preferred token raises the predicted preferred-token amplitude). It is a
+  # falsifiable simplification, not a claim about where real birds are.
+  #
+  # Channel semantics from the blanket are enforced by `hearing_support/3`:
+  # silence <=> token :none <=> bearing :none.
   defp build_a_simple(width, height, walls, n_states) do
     n_obs = MeadowObsAdapter.n_obs()
 
-    # P(wall_sig | s) for each s: sharp (0.9 / 0.1) on the true signature.
     p_wall_match = 0.9
     p_wall_mismatch = 1.0 - p_wall_match
 
-    # Uniform factors. Stored as scalars so we can multiply once per (o, s).
-    p_amp = 1.0 / length(MeadowObsAdapter.amp_values())
-    p_token = 1.0 / length(MeadowObsAdapter.token_values())
-    p_bearing = 1.0 / length(MeadowObsAdapter.bearing_values())
-    p_self = 1.0 / length(MeadowObsAdapter.self_sang_values())
-
-    uniform_factor = p_amp * p_token * p_bearing * p_self
-
     wall_sig_per_state = build_wall_sig_per_state(width, height, walls, n_states)
+    posts = song_posts(width, height)
+
+    # Expected (amp, token, bearing) per position, from the landscape.
+    expected_hearing =
+      for s <- 0..(n_states - 1), do: landscape_hearing(posts, {rem(s, width), div(s, width)})
+
+    n_triples = n_possible_hearing()
+
+    # self_sang is an action consequence, not a position property: mostly :none.
+    p_self = fn
+      :none -> 0.6
+      _tok -> 0.1
+    end
 
     rows =
       for o <- 0..(n_obs - 1) do
-        {ws_o, _amp, _tok, _brg, _self} = MeadowObsAdapter.decode_index(o)
+        {ws_o, amp_o, tok_o, brg_o, self_o} = MeadowObsAdapter.decode_index(o)
+        supported? = hearing_support(amp_o, tok_o, brg_o)
 
         for s <- 0..(n_states - 1) do
           ws_s = elem(wall_sig_per_state, s)
           p_ws = if ws_s == ws_o, do: p_wall_match, else: p_wall_mismatch
-          p_ws * uniform_factor
+
+          p_hear =
+            cond do
+              not supported? -> 1.0e-6
+              Enum.at(expected_hearing, s) == {amp_o, tok_o, brg_o} -> 0.8
+              true -> 0.2 / (n_triples - 1)
+            end
+
+          p_ws * p_hear * p_self.(self_o)
         end
       end
 
     renormalise_columns(rows)
+  end
+
+  @doc false
+  # Four song posts, one per token, at the quadrant centres of the meadow.
+  @spec song_posts(pos_integer(), pos_integer()) :: [{atom(), {integer(), integer()}}]
+  def song_posts(width, height) do
+    cols = [div(width, 4), div(3 * width, 4)]
+    rows = [div(height, 4), div(3 * height, 4)]
+    tokens = Blanket.meadow_song_tokens()
+
+    for(
+      {r, ri} <- Enum.with_index(rows),
+      {c, ci} <- Enum.with_index(cols),
+      do: {ri * 2 + ci, {c, r}}
+    )
+    |> Enum.sort()
+    |> Enum.map(fn {i, pos} -> {Enum.at(tokens, i), pos} end)
+  end
+
+  # Loudest post as heard from `pos` (amplitude desc, distance asc, token order).
+  # The attenuation / binning / bearing rules mirror the world's HearingModel
+  # (agent_plane has no compile-time dependency on world_plane). A post on the
+  # listener's own tile is skipped (a bird never hears a singer on its own tile,
+  # and the blanket's bearing is :none only for silence). A test in
+  # `issue_14_meadow_simple_efe_test.exs` pins the two together.
+  @landscape_d_max 5
+
+  defp landscape_hearing(posts, {c, r} = pos) do
+    heard =
+      posts
+      |> Enum.map(fn {token, {pc, pr}} ->
+        d = abs(pc - c) + abs(pr - r)
+        amp = if d > @landscape_d_max, do: 0.0, else: max(0.0, 1.0 - d / @landscape_d_max)
+        {amp, d, token, {pc, pr}}
+      end)
+      |> Enum.reject(fn {amp, d, _, _} -> amp <= 0.0 or d == 0 end)
+      |> Enum.sort_by(fn {amp, d, token, _} -> {-amp, d, token} end)
+
+    case heard do
+      [] -> {:silence, :none, :none}
+      [{amp, _d, token, post} | _] -> {bin_amp(amp), token, bearing_of(post, pos)}
+    end
+  end
+
+  defp bin_amp(amp) do
+    cond do
+      amp <= 0.0 -> :silence
+      amp <= 1.0 / 3.0 -> :soft
+      amp <= 2.0 / 3.0 -> :medium
+      true -> :loud
+    end
+  end
+
+  defp bearing_of({src_c, src_r}, {lst_c, lst_r}) do
+    dr = src_r - lst_r
+    dc = src_c - lst_c
+
+    cond do
+      dr == 0 and dc == 0 -> :none
+      abs(dr) >= abs(dc) -> if dr < 0, do: :north, else: :south
+      dc > 0 -> :east
+      true -> :west
+    end
   end
 
   # ComplexBird A: hearing factors depend on (partner_token, partner_present).
@@ -723,7 +807,7 @@ defmodule AgentPlane.BundleBuilder.Meadow do
     #   s = pos * n_token * n_pres + pt * n_pres + pp
     rows =
       for o <- 0..(n_obs - 1) do
-        {ws_o, amp_o, tok_o, _brg_o, _self_o} = MeadowObsAdapter.decode_index(o)
+        {ws_o, amp_o, tok_o, brg_o, _self_o} = MeadowObsAdapter.decode_index(o)
 
         for s <- 0..(n_states - 1) do
           {pos_s, pt_idx, pp_idx} = decode_state_complex(s, n_token, n_pres)
@@ -752,7 +836,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
                 if tok_o == :none, do: p_none_absent, else: p_other_absent
             end
 
-          p_ws * p_amp * p_tok * p_bearing * p_self
+          support = if hearing_support(amp_o, tok_o, brg_o), do: 1.0, else: 1.0e-6
+          p_ws * p_amp * p_tok * p_bearing * p_self * support
         end
       end
 
@@ -942,6 +1027,17 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
     if near?, do: :near_wall, else: :open
   end
+
+  # The blanket's channel semantics: the heard triple is either all-silent or
+  # all-present (amp != silence, token != none, bearing != none).
+  defp hearing_support(:silence, :none, :none), do: true
+  defp hearing_support(:silence, _token, _bearing), do: false
+  defp hearing_support(_amp, :none, _bearing), do: false
+  defp hearing_support(_amp, _token, :none), do: false
+  defp hearing_support(_amp, _token, _bearing), do: true
+
+  # Number of distinct supported (amp, token, bearing) triples: 1 silent + 3*4*4.
+  defp n_possible_hearing, do: 1 + 3 * 4 * 4
 
   defp renormalise_columns(m) do
     cols = M.transpose(m)

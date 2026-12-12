@@ -47,4 +47,28 @@ defmodule WorkbenchWeb.Regressions.Issue29RunRecipeTest do
       post(conn, "/studio/run_recipe", %{"recipe" => slug})
     end
   end
+
+  # The real claim pipeline (#43/#116): a valid POST starts a tracked agent AND
+  # records the browser's owner as its owner, so another browser is refused.
+  test "a valid POST claims the started agent and run for the posting owner", %{slug: slug} do
+    owner = "owner-run-recipe-0123456789abcdef"
+    other = "owner-other-0123456789abcdef-xyz"
+    csrf = Plug.CSRFProtection.get_csrf_token()
+    state = Plug.CSRFProtection.dump_state()
+
+    conn =
+      build_conn()
+      |> Plug.Test.init_test_session(%{"owner_id" => owner, "_csrf_token" => state})
+      |> post("/studio/run_recipe", %{"_csrf_token" => csrf, "recipe" => slug})
+
+    assert redirected_to(conn) =~ "/studio/run/"
+    "/studio/run/" <> session_id = redirected_to(conn)
+
+    assert WorkbenchWeb.RunOwners.owner?(session_id, owner)
+    refute WorkbenchWeb.RunOwners.owner?(session_id, other)
+
+    [agent_id] = WorkbenchWeb.RunOwners.agent_ids_for(owner)
+    assert WorkbenchWeb.RunOwners.agent_owner?(agent_id, owner)
+    refute WorkbenchWeb.RunOwners.agent_owner?(agent_id, other)
+  end
 end

@@ -814,54 +814,68 @@ defmodule ActiveInferenceCore.Equations do
         verification_notes: "Book lines 13368–13386."
       },
       %Equation{
-        id: "eq_B_40_bmr_free_energy_change",
+        id: "eq_B_40_bmr_gaussian",
         source_title: @source_title,
         chapter: "Appendix B: The Equations of Active Inference",
-        section: "Bayesian model reduction",
+        section: "B.2 Bayesian model reduction (Gaussian priors)",
         equation_number: "B.40",
         source_text_equation: """
-        ΔF = ln B(α) + ln B(a') − ln B(a) − ln B(α')      (B = multivariate beta function)
+        P(θ) = N(η, Σ)     P̃(θ) = N(η̃, Σ̃)     Q(θ) = N(μ, C)     Q̃(θ) = N(μ̃, C̃)
+        C̃⁻¹ = P̃ = P + Π̃ − Π
+        μ̃ = C̃ (P μ + Π̃ η̃ − Π η)
+        ΔF = (determinant term, not recoverable from the text extraction) + ½ (μᵀPμ + η̃ᵀΠ̃η̃ − ηᵀΠη − μ̃ᵀP̃μ̃)
         """,
         normalized_latex: """
-        \\Delta F = \\ln B(\\alpha) + \\ln B(a') - \\ln B(a) - \\ln B(\\alpha')
+        \\tilde C^{-1} = \\tilde P = P + \\tilde\\Pi - \\Pi,\\quad
+        \\tilde\\mu = \\tilde C(P\\mu + \\tilde\\Pi\\tilde\\eta - \\Pi\\eta)
         """,
         symbols: [
-          %{name: "a, a'", meaning: "full and reduced Dirichlet priors"},
-          %{name: "α, α'", meaning: "full and reduced Dirichlet posteriors"},
-          %{name: "B(·)", meaning: "multivariate beta function"}
+          %{
+            name: "Π, Π̃",
+            meaning: "precisions (inverse covariances) of the full and reduced priors"
+          },
+          %{name: "P, P̃", meaning: "precisions of the full and reduced posteriors (C⁻¹, C̃⁻¹)"},
+          %{name: "η, η̃ / μ, μ̃", meaning: "prior and posterior means (full / reduced)"}
         ],
         model_family: "Bayesian Model Reduction",
         model_type: :hybrid,
         conceptual_role:
-          "Change in free energy when a Dirichlet prior is replaced by a reduced prior, scored without refitting.",
+          "Evidence and posterior under a reduced Gaussian prior, computed from the full model's posterior (mixed continuous/categorical models).",
         implementation_role: "Registry-only (no solver yet).",
-        dependencies: ["eq_7_10_dirichlet_update"],
+        dependencies: ["eq_B_42_laplace_free_energy_continuous"],
         verification_status: :extracted_uncertain,
         verification_notes:
-          "Reconstructed from the standard Dirichlet form of Bayesian model reduction; the equation number and exact printed form were NOT checked against the book in this environment."
+          "Checked against the book text (appendix B.2, eq. B.40). The posterior-precision and mean updates are as printed; the log-determinant argument of ΔF is garbled in the text extraction and is deliberately NOT transcribed here."
       },
       %Equation{
-        id: "eq_B_41_bmr_reduced_posterior",
+        id: "eq_B_41_bmr_dirichlet",
         source_title: @source_title,
         chapter: "Appendix B: The Equations of Active Inference",
-        section: "Bayesian model reduction",
+        section: "B.2 Bayesian model reduction (Dirichlet priors)",
         equation_number: "B.41",
         source_text_equation: """
-        α' = α + a' − a
+        P(θ) = Dir(a)     P̃(θ) = Dir(ã)     Q(θ) = Dir(α)     Q̃(θ) = Dir(α̃)
+        α̃ = α + ã − a
+        ΔF = ln B(α) − ln B(α̃) + ln B(ã) − ln B(a)      (B = beta function)
         """,
         normalized_latex: """
-        \\alpha' = \\alpha + a' - a
+        \\tilde\\alpha = \\alpha + \\tilde a - a,\\quad
+        \\Delta F = \\ln B(\\alpha) - \\ln B(\\tilde\\alpha) + \\ln B(\\tilde a) - \\ln B(a)
         """,
-        symbols: [%{name: "α'", meaning: "posterior Dirichlet counts under the reduced prior"}],
+        symbols: [
+          %{name: "a, ã", meaning: "full and reduced Dirichlet prior counts"},
+          %{name: "α, α̃", meaning: "full and reduced Dirichlet posterior counts"},
+          %{name: "B(·)", meaning: "beta function"}
+        ],
         model_family: "Bayesian Model Reduction",
         model_type: :hybrid,
         conceptual_role:
-          "Reduced-model posterior counts implied by the full posterior and both priors.",
+          "Free-energy change and reduced posterior counts when comparing Dirichlet priors (e.g. pruning entries of a likelihood matrix).",
         implementation_role: "Registry-only (no solver yet).",
-        dependencies: ["eq_B_40_bmr_free_energy_change"],
-        verification_status: :extracted_uncertain,
+        dependencies: ["eq_7_10_dirichlet_update"],
+        verification_status: :verified_against_source,
         verification_notes:
-          "Reconstructed from the standard Dirichlet form; the equation number and exact printed form were NOT checked against the book in this environment."
+          "Checked against the book text (appendix B.2, eq. B.41): the counts update and the four-term ΔF with these signs are as printed; the tilde positions are lost in the text extraction and are taken from the standard Bayesian-model-reduction form."
       },
       %Equation{
         id: "eq_B_47_predictive_coding_hierarchy",
@@ -875,7 +889,7 @@ defmodule ActiveInferenceCore.Equations do
         """,
         normalized_latex: """
         \\begin{aligned}
-        \\dot{\\tilde\\mu}^{(i)}_x - D\\tilde\\mu^{(i)}_x &= \\nabla_{\\tilde\\mu_x}\\tilde g\\,\\tilde\\Pi_x^{(i-1)}\\tilde\\varepsilon_x^{(i-1)} - D\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\nabla_{\\tilde\\mu_x}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} \\\\
+        \\dot{\\tilde\\mu}^{(i)}_x - D\\tilde\\mu^{(i)}_x &= \\nabla_{\\tilde\\mu_x}\\tilde g\\,\\tilde\\Pi_v^{(i-1)}\\tilde\\varepsilon_v^{(i-1)} - D\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\nabla_{\\tilde\\mu_x}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} \\\\
         \\dot{\\tilde\\mu}^{(i)}_v - D\\tilde\\mu^{(i)}_v &= \\nabla_{\\tilde\\mu_v}\\tilde g\\,\\tilde\\Pi_v^{(i-1)}\\tilde\\varepsilon_v^{(i-1)} + \\nabla_{\\tilde\\mu_v}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\tilde\\Pi_v^{(i)}\\tilde\\varepsilon_v^{(i)}
         \\end{aligned}
         """,

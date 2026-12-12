@@ -110,6 +110,14 @@ defmodule AgentPlane.Actions.Perceive do
     DiscreteTime.marginal_over_policies(beliefs, weights, 0)
   end
 
-  defp ensure_beliefs_initialised(%{beliefs: b}) when map_size(b) > 0, do: b
+  # Reuse the previous chains only when they exactly cover the bundle's policies at its
+  # horizon; a map left by a different-depth plan (stale keys, other chain length) is
+  # rebuilt from the prior instead of being swept partially (issues #238 / #239).
+  defp ensure_beliefs_initialised(%{beliefs: b, bundle: bundle}) when map_size(b) > 0 do
+    if AgentPlane.Prior.beliefs_cover?(b, length(bundle.policies), bundle.horizon),
+      do: b,
+      else: DiscreteTime.fresh_beliefs(bundle)
+  end
+
   defp ensure_beliefs_initialised(%{bundle: bundle}), do: DiscreteTime.fresh_beliefs(bundle)
 end

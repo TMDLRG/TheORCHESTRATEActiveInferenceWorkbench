@@ -35,4 +35,21 @@ defmodule ActiveInferenceCore.Regressions.Issue161Test do
     for id <- hybrid.source_basis, do: assert(Equations.fetch(id), "missing #{id}")
     assert Equations.by_type(:hybrid) != []
   end
+
+  test "B.47's x-line g-term carries the v-level precision and error (book eq. B.47)" do
+    eq = Equations.fetch("eq_B_47_predictive_coding_hierarchy")
+    assert eq.normalized_latex =~ "\\tilde g\\,\\tilde\\Pi_v^{(i-1)}\\tilde\\varepsilon_v^{(i-1)}"
+  end
+
+  test "B.40 is the Gaussian reduction and B.41 the Dirichlet one; the uncertain part is declared" do
+    g = Equations.fetch("eq_B_40_bmr_gaussian")
+    d = Equations.fetch("eq_B_41_bmr_dirichlet")
+    assert g.equation_number == "B.40" and g.verification_status == :extracted_uncertain
+    assert g.verification_notes =~ "garbled"
+    assert d.equation_number == "B.41" and d.verification_status == :verified_against_source
+    assert d.source_text_equation =~ "α̃ = α + ã − a"
+
+    assert Equations.by_type(:hybrid) |> Enum.map(& &1.id) |> Enum.sort() ==
+             ["eq_B_40_bmr_gaussian", "eq_B_41_bmr_dirichlet"]
+  end
 end

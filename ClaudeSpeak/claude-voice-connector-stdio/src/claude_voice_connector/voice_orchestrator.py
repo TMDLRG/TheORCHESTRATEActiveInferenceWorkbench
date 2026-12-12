@@ -144,9 +144,30 @@ class VoiceOrchestrator:
                 }
                 return
 
-            # Wait for playback to complete
-            await self.player.drain()
-            self.player.stop()
+            # Wait for playback to complete. Cancellation is re-checked while
+            # draining (#226): a stop/supersede during the final buffer drain
+            # must neither report `complete` nor stop the player, which by
+            # then may belong to the superseding request.
+            await self.player.drain(cancelled=lambda: state.cancelled)
+            if state.cancelled:
+                yield {
+                    "type": "stopped",
+                    "request_id": request_id,
+                    "played_ms": state.total_played_ms,
+                }
+                return
+
+            async with self._lock:
+                owns_player = self._current is state and not state.cancelled
+                if owns_player:
+                    self.player.stop()
+            if not owns_player:
+                yield {
+                    "type": "stopped",
+                    "request_id": request_id,
+                    "played_ms": state.total_played_ms,
+                }
+                return
 
             # Persist the utterance (best-effort; never fails the speak call)
             if (

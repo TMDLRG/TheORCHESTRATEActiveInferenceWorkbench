@@ -33,12 +33,13 @@ defmodule WorldPlane.Meadows do
         id: :bird_meadow_4x4,
         name: "Bird Meadow 4×4 (call/response fixture)",
         description:
-          "Tight 4×4 meadow used for call-response experiments. With d_max = 5 every bird " <>
-            "is in mutual hearing range of every other bird from any starting tile.",
+          "Tight 4×4 meadow used for call-response experiments. With d_max = 7 every bird " <>
+            "is in mutual hearing range of every other bird from any starting tile " <>
+            "(the largest Manhattan distance on a 4×4 grid is 6, and amplitude is 0 at d_max).",
         width: 4,
         height: 4,
         walls: [],
-        d_max: 5
+        d_max: 7
       },
       %{
         id: :bird_meadow_8x8,
