@@ -45,9 +45,8 @@ defmodule WorldModels.Spec do
   @doc """
   Construct a `Spec` from a bare map.
 
-  `:hash` is auto-computed via `provenance_hash/1` if not supplied, making
-  it safe for callers to hand in a content map and receive a properly
-  content-addressed struct back.
+  `:hash` is always computed from the content via `provenance_hash/1`; a hash in
+  `attrs` is ignored, so it cannot claim content the spec does not have (issue #29).
   """
   @spec new(map()) :: t()
   def new(attrs) when is_map(attrs) do
@@ -60,7 +59,7 @@ defmodule WorldModels.Spec do
 
     base = struct!(__MODULE__, Map.drop(attrs, [:hash]))
 
-    %{base | hash: Map.get(attrs, :hash) || provenance_hash(base)}
+    %{base | hash: provenance_hash(base)}
   end
 
   @doc """
@@ -112,11 +111,11 @@ defmodule WorldModels.Spec do
 
   defp canonical_node(other), do: other
 
-  @doc "BLAKE2b-256 hex digest of the canonical form."
+  @doc "Hex digest of the canonical form: the first 256 bits of its BLAKE2b-512."
   @spec provenance_hash(t()) :: binary()
   def provenance_hash(%__MODULE__{} = s) do
     payload = s |> canonical_form() |> :erlang.term_to_binary([:deterministic])
-    :crypto.hash(:blake2b, payload) |> Base.encode16(case: :lower) |> binary_part(0, 32)
+    :crypto.hash(:blake2b, payload) |> Base.encode16(case: :lower) |> binary_part(0, 64)
   end
 
   # Maps sort by key order in ETS; recurse to canonicalize nested structures.

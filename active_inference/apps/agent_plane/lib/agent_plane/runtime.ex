@@ -227,10 +227,18 @@ defmodule AgentPlane.Runtime do
 
   def learn(_ref, mod, _params, _timeout), do: {:error, {:unsupported_learner, mod}}
 
-  @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
+  @doc """
+  Send `Act` as a JIDO signal. Returns the updated agent + the action chosen, or
+  an error when there was none to send (Act before any Plan): the server only logs
+  a failed instruction and replies with the unchanged agent (issue #29).
+  """
   @spec act(String.t() | pid(), timeout()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref, timeout \\ @signal_timeout_ms) do
     case call_signal(ref, "active_inference.act", %{}, timeout) do
+      {:ok, %{state: %{last_action: nil}}} ->
+        {:error,
+         Jido.Error.execution_error("Act emitted no action: the agent has not planned yet.")}
+
       {:ok, agent} ->
         {:ok, agent, agent.state.last_action}
 
@@ -283,7 +291,7 @@ defmodule AgentPlane.Runtime do
   def start_tracked_agent(%{agent_id: agent_id} = spec, lifecycle_opts \\ []) do
     case start_agent(spec) do
       {:ok, ^agent_id, pid} ->
-        {:ok, instance} =
+        created =
           Instances.create(
             agent_id: agent_id,
             spec_id: Map.get(spec, :spec_id) || Map.get(spec.bundle, :spec_id) || "",
@@ -295,7 +303,15 @@ defmodule AgentPlane.Runtime do
             name: Keyword.get(lifecycle_opts, :name) || agent_id
           )
 
-        {:ok, instance, pid}
+        # An agent without a row could never be stopped from Studio.
+        case created do
+          {:ok, instance} ->
+            {:ok, instance, pid}
+
+          {:error, _} = err ->
+            _ = stop_agent(agent_id)
+            err
+        end
 
       err ->
         err
@@ -304,7 +320,8 @@ defmodule AgentPlane.Runtime do
 
   @doc """
   Stop a tracked agent: stops the `Jido.AgentServer` and transitions the
-  Instance row to `:stopped`.  Idempotent.
+  Instance row to `:stopped`.  Idempotent.  An archived or trashed agent stays
+  where it is: only `restore/1` takes it out (issue #29).
   """
   @spec stop_tracked(String.t()) :: {:ok, Instance.t()} | {:error, term()}
   def stop_tracked(agent_id) when is_binary(agent_id) do
@@ -312,8 +329,8 @@ defmodule AgentPlane.Runtime do
       _ = stop_agent(agent_id)
 
       case Instances.get(agent_id) do
-        {:ok, %Instance{state: :stopped} = i} -> {:ok, i}
-        {:ok, _} -> Instances.transition(agent_id, :stopped, pid: nil)
+        {:ok, %Instance{state: :live}} -> Instances.transition(agent_id, :stopped, pid: nil)
+        {:ok, %Instance{} = i} -> {:ok, i}
         :error -> {:error, :not_found}
       end
     end)

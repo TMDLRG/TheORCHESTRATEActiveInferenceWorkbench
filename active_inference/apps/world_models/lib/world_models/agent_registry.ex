@@ -20,7 +20,8 @@ defmodule WorldModels.AgentRegistry do
 
   @spec register_spec(Spec.t()) :: {:ok, Spec.t()} | {:error, term()}
   def register_spec(%Spec{id: id} = spec) when is_binary(id) do
-    spec = ensure_hash(spec)
+    # Never trust a supplied hash: a loaded spec that was edited still has the old one.
+    spec = %{spec | hash: Spec.provenance_hash(spec)}
     record = {@specs, spec.id, spec.archetype_id, spec.family_id, spec.hash, spec}
 
     case :mnesia.sync_transaction(fn -> :mnesia.write(record) end) do
@@ -151,7 +152,4 @@ defmodule WorldModels.AgentRegistry do
   end
 
   # -- Helpers --------------------------------------------------------------
-
-  defp ensure_hash(%Spec{hash: h} = s) when is_binary(h) and byte_size(h) > 0, do: s
-  defp ensure_hash(%Spec{} = s), do: %{s | hash: Spec.provenance_hash(s)}
 end

@@ -42,6 +42,10 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
 
   use GenServer
 
+  # Newest first and bounded (issue #29): a meadow runs until it is stopped, and
+  # appending to an ever longer list made each tick slower than the last.
+  @max_history 2_000
+
   alias AgentPlane.{ActiveInferenceAgent, Telemetry}
   alias AgentPlane.Actions.{Act, Perceive, Plan, SwapContext}
   alias Jido.Agent.Directive
@@ -252,7 +256,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
       state
       | agents: new_agents,
         steps: state.steps + 1,
-        history: state.history ++ populated_entries
+        history: Enum.reverse(populated_entries, state.history) |> Enum.take(@max_history)
     }
 
     _ = next_obs_map
@@ -403,7 +407,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
              t: ab.agent.state.t
            }}
         end),
-      history: state.history
+      history: Enum.reverse(state.history)
     }
   end
 
