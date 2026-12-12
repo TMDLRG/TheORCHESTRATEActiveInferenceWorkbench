@@ -1,0 +1,367 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.160
+Welcome back, Part 3 of Chapter 10.
+
+00:00:04.160 --> 00:00:08.320
+And the last episode of this entire Booker's Podcast.
+
+00:00:08.320 --> 00:00:14.080
+Today we cover the remaining domain comparisons, look at where active inference might go next
+
+00:00:14.080 --> 00:00:20.040
+beyond neuroscience, and close out with the book's final summary.
+
+00:00:20.040 --> 00:00:21.360
+Section 10-9.
+
+00:00:21.360 --> 00:00:24.960
+Valence, Emotion, and Motivation.
+
+00:00:24.960 --> 00:00:28.720
+Emotion is one of the parts of cognitive science that has resisted clean theoretical
+
+00:00:28.720 --> 00:00:34.720
+treatment. Active inference offers a surprisingly natural framing.
+
+00:00:34.720 --> 00:00:41.440
+The basic move. Emotion is the agent's inference about its own free energy dynamics.
+
+00:00:41.440 --> 00:00:45.280
+When you're reducing free energy quickly, when your beliefs are getting confirmed or
+
+00:00:45.280 --> 00:00:51.360
+your goals met, you experience positive valence. When free energy is rising,
+
+00:00:51.360 --> 00:00:57.520
+predictions are being violated, goals are slipping, you experience negative valence.
+
+00:00:57.520 --> 00:01:01.280
+Which reframes emotion as a form of meta cognition.
+
+00:01:01.280 --> 00:01:04.880
+Not a separate emotional system running parallel to cognition,
+
+00:01:04.880 --> 00:01:10.640
+but a belief about your own cognitive state. Emotions become the agent's perception
+
+00:01:10.640 --> 00:01:18.320
+of its own inferential trajectory. Clark's experienced body as controlled hallucination
+
+00:01:18.320 --> 00:01:24.720
+story from his 2015 book is very close to this framing.
+
+00:01:24.720 --> 00:01:29.680
+And motivation fits in naturally too. Motivation is the gradient of expected
+
+00:01:29.680 --> 00:01:34.480
+free energy in the direction of the agent's preferred outcomes.
+
+00:01:34.480 --> 00:01:39.120
+Strong preference, large gradient, high motivation.
+
+00:01:39.120 --> 00:01:44.960
+Weak preference, small gradient, low motivation.
+
+00:01:44.960 --> 00:01:50.000
+Depression as low precision preferences falls out cleanly.
+
+00:01:50.000 --> 00:01:58.160
+Section 10.1 Homostasis, Allostasis and Interceptive Processing.
+
+00:01:58.160 --> 00:02:02.320
+These are the physiological cousins of the purely cognitive story.
+
+00:02:02.320 --> 00:02:05.760
+Every living system regulates its internal states,
+
+00:02:05.760 --> 00:02:11.360
+body temperature, glucose, blood pressure. Active inference treats that
+
+00:02:11.360 --> 00:02:16.480
+regulation as Interceptive, Predictive, Coding.
+
+00:02:16.480 --> 00:02:21.280
+Interceptive generative models predict what the internal state should be,
+
+00:02:21.280 --> 00:02:26.160
+the set point. Autonomic reflexes fulfill those predictions,
+
+00:02:26.160 --> 00:02:31.120
+the same way spinal reflexes fulfill proprioceptive predictions.
+
+00:02:31.120 --> 00:02:36.960
+Allostasis, anticipatory regulation emerges from temporarily deep
+
+00:02:36.960 --> 00:02:40.880
+interceptive models, the same way planning emerges from
+
+00:02:40.880 --> 00:02:46.640
+temporarily deep extraceptive models. And this gives a computational story for
+
+00:02:46.640 --> 00:02:51.200
+conditions like anxiety, misfiring interceptive precision
+
+00:02:51.200 --> 00:02:55.120
+priors or somatiform disorders, hyperprecise
+
+00:02:55.120 --> 00:02:59.680
+interceptive likelihoods that produce persistent symptoms without
+
+00:02:59.680 --> 00:03:06.080
+peripheral cause. Seth, 2013 and Allen and colleagues
+
+00:03:06.080 --> 00:03:11.040
+2019 have developed these into empirically testable
+
+00:03:11.040 --> 00:03:16.480
+hypotheses. Section 10, point scene, attention,
+
+00:03:16.480 --> 00:03:23.120
+salience and epistemic dynamics. Inactive inference, attention is precision.
+
+00:03:23.120 --> 00:03:28.160
+That's the whole account. More precisely, attention is the optimization
+
+00:03:28.160 --> 00:03:31.360
+of beliefs about the precision of sensory input.
+
+00:03:31.360 --> 00:03:34.720
+High precision on a channel means high synaptic gain
+
+00:03:34.720 --> 00:03:39.440
+on the prediction errors from that channel. The channel dominates belief,
+
+00:03:39.440 --> 00:03:45.360
+updating. Low precision means the channel is effectively ignored.
+
+00:03:45.360 --> 00:03:48.400
+Salience then becomes the expected precision gain.
+
+00:03:48.400 --> 00:03:52.560
+An agent attends to stimuli that are expected to have high information
+
+00:03:52.560 --> 00:03:55.920
+value, which is exactly the epistemic value
+
+00:03:55.920 --> 00:04:00.640
+term in expected free energy. Covert attention,
+
+00:04:00.640 --> 00:04:06.640
+avert attention. Orientation versus actual gaze shifts
+
+00:04:06.640 --> 00:04:10.960
+become the same optimization with and without
+
+00:04:10.960 --> 00:04:16.800
+motor consequences. The book points out this tidily absorbs the attention
+
+00:04:16.800 --> 00:04:20.320
+literature. Feature integration theory, biased
+
+00:04:20.320 --> 00:04:25.440
+competition, Q integration models into one unifying frame.
+
+00:04:25.440 --> 00:04:30.320
+Each is a special case of precision optimization.
+
+00:04:30.320 --> 00:04:35.920
+Section 10, point 1, so rule learning, causal inference and fast
+
+00:04:35.920 --> 00:04:40.320
+generalization. This is the area where classical symbolic AI had
+
+00:04:40.320 --> 00:04:43.680
+successes that connectionism struggled to match.
+
+00:04:43.680 --> 00:04:49.440
+Active inference sits somewhere in between. The move, structure learning and
+
+00:04:49.440 --> 00:04:53.200
+active inference can discover categorical regularities,
+
+00:04:53.200 --> 00:04:57.920
+rules, when the generative model includes hierarchical categorical
+
+00:04:57.920 --> 00:05:01.520
+variables. An agent can learn that a new stimulus
+
+00:05:01.520 --> 00:05:05.520
+belongs to a known category by high-level Bayesian update,
+
+00:05:05.520 --> 00:05:10.160
+even from a single exposure, if the priors are structured right.
+
+00:05:10.160 --> 00:05:14.000
+Which is a step toward the kind of one-shot generalization
+
+00:05:14.000 --> 00:05:18.400
+humans do easily and classical deep learning struggles with.
+
+00:05:18.400 --> 00:05:22.240
+The answer, the authors suggest, isn't more data,
+
+00:05:22.240 --> 00:05:26.640
+it's the right generative structure. Section 10,
+
+00:05:26.640 --> 00:05:30.080
+30. Active inference in other fields,
+
+00:05:30.080 --> 00:05:34.400
+open directions. The authors sketch where the framework could go that the book
+
+00:05:34.400 --> 00:05:39.120
+doesn't fully explore. Morphogenesis from Friston Levin and
+
+00:05:39.120 --> 00:05:43.840
+colleagues 2015. Cells and tissues self-organizing into
+
+00:05:43.840 --> 00:05:47.360
+organs as active inference at the multicellular level.
+
+00:05:47.360 --> 00:05:51.360
+The Markov blanket around a cell becomes the cell membrane.
+
+00:05:51.360 --> 00:05:56.000
+The blanket around an organ becomes the extracellular matrix.
+
+00:05:56.080 --> 00:06:01.680
+Cultural and social dynamics from Weissier and colleagues 2020.
+
+00:06:01.680 --> 00:06:05.520
+Institutions as generative models that shape what their members find
+
+00:06:05.520 --> 00:06:09.520
+surprising. Nisha construction as the feedback loop
+
+00:06:09.520 --> 00:06:12.560
+where agents actions reshape the environment,
+
+00:06:12.560 --> 00:06:16.880
+which reshapes the agent's subsequent active inference.
+
+00:06:16.880 --> 00:06:21.120
+Artificial intelligence, specifically active inference as an alternative
+
+00:06:21.120 --> 00:06:24.560
+foundation for AI, grounded in self-evidencing rather
+
+00:06:24.560 --> 00:06:31.440
+than in reward maximization. Well-suffer 2018 and Millage 2019
+
+00:06:31.440 --> 00:06:38.000
+have started this. Plus robotics, P.O. Lopez and colleagues 2016,
+
+00:06:38.000 --> 00:06:45.120
+Sankaktar and colleagues 2020. Psychopathology across many conditions.
+
+00:06:45.120 --> 00:06:50.080
+PTSD, panic disorder, schizophrenia, depression, autism.
+
+00:06:50.080 --> 00:06:54.320
+Each mapped to specific parameter failures in a candidate generative
+
+00:06:54.320 --> 00:06:58.240
+model. Computational psychiatry is arguably the most
+
+00:06:58.240 --> 00:07:01.840
+commercially important application of active inference,
+
+00:07:01.840 --> 00:07:05.920
+and the authors flag it as a major growth area.
+
+00:07:05.920 --> 00:07:11.120
+Section 1040. The final summary of the whole book.
+
+00:07:11.120 --> 00:07:14.160
+The authors state the book's thesis one more time.
+
+00:07:14.160 --> 00:07:18.000
+Living organisms persist while engaged in adaptive loops with their
+
+00:07:18.000 --> 00:07:21.200
+environment. They do so by minimizing the surprise
+
+00:07:21.200 --> 00:07:25.040
+of their sensory observations or attractable proxy,
+
+00:07:25.040 --> 00:07:29.840
+variational free energy. Perception and action are two modes of this
+
+00:07:29.840 --> 00:07:33.680
+minimization. Planning extends it to future trajectories
+
+00:07:33.680 --> 00:07:38.160
+via expected free energy. The framework is normative.
+
+00:07:38.160 --> 00:07:41.680
+It starts from first principles, and it is unified.
+
+00:07:41.680 --> 00:07:44.880
+Perception, action, attention, emotion,
+
+00:07:44.880 --> 00:07:50.640
+homostasis, learning, planning are all aspects of the same single imperative.
+
+00:07:50.640 --> 00:07:55.360
+The specifics vary with the form of the generative model an agent happens to have,
+
+00:07:55.360 --> 00:07:59.280
+but the imperative is shared across all living systems.
+
+00:07:59.280 --> 00:08:04.720
+And it's empirical. Process theories connect the formalism to neural dynamics.
+
+00:08:04.720 --> 00:08:08.800
+Model-based data analysis fits it to actual behavioral data.
+
+00:08:08.800 --> 00:08:12.960
+Computational phenotyping gives clinical attraction.
+
+00:08:12.960 --> 00:08:16.160
+The framework isn't just conceptually unifying.
+
+00:08:16.160 --> 00:08:19.680
+It's testable and therapeutically relevant.
+
+00:08:19.680 --> 00:08:24.640
+So that closes Active Inference by Thomas Parr, Giovanni Petzulo,
+
+00:08:24.640 --> 00:08:29.520
+and Carl Friston. Over 30 episodes we've walked from the preface through every
+
+00:08:29.520 --> 00:08:34.080
+chapter. Markov, Blankets, Variational Free Energy,
+
+00:08:34.080 --> 00:08:40.560
+Expected Free Energy, Policies, POMDP, Pdictive Coding, Micro-Kirchets, Neuromodulators,
+
+00:08:40.560 --> 00:08:45.120
+Model-Based Data Analysis, and the Grand Unification.
+
+00:08:45.120 --> 00:08:48.720
+And what strikes me, having worked through it, is how much the book offers
+
+00:08:48.720 --> 00:08:54.960
+as a toolkit, not just as a theory. If you want to build a simulation, fit data,
+
+00:08:54.960 --> 00:09:00.960
+test a clinical hypothesis, or re-examine a cognitive function from first principles,
+
+00:09:00.960 --> 00:09:05.120
+you now have the framework. And if you want to understand the theory
+
+00:09:05.120 --> 00:09:09.600
+philosophically, you have the low road and the high road, both fully unpacked.
+
+00:09:10.480 --> 00:09:16.400
+Thomas, Giovanni, and Carl did a real service to the field by writing a book that's this
+
+00:09:16.400 --> 00:09:21.760
+disciplined, this honest about its limitations, and this generous in its unifications.
+
+00:09:23.040 --> 00:09:26.800
+Thanks for listening through the whole book. Until next time.
+
+00:09:27.920 --> 00:09:31.280
+Goodbye, everyone. Goodbye.

@@ -1,0 +1,343 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.020
+Welcome back, part two of chapter one.
+
+00:00:04.020 --> 00:00:08.880
+Last time we set up the central question, how do living organisms persist while
+
+00:00:08.880 --> 00:00:12.280
+engaging in adaptive loops with their environment?
+
+00:00:12.280 --> 00:00:14.920
+And the first principles stance the authors are going to take.
+
+00:00:16.120 --> 00:00:21.480
+Today we walk through how part one of the book, The Theory Half, is organized.
+
+00:00:21.480 --> 00:00:25.200
+And we preview the five features that distinguish active inference from other
+
+00:00:25.200 --> 00:00:25.920
+frameworks.
+
+00:00:27.120 --> 00:00:29.480
+The authors use a metaphor I really like.
+
+00:00:29.480 --> 00:00:33.520
+They say there are two roads you can take into active inference.
+
+00:00:33.520 --> 00:00:36.000
+A high road and a low road.
+
+00:00:36.000 --> 00:00:39.160
+Figure 1.2 in the book literally draws them.
+
+00:00:40.440 --> 00:00:44.160
+The high road starts from the existential question,
+
+00:00:44.160 --> 00:00:46.560
+how does anything alive stay alive?
+
+00:00:46.560 --> 00:00:49.920
+It starts from self-organization, autopoiesis,
+
+00:00:49.920 --> 00:00:53.080
+niche construction, the Markov blanket.
+
+00:00:53.080 --> 00:00:58.440
+It motivates active inference as a normative solution to the problem of survival.
+
+00:00:59.640 --> 00:01:03.160
+The low road starts from the Bayesian brain.
+
+00:01:03.160 --> 00:01:05.800
+The brain as an inference engine.
+
+00:01:05.800 --> 00:01:07.560
+Predictive coding.
+
+00:01:07.560 --> 00:01:10.240
+Perception as inference.
+
+00:01:10.240 --> 00:01:14.640
+And active inference appears as a particular biologically plausible way of
+
+00:01:14.640 --> 00:01:17.480
+solving the otherwise intractable inference problem.
+
+00:01:18.720 --> 00:01:22.000
+Same destination, two starting points.
+
+00:01:22.000 --> 00:01:24.640
+Chapter two is the low road.
+
+00:01:24.640 --> 00:01:29.160
+Chapter three, the one we already covered, is the high road.
+
+00:01:29.160 --> 00:01:31.880
+Which is why the authors structured it that way.
+
+00:01:31.880 --> 00:01:35.960
+They want you to come into the formal chapters having seen both motivations.
+
+00:01:37.080 --> 00:01:44.200
+Chapter two will ground you in Helmholtz's 1866 notion of unconscious inference.
+
+00:01:45.320 --> 00:01:49.600
+The idea that perception itself is a probabilistic inference about
+
+00:01:49.600 --> 00:01:51.960
+hidden causes of sensations.
+
+00:01:51.960 --> 00:01:55.080
+It will formalize the Bayesian brain.
+
+00:01:55.080 --> 00:01:57.720
+It will introduce the generative model.
+
+00:01:57.720 --> 00:02:02.880
+And it will extend inference from perception to action, planning, and learning.
+
+00:02:04.080 --> 00:02:08.320
+Chapter three, which we just walked through in detail across three parts,
+
+00:02:08.320 --> 00:02:09.800
+gives you the high road.
+
+00:02:09.800 --> 00:02:12.760
+The free energy principle.
+
+00:02:12.760 --> 00:02:15.040
+The Markov blanket.
+
+00:02:15.040 --> 00:02:16.960
+Self-organization.
+
+00:02:16.960 --> 00:02:18.320
+Deny.
+
+00:02:18.320 --> 00:02:22.320
+Why the dynamics of a living creature look, formally.
+
+00:02:22.320 --> 00:02:24.640
+Like approximate Bayesian inference.
+
+00:02:25.640 --> 00:02:28.720
+Chapter four is where it gets really formal.
+
+00:02:28.720 --> 00:02:32.720
+The book introduces the two concrete families of generative model.
+
+00:02:32.720 --> 00:02:35.640
+That active inference actually uses.
+
+00:02:35.640 --> 00:02:39.440
+Partially observed Markov decision processes for discrete time.
+
+00:02:39.440 --> 00:02:44.000
+Thinked, decision making, planning, dot, dot, dot.
+
+00:02:44.000 --> 00:02:48.240
+And continuous time dynamical models for the stuff that interfaces
+
+00:02:48.240 --> 00:02:51.600
+with muscles and sensory receptors.
+
+00:02:51.720 --> 00:02:54.960
+Chapter five takes it into biology.
+
+00:02:54.960 --> 00:02:57.680
+The authors start from a Friston quote.
+
+00:02:57.680 --> 00:03:01.720
+Everything that changes in the brain must minimize free energy.
+
+00:03:01.720 --> 00:03:06.240
+Then they show how the specific quantities, prediction, prediction,
+
+00:03:06.240 --> 00:03:11.000
+error, precision, might map onto actual neuronal dynamics.
+
+00:03:11.000 --> 00:03:14.600
+That's called the process theory associated with active inference.
+
+00:03:15.600 --> 00:03:19.200
+Now the authors enumerate five features of active inference that
+
+00:03:19.200 --> 00:03:22.120
+distinguish it from alternatives.
+
+00:03:22.120 --> 00:03:24.800
+Maya, take us through them.
+
+00:03:24.800 --> 00:03:26.120
+First feature.
+
+00:03:26.120 --> 00:03:30.160
+Perception and action are two ways to fulfill the same imperative.
+
+00:03:30.160 --> 00:03:32.560
+Free energy minimization.
+
+00:03:32.560 --> 00:03:36.120
+Perception changes your beliefs to match the sensations.
+
+00:03:36.120 --> 00:03:40.680
+Action changes the sensations to match your beliefs and goals.
+
+00:03:40.680 --> 00:03:44.480
+Same master equation, two control surfaces.
+
+00:03:44.480 --> 00:03:48.880
+And learning is the same mechanism as perception, just slower.
+
+00:03:48.880 --> 00:03:51.240
+It operates on a longer time scale.
+
+00:03:51.240 --> 00:03:55.360
+So perception, action, and learning are not three separate systems.
+
+00:03:55.360 --> 00:03:59.080
+They're one system running at different clocks.
+
+00:03:59.080 --> 00:04:01.600
+Second feature, planning.
+
+00:04:01.600 --> 00:04:07.480
+Active inference extends from action in the present to selection of future policies.
+
+00:04:07.480 --> 00:04:10.640
+A policy is a candidate trajectory.
+
+00:04:10.640 --> 00:04:14.920
+Optimality is measured against a quantity called expected free energy,
+
+00:04:14.960 --> 00:04:18.680
+which depends on predicted future observations, hence the word expected.
+
+00:04:19.880 --> 00:04:23.400
+And there's a beautiful consequence, the author's flag.
+
+00:04:23.400 --> 00:04:27.640
+Expected free energy naturally decomposes into two terms.
+
+00:04:27.640 --> 00:04:32.240
+One term quantifies how much a policy is expected to resolve uncertainty.
+
+00:04:33.720 --> 00:04:35.680
+That's exploration.
+
+00:04:35.680 --> 00:04:39.160
+The other quantifies how consistent the predicted outcomes are with your
+
+00:04:39.160 --> 00:04:42.760
+preferences, that's exploitation.
+
+00:04:42.760 --> 00:04:46.240
+Policy selection in active inference automatically balances those two without
+
+00:04:46.240 --> 00:04:48.880
+you having to bolt exploration on as a hyperparameter.
+
+00:04:50.080 --> 00:04:55.840
+Third feature, everything is cast as inference over generative models.
+
+00:04:55.840 --> 00:05:00.760
+But the specific form is a variational approximation to Bayesian inference,
+
+00:05:00.760 --> 00:05:05.440
+motivated by first principles, not arbitrary choice.
+
+00:05:05.440 --> 00:05:09.440
+And under certain assumptions, this variational scheme closely
+
+00:05:09.440 --> 00:05:14.000
+corresponds to predictive coding and to the Helmholtz machine,
+
+00:05:14.000 --> 00:05:17.640
+which makes it compatible with existing computational neuroscience.
+
+00:05:18.840 --> 00:05:23.960
+Fourth feature, perception and learning are active, not passive.
+
+00:05:23.960 --> 00:05:28.640
+Two reasons, the brain is constantly predicting incoming stimuli rather
+
+00:05:28.640 --> 00:05:30.320
+than waiting for them.
+
+00:05:30.320 --> 00:05:34.360
+Perception is contextualized by prior predictions.
+
+00:05:34.360 --> 00:05:38.840
+And active inference agents actively seek out sensations
+
+00:05:38.840 --> 00:05:40.960
+that resolve uncertainty.
+
+00:05:40.960 --> 00:05:43.280
+They orient their senses.
+
+00:05:43.280 --> 00:05:45.120
+They choose informative experiences.
+
+00:05:46.360 --> 00:05:50.520
+Fifth feature, action is goal directed and purposeive.
+
+00:05:50.520 --> 00:05:55.200
+It starts from a desired outcome, analogous to a set point in cybernetics,
+
+00:05:55.200 --> 00:05:57.440
+encoded as a prior prediction.
+
+00:05:57.440 --> 00:06:02.160
+Planning becomes inferring an action sequence that fulfills the prediction.
+
+00:06:02.160 --> 00:06:06.040
+Stimulus response behavior becomes a special case,
+
+00:06:06.040 --> 00:06:10.520
+a very simple family of policies rather than the default model of action.
+
+00:06:11.760 --> 00:06:15.360
+And a sixth point, although the book doesn't number it that way.
+
+00:06:15.360 --> 00:06:20.240
+The constructs of active inference have plausible biological analogs.
+
+00:06:20.240 --> 00:06:23.800
+Perceptual inference maps to synaptic activity.
+
+00:06:23.800 --> 00:06:27.720
+Learning maps to synaptic efficacy change.
+
+00:06:27.720 --> 00:06:31.600
+Precision of predictions in predictive coding maps to
+
+00:06:31.600 --> 00:06:35.040
+synaptic gain of prediction error units.
+
+00:06:35.040 --> 00:06:39.240
+Precision of policies maps to dopaminergic activity.
+
+00:06:39.240 --> 00:06:43.600
+That's why the book can move from normative theory to testable process theory.
+
+00:06:44.880 --> 00:06:47.480
+So those are the distinctive features.
+
+00:06:47.480 --> 00:06:50.800
+Each one gets detailed treatment in its own chapter.
+
+00:06:50.800 --> 00:06:54.520
+Next up in part three, we'll cover how part two of the book.
+
+00:06:54.520 --> 00:06:58.160
+The practical chapters six through ten is organized and
+
+00:06:58.160 --> 00:06:59.800
+close chapter one with its summary.
+
+00:07:01.040 --> 00:07:01.880
+See you shortly.

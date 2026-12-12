@@ -1,0 +1,268 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.880
+Welcome to chapter six, a recipe for designing active inference models.
+
+00:00:05.880 --> 00:00:10.440
+This is the bridge from the theoretical half of the book to the applied half.
+
+00:00:10.440 --> 00:00:11.240
+I'm Alex.
+
+00:00:12.440 --> 00:00:17.240
+Epigraph from Abraham Lincoln, give me six hours to chop down a tree,
+
+00:00:17.240 --> 00:00:23.280
+and I will spend the first four sharpening the axe, a very on point epigraph.
+
+00:00:23.280 --> 00:00:28.680
+Most of the work in building an active inference model is upfront design, not code.
+
+00:00:29.640 --> 00:00:32.200
+The authors layout a four step recipe.
+
+00:00:32.200 --> 00:00:39.040
+Today, part one, we cover the recipe at a glance plus the first step, picking the system you're modeling.
+
+00:00:39.040 --> 00:00:46.360
+Which, surprisingly, is the step where most projects either succeed or quietly fail.
+
+00:00:46.360 --> 00:00:48.840
+The design philosophy is top down.
+
+00:00:48.840 --> 00:00:55.640
+Unlike most computational neuroscience, active inference doesn't try to emulate a brain piece by piece.
+
+00:00:55.760 --> 00:01:01.080
+It tries to find the generative model that describes the problem the brain is trying to solve.
+
+00:01:01.080 --> 00:01:06.440
+Once the problem is formalized, the solution emerges from free energy minimization,
+
+00:01:06.440 --> 00:01:12.560
+with predictions about behavior, inference, and neural dynamics falling out.
+
+00:01:12.560 --> 00:01:14.520
+That's a strong claim.
+
+00:01:14.520 --> 00:01:18.400
+The generative model is a complete description of the system.
+
+00:01:18.400 --> 00:01:24.320
+You write down the right generative model, turn the crank, and the behavior comes out.
+
+00:01:24.320 --> 00:01:25.640
+The four step.
+
+00:01:25.640 --> 00:01:28.720
+Step one, which system are we modeling?
+
+00:01:28.720 --> 00:01:33.280
+Step two, what is the most appropriate form for the generative model?
+
+00:01:33.280 --> 00:01:40.240
+Step three, how do we set up the generative model, variables, priors, fixed versus learned?
+
+00:01:40.240 --> 00:01:43.880
+Step four, how do we set up the generative process,
+
+00:01:43.880 --> 00:01:47.960
+the simulated environment in which the agent acts?
+
+00:01:47.960 --> 00:01:52.920
+Once those four steps are done, the behavior of the system is fully determined by standard
+
+00:01:52.920 --> 00:01:57.240
+active inference routines, gradient descent on free energy.
+
+00:01:57.240 --> 00:02:03.240
+The authors even note that standard software routines exist to run the numerics.
+
+00:02:03.240 --> 00:02:05.640
+Section six, twint three.
+
+00:02:05.640 --> 00:02:07.960
+What system are we modeling?
+
+00:02:07.960 --> 00:02:12.600
+Which the authors frame as, where do we draw the Markov blanket?
+
+00:02:12.600 --> 00:02:14.680
+Recall from chapter three.
+
+00:02:14.760 --> 00:02:21.240
+A Markov blanket divides the world into internal states, external states, and the blanket states,
+
+00:02:21.240 --> 00:02:24.680
+active and sensory, that immediate between them.
+
+00:02:24.680 --> 00:02:29.240
+Figure six point one in the book reprises exactly that picture.
+
+00:02:29.240 --> 00:02:31.240
+And here's the key design move.
+
+00:02:31.240 --> 00:02:34.040
+There are many places you could draw the blanket.
+
+00:02:34.040 --> 00:02:41.160
+Each choice corresponds to a different question, a different model, and a different set of predictions.
+
+00:02:41.160 --> 00:02:43.360
+The authors walk through the options.
+
+00:02:43.360 --> 00:02:46.080
+You could draw the blanket around a single neuron.
+
+00:02:46.080 --> 00:02:49.920
+Sensory states are post-synaptic receptor occupancies.
+
+00:02:49.920 --> 00:02:55.120
+Active states are neurotransmitter, vesicle, release rates.
+
+00:02:55.120 --> 00:02:59.640
+Internal states are membrane potentials, calcium concentrations.
+
+00:02:59.640 --> 00:03:04.360
+The neuron is inferring the causes of its own synaptic inputs.
+
+00:03:04.360 --> 00:03:07.160
+Or you could draw the blanket around the brain.
+
+00:03:07.160 --> 00:03:10.320
+Zensory states are afferent nerve signals.
+
+00:03:10.320 --> 00:03:13.000
+Active states are efferent commands.
+
+00:03:13.000 --> 00:03:17.400
+Internal states are neural populations and their firing patterns.
+
+00:03:17.400 --> 00:03:21.240
+The brain is inferring things outside the brain.
+
+00:03:21.240 --> 00:03:23.720
+Or around the entire organism.
+
+00:03:23.720 --> 00:03:27.520
+Sensory states are the organism's sensors in the environment.
+
+00:03:27.520 --> 00:03:32.120
+The whole body, including the nervous system, is internal.
+
+00:03:32.120 --> 00:03:35.680
+The organism is inferring environmental states.
+
+00:03:35.680 --> 00:03:39.320
+Different blanket, different inference.
+
+00:03:39.320 --> 00:03:47.000
+Or even, and this is the extended cognition move around a system that includes tools outside the body.
+
+00:03:47.000 --> 00:03:53.400
+A calculator being used for arithmetic becomes part of the internal state space of the cognitive system.
+
+00:03:53.400 --> 00:03:59.880
+Clark and Chalmers' 1998 extended mind hypothesis formalized.
+
+00:03:59.880 --> 00:04:02.280
+And you can nest them.
+
+00:04:02.280 --> 00:04:09.280
+Brains inside organisms, inside communities, each with their own blanket at their own scale.
+
+00:04:09.280 --> 00:04:15.160
+Each level has its own generative model, each doing its own inference.
+
+00:04:15.160 --> 00:04:18.960
+The authors flag why scale matters.
+
+00:04:18.960 --> 00:04:23.880
+If you draw the blanket around the whole nervous system, the body becomes external.
+
+00:04:23.880 --> 00:04:28.240
+You need interoceptive sensory states to infer the body's state.
+
+00:04:28.240 --> 00:04:32.400
+If you draw it around the whole organism, the body is internal.
+
+00:04:32.400 --> 00:04:34.680
+The brain is no longer isolated.
+
+00:04:34.680 --> 00:04:41.800
+And things like skin deformation under pressure become inferential processes at the body's agent level.
+
+00:04:41.800 --> 00:04:46.400
+So the first design decision isn't which cognitive function you want to model.
+
+00:04:46.400 --> 00:04:49.320
+It's where to draw the boundary.
+
+00:04:49.320 --> 00:04:51.360
+And then that choice isn't neutral.
+
+00:04:51.360 --> 00:04:55.920
+It literally changes what is being inferred and what is doing the infer.
+
+00:04:55.920 --> 00:04:57.560
+The practical punchline.
+
+00:04:57.560 --> 00:04:58.800
+Be explicit.
+
+00:04:58.800 --> 00:05:00.880
+State where the blanket is.
+
+00:05:00.880 --> 00:05:04.040
+State what's internal, what's external,
+
+00:05:04.040 --> 00:05:06.240
+what's sensory, what's active.
+
+00:05:06.240 --> 00:05:11.680
+If you can't give clean answers to those four, you can't proceed to step two.
+
+00:05:11.680 --> 00:05:15.080
+And one technical reminder that follows from this setter.
+
+00:05:15.080 --> 00:05:21.240
+Free energy minimization only operates on the internal and active states of the system.
+
+00:05:21.240 --> 00:05:24.680
+Those states only see the sensory states.
+
+00:05:24.680 --> 00:05:28.280
+External states are inferred vicariously.
+
+00:05:28.280 --> 00:05:30.320
+They're never touched directly.
+
+00:05:30.320 --> 00:05:33.720
+That's the whole formal point of the Markov blanket.
+
+00:05:33.720 --> 00:05:36.160
+Next time, part two.
+
+00:05:36.160 --> 00:05:37.920
+Step two of the recipe.
+
+00:05:37.920 --> 00:05:40.320
+Choosing the form of the generative model.
+
+00:05:40.320 --> 00:05:43.200
+Discrete or continuous?
+
+00:05:43.200 --> 00:05:45.600
+Shallow or hierarchical?
+
+00:05:45.600 --> 00:05:48.760
+Does it need temporal depth to support planning?
+
+00:05:48.760 --> 00:05:50.440
+And step three.
+
+00:05:50.440 --> 00:05:57.520
+How to set up the specific variables, priors, and the loaned versus fixed boundary.
+
+00:05:57.520 --> 00:05:59.520
+See you shortly.

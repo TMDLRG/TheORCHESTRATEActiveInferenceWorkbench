@@ -398,7 +398,12 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp release(owned) do
-    if pid = owned[:agent_pid], do: if(Process.alive?(pid), do: Runtime.stop_agent(pid))
+    cond do
+      id = owned[:agent_id] -> Runtime.stop_agent(id)
+      pid = owned[:agent_pid] -> if(Process.alive?(pid), do: Runtime.stop_agent(pid))
+      true -> :ok
+    end
+
     if pid = owned[:world_pid], do: catch_exit_stop(pid)
     :ok
   end
@@ -480,15 +485,21 @@ defmodule WorkbenchWeb.Episode do
 
       :ok ->
         monitor_all(world_pid, agent_pid)
-        publish_owned(world_pid, if(mode == :supervised, do: agent_pid))
+        publish_owned(world_pid, if(mode == :supervised, do: agent_pid), agent_id)
         {:ok, init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid)}
     end
   end
 
-  defp publish_owned(world_pid, agent_pid) do
+  defp publish_owned(world_pid, agent_pid, agent_id) do
     for key <- Registry.keys(WorkbenchWeb.Episode.Registry, self()) do
       Registry.update_value(WorkbenchWeb.Episode.Registry, key, fn _ ->
-        %{world_pid: world_pid, agent_pid: agent_pid}
+        %{
+          world_pid: world_pid,
+          agent_pid: agent_pid,
+          # Only a supervised Episode owns its agent; by ID so a server the supervisor
+          # restarted under a new pid is stopped too (issue #274).
+          agent_id: if(agent_pid, do: agent_id)
+        }
       end)
     end
 
@@ -661,6 +672,11 @@ defmodule WorkbenchWeb.Episode do
   @impl true
   def handle_info({:DOWN, _ref, :process, pid, reason}, state) do
     if pid == state.world_pid or pid == state.agent_pid do
+      # A supervised agent that died is restarted by its (permanent) supervisor under a
+      # NEW pid; terminate/2 would stop the dead one and miss it (issue #274).
+      if pid == state.agent_pid and state.mode == :supervised,
+        do: reap_restarted_agent(state.agent_id, pid)
+
       {:stop, :normal, state}
     else
       _ = reason
@@ -680,26 +696,26 @@ defmodule WorkbenchWeb.Episode do
     # Episode stops its own world explicitly -- and the agent it started itself.
     release(%{
       world_pid: state.world_pid,
-      agent_pid: if(state.mode == :supervised, do: state.agent_pid)
+      agent_pid: if(state.mode == :supervised, do: state.agent_pid),
+      agent_id: if(state.mode == :supervised, do: state.agent_id)
     })
-
-    if state.mode == :supervised, do: stop_restarted(state.agent_id, 20)
   end
 
-  # Issue #274: an agent that crashed is restarted by its supervisor under a new
-  # pid, with nobody left to drive it. Asking the supervisor anything makes sure it
-  # has handled the crash; it may hear of it a moment after we do.
-  defp stop_restarted(_agent_id, 0), do: :ok
-
-  defp stop_restarted(agent_id, tries) do
-    _ = DynamicSupervisor.count_children(AgentPlane.JidoInstance.agent_supervisor_name())
-
+  # Wait (briefly) for the supervisor's replacement of the dead agent and stop it by id.
+  defp reap_restarted_agent(agent_id, dead_pid, tries \\ 40) do
     case Runtime.whereis(agent_id) do
-      nil -> stop_restarted(agent_id, tries - 1)
-      _pid -> Runtime.stop_agent(agent_id)
+      pid when is_pid(pid) and pid != dead_pid ->
+        Runtime.stop_agent(agent_id)
+
+      _ when tries > 0 ->
+        receive do
+        after
+          10 -> reap_restarted_agent(agent_id, dead_pid, tries - 1)
+        end
+
+      _ ->
+        :ok
     end
-  catch
-    :exit, _ -> :ok
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)

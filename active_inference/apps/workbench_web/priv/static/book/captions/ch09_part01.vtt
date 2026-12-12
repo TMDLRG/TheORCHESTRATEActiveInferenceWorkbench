@@ -1,0 +1,298 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.460
+Welcome to Chapter 9, Model-Based Data Analysis.
+
+00:00:04.460 --> 00:00:10.260
+So far, the book has used active inference as a generative theory.
+
+00:00:10.260 --> 00:00:14.420
+We wrote down models and watched them produce behavior.
+
+00:00:14.420 --> 00:00:17.660
+Chapter 9, Inverts the Arrow.
+
+00:00:17.660 --> 00:00:21.980
+How do you take real behavioral data from an experiment and infer the parameters of
+
+00:00:21.980 --> 00:00:25.300
+the active inference model that produced it?
+
+00:00:25.300 --> 00:00:29.500
+And this is where active inference becomes empirically useful.
+
+00:00:29.500 --> 00:00:33.620
+Not just as a simulator of cognitive processes, but as a lens for
+
+00:00:33.620 --> 00:00:36.380
+analyzing real participants' behavior.
+
+00:00:36.380 --> 00:00:39.900
+Extracting something the book calls a computational phenotype.
+
+00:00:41.180 --> 00:00:46.780
+Section 9.2, the central idea is beautifully recursive.
+
+00:00:46.780 --> 00:00:51.000
+There are two Bayesian inferences going on.
+
+00:00:51.000 --> 00:00:56.980
+Inside, the subject is doing active inference, minimizing free energy
+
+00:00:56.980 --> 00:01:01.000
+on a subjective generative model to produce behavior.
+
+00:01:01.000 --> 00:01:05.420
+Outside, the experimenter is doing Bayesian inference on top of that,
+
+00:01:05.420 --> 00:01:10.420
+inverting their own objective model of how the subject generates behavior
+
+00:01:10.420 --> 00:01:13.180
+to recover the parameters of the subject's subjective model.
+
+00:01:14.420 --> 00:01:18.940
+The book calls this meta-Bayesian inference, following Donizot and
+
+00:01:18.940 --> 00:01:22.900
+colleagues 2010, it's Bayes about Bayes.
+
+00:01:22.900 --> 00:01:26.260
+And it gives us a principled way to fit active inference models to
+
+00:01:26.260 --> 00:01:28.740
+empirical data does.
+
+00:01:28.740 --> 00:01:30.620
+Two reasons you do this.
+
+00:01:30.620 --> 00:01:35.060
+One, parameter estimation for a given subject or group,
+
+00:01:35.060 --> 00:01:39.260
+what settings of the subjective model best explain their behavior.
+
+00:01:39.260 --> 00:01:42.060
+Which gives you computational phenotypes,
+
+00:01:42.060 --> 00:01:45.020
+a quantitative cognitive fingerprint for each individual.
+
+00:01:46.220 --> 00:01:51.060
+Two, model comparison, a cross-candidate generative models,
+
+00:01:51.060 --> 00:01:55.180
+which one provides the best explanation for the observed behavior.
+
+00:01:55.180 --> 00:01:58.460
+That's Bayesian model selection.
+
+00:01:58.460 --> 00:02:02.300
+Different cognitive hypotheses map to different generative models.
+
+00:02:02.300 --> 00:02:05.620
+And model evidence tells you which hypothesis the data support.
+
+00:02:06.900 --> 00:02:10.540
+Equation 9.1 is Bayes theorem one more time.
+
+00:02:10.540 --> 00:02:12.940
+Now with our eyes trained on the meta level.
+
+00:02:12.940 --> 00:02:14.380
+Tria, spell it out.
+
+00:02:15.660 --> 00:02:22.260
+P of behavior, u given theta, model m times p of theta given m equals p.
+
+00:02:22.260 --> 00:02:25.820
+Theta given u and m times p of u given m.
+
+00:02:25.820 --> 00:02:31.260
+Likelihood times prior equals posterior times evidence.
+
+00:02:31.260 --> 00:02:33.740
+On the left side, we have what we need to specify.
+
+00:02:33.740 --> 00:02:38.380
+Prior over subject parameters, likelihood of behavior given parameters.
+
+00:02:38.380 --> 00:02:40.500
+On the right side, we have what we want.
+
+00:02:40.500 --> 00:02:44.980
+Posterior over parameters and model evidence for comparing models.
+
+00:02:46.100 --> 00:02:50.380
+Figure 9.1 in the book draws the architecture.
+
+00:02:50.380 --> 00:02:55.980
+Inner dashed box, the subject's subjective generative model upon dp with some set of
+
+00:02:55.980 --> 00:03:02.180
+parameters that are producing behavior u in response to experimental stimuli.
+
+00:03:02.180 --> 00:03:06.220
+Outer dashed box, the experimenter's objective model,
+
+00:03:06.220 --> 00:03:11.220
+which treats data as the unknown variable, takes the subject's model as the
+
+00:03:11.220 --> 00:03:14.620
+likelihood, observes u, and infers theta.
+
+00:03:15.860 --> 00:03:20.100
+The likelihood on the outside is computed by running the subject's model forward.
+
+00:03:20.820 --> 00:03:26.100
+U fix theta, present the experimental stimuli as observations,
+
+00:03:26.100 --> 00:03:29.900
+let active inference produce a posterior over policies,
+
+00:03:29.900 --> 00:03:33.620
+and read off the probability of the subject having chosen the specific actions
+
+00:03:33.620 --> 00:03:34.740
+you observe.
+
+00:03:34.740 --> 00:03:38.140
+That's the meta-level likelihood.
+
+00:03:38.140 --> 00:03:41.620
+And then you combine that likelihood with your own objective prior over the
+
+00:03:41.620 --> 00:03:44.220
+theta and solve for the posterior.
+
+00:03:44.220 --> 00:03:47.260
+Each subject gets their own posterior.
+
+00:03:47.380 --> 00:03:51.980
+Across subjects, you can combine with parametric empirical bays to get
+
+00:03:51.980 --> 00:03:55.100
+group level estimates and between subject effect.
+
+00:03:56.380 --> 00:04:01.220
+One thing the authors flag, the generic metabasian machinery isn't
+
+00:04:01.220 --> 00:04:04.100
+specific to active inference.
+
+00:04:04.100 --> 00:04:07.900
+You could plug any normative behavioral model in as the likelihood.
+
+00:04:07.900 --> 00:04:13.940
+Reinforcement learning models, rational decision theory, you name it.
+
+00:04:13.940 --> 00:04:18.380
+What makes active inference particularly clean is that it automatically
+
+00:04:18.380 --> 00:04:20.900
+generates a bays and likelihood.
+
+00:04:20.900 --> 00:04:22.580
+You don't have to hand engineer one.
+
+00:04:23.820 --> 00:04:27.740
+The payoff the authors emphasize is computational phenotyping.
+
+00:04:27.740 --> 00:04:33.900
+From Montague and colleagues, 2012, through Schwarzenbeck and Friston, 2016.
+
+00:04:33.900 --> 00:04:39.060
+You take a clinical population, say, patients with anxiety disorder,
+
+00:04:39.060 --> 00:04:42.900
+fit an active inference model to each patient's behavior and
+
+00:04:42.900 --> 00:04:45.380
+extract their posterior parameters.
+
+00:04:46.500 --> 00:04:51.340
+Those parameters are hypotheses about prior beliefs the patient holds.
+
+00:04:51.340 --> 00:04:55.980
+Anxiety might show up as excessive precision on aversive preferences.
+
+00:04:55.980 --> 00:04:59.260
+The agent overweights bad outcomes.
+
+00:04:59.260 --> 00:05:02.540
+Depression might show up as low precision on policies.
+
+00:05:02.540 --> 00:05:05.060
+The agent doesn't commit to any course of action.
+
+00:05:05.060 --> 00:05:08.740
+These aren't just statistical fits, they're clinically interpretable.
+
+00:05:09.980 --> 00:05:12.700
+And they're linkable to biology.
+
+00:05:12.700 --> 00:05:15.700
+If dopamine signals policy precision and
+
+00:05:15.700 --> 00:05:19.540
+a patient's behavior shows low policy precision,
+
+00:05:19.540 --> 00:05:24.340
+you have a behavioral readout of a neurochemical hypothesis.
+
+00:05:24.340 --> 00:05:28.660
+That's exactly the promise of computational psychiatry as a field.
+
+00:05:29.860 --> 00:05:32.900
+The rest of the chapter does three things.
+
+00:05:32.900 --> 00:05:37.260
+Section 9.3 introduces variational a place.
+
+00:05:37.260 --> 00:05:39.820
+The specific inference scheme the authors use for
+
+00:05:39.820 --> 00:05:41.740
+metabasian inversion.
+
+00:05:41.740 --> 00:05:48.860
+Section 9.4 covers parametric empirical bays for group level inference.
+
+00:05:48.860 --> 00:05:51.740
+Section 9.5 gives a step-by-step recipe for
+
+00:05:51.740 --> 00:05:56.380
+model-based analysis, which is the practical punchline most readers will care about.
+
+00:05:57.540 --> 00:06:00.980
+The authors note, as they did in chapter six,
+
+00:06:00.980 --> 00:06:06.020
+that understanding the technical details in sections 9.3 and 9.4
+
+00:06:06.020 --> 00:06:08.900
+isn't required to use the methods effectively.
+
+00:06:08.900 --> 00:06:12.860
+The SPM toolbox has these procedures already implemented.
+
+00:06:12.860 --> 00:06:18.060
+You hand it a model, you hand it data, it returns posterious.
+
+00:06:18.060 --> 00:06:20.420
+Next time, Part 2.
+
+00:06:20.420 --> 00:06:22.980
+Variational a place in detail.
+
+00:06:22.980 --> 00:06:26.260
+Parametric empirical bays.
+
+00:06:26.260 --> 00:06:27.820
+And a step-by-step recipe for
+
+00:06:27.820 --> 00:06:31.780
+doing model-based analysis of real behavioral data, dot, dot.
+
+00:06:32.980 --> 00:06:33.900
+See you shortly.

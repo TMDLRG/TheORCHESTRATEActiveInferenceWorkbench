@@ -1,0 +1,229 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.080
+Welcome to chapter 5. Message Passing and Neurobiology. This is where the book
+
+00:00:06.080 --> 00:00:11.760
+makes its sharpest commitment to neuroscience. The authors take the abstract message passing
+
+00:00:11.760 --> 00:00:17.920
+equations from chapter 4 and ask, which neurons, which cortical layers, which synaptic connections
+
+00:00:17.920 --> 00:00:23.840
+plausibly implement them. I'm Alex. Chapter epigraph from Rodolfo Linus,
+
+00:00:23.840 --> 00:00:28.880
+anything that moves actively, requires a nervous system. Which is the exact right
+
+00:00:28.880 --> 00:00:34.080
+mood for this chapter? The authors are going to wire the theory into actual brain tissue.
+
+00:00:35.200 --> 00:00:39.440
+The authors are careful about one thing up front. They distinguish a principle,
+
+00:00:39.440 --> 00:00:44.560
+free energy minimization itself from a process theory, a specific hypothesis about how the
+
+00:00:44.560 --> 00:00:52.160
+brain implements it. Chapter 5 is process theory, not the final word. Just the most
+
+00:00:52.160 --> 00:00:56.160
+consistent interpretation given currently available evidence.
+
+00:00:56.160 --> 00:00:59.120
+Section 5.2.
+
+00:00:59.920 --> 00:01:05.760
+Microcurricates and messages. Maya, the basic anatomical claim.
+
+00:01:06.880 --> 00:01:10.800
+The neocortex has a stereotyped six-layer structure,
+
+00:01:10.800 --> 00:01:16.320
+laminae 1 through 6, numbered from the brain's surface inward. Each layer has
+
+00:01:16.320 --> 00:01:23.040
+characteristic cell types and characteristic patterns of connectivity. Figure 5.1 draws it.
+
+00:01:23.760 --> 00:01:27.520
+The layered pattern repeats across almost the entire cortical sheet.
+
+00:01:27.520 --> 00:01:33.760
+Visual, auditory, motor, association, with only subtle regional variations.
+
+00:01:34.960 --> 00:01:41.120
+The message the authors want us to carry? Brains have sparse connectivity. Any given neuron
+
+00:01:41.760 --> 00:01:46.800
+only talks to a small subset of the others. That mirrors exactly the sparsity of a
+
+00:01:46.800 --> 00:01:50.960
+factor graph. Each variable only interacts with its neighbors.
+
+00:01:51.840 --> 00:01:55.680
+The key claim of the chapter is that this is not coincidence.
+
+00:01:56.880 --> 00:02:04.400
+Cortex is hierarchical. The authors use the standard layered picture. Lowest rungs, sensory,
+
+00:02:04.400 --> 00:02:12.160
+and motor cortex. Higher rungs, more abstract association areas. And the hierarchy is licensed,
+
+00:02:12.160 --> 00:02:19.600
+technically, by lamina-specific connectivity patterns. Ascending projections from a lower area
+
+00:02:19.600 --> 00:02:27.120
+up to a higher area, originate in superficial pyramidal cells, layers 2 and 3, and terminate on
+
+00:02:27.120 --> 00:02:34.000
+spiny, stellate cells in layer 4 of the higher area. Descending projections from higher down to
+
+00:02:34.000 --> 00:02:40.880
+lower, originate in deep pyramidal cells, layer 6 and target both superficial and deep layers
+
+00:02:40.880 --> 00:02:49.360
+of the lower area. Plus layer V. The deep pyramidal cells of bets project to subcortical targets.
+
+00:02:50.160 --> 00:02:56.080
+Basil ganglia, secondary thalamic nuclei, and crucially spinal motor neuron.
+
+00:02:56.720 --> 00:03:00.240
+Layer V is how Cortex sends commands downward into action.
+
+00:03:01.440 --> 00:03:06.720
+The middle schematic of figure 5.1 lays out the authors' proposed mapping between the
+
+00:03:06.720 --> 00:03:11.360
+predictive coding message-passing scheme from chapter 4 and the cortical laminate.
+
+00:03:11.920 --> 00:03:13.680
+Maya, walk through it.
+
+00:03:14.880 --> 00:03:21.440
+Four key identifications. 1. Ascending input to layer 4 spiny stellate cells carries
+
+00:03:21.440 --> 00:03:29.600
+prediction error for hidden causes. Written Epsilon sub-V at level I-2. Ascending output from
+
+00:03:29.600 --> 00:03:34.160
+layer 3, superficial pyramidal cells carries the same prediction error,
+
+00:03:34.160 --> 00:03:39.200
+passed up to the next hierarchical level. Epsilon sub-V at level I-1.
+
+00:03:40.400 --> 00:03:46.960
+3. Descending input represents the top-down prediction from the level above. G tilde at
+
+00:03:46.960 --> 00:03:53.520
+level I-1. 4. Descending output from this level is the prediction for the level below.
+
+00:03:53.520 --> 00:03:58.160
+G tilde at level I. So in one column of Cortex you have
+
+00:03:58.880 --> 00:04:05.920
+errors ascending up layers to Q war 4 and out the top, predictions descending from layer 6 and
+
+00:04:05.920 --> 00:04:10.560
+exiting the bottom. Between these you have the local hidden state estimates sitting in
+
+00:04:10.560 --> 00:04:14.480
+inhibitory interneurons and deep pyramidal cells of the same column.
+
+00:04:15.680 --> 00:04:21.840
+Figure 5.2 gives a cleaner version, coarse-graining the column into just superficial and deep
+
+00:04:21.840 --> 00:04:27.600
+relative to layer 4 the time. In that picture, superficial ascending connections carry
+
+00:04:27.600 --> 00:04:33.520
+prediction errors, deep descending connections carry predictions. This is a scheme a lot of
+
+00:04:33.520 --> 00:04:40.800
+neuroscientists will recognize immediately. And the theory makes a testable empirical prediction.
+
+00:04:40.800 --> 00:04:46.240
+The operations that compute a prediction error from an expectation are non-linear.
+
+00:04:47.120 --> 00:04:52.880
+Non-linearity generally increases the frequency content of a signal. A sine squared has
+
+00:04:52.960 --> 00:04:58.080
+double the frequency of a sine. So ascending prediction error messages should live in higher
+
+00:04:58.080 --> 00:05:04.720
+frequency bands than descending prediction messages. Empirically ascending connections are
+
+00:05:04.720 --> 00:05:11.680
+associated with gamma band activity 30 to 80 Hertz. Descending connections are associated with
+
+00:05:11.680 --> 00:05:19.440
+alpha and beta roughly 8 to 30 Hertz. That spectral asymmetry observed by Arnold and Jeroil
+
+00:05:19.440 --> 00:05:25.920
+in 2012 and Bastos and colleagues in 2015 is exactly what the theory predicts.
+
+00:05:26.560 --> 00:05:30.000
+That's a non-trivial empirical win for predictive coding.
+
+00:05:31.120 --> 00:05:37.280
+Right side of figure 5.1 shows the palm DP message passing scheme mapped onto the same
+
+00:05:37.280 --> 00:05:43.680
+cortical architecture. Structurally similar. Expectations in superficial and deep pyramidal
+
+00:05:43.680 --> 00:05:50.880
+cells. Error units in layer 40. But with a difference the messages passed between regions
+
+00:05:50.880 --> 00:05:56.640
+in palm DP inference are mixtures of expectations not raw errors.
+
+00:05:57.840 --> 00:06:03.200
+And there's a subtle but important feature. Palm DP messages distinguish between
+
+00:06:03.200 --> 00:06:08.800
+expectations conditioned on a policy and expectations averaged across policies.
+
+00:06:08.800 --> 00:06:13.840
+To translate between the two you need posterior beliefs about policies themselves.
+
+00:06:14.720 --> 00:06:19.360
+And the authors flag that these policy belief signals seem to be delivered to superficial
+
+00:06:19.360 --> 00:06:25.600
+cortical layers by subcortical structures. We'll see in section 5.4 that this is where
+
+00:06:25.600 --> 00:06:33.760
+the basal ganglia come in. And one piece of honesty from the authors. Figure 5.1 does
+
+00:06:33.760 --> 00:06:40.480
+not claim a perfect one to one mapping between columns layers and message passing scheme.
+
+00:06:41.280 --> 00:06:46.880
+For example some message passing connections might be implemented by a multi synaptic pathway
+
+00:06:46.880 --> 00:06:53.440
+rather than a single connection. Which is a reasonable posture. The mapping
+
+00:06:53.440 --> 00:06:58.400
+between a formal computational scheme and detailed anatomy is going to be noisy.
+
+00:06:59.200 --> 00:07:03.680
+The authors point out one specific pathway that looks discrepant on the surface
+
+00:07:03.680 --> 00:07:10.000
+but resolves cleanly once you allow disynaptic roots through layer for the inhibitory interneurons.
+
+00:07:11.280 --> 00:07:17.520
+Next time. Part 2. Motor Commands. The authors use the same microkirch
+
+00:07:17.520 --> 00:07:22.240
+at framework to explain how movement gets generated and the surprising claim falls
+
+00:07:22.240 --> 00:07:27.040
+out that a motor command is just a prediction about a proprioceptive signal.
+
+00:07:28.000 --> 00:07:32.320
+Plus, subcortical structures, thalamus and basal ganglia
+
+00:07:32.320 --> 00:07:36.000
+and their role in policy selection. See you shortly.

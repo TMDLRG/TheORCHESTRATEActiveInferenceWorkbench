@@ -151,11 +151,10 @@ defmodule AgentPlane.Instances do
 
   # Issue #29 item 10: the supervisor restarts a killed AgentServer under a new
   # pid, leaving a `:live` row (and the live directory) on the dead one. Reads
-  # re-point such a row at the running agent. A row whose agent is simply gone is
-  # left to `reconcile_orphans/0` (boot) so reads never change lifecycle state.
-  #
-  # The Jido registry is asked even when the stored pid is alive: after a restart of
-  # the VM an old pid can name an unrelated process (issue #274).
+  # re-point such a row at the running agent. `Runtime.whereis/1` is authoritative
+  # (#274): a row pid that is merely *alive* (a recycled or foreign process) is not
+  # trusted. A row whose agent is simply gone is left to `reconcile_orphans/0` (boot)
+  # so reads never change lifecycle state.
   defp reconcile_pid(%Instance{state: :live, pid: pid} = i) do
     case AgentPlane.Runtime.whereis(i.agent_id) do
       ^pid -> i
@@ -166,22 +165,42 @@ defmodule AgentPlane.Instances do
 
   defp reconcile_pid(%Instance{} = i), do: i
 
-  defp repoint(%Instance{} = i, new_pid) do
-    # Only if it is still live: it may have been archived since we read it.
-    set = fn
-      %Instance{state: :live} = row -> %{row | pid: new_pid}
-      row -> row
-    end
+  @doc """
+  Compare-and-swap re-point (#273): inside one transaction, write `new_pid` ONLY if
+  the stored row is still the `:live` row carrying the stale pid of `instance` (as the
+  caller read it). If a concurrent Stop/Archive/Trash (or another re-point) got there
+  first, that newer row is returned untouched. Returns the row now stored.
+  """
+  @spec repoint(Instance.t(), pid()) :: Instance.t()
+  def repoint(%Instance{agent_id: id, pid: stale_pid} = i, new_pid) do
+    result =
+      :mnesia.sync_transaction(fn ->
+        case :mnesia.read(@table, id, :write) do
+          [row] ->
+            case instance_from(row) do
+              %Instance{state: :live, pid: ^stale_pid} = cur ->
+                updated = %Instance{cur | pid: new_pid, updated_at_usec: now_usec()}
+                :ok = :mnesia.write(record_from(updated))
+                {:repointed, updated}
 
-    case update(i.agent_id, set) do
-      {:ok, %Instance{state: :live} = saved} ->
+              %Instance{} = cur ->
+                {:unchanged, cur}
+            end
+
+          [] ->
+            {:unchanged, i}
+        end
+      end)
+
+    case result do
+      {:atomic, {:repointed, saved}} ->
         refresh_live_directory(saved)
         saved
 
-      {:ok, changed} ->
-        changed
+      {:atomic, {:unchanged, cur}} ->
+        cur
 
-      _ ->
+      {:aborted, _} ->
         i
     end
   end
@@ -385,12 +404,13 @@ defmodule AgentPlane.Instances do
         is_pid(i.pid) and Jido.whereis(AgentPlane.JidoInstance, i.agent_id) == i.pid
       end)
 
-    # A row that somebody else just stopped or deleted needs nothing from us, and
-    # must not end the sweep for the others (issue #274).
     reconciled =
       for %Instance{agent_id: id} <- orphans,
-          match?({:ok, _}, transition(id, :stopped, pid: nil)),
-          do: id
+          # A row that changed state since the listing (stopped/trashed concurrently)
+          # is skipped; one raced row must not abort the whole sweep (#274).
+          match?({:ok, _}, transition(id, :stopped, pid: nil)) do
+        id
+      end
 
     {:ok, reconciled}
   end

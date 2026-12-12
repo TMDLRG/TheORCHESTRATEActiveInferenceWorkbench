@@ -1,0 +1,280 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.360
+Welcome to the Active Inference Podcast. I'm Alex. Today, we're opening Chapter 3 of the book by
+
+00:00:07.360 --> 00:00:15.760
+Thomas Parr, Giovanni Pazzullo, and Carl Friston. The chapter called The High Road to Active Inference.
+
+00:00:16.400 --> 00:00:22.000
+Joining me, as always, Maya and Priya. Hi, everyone.
+
+00:00:24.620 --> 00:00:30.780
+Hey. And this chapter is where things get a bit more formal, right? We finally start climbing
+
+00:00:30.780 --> 00:00:38.380
+the so-called High Road. Exactly. Chapter 2 gave us what the authors call the low road.
+
+00:00:38.380 --> 00:00:43.340
+Free energy is a practical trick for doing approximate Bayesian inference. Chapter 3
+
+00:00:44.060 --> 00:00:50.540
+does the opposite. It starts from first principles in statistical physics and arrives at the same place.
+
+00:00:51.820 --> 00:00:54.540
+The core move is this. Instead of asking,
+
+00:00:55.340 --> 00:01:00.940
+how do we approximate Bayesian inference in a brain? We ask a more fundamental question.
+
+00:01:01.500 --> 00:01:05.340
+Why does anything that stays alive look like it's doing inference at all?
+
+00:01:06.540 --> 00:01:12.540
+And the answer the authors give is, because to exist, an organism has to stay in a narrow
+
+00:01:12.540 --> 00:01:19.660
+set of preferred states. A fish has to stay in water. A human has to keep body temperature
+
+00:01:19.740 --> 00:01:26.060
+and heart rate inside a workable range. Step outside that range and the thing stops being that thing.
+
+00:01:27.180 --> 00:01:31.500
+The authors open the chapter with a great quote from Richard Dawkins.
+
+00:01:32.060 --> 00:01:37.580
+Paraphrasing. A survival machine that can simulate the future is one jump ahead of a survival
+
+00:01:37.580 --> 00:01:43.580
+machine that only learns from trial and error. Because overt trial takes time and energy,
+
+00:01:43.580 --> 00:01:48.300
+and overt error is often fatal. Simulation is safer and faster.
+
+00:01:49.260 --> 00:01:55.500
+That quote sets the tone. The whole chapter is about why an organism that can model its world and
+
+00:01:55.500 --> 00:02:02.860
+itself has a survival edge. Zomaya. When the book says an organism must avoid surprising states,
+
+00:02:03.420 --> 00:02:07.180
+that's a technical word, right? It's not surprise in the everyday sense.
+
+00:02:08.540 --> 00:02:14.380
+Right. Surprise here comes from information theory. A state is surprising technically if
+
+00:02:14.380 --> 00:02:20.220
+the organism's model assigns it low probability. For a fish, being out of water is extremely low
+
+00:02:20.220 --> 00:02:25.420
+probability under the fish's model of a viable life. So, surprising.
+
+00:02:26.620 --> 00:02:31.100
+And the central claim of active inference is that living systems behave as if they are
+
+00:02:31.100 --> 00:02:38.220
+minimizing that surprise. Or rather, attractable proxy for it called variational free energy.
+
+00:02:38.940 --> 00:02:44.060
+That's the bridge the chapter builds, from the physics of self-organization to the math of
+
+00:02:44.060 --> 00:02:52.940
+Bayesian inference. Okay, section three. Markov, Blankets. This is the piece I always want to pin down.
+
+00:02:53.500 --> 00:03:00.540
+Maya, give us the plain English version first. Sure, if you're going to talk about a system
+
+00:03:00.540 --> 00:03:07.660
+that is separate from its environment, a cell, a brain, an organism, you need a formal way to
+
+00:03:07.660 --> 00:03:13.500
+say where the system ends and the environment begins. A Markov blanket is that formal boundary.
+
+00:03:14.620 --> 00:03:19.980
+And the authors make the point that without some boundary, there's nothing to be surprised about.
+
+00:03:20.620 --> 00:03:27.180
+Surprise requires two things. A system and something external for the system to be surprised by.
+
+00:03:28.060 --> 00:03:31.820
+No boundary, no surprise, no inference, no active inference.
+
+00:03:33.180 --> 00:03:39.820
+Right. So a Markov blanket is a statistical construct originally from Judea Perle's work
+
+00:03:39.820 --> 00:03:47.580
+in 1988 that does this separation job cleanly. It's a set of variables that sits between the inside and
+
+00:03:47.580 --> 00:03:54.300
+the outside. There's a formal definition in box 3.1 that looks intimidating on the page.
+
+00:03:54.940 --> 00:03:59.020
+Let me read it the way you'd actually say it out loud instead of reciting symbols.
+
+00:03:59.980 --> 00:04:05.820
+The book writes it like this. We have three variables, an internal variable mu,
+
+00:04:05.820 --> 00:04:13.660
+an external variable x, and a blanket variable b. The claim is mu is conditionally independent of x
+
+00:04:13.660 --> 00:04:19.820
+given b. And that's equivalent to saying the joint probability of mu and x, given b,
+
+00:04:19.820 --> 00:04:25.660
+factors into two pieces, the probability of mu given b times the probability of x given b.
+
+00:04:26.780 --> 00:04:30.620
+And the translation of that into everyday language is the important part.
+
+00:04:30.620 --> 00:04:36.300
+It says, once you know the blanket b, learning x tells you nothing extra about mu.
+
+00:04:36.300 --> 00:04:40.620
+The blanket carries all the information that flows between inside and outside.
+
+00:04:41.820 --> 00:04:48.380
+The book's go-to example is a Markov chain. Past causes, present causes future.
+
+00:04:48.940 --> 00:04:53.740
+If you already know the present, the past gives you no new information about the future.
+
+00:04:53.740 --> 00:04:56.540
+The present is the blanket between past and future.
+
+00:04:57.500 --> 00:05:01.980
+And there's a recipe for finding the Markov blanket of a variable in a graph.
+
+00:05:02.540 --> 00:05:09.020
+The authors describe it as, the blanket is the variable's parents, its children, and,
+
+00:05:09.020 --> 00:05:12.140
+in some settings, the other parents of its children.
+
+00:05:13.260 --> 00:05:17.980
+Which makes intuitive sense. To shield a node from the rest of the network,
+
+00:05:17.980 --> 00:05:23.100
+you need to block every path in and out. Its parents cover incoming paths,
+
+00:05:23.100 --> 00:05:29.020
+its children cover outgoing paths, and the co-parents cover the sneaky paths that run through shared
+
+00:05:29.020 --> 00:05:37.180
+offspring. Figure 3.1 in the chapter upgrades this from a static picture to a dynamic one.
+
+00:05:37.180 --> 00:05:43.100
+It splits the world into four compartments, external states, internal states, sensory
+
+00:05:43.100 --> 00:05:49.180
+states, and active states. The blanket is made of the sensory states plus the active states.
+
+00:05:49.820 --> 00:05:55.100
+Sensory states are how the outside gets in. Active states are how the inside reaches out.
+
+00:05:56.220 --> 00:06:01.020
+And each compartment has its own equation of motion. Let me read those out the way you'd
+
+00:06:01.020 --> 00:06:05.820
+actually speak them, because the book writes them as dot equations that sound awful if you read
+
+00:06:05.820 --> 00:06:11.980
+them symbol by symbol. For external states, the rate of change of x equals some function
+
+00:06:11.980 --> 00:06:21.180
+f sub x of x, u, and y, plus a random fluctuation term, omega sub x. For internal states, the rate
+
+00:06:21.180 --> 00:06:28.700
+of change of mu equals f sub mu of mu, u, and y, plus a noise term, omega sub mu dot y.
+
+00:06:29.740 --> 00:06:37.500
+Sensory states evolve as the rate of change of y equals f sub u of mu, u, and y, plus noise
+
+00:06:37.580 --> 00:06:45.900
+omega sub e. And active states evolve as the rate of change of u equals f sub u of x,
+
+00:06:45.900 --> 00:06:52.940
+u, and y, plus noise omega sub u. The blanket itself, b, is the pair u and y,
+
+00:06:52.940 --> 00:06:57.900
+active, and sensory states together. The crucial structural detail is which
+
+00:06:57.900 --> 00:07:03.900
+variables appear inside each function. Internal dynamics depend on mu, u, and y,
+
+00:07:04.540 --> 00:07:15.340
+but not directly on x. External dynamics depend on x, u, and y, but not directly on mu. That asymmetry
+
+00:07:15.340 --> 00:07:22.700
+is the whole point. Which gives us the classical action perception cycle, restated. Internal states
+
+00:07:22.700 --> 00:07:29.100
+cannot directly change external states. They can only do so indirectly by changing active states.
+
+00:07:30.060 --> 00:07:36.220
+External states cannot directly change internal states. They can only do so indirectly
+
+00:07:36.780 --> 00:07:42.460
+by changing sensory states. So we've got a clean boundary. Why does the boundary
+
+00:07:42.460 --> 00:07:51.020
+bias anything? What's the payoff? Two payoffs. First, it formalizes autonomy. The internal
+
+00:07:51.020 --> 00:07:56.460
+states are genuinely decoupled from environmental dynamics, so they can resist being dragged
+
+00:07:56.460 --> 00:08:02.460
+around by every gust of external noise. Second, it tells us exactly where surprise lives.
+
+00:08:03.740 --> 00:08:10.060
+Surprise is defined on sensory states, because sensory states are what the organism actually
+
+00:08:10.060 --> 00:08:15.820
+sees. And the organism has two levers for reducing that surprise. It can change its
+
+00:08:15.820 --> 00:08:21.100
+internal states, which is perception, and it can change its active states, which is action.
+
+00:08:21.100 --> 00:08:27.260
+That's active inference in one sentence. Perception and action are both in the
+
+00:08:27.260 --> 00:08:31.420
+service of making sensory states less surprising under the organism's own model.
+
+00:08:32.540 --> 00:08:35.020
+There's a lovely analogy near the end of this passage.
+
+00:08:35.980 --> 00:08:44.700
+The pendulum analogy from Huygens, 1673. Right. Because internal states influence
+
+00:08:45.580 --> 00:08:52.140
+and are influenced by the blanket and external states do the same. Over time,
+
+00:08:52.140 --> 00:08:57.500
+the internal and external states end up in a kind of generalized synchrony.
+
+00:08:58.300 --> 00:09:02.140
+Like two pendulums attached to opposite ends of a shared wooden beam,
+
+00:09:02.700 --> 00:09:05.900
+each ends up predicting the other through the shared medium.
+
+00:09:06.940 --> 00:09:11.980
+And that's the seed of everything that follows in the book. If internal states synchronize
+
+00:09:11.980 --> 00:09:17.820
+with external states, then the internal states carry an implicit model of the outside world,
+
+00:09:18.700 --> 00:09:26.060
+which means the organism is, in a precise sense, inferring its environment just by staying alive.
+
+00:09:27.340 --> 00:09:33.020
+We'll pause there. Next time we'll pick up where this section leads, how free energy
+
+00:09:33.020 --> 00:09:38.380
+shows up as the quantity an organism is implicitly minimizing when it does all this,
+
+00:09:38.380 --> 00:09:41.100
+and why that's equivalent to maximizing model evidence.
+
+00:09:41.980 --> 00:09:46.220
+Thanks for listening. See you next episode.

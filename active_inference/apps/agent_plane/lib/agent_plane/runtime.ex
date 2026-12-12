@@ -111,9 +111,10 @@ defmodule AgentPlane.Runtime do
             verification_status: Map.get(s, :verification_status)
           }
 
-        # Busy: it cannot answer, but the registry knows its id (issue #275).
         _ ->
-          %{agent_id: if(is_binary(ref), do: ref, else: registered_id(ref))}
+          # A busy/suspended agent times out `state/1`; resolve its id from the Jido
+          # registry instead so the live-directory entry is still detached (#275).
+          %{agent_id: resolved_id(ref)}
       end
 
     _ = JidoInstance.stop_agent(resolve_ref(ref))
@@ -132,8 +133,13 @@ defmodule AgentPlane.Runtime do
     :ok
   end
 
-  defp registered_id(pid) do
-    Enum.find_value(JidoInstance.list_agents(), fn {id, p} -> if p == pid, do: id end)
+  defp resolved_id(id) when is_binary(id), do: id
+
+  defp resolved_id(pid) when is_pid(pid) do
+    case Registry.keys(Jido.registry_name(JidoInstance), pid) do
+      [id | _] when is_binary(id) -> id
+      _ -> nil
+    end
   end
 
   defp running?(pid) when is_pid(pid), do: Process.alive?(pid)
@@ -232,11 +238,7 @@ defmodule AgentPlane.Runtime do
 
   def learn(_ref, mod, _params, _timeout), do: {:error, {:unsupported_learner, mod}}
 
-  @doc """
-  Send `Act` as a JIDO signal. Returns the updated agent + the action chosen, or
-  an error when there was none to send (Act before any Plan): the server only logs
-  a failed instruction and replies with the unchanged agent (issue #29).
-  """
+  @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid(), timeout()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref, timeout \\ @signal_timeout_ms) do
     case call_signal(ref, "active_inference.act", %{}, timeout) do
@@ -331,8 +333,7 @@ defmodule AgentPlane.Runtime do
 
   @doc """
   Stop a tracked agent: stops the `Jido.AgentServer` and transitions the
-  Instance row to `:stopped`.  Idempotent.  An archived or trashed agent stays
-  where it is: only `restore/1` takes it out (issue #29).
+  Instance row to `:stopped`.  Idempotent.
   """
   @spec stop_tracked(String.t()) :: {:ok, Instance.t()} | {:error, term()}
   def stop_tracked(agent_id) when is_binary(agent_id) do

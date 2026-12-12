@@ -5,6 +5,7 @@
 // exception, and exercises the controls fixed in the audit (#30 #54 #62 #63
 // #64 #131 #132 #133 #160).
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -27,13 +28,18 @@ const srv = http.createServer((q, r) => {
 }).listen(0);
 const port = srv.address().port;
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=9444', `--user-data-dir=${prof}`, '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
+// Own, freshly picked debugging port: never attach to a browser we did not launch
+// (a fixed port could be someone's automation Chrome). We verify the port was free
+// before launch and that OUR child is the one still running afterwards.
+const DEBUG_PORT = await new Promise((res, rej) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${prof}`, '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function cdp() {
   for (let i = 0; i < 50; i++) {
     try {
-      const list = await (await fetch('http://127.0.0.1:9444/json')).json();
+      if (chrome.exitCode !== null) throw new Error('our Chrome exited; refusing to attach to anything else');
+      const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)).json();
       const pg = list.find(t => t.type === 'page');
       if (pg) return new WebSocket(pg.webSocketDebuggerUrl);
     } catch {}
@@ -83,7 +89,11 @@ for (const f of ['active_inference_atlas_educational_sim.html', 'anatomy_of_infe
 await open('jumping_frog_generative_model_lab.html');
 check('Frog: no NaN in page text', !(await ev(`document.body.innerText`)).includes('NaN'));
 
-ws.close(); chrome.kill(); srv.close();
+ws.close(); srv.close();
+// stop only the process tree WE started (by recorded PID), never by image name
+if (process.platform === 'win32') spawn('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' }); else chrome.kill();
+await sleep(1500);
+try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
 const failed = results.filter(r => !r[0]);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 process.exit(failed.length ? 1 : 0);
