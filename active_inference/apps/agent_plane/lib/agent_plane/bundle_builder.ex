@@ -275,7 +275,7 @@ defmodule AgentPlane.BundleBuilder do
 
   @max_policy_depth 10
   @max_policies 50_000
-  @max_belief_entries 5_000_000
+  @max_belief_entries 2_000_000
 
   @doc """
   Guard the exponential policy space `|actions|^depth` (issue #42).
