@@ -39,7 +39,7 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
           })
         )
 
-      # :qwen_live tests need a running model; 502/503 means "not running", not "passed" (#116).
+      # Live-only test: an unreachable Qwen (502/503) is a failure here, not a pass (#116).
       assert conn.status == 200
     end
 
@@ -58,7 +58,7 @@ defmodule WorkbenchWeb.Qwen.UberHelpControllerTest do
           })
         )
 
-      # :qwen_live tests need a running model; 502/503 means "not running", not "passed" (#116).
+      # Live-only test: an unreachable Qwen (502/503) is a failure here, not a pass (#116).
       assert conn.status == 200
     end
   end
