@@ -51,8 +51,9 @@ defmodule AgentPlane.BundleBuilder do
       Cookbook preference/pragmatic recipes (G6) use this to reshape C.
     * `:action_selection` — `:sample` (default) or `:argmax`. Forwarded onto the
       bundle (issue #148); `:argmax` makes the agent deterministic.
-    * `:rng_seed` — integer seed for `:sample` mode (default 0); the draw is a pure
-      function of this seed and the call inputs (issue #6).
+    * `:rng_seed` — integer seed for `:sample` mode; the draw is a pure function of this
+      seed and the call inputs (issue #6). Every builder carries it (issue #224).
+      Default 0 (deterministic); pass distinct seeds for independent runs.
     * `:learning_enabled` — boolean.  When true, the Dirichlet-update actions
       (`AgentPlane.Actions.DirichletUpdateA` / `DirichletUpdateB`) are allowed
       to mutate the A / B posteriors.  Default false.
@@ -257,7 +258,7 @@ defmodule AgentPlane.BundleBuilder do
       learning_enabled: Keyword.get(opts, :learning_enabled, false),
       # Issue #148 / #6: forwarded (was silently dropped, so :argmax never applied).
       action_selection: action_selection,
-      rng_seed: Keyword.get(opts, :rng_seed, 0),
+      rng_seed: rng_seed(opts),
 
       # Plan §7.1 provenance tuple — foreign keys into the taxonomy + registry.
       # Filled in at build time so the agent, the signal, and the Glass Engine
@@ -272,6 +273,18 @@ defmodule AgentPlane.BundleBuilder do
 
   defp generate_bundle_id do
     "bundle-" <> (:crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false))
+  end
+
+  @doc """
+  The `:rng_seed` for a bundle: `opts[:rng_seed]` when an integer, else 0 (deterministic;
+  callers that want independent runs pass distinct seeds — see issue #224).
+  """
+  @spec rng_seed(keyword()) :: non_neg_integer()
+  def rng_seed(opts) do
+    case Keyword.get(opts, :rng_seed, 0) do
+      seed when is_integer(seed) -> seed
+      other -> raise ArgumentError, "rng_seed must be an integer, got #{inspect(other)}"
+    end
   end
 
   @max_policy_depth 10
