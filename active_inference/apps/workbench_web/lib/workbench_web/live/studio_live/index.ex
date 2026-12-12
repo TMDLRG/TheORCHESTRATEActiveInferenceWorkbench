@@ -46,6 +46,7 @@ defmodule WorkbenchWeb.StudioLive.Index do
 
   @impl true
   def handle_event("refresh", _, socket), do: {:noreply, assign_all(socket, [])}
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do

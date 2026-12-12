@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Part 60. The capstone. — 50 sessions in one takeaway.
+
+2
+00:00:04,000 --> 00:00:19,000
+Perception — Min F over belief. — Action — Min F over obs you make happen. — Learning — Min F over model parameters.
+
+3
+00:00:19,000 --> 00:00:32,000
+No separation perception/action. — No reward function. No exp/exploit tuning. No overfitting. — Preferences live in C. Curiosity falls out. Complexity is free.
+
+4
+00:00:32,000 --> 00:00:44,000
+A single place to stand. — The world you perceive. The actions you take. — The person you become.
+
+5
+00:00:44,000 --> 00:00:54,000
+All one gradient.
+
+6
+00:00:54,000 --> 00:00:59,000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

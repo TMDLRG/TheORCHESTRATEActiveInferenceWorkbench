@@ -178,6 +178,6 @@ defmodule WorkbenchWeb.LearningCatalog do
   def path_label(:real), do: "🧭 Real-world"
   def path_label(:equation), do: "🛠️ Equation"
   def path_label(:derivation), do: "🎓 Derivation"
-  def path_label(other) when is_binary(other), do: path_label(String.to_existing_atom(other))
+  def path_label(other) when is_binary(other), do: path_label(WorkbenchWeb.SafeAtom.path(other))
   def path_label(_), do: "🧭 Real-world"
 end

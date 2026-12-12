@@ -49,8 +49,11 @@ defmodule WorkbenchWeb.GuideLive.JidoDocs do
 
   defp list_guides do
     case File.ls(WorkbenchWeb.KbPaths.jido_guides_dir()) do
-      {:ok, files} -> files |> Enum.filter(&String.ends_with?(&1, ".md")) |> Enum.sort()
-      _ -> []
+      {:ok, files} ->
+        files |> Enum.filter(&String.ends_with?(&1, [".md", ".livemd"])) |> Enum.sort()
+
+      _ ->
+        []
     end
   end
 

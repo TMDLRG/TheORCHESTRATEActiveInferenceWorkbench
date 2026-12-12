@@ -1,7 +1,7 @@
 # Screenshot Capture Checklist
 
 **Ticket C15.** Every shipped `/guide/*` and `/cookbook*` page expects PNGs under
-`active_inference/apps/workbench_web/priv/static/guide/screenshots/<feature>/<slug>.png`.
+a local, gitignored folder you choose (the app does not serve `priv/static/guide/`).
 The capture pipeline uses the `Claude_in_Chrome` MCP to drive a running workbench
 and snapshot each route.
 
@@ -10,7 +10,7 @@ and snapshot each route.
 1. Boot the full 5-service stack per [RUN_LOCAL.md](../RUN_LOCAL.md):
    - Qwen 3.6 direct (port 8090)
    - ClaudeSpeak HTTP (port 7712)
-   - ClaudeSpeak MCP SSE (port 8877)
+   - voice MCP SSE (port 7711)
    - LibreChat (port 3080)
    - Phoenix workbench (port 4000)
 2. Confirm all health endpoints return 200.
@@ -67,13 +67,13 @@ and save to the specified path.
 | Route | Target file |
 |---|---|
 | `/guide/labs` | `screenshots/guide/labs-index.png` |
-| `/learn/lab/bayes` | `screenshots/labs/bayes.png` |
-| `/learn/lab/pomdp` | `screenshots/labs/pomdp.png` |
-| `/learn/lab/forge` | `screenshots/labs/forge.png` |
-| `/learn/lab/tower` | `screenshots/labs/tower.png` |
-| `/learn/lab/anatomy` | `screenshots/labs/anatomy.png` |
-| `/learn/lab/atlas` | `screenshots/labs/atlas.png` |
-| `/learn/lab/frog` | `screenshots/labs/frog.png` |
+| `/learninglabs/BayesChips.html` | `screenshots/labs/bayes.png` |
+| `/learninglabs/active_inference_pomdp_machine.html` | `screenshots/labs/pomdp.png` |
+| `/learninglabs/free_energy_forge_eq419.html` | `screenshots/labs/forge.png` |
+| `/learninglabs/laplace_tower_predictive_coding_builder.html` | `screenshots/labs/tower.png` |
+| `/learninglabs/anatomy_of_inference_studio.html` | `screenshots/labs/anatomy.png` |
+| `/learninglabs/active_inference_atlas_educational_sim.html` | `screenshots/labs/atlas.png` |
+| `/learninglabs/jumping_frog_generative_model_lab.html` | `screenshots/labs/frog.png` |
 
 ### Voice + chat
 

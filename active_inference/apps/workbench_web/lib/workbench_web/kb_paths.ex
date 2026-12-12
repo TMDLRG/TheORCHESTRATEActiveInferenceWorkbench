@@ -12,6 +12,56 @@ defmodule WorkbenchWeb.KbPaths do
   guides) actually exists wins.
   """
 
+  @doc """
+  Checks that the knowledgebase index and the upstream guides are on disk.
+
+  Returns `:ok` or `{:error, [missing_description]}`. A release image that
+  lacks them serves a dead `/guide/jido` (#138), so `assert_available!/0`
+  calls this at boot.
+  """
+  @spec check() :: :ok | {:error, [String.t()]}
+  def check do
+    missing =
+      [
+        {"knowledgebase/jido/MASTER-INDEX.md", Path.join(knowledgebase_dir(), "MASTER-INDEX.md"),
+         :file},
+        {"jido/guides/", jido_guides_dir(), :dir}
+      ]
+      |> Enum.reject(fn
+        {_label, path, :file} -> File.regular?(path)
+        {_label, path, :dir} -> File.dir?(path)
+      end)
+      |> Enum.map(fn {label, path, _} -> "#{label} (looked at #{path})" end)
+
+    if missing == [], do: :ok, else: {:error, missing}
+  end
+
+  @doc """
+  Boot-time guard: logs an error when `check/0` fails and raises when
+  `WORKBENCH_STRICT_KB=true` (set in the Docker image, where the files are
+  copied in at build time).
+  """
+  @spec assert_available!() :: :ok
+  def assert_available! do
+    case check() do
+      :ok ->
+        :ok
+
+      {:error, missing} ->
+        msg =
+          "Jido knowledgebase/guides missing, /guide/jido will be empty: " <>
+            Enum.join(missing, "; ")
+
+        if System.get_env("WORKBENCH_STRICT_KB") in ["true", "1"] do
+          raise msg
+        else
+          require Logger
+          Logger.error(msg)
+          :ok
+        end
+    end
+  end
+
   @doc "Absolute path to `knowledgebase/jido/`, or a non-existent fallback."
   @spec knowledgebase_dir() :: Path.t()
   def knowledgebase_dir do

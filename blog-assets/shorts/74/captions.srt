@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Free Energy Forge. Build F piece by piece. — Add one term at a time.
+
+2
+00:00:04,000 --> 00:00:15,000
+Sensory pred. err — Obs vs prediction. — Dynamical pred. err — Model vs actual change. — State prior — Belief vs prior.
+
+3
+00:00:15,000 --> 00:00:23,000
+Weight any term by π. — Watch F update live.
+
+4
+00:00:23,000 --> 00:00:32,000
+Per-term contribution to the update. — Visible.
+
+5
+00:00:32,000 --> 00:00:39,000
+Add or remove terms systematically. — Until behaviour matches intuition.
+
+6
+00:00:39,000 --> 00:00:43,000
+Like the way I break down big math? — Get my book — ORCHESTRATE Prompting — Link in description. — Michael Polzin

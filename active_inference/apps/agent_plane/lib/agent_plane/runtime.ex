@@ -195,6 +195,19 @@ defmodule AgentPlane.Runtime do
   def sophisticated_plan(ref, params) when is_map(params),
     do: call_signal(ref, "active_inference.sophisticated_plan", params)
 
+  @doc """
+  Run a post-Act learner (`DirichletUpdateA` / `DirichletUpdateB`) on the live
+  agent through its signal route (issue #23). Other modules are rejected.
+  """
+  @spec learn(String.t() | pid(), module()) :: {:ok, struct()} | {:error, term()}
+  def learn(ref, AgentPlane.Actions.DirichletUpdateA),
+    do: call_signal(ref, "active_inference.dirichlet_update_a", %{})
+
+  def learn(ref, AgentPlane.Actions.DirichletUpdateB),
+    do: call_signal(ref, "active_inference.dirichlet_update_b", %{})
+
+  def learn(_ref, mod), do: {:error, {:unsupported_learner, mod}}
+
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref) do

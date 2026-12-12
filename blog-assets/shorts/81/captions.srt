@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Eq 4.13. Perception, in one line. — The workhorse of Active Inference.
+
+2
+00:00:04,000 --> 00:00:16,000
+Q(s) = softmax( log A·o + log prior ) — Log-likelihood plus predicted prior. Normalise. — That's the whole belief update.
+
+3
+00:00:16,000 --> 00:00:31,000
+log A · o — Log-likelihood of obs given each state. — log prior — Predicted prior from B · Q of prev. — softmax — Exponentiate. Normalise.
+
+4
+00:00:31,000 --> 00:00:39,000
+Bayes' rule via F minimisation. — One line. Pages of derivation.
+
+5
+00:00:39,000 --> 00:00:47,000
+Run every tick. Forever.
+
+6
+00:00:47,000 --> 00:00:51,000
+Part 82 drops tomorrow. — Do the thing — 👍 + Subscribe — So you don't miss it.

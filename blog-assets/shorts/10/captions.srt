@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 10/100 The one equation Karl Friston built his career on.
+
+2
+00:00:04,000 --> 00:00:16,000
+It fits on a sticky note F = E Q [ log Q − log P ] Q What your brain believes. P The true model of the world. F = the gap between them.
+
+3
+00:00:16,000 --> 00:00:30,000
+Three jobs. One equation. Perception Minimise F by updating what your brain believes. Action Minimise F by changing what the world actually does. Learning Minimise F by adjusting the model over time.
+
+4
+00:00:30,000 --> 00:00:42,000
+Why it's controversial If the equation is right, it doesn't just describe the brain. It describes what it means to be any kind of agent .
+
+5
+00:00:42,000 --> 00:00:47,000
+From here, we derive From first principles. The next 90 parts build this equation line by line .
+
+6
+00:00:47,000 --> 00:00:52,000
+10 / 100 Hooks done. Now the math. Follow The Learn Arc.
