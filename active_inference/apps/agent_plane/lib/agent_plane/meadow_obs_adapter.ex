@@ -109,13 +109,25 @@ defmodule AgentPlane.MeadowObsAdapter do
     M.one_hot(@n_obs, combined_index(ch))
   end
 
+  @channels [:wall_sig, :hearing_amp, :hearing_token, :hearing_bearing, :self_sang_token]
+
+  # Issue #142: every channel must be present (atom-keyed); a missing or string-keyed
+  # channel used to be encoded as a confident "silence / none" observation.
   defp combined_index(channels) do
+    missing = Enum.reject(@channels, &Map.has_key?(channels, &1))
+
+    unless missing == [] do
+      raise ArgumentError,
+            "MeadowObsAdapter: missing observation channel(s) #{inspect(missing)} " <>
+              "(channels must be atom-keyed and complete, got keys #{inspect(Map.keys(channels))})"
+    end
+
     obs_index(
-      Map.get(channels, :wall_sig, :open),
-      Map.get(channels, :hearing_amp, :silence),
-      Map.get(channels, :hearing_token, :none),
-      Map.get(channels, :hearing_bearing, :none),
-      Map.get(channels, :self_sang_token, :none)
+      Map.fetch!(channels, :wall_sig),
+      Map.fetch!(channels, :hearing_amp),
+      Map.fetch!(channels, :hearing_token),
+      Map.fetch!(channels, :hearing_bearing),
+      Map.fetch!(channels, :self_sang_token)
     )
   end
 

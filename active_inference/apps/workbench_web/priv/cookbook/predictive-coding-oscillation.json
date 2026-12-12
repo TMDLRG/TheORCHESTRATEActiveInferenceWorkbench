@@ -14,24 +14,24 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "eta * (pi_1 + pi_2) > 2 makes the sweep oscillate or diverge; shrinking eta stabilises it."
+    "expected_outcome": "eta * lambda_max > 2 makes the sweep oscillate or diverge (lambda_max = 2.618 at pi_1 = pi_2 = 1, so eta must stay below 0.764); shrinking eta stabilises it."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=predictive-coding-oscillation",
     "labs_url": "/labs?recipe=predictive-coding-oscillation&world=tiny_open_goal"
   },
   "math": {
-    "latex": "\\eta \\cdot L < 2,\\quad L \\approx \\pi_1 + \\pi_2",
+    "latex": "\\eta \\cdot \\lambda_{max} < 2,\\quad \\lambda_{max} = \\tfrac{(\\pi_1 + 2\\pi_2) + \\sqrt{\\pi_1^2 + 4\\pi_2^2}}{2}",
     "symbols": {
       "eta": "learning rate",
-      "L": "Lipschitz constant of the gradient",
-      "stability bound": "eta < 2/L"
+      "lambda_max": "largest eigenvalue of the Hessian [[pi_1+pi_2, -pi_2], [-pi_2, pi_2]] of the joint free energy",
+      "stability bound": "eta < 2/lambda_max"
     }
   },
   "audiences": {
     "kid": "If you change your mind too hard, you overshoot. Slow down, get it right.",
-    "real": "Oscillation in PC is a standard gradient-descent failure: eta * Lipschitz > 2. Lower eta or pi until stability.",
-    "equation": "For quadratic F with gradient Lipschitz L ~ pi_1 + pi_2, eta < 2/L is required for convergence.",
+    "real": "Oscillation in PC is a standard gradient-descent failure: eta * lambda_max > 2 (lambda_max is the Hessian's top eigenvalue, not pi_1 + pi_2). Lower eta or pi until stability.",
+    "equation": "For quadratic F with gradient Lipschitz constant lambda_max = ((pi_1 + 2 pi_2) + sqrt(pi_1^2 + 4 pi_2^2)) / 2, eta < 2/lambda_max is required for convergence.",
     "derivation": "Standard result from gradient descent on quadratic functions (Nesterov 2004). Oscillation is an early warning that the system is near its stability boundary."
   },
   "equation_refs": ["eq-4-11"],
@@ -41,7 +41,7 @@
   "orchestrate": {
     "objective": "Diagnose oscillation in predictive-coding sweeps and fix it.",
     "role": "Stability-tuning tutor.",
-    "context": "PredictiveCodingPass with eta sweeping through {0.05, 0.3, 0.7, 1.2}; pi_1+pi_2=2."
+    "context": "PredictiveCodingPass with eta sweeping through {0.05, 0.3, 0.7, 1.2}; pi_1 = pi_2 = 1 (lambda_max = 2.618, stable only for eta < 0.764)."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 5.",
