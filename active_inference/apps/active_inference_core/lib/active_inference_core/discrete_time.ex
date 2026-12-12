@@ -881,7 +881,15 @@ defmodule ActiveInferenceCore.DiscreteTime do
         o -> likelihood_message(a, ln_a, o, Map.get(bundle, :precision_vector))
       end
 
-    ambiguity_h = M.ambiguity_vector(a)
+    # Issue #235: a LEARNED A uses the Dirichlet-expected entropy (the same E[ln A] model
+    # the sweep and VFE use); a fixed A keeps H(A). With gamma_a != 1 the counts' precision
+    # weighting is not representable here, so the mean-based vector is kept (documented).
+    ambiguity_h =
+      case Map.get(bundle, :dirichlet_a_counts) do
+        counts when ln_a != nil and counts != nil -> M.dirichlet_expected_entropy(counts)
+        _ -> M.ambiguity_vector(a)
+      end
+
     sparse_log_b = Map.new(b_per_action, fn {k, m} -> {k, sparse_log(m)} end)
 
     f_vec =
