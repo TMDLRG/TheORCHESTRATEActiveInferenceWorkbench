@@ -31,7 +31,7 @@ The cloned Jido repo lives at [jido/](jido/) (version `2.2.0`, matches hexdocs.p
 ## Runtime Baseline
 
 - Elixir `~> 1.18`, OTP `27+`
-- Use `Zoi` schemas for new agent/plugin/signal/directive contracts (legacy `NimbleOptions` still works but don't author new code with it)
+- Contracts are plain maps/structs with `@type`/`@spec` today; neither `Zoi` nor `NimbleOptions` is a dependency. If you want Zoi schemas, add the dep in the same PR
 
 ## QA Commands (when the Elixir app exists)
 

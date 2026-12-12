@@ -6,7 +6,7 @@ config :workbench_web, WorkbenchWeb.Endpoint,
   url: [host: "localhost"],
   adapter: Bandit.PhoenixAdapter,
   render_errors: [
-    formats: [html: WorkbenchWeb.ErrorHTML],
+    formats: [html: WorkbenchWeb.ErrorHTML, json: WorkbenchWeb.ErrorJSON],
     layout: false
   ],
   pubsub_server: WorkbenchWeb.PubSub,

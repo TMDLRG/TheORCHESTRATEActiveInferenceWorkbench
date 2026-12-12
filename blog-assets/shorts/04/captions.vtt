@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+The Learn Arc · 4/100 Curiosity isn't a personality trait. It's an equation .
+
+00:00:04.000 --> 00:00:15.000
+A plan has two costs Expected Free Energy. Pragmatic Will this get me what I want? Epistemic Will I learn something? One equation. Two terms.
+
+00:00:15.000 --> 00:00:25.000
+The second term Information gain. E[ H(s) − H(s | o) ] Expected drop in uncertainty about the hidden state, if you take this action .
+
+00:00:25.000 --> 00:00:39.000
+Same term, everywhere Why the toddler dumps the cup. Why the cat paws the unknown. Why you click the link. No reward needed. One term, doing its job.
+
+00:00:39.000 --> 00:00:47.000
+In a real agent Turn the epistemic term up. The agent stops chasing the goal and goes exploring .
+
+00:00:47.000 --> 00:00:52.000
+4 / 100 Curiosity, measurable . Follow The Learn Arc.

@@ -14,7 +14,7 @@ If you are new, read in this order: **README → ARCHITECTURE → CLAUDE → the
 | [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Canonical architecture — planes, Markov blanket, event flow, dependency graph |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Contribution rules; non-negotiables; runtime baseline; PR expectations |
 | [`CLAUDE.md`](../CLAUDE.md) | Project rules (Jido-only mandate; non-negotiables; upstream reference) |
-| [`ReadmeAI.MD`](../ReadmeAI.MD) | AI-oriented navigation of this repo |
+| [`active_inference/ReadmeAI.MD`](../active_inference/ReadmeAI.MD) | AI-oriented navigation of the umbrella (there is no root-level ReadmeAI.MD) |
 
 ## The umbrella
 
@@ -75,7 +75,7 @@ Groups modules by umbrella app. The in-app `/guide/technical/api/:module` links 
 
 | Doc | Scope |
 |---|---|
-| [`knowledgebase/jido/MASTER-INDEX.md`](../knowledgebase/jido/MASTER-INDEX.md) | Curated reference to the Jido framework (26 topic files) |
+| [`knowledgebase/jido/MASTER-INDEX.md`](../knowledgebase/jido/MASTER-INDEX.md) | Curated reference to the Jido framework (27 markdown files, including MASTER-INDEX.md) |
 | [`jido/guides/`](../jido/guides/) | Upstream Jido guides (git submodule; 1:1 with hexdocs) |
 | [`jido/lib/`](../jido/lib/) | Upstream Jido API |
 | [`jido/usage-rules.md`](../jido/usage-rules.md), [`jido/AGENTS.md`](../jido/AGENTS.md) | Canonical Jido author rules |

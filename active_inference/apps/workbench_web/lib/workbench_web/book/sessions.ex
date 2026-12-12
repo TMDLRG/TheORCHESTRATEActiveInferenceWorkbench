@@ -14,7 +14,7 @@ defmodule WorkbenchWeb.Book.Sessions do
     * a quick quiz (`[%{q, choices, a, why}, ...]`),
     * a Qwen system-prompt seed for the uber-help / full-chat integrations.
 
-  The curriculum is 38 sessions total:
+  The curriculum is 39 sessions total:
 
     preface (1) + ch1 (3) + ch2 (4) + ch3 (4) + ch4 (5) + ch5 (4)
             + ch6 (3) + ch7 (5) + ch8 (4) + ch9 (3) + ch10 (3)  =  39

@@ -30,7 +30,7 @@ done
 cd "$DIR"
 echo "  concat -> video.mp4"
 MSYS_NO_PATHCONV=1 "$FF" -y -f concat -safe 0 -i concat.txt \
-  -vf "scale=1080:1920,format=yuv420p,fps=30" \
+  -vf "scale=1080:1920,format=yuv420p,fps=30,tpad=stop_mode=clone:stop_duration=30" \
   -c:v libx264 -preset medium -crf 20 video.mp4 >/dev/null 2>&1
 echo "  mux -> short-$NN.mp4"
 MSYS_NO_PATHCONV=1 "$FF" -y -i video.mp4 -i narration.mp3 \

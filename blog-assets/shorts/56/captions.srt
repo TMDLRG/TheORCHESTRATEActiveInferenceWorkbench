@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§10.1 The synthesis. — Ch 10 restates the spine.
+
+2
+00:00:04,000 --> 00:00:18,000
+Perception — Inference about states. — Action — Inference about future obs. — Learning — Inference about parameters.
+
+3
+00:00:18,000 --> 00:00:30,000
+One generative model. One imperative. — Minimise F.
+
+4
+00:00:30,000 --> 00:00:43,000
+The synthesis is mathematical. — Write your agent as a generative model. Specify C. — Perception, action, learning — already implemented.
+
+5
+00:00:43,000 --> 00:00:51,000
+Run F minimisation. — That's it. Chapter 10 is the victory lap.
+
+6
+00:00:51,000 --> 00:00:56,000
+Know someone who would love this? — Share it — Right now — Takes ten seconds.

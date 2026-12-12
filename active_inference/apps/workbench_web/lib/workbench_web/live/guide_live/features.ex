@@ -25,14 +25,16 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Sessions (39)",
       path: "/learn/session/:num/:slug",
       state: :ok,
-      note: "Every session has path_text, quiz, linked labs, and a hero idea."
+      note:
+        "Every session has path_text, a quiz, and a hero idea; most sessions link labs, but a few (e.g. the preface-level orientation sessions) have none."
     },
     %{
       group: "Learning",
       name: "Quiz grading",
       path: "/learn/session/:num/:slug",
       state: :partial,
-      note: "Quizzes submit to Qwen for grading; no local rubric yet."
+      note:
+        "Quizzes are graded locally: the chosen option is compared with the answer key and the explanation (why) is shown. No Qwen call is made."
     },
     %{
       group: "Learning",
@@ -46,7 +48,7 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Chapter narration (TTS)",
       path: "/learn/chapter/:num",
       state: :partial,
-      note: "Button + HTTP endpoint live; not all chapters have podcast coverage."
+      note: "Button + HTTP endpoint live; every chapter references podcast parts (31 MP3s)."
     },
     %{
       group: "Workbench",

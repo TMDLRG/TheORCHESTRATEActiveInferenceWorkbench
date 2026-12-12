@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Jumping Frog. The perception loop closing. — Watch the belief converge.
+
+2
+00:00:04,000 --> 00:00:14,000
+Grid world. A frog. Noisy sensors. — The frog doesn't know where it is.
+
+3
+00:00:14,000 --> 00:00:24,000
+Open — No updates. Belief stays diffuse. — Closed — Each hop + each obs sharpens. Converges.
+
+4
+00:00:24,000 --> 00:00:33,000
+Early: diffuse. — After 3–4 hops: near a point.
+
+5
+00:00:33,000 --> 00:00:40,000
+SLAM. Robot localisation. — Every embodied reasoning problem.
+
+6
+00:00:40,000 --> 00:00:44,000
+Which part hit you hardest? — Drop it — In the comments — I reply to every thoughtful one.

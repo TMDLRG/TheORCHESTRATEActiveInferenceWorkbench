@@ -16,9 +16,10 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
 
     if chapter do
       path =
-        session
-        |> Map.get("suite_path", "real")
-        |> to_string()
+        WorkbenchWeb.PathPrefs.resolve(
+          socket.assigns[:owner_id],
+          Map.get(session, "suite_path", "real")
+        )
 
       sessions = Sessions.for_chapter(chapter.num)
 
@@ -180,6 +181,8 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
   @impl true
   def handle_event("set_path", %{"path" => path}, socket)
       when path in ~w(kid real equation derivation) do
+    WorkbenchWeb.PathPrefs.put(socket.assigns[:owner_id], path)
+
     {:noreply,
      socket
      |> push_event("suite_set_cookie", %{name: "suite_path", value: path})

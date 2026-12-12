@@ -80,6 +80,9 @@ defmodule WorkbenchWeb.SpecCompiler do
       # over the episode. Stored on the bundle so Glass can show the
       # learning signal.
       |> Map.put(:weak_priors?, true)
+      # Issue #7: the learner actions are no-ops unless learning is enabled, and
+      # inference only uses E[ln A] when it is.
+      |> Map.put(:learning_enabled, true)
 
     planner = planner_for_topology(spec.topology)
 

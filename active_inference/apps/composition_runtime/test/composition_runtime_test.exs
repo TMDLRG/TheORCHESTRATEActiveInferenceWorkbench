@@ -8,10 +8,16 @@ defmodule CompositionRuntimeTest do
     assert Code.ensure_loaded?(CompositionRuntime.Composition)
   end
 
-  test "deploy/1 returns an {:error, _} for an empty agent list with unstarted runtime" do
-    # The application tree for composition_runtime is started in prod via its
-    # Application.start/2; in tests we only assert the surface exists. A full
-    # end-to-end deploy test lives in the workbench_web integration suite.
+  test "deploy/1 of an empty composition succeeds and is idempotent" do
+    id = "probe-empty-#{System.unique_integer([:positive])}"
+    spec = %{composition_id: id, agents: [], wires: []}
+
+    assert {:ok, ^id} = CompositionRuntime.deploy(spec)
+    # Deploying the same id again reports already-started as ok.
+    assert {:ok, ^id} = CompositionRuntime.deploy(spec)
+  end
+
+  test "the public surface exists" do
     assert function_exported?(CompositionRuntime, :deploy, 1)
     assert function_exported?(CompositionRuntime, :route, 2)
     assert function_exported?(CompositionRuntime, :list, 0)

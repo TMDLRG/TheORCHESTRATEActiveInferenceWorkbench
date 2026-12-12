@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§9.1 Fit the model to data. — Your first empirical step.
+
+2
+00:00:04,000 --> 00:00:17,000
+Observed trajectories. — Real button presses. Real reaction times. — What parameters best explain this data?
+
+3
+00:00:17,000 --> 00:00:30,000
+Promote every parameter to a latent. — Flat prior — agnostic. Peaked prior — you know.
+
+4
+00:00:30,000 --> 00:00:42,000
+min F over {s, θ} — Variational for large. MCMC for small. — Posterior over θ is what you want.
+
+5
+00:00:42,000 --> 00:00:50,000
+One framework. Simulate AND fit. — Don't switch tools.
+
+6
+00:00:50,000 --> 00:00:55,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

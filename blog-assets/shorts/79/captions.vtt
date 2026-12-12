@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Eq 4.10. F at a single step. — Abstract → computable.
+
+00:00:04.000 --> 00:00:15.000
+F_t = log A·o − log Q·Q − log prior — Three dot products. One scalar. — Each term interpretable.
+
+00:00:15.000 --> 00:00:29.000
+log A · o — Likelihood of this observation. — log Q · Q — Entropy of current belief. — log prior — Consistency with predicted prior.
+
+00:00:29.000 --> 00:00:38.000
+Chapter 2's F → — something you can write in NumPy.
+
+00:00:38.000 --> 00:00:45.000
+Minimise it with a softmax. Belief update.
+
+00:00:45.000 --> 00:00:49.000
+Which part hit you hardest? — Drop it — In the comments — I reply to every thoughtful one.

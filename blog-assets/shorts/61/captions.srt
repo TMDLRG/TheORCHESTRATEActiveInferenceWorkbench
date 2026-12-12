@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Bayes Chips. The one-step belief update. — Active Inference in miniature.
+
+2
+00:00:04,000 --> 00:00:14,000
+Two urns. One sample. — The Bayesian brain in one screen. — Which one produced it?
+
+3
+00:00:14,000 --> 00:00:25,000
+P(u | x) ∝ P(x | u) · P(u) — One multiplication. One normalisation. — That's the whole update.
+
+4
+00:00:25,000 --> 00:00:33,000
+The bars shift. — Five samples later — you can eyeball the generator.
+
+5
+00:00:33,000 --> 00:00:41,000
+This is the kernel of every Active Inference agent. — Everything else builds up from here.
+
+6
+00:00:41,000 --> 00:00:45,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

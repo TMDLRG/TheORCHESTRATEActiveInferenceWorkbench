@@ -54,7 +54,7 @@ defmodule WorkbenchWeb.GuideLive.Learning do
       <p>Fine-grained atomic lessons.  Each has:</p>
       <ul>
         <li>Four <code class="inline">path_text</code> variants (kid / real / equation / derivation).</li>
-        <li>An attached quiz (Qwen-graded on submission).</li>
+        <li>An attached quiz (graded locally against the answer key, with a short explanation).</li>
         <li>Linked labs and Workbench routes for hands-on practice.</li>
         <li>A hero concept + book excerpt for reading-mode.</li>
       </ul>
@@ -77,7 +77,7 @@ defmodule WorkbenchWeb.GuideLive.Learning do
     <div class="card">
       <h2>Progress &amp; memory</h2>
       <p>
-        Per-session completion is tracked in the browser (localStorage) and surfaced on
+        Per-session completion is tracked in the browser in the <code class="inline">suite_progress</code> cookie (not localStorage) and surfaced on
         <.link navigate={~p"/learn/progress"}>/learn/progress</.link>.  Server-side
         progress sync is scaffolded but not yet persisted.
       </p>

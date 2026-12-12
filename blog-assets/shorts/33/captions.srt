@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§4.2 The A matrix. — Where perception lives.
+
+2
+00:00:04,000 --> 00:00:18,000
+Rows: observations. Columns: states. — A[i, j] = P(obs_i | state_j) — Every column sums to 1. — A probability distribution over observations.
+
+3
+00:00:18,000 --> 00:00:32,000
+Core of Eq 4.13 — Q(s) ∝ softmax(log A·o + log prior) — A is the engine of perception.
+
+4
+00:00:32,000 --> 00:00:44,000
+A lives in the descending connections. — How the brain generates its prediction of the sensors.
+
+5
+00:00:44,000 --> 00:00:52,000
+Fill A. Watch the belief sharpen.
+
+6
+00:00:52,000 --> 00:00:57,000
+Part 34 drops tomorrow. — Do the thing — 👍 + Subscribe — So you don't miss it.

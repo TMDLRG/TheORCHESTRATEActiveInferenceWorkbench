@@ -12,4 +12,3 @@ file 'slides/slide-06-omega.png'
 duration 8
 file 'slides/slide-07-cta.png'
 duration 6
-file 'slides/slide-07-cta.png'

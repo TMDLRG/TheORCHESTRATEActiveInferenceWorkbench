@@ -68,11 +68,11 @@ The **W1 finding** from the external review panel (Wolpert) named the pure-Elixi
 
 ### 4.1 What we attempted
 
-Minimum-viable Nx port: re-implement `ActiveInferenceCore.Math.matvec/2` and `softmax/1` on Nx tensors, gated behind a config flag (`:nx_backend`), with the pure-Elixir path as the default. The port lives at `apps/active_inference_core/lib/active_inference_core/math/nx.ex`.
+Minimum-viable Nx port: re-implement `ActiveInferenceCore.Math.matvec/2` and `softmax/1` on Nx tensors, (originally planned to be gated behind a `:nx_backend` config flag; **no code reads that flag today** — `Math.Nx` is a standalone, test-only module and the pure-Elixir path is the only one used). The port lives at `apps/active_inference_core/lib/active_inference_core/math/nx.ex`.
 
 ### 4.2 What we proved
 
-**Primitive-level numerical equivalence to `1.0e-9`.** `apps/active_inference_core/test/math_nx_test.exs` asserts that `Math.Nx.matvec/2` and `Math.Nx.softmax/1` produce the same results as the pure-Elixir reference on random inputs across edge cases, meadow-scale (1000×64 and 1000×1152) matrices, sharply-peaked softmax inputs, and 1000-dim policy logits.
+**Primitive-level numerical equivalence to `1.0e-9`** (the 1000×1152 matvec case asserts `1.0e-7`). `apps/active_inference_core/test/math_nx_test.exs` asserts that `Math.Nx.matvec/2` and `Math.Nx.softmax/1` produce the same results as the pure-Elixir reference on random inputs across edge cases, meadow-scale (1000×64 and 1000×1152) matrices, sharply-peaked softmax inputs, and 1000-dim policy logits.
 
 This artifact stands. It is the foundation a future redesign builds on.
 
@@ -138,9 +138,9 @@ The 5s acceptance gate originally written into this OPS.md targets the `v2.1` re
 
 **Symptom**: `world_models` app starts, but spec lookups return `nil` for previously-saved specs.
 
-**Root cause**: Mnesia stores tables by atom name in `Mnesia.<node>/`. If you (or a future contributor) rename `:world_models_specs`, the old `.DCD` file is orphaned and a fresh empty table is created.
+**Root cause**: Mnesia stores tables by atom name in its data directory (`priv/mnesia/dev` or `priv/mnesia/prod`, or `$MNESIA_DIR`, `/data/mnesia` in Docker). If you (or a future contributor) rename `:world_models_specs`, the old `.DCD` file is orphaned and a fresh empty table is created.
 
-**Diagnostic**: `ls Mnesia.<node>/` shows old `world_models_*.DCD` files alongside new tables.
+**Diagnostic**: `ls` of that directory shows old `world_models_*.DCD` files alongside new tables.
 
 **Mitigation**: ADR-001 in `_local_guides/` mandates that Mnesia table atoms stay stable across renames. The `:world_models` Elixir app atom can be renamed (and was, in v1.1); the table atoms are preserved with a "legacy name" comment. If you absolutely must rename a table, write a migration shim that copies old → new on first boot.
 
@@ -203,7 +203,7 @@ The workbench was published 2026-05-07 with a public ask for community validatio
 - **Repo**: https://github.com/TMDLRG/TheORCHESTRATEActiveInferenceWorkbench
 - **Latest published artifact**: dev.to https://dev.to/tmdlrg/bird-meadow-a-multi-agent-active-inference-world-id-like-the-community-to-poke-holes-in-1aod
 - **Mathematical source**: Parr, Pezzulo & Friston (2022) *Active Inference*, MIT Press (CC BY-NC-ND)
-- **Code license**: CC BY-NC-ND (matches the underlying math text)
+- **Code license**: MIT (see `LICENSE`). The book text/audio under `priv/book` and `priv/static/book` keeps its own CC BY-NC-ND 4.0 license (see `NOTICE`).
 - **External review credits**: see `_local_guides/` for ADR-001 and the audit-anchor pattern guide
 
 ---

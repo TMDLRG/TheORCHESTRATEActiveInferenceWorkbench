@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§6.2 Fill the four matrices. — One column at a time.
+
+00:00:04.000 --> 00:00:17.000
+A — Per state: what obs does it produce? Write a column. — B — Per action: where does this take the state? One slice per action.
+
+00:00:17.000 --> 00:00:30.000
+C — Which obs do I prefer to see? Higher = better. — D — At t = 0, where am I? Uniform, or a known spike.
+
+00:00:30.000 --> 00:00:41.000
+All four are probability distributions. — Every column sums to one.
+
+00:00:41.000 --> 00:00:49.000
+Fully specified. — No other parameters. Run inference.
+
+00:00:49.000 --> 00:00:54.000
+Like the way I break down big math? — Get my book — ORCHESTRATE Prompting — Link in description. — Michael Polzin
