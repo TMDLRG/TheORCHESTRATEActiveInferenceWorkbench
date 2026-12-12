@@ -93,7 +93,7 @@ defmodule WorkbenchWeb.StudioLive.Agent do
     # fall back to the smallest maze.
     with {:ok, %Instance{spec_id: spec_id, world_id: world_id}} <-
            Instances.get(socket.assigns.agent_id),
-         maze = Worlds.fetch(world_id) || Worlds.tiny_open_goal(),
+         {:ok, maze} <- fetch_world(world_id),
          {:ok, spec} <- WorldModels.AgentRegistry.fetch_spec(spec_id),
          {:ok, blanket} <- SpecCompiler.blanket(spec),
          {:ok, bundle, _opts} <- SpecCompiler.compile(spec, maze),
@@ -116,6 +116,21 @@ defmodule WorkbenchWeb.StudioLive.Agent do
       {:error, reason} -> {:noreply, assign(socket, error: humanise(reason))}
     end
   end
+
+  # Agents from before the world was recorded (nil) use the smallest maze; a RECORDED
+  # world that no longer exists is refused instead of silently swapping geometry (#275).
+  defp fetch_world(nil), do: {:ok, Worlds.tiny_open_goal()}
+
+  defp fetch_world(world_id) do
+    case Worlds.fetch(world_id) do
+      nil -> {:error, {:unknown_world, world_id}}
+      maze -> {:ok, maze}
+    end
+  end
+
+  defp humanise({:unknown_world, id}),
+    do:
+      "The world #{inspect(id)} this agent was built for no longer exists, so it cannot be restarted."
 
   defp humanise(:invalid_transition), do: "That transition is not legal from this state."
   defp humanise(:not_found), do: "Agent no longer tracked."

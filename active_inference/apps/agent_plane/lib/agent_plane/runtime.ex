@@ -112,7 +112,9 @@ defmodule AgentPlane.Runtime do
           }
 
         _ ->
-          %{agent_id: if(is_binary(ref), do: ref, else: nil)}
+          # A busy/suspended agent times out `state/1`; resolve its id from the Jido
+          # registry instead so the live-directory entry is still detached (#275).
+          %{agent_id: resolved_id(ref)}
       end
 
     _ = JidoInstance.stop_agent(resolve_ref(ref))
@@ -129,6 +131,15 @@ defmodule AgentPlane.Runtime do
     end
 
     :ok
+  end
+
+  defp resolved_id(id) when is_binary(id), do: id
+
+  defp resolved_id(pid) when is_pid(pid) do
+    case Registry.keys(Jido.registry_name(JidoInstance), pid) do
+      [id | _] when is_binary(id) -> id
+      _ -> nil
+    end
   end
 
   defp running?(pid) when is_pid(pid), do: Process.alive?(pid)
