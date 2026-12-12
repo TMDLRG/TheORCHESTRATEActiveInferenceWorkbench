@@ -31,10 +31,14 @@ class Mock(http.server.BaseHTTPRequestHandler):
         import time as _t
 
         if Mock.split:
-            for i in range(len(data)):
-                wfile.write(data[i:i + 1])
-                wfile.flush()
-                _t.sleep(0.002)
+            # Flush right after every "\r" so it travels in a TCP segment of its own
+            # (byte-by-byte writes hit Nagle/delayed-ACK stalls of ~40 ms per byte on Linux).
+            parts = data.replace(b"\r", b"\r\x00").split(b"\x00")
+            for part in parts:
+                if part:
+                    wfile.write(part)
+                    wfile.flush()
+                    _t.sleep(0.15)
         else:
             wfile.write(data)
             wfile.flush()
