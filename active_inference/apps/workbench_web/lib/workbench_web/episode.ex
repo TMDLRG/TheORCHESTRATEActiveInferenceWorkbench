@@ -719,7 +719,13 @@ defmodule WorkbenchWeb.Episode do
     end)
   end
 
-  defp apply_extras(%{mode: mode}, agent) when mode in [:supervised, :attached], do: agent
+  # Issue #8: the supervised / attached agent lives in an AgentServer, so the
+  # learners run as signals there; the Episode re-reads the server state each step.
+  defp apply_extras(%{mode: mode, extra_actions: modules, agent_id: agent_id}, agent)
+       when mode in [:supervised, :attached] do
+    Enum.each(modules, fn mod -> _ = AgentPlane.Runtime.learn(agent_id, mod) end)
+    agent
+  end
 
   # -- Event publishing -------------------------------------------------------
 
