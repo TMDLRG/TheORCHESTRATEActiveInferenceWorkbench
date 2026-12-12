@@ -71,7 +71,7 @@ export function loadLab(file, opts = {}) {
       querySelector: sel => sel.startsWith('#') ? doc.getElementById(sel.slice(1)) : stubFor('q:' + sel),
       querySelectorAll: sel => queryParsed(el, sel), closest: () => null, matches: () => false, contains: () => false,
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 20, right: 100, bottom: 20 }),
-      getContext: () => ctx2d, toDataURL: () => '', insertAdjacentHTML: noop, replaceChildren: noop, cloneNode: () => makeEl(tag, { ...attrs }, ''),
+      getContext: () => ctx2d, toDataURL: () => '', insertAdjacentHTML(pos, h) { el.innerHTML = pos === 'afterbegin' ? h + el._html : el._html + h; }, replaceChildren: noop, cloneNode: () => makeEl(tag, { ...attrs }, ''),
       options: [], selectedIndex: 0, offsetParent: {},
     };
     return el;
