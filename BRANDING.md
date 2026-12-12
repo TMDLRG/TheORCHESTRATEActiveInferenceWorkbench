@@ -70,7 +70,7 @@ Canonical identity for the suite. Single source of truth for every title, taglin
 - **ISBN:** 9780262369978
 - **License:** Creative Commons **CC BY-NC-ND 4.0**
 - **Link:** https://mitpress.mit.edu/9780262045353/active-inference/
-- **How the suite uses it:** the equation registry, chapter index, session decomposition, and learning content all derive from the book. Committed derivative extracts live under `active_inference/apps/workbench_web/priv/book/chapters/*.txt` and `.../sessions/*.txt` with attribution preserved. The original PDF/TXT is gitignored and supplied locally per [BOOK_SOURCES.md](BOOK_SOURCES.md).
+- **How the suite uses it:** the equation registry, chapter index, session decomposition, and learning content all derive from the book. Committed excerpts live under `active_inference/apps/workbench_web/priv/book/chapters/*.txt` and `.../sessions/*.txt` with attribution preserved. The original PDF/TXT is gitignored and supplied locally per [BOOK_SOURCES.md](BOOK_SOURCES.md).
 
 ## 7. Author credit (Michael Polzin)
 
@@ -92,9 +92,9 @@ Reusable block:
 
 - ✅ Names the framework elements (the 11 ORCHESTRATE letters, the 6 AI-UMM levels) and applies their structure.
 - ✅ Cites the books with title, author, ISBN, and purchase link when referenced.
-- ✅ For Active Inference content, uses attributed derivative extracts from `priv/book/` (CC BY-NC-ND compliant).
+- ✅ For Active Inference content, uses the attributed verbatim excerpts in `priv/book/` (see `NOTICE`; legal review recommended for anything beyond non-commercial use).
 - ❌ Does not paste paragraphs, chapter text, tables, worksheets, or multi-sentence examples from the Polzin books.
 - ❌ Does not add any of the three book source files (`THE ORCHESTRATE METHOD.txt`, `LEVEL_UP_KDP_Interior.pdf`, `book_9780262369978.pdf`) to git.
 - ✅ If a reviewer can paste a sentence from one of the books and find it verbatim in the suite, the sentence must be rewritten in the author's own words.
 
-Release-gate grep (documented in `BOOK_SOURCES.md`): a short list of known sentences from each book is grepped before tagging a release. Zero matches → pass.
+Release gate: `python scripts/release_gate.py` (runs in CI) checks hashed fingerprints of the protected books against every tracked text file. Zero matches and NOTICE present → pass.

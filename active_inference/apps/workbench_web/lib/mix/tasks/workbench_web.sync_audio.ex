@@ -24,11 +24,31 @@ defmodule Mix.Tasks.WorkbenchWeb.SyncAudio do
         true -> nil
       end
 
-    unless repo_root do
-      Mix.shell().error("repo-root `audio book/` directory not found (cwd=#{cwd})")
-      exit({:shutdown, 1})
-    end
+    committed = Path.expand("../../../priv/static/book/audio", __DIR__)
 
+    cond do
+      repo_root != nil ->
+        sync(repo_root)
+
+      Path.wildcard(Path.join(committed, "**/*.mp3")) != [] ->
+        # The podcasts are committed under priv/static/book/audio; the raw
+        # `audio book/` source folder is gitignored and absent on a fresh
+        # clone, which must not be an error (#47).
+        Mix.shell().info(
+          "No `audio book/` source folder; using the committed podcasts in " <>
+            "#{Path.relative_to_cwd(committed)} (nothing to sync)."
+        )
+
+      true ->
+        Mix.shell().error(
+          "repo-root `audio book/` directory not found (cwd=#{cwd}) and no committed audio in #{committed}"
+        )
+
+        exit({:shutdown, 1})
+    end
+  end
+
+  defp sync(repo_root) do
     src = Path.join(repo_root, "audio book")
     dest = Path.join(repo_root, "active_inference/apps/workbench_web/priv/static/book/audio")
 
