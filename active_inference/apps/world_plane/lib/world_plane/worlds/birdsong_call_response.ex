@@ -13,11 +13,6 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   alias WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures
 
   @motifs [:a, :b, :c, :d]
-  @modes [:echo, :complement, :withhold]
-
-  @doc "Interaction modes the world can score under (the agent's `:mode` hypotheses)."
-  @spec modes() :: [atom()]
-  def modes, do: @modes
 
   @doc "Unique world identifier for the Birdsong Call-Response lab."
   @impl WorldPlane.WorldBehaviour
@@ -33,7 +28,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
 
   @doc "Flat POMDP observation/state dimensionality expected by the matching bundle."
   @impl WorldPlane.WorldBehaviour
-  def dims, do: %{n_obs: 360, n_states: 360}
+  def dims, do: %{n_obs: 360, n_states: 120}
 
   @doc "Boot a new birdsong call-response world process."
   @impl WorldPlane.WorldBehaviour
@@ -58,15 +53,11 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   @doc """
   Start a birdsong call-response world from `:motifs`, `:ticks`, or `:wav`.
 
-  `:mode` (default `:complement`) selects how a response is scored, and is the
-  property of the *world* that the agent's mode factor is inferring:
-
-    * `:complement` - the complementary motif (`:a`<->`:b`, `:c`<->`:d`) is `:good_fit`
-    * `:echo` - repeating the heard motif is `:good_fit`
-    * `:withhold` - any song is `:poor_fit`
-
-  A response is scored only when it is sung while a call is audible (turn phase
-  `:call` or `:gap`); the score is reported on the next observation.
+  A response is scored `:good_fit` when it is the complementary motif
+  (`:a`<->`:b`, `:c`<->`:d`) of the call that was audible when the agent sang
+  (phase `:call` or `:gap`), otherwise `:poor_fit`; the score is reported on the
+  next observation. (Echo/withhold scoring modes were removed with the agent's
+  unidentifiable mode factor, issue #53.)
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -101,11 +92,6 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   def init(opts) do
     blanket = Keyword.get(opts, :blanket, Blanket.birdsong_default())
     run_id = Keyword.get(opts, :run_id, random_id())
-    mode = Keyword.get(opts, :mode, :complement)
-
-    unless mode in @modes do
-      raise ArgumentError, "birdsong mode #{inspect(mode)} is not one of #{inspect(@modes)}"
-    end
 
     {ticks, extracted} =
       cond do
@@ -131,7 +117,6 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
        response_events: [],
        blanket: blanket,
        run_id: run_id,
-       mode: mode,
        terminal?: false
      }}
   end
@@ -178,7 +163,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
     # Scored only while a call is audible; reported on the next observation.
     fit =
       if current.turn_phase in [:call, :gap],
-        do: response_fit(current.heard_motif, self_token, state.mode),
+        do: response_fit(current.heard_motif, self_token),
         else: :none
 
     event =
@@ -233,15 +218,13 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse do
   defp action_to_token(:sing_d), do: :d
   defp action_to_token(_), do: :none
 
-  defp response_fit(_heard, :none, _mode), do: :none
-  defp response_fit(_heard, _self, :withhold), do: :poor_fit
+  defp response_fit(_heard, :none), do: :none
 
-  defp response_fit(heard, self, mode) when heard in @motifs and self in @motifs do
-    target = if mode == :echo, do: heard, else: complement(heard)
-    if target == self, do: :good_fit, else: :poor_fit
+  defp response_fit(heard, self) when heard in @motifs and self in @motifs do
+    if complement(heard) == self, do: :good_fit, else: :poor_fit
   end
 
-  defp response_fit(_, _, _), do: :none
+  defp response_fit(_, _), do: :none
 
   defp random_id do
     "birdsong-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
