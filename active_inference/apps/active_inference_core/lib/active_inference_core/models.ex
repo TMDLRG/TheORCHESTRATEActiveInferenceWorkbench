@@ -87,7 +87,8 @@ defmodule ActiveInferenceCore.Models do
         priors: ["D — initial state prior"],
         likelihood_structure: "Categorical with matrix A",
         transition_structure: "Categorical with matrix B (un-conditioned on policy)",
-        inference_update_rule: "Variational message passing on mean-field Q(s̃) (eq. 4.13)",
+        inference_update_rule:
+          "Variational message passing on mean-field Q(s̃) (eq. 4.13); the engine default is the exact marginal path (DiscreteTime.inference_path/0)",
         planning_mechanism: "not applicable — HMM has no action",
         required_runtime_objects: ["A", "B", "D"],
         mvp_suitability: :mvp_secondary,

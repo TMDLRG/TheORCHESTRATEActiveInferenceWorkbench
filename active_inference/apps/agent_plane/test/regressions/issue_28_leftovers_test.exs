@@ -109,12 +109,15 @@ defmodule AgentPlane.Regressions.Issue28LeftoversTest do
     obs = [M.one_hot(2, 0)]
 
     swept =
-      DT.sweep_state_beliefs(DT.fresh_beliefs(bundle), [[:stay]], b, a, obs, d, 8, tol: 1.0e-9)
+      DT.sweep_state_beliefs(DT.fresh_beliefs(bundle), [[:stay]], b, a, obs, d, 8,
+        tol: 1.0e-9,
+        inference_path: :mean_field_vmp
+      )
 
     q0 = swept |> Map.fetch!(0) |> hd()
     exact = M.normalise(M.hadamard(d, hd(a)))
 
-    assert DT.inference_path() == :mean_field_vmp
+    assert DT.inference_path() == :marginal_message_passing
     assert hd(q0) > hd(exact)
     assert_in_delta Enum.sum(q0), 1.0, 1.0e-9
   end
