@@ -129,7 +129,7 @@ defmodule WorkbenchWeb.GuideLive.Examples do
           <p>Pick a maze to run this spec against — the <code class="inline">SpecCompiler</code>
           will adapt the bundle to the world you choose:</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <%= for world_id <- world_ids() do %>
+            <%= for world_id <- Enum.map(WorldPlane.Worlds.all(), &Atom.to_string(&1.id)) do %>
               <.link
                 navigate={~p"/labs/run?spec_id=#{@example.spec_id}&world_id=#{world_id}"}
                 class={"btn " <> if world_id == @example.world, do: "primary", else: ""}>
@@ -153,8 +153,4 @@ defmodule WorkbenchWeb.GuideLive.Examples do
     <% end %>
     """
   end
-
-  @doc "World ids offered by the example runner: every prebuilt world (`WorldPlane.Worlds.all/0`), not a hand-kept list (#290)."
-  @spec world_ids() :: [atom()]
-  def world_ids, do: Enum.map(WorldPlane.Worlds.all(), & &1.id)
 end

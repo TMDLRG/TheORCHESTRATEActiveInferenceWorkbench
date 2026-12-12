@@ -85,12 +85,61 @@ defmodule WorldPlane.Regressions.WorldCatalogTest do
     end
   end
 
-  describe "#66 frog_pond (documented limit)" do
-    test "its channels are position functions: description says fusion/aliasing, not conflict" do
+  describe "#66 frog_pond: a noisy cue that can conflict" do
+    test "the cue is wrong about 25% of the time, deterministically, only off the goal" do
       pond = Worlds.frog_pond()
-      assert pond.description =~ "not conflicting cues"
-      cues = for pos <- open_tiles(pond), pos != pond.goal, do: Maze.goal_bearing(pond, pos)
-      assert Enum.uniq(cues) == [:east]
+      assert pond.cue_noise == 0.25
+      interior = for pos <- open_tiles(pond), pos != pond.goal, pos != pond.start, do: pos
+
+      cues =
+        for run <- 1..40, t <- 0..9, pos <- interior do
+          {pos, WorldPlane.Maze.noisy_goal_bearing(pond, pos, {"run-#{run}", t})}
+        end
+
+      wrong = Enum.count(cues, fn {_p, c} -> c != :east end)
+      rate = wrong / length(cues)
+      assert rate > 0.15 and rate < 0.35, "wrong-cue rate #{rate}"
+
+      # deterministic: same seed, same cue
+      assert WorldPlane.Maze.noisy_goal_bearing(pond, hd(interior), {"r", 3}) ==
+               WorldPlane.Maze.noisy_goal_bearing(pond, hd(interior), {"r", 3})
+
+      # never corrupted on the goal tile
+      assert WorldPlane.Maze.noisy_goal_bearing(pond, pond.goal, {"r", 1}) == :here
+    end
+
+    test "mazes without noise are untouched; the cue channel carries the noise into packets" do
+      m = Worlds.corridor_turns()
+      assert m.cue_noise == 0.0
+
+      for pos <- open_tiles(m), t <- 0..5 do
+        assert WorldPlane.Maze.noisy_goal_bearing(m, pos, {"x", t}) == Maze.goal_bearing(m, pos)
+      end
+
+      pond = Worlds.frog_pond()
+      blanket = Blanket.maze_default()
+
+      packets =
+        for t <- 0..30 do
+          WorldPlane.ObservationEncoder.encode(
+            %{maze: pond, pos: {2, 1}, t: t, run_id: "frog", terminal?: false},
+            blanket
+          )
+        end
+
+      assert Enum.any?(packets, &(&1.channels.goal_cue == :east))
+
+      assert Enum.any?(packets, &(&1.channels.goal_cue != :east)),
+             "no packet ever showed a conflicting cue"
+
+      # the tile channel never conflicts: it stays exact
+      assert Enum.all?(packets, &(&1.channels.tile == :empty))
+    end
+
+    test "three interior tiles share an observation yet are different states (aliasing is kept)" do
+      pond = Worlds.frog_pond()
+      interior = for pos <- open_tiles(pond), pos not in [pond.start, pond.goal], do: pos
+      assert length(interior) >= 3
     end
   end
 

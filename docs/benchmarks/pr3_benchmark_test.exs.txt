@@ -70,6 +70,13 @@ defmodule ZzBenchTest do
         )
         # Explicit: old revisions' for_maze ignores the option above.
         |> Map.put(:action_selection, :argmax)
+        # Optional engine-path arm (BENCH_PATH=marginal_message_passing); ignored by old revisions.
+        |> then(fn b ->
+          case System.get_env("BENCH_PATH") do
+            nil -> b
+            p -> Map.put(b, :inference_path, String.to_atom(p))
+          end
+        end)
 
       if bundle[:action_selection] != :argmax,
         do: raise("bundle lacks action_selection: :argmax")

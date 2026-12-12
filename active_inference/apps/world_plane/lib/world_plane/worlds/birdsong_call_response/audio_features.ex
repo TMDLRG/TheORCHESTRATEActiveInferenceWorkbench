@@ -176,11 +176,20 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures do
       |> Enum.with_index()
       |> Enum.filter(fn {{_frame, energy}, _idx} -> energy > threshold end)
 
-    segments =
+    # Issue #279: durations and gaps are measured in SAMPLES (acoustic extent),
+    # not in overlapping 20 ms frames. Frames only locate candidate events; each
+    # event's edges are then refined to the first/last sample above 10% of its
+    # peak, so a click's length does not depend on its offset in the frame grid.
+    tuple = List.to_tuple(samples)
+
+    spans =
       active
       |> contiguous_segments()
-      |> merge_close_segments()
-      |> Enum.reject(&(length(&1) * @hop_ms < @min_segment_ms))
+      |> Enum.map(&refine_span(&1, tuple, hop, frame))
+      |> merge_close_spans()
+      |> Enum.reject(fn {s0, s1} -> (s1 - s0 + 1) * 1000 < @min_segment_ms * @sample_rate end)
+
+    segments = Enum.map(spans, fn {s0, s1} -> Enum.slice(samples, s0, s1 - s0 + 1) end)
 
     case segments do
       [] ->
@@ -188,9 +197,8 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures do
 
       segments ->
         motif_scores =
-          Enum.map(segments, fn seg ->
-            samples = Enum.flat_map(seg, fn {{frame_samples, _energy}, _idx} -> frame_samples end)
-            {freq, concentration} = estimate_frequency(samples)
+          Enum.map(segments, fn seg_samples ->
+            {freq, concentration} = estimate_frequency(seg_samples)
             motif = motif_for_frequency(freq)
             {motif, confidence_for(motif, freq, concentration), freq}
           end)
@@ -208,20 +216,32 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures do
     end
   end
 
-  # Segments separated by less than @merge_gap_ms are one acoustic event.
-  defp merge_close_segments(segments) do
-    segments
-    |> Enum.reduce([], fn seg, acc ->
-      case acc do
-        [prev | rest] ->
-          gap_frames = elem(hd(seg), 1) - elem(List.last(prev), 1) - 1
+  # First/last sample of an event above 10% of its peak, inside the frame span.
+  defp refine_span(seg, tuple, hop, frame) do
+    first_idx = elem(hd(seg), 1)
+    last_idx = elem(List.last(seg), 1)
+    lo = first_idx * hop
+    hi = min(last_idx * hop + frame, tuple_size(tuple)) - 1
+    peak = Enum.reduce(lo..hi//1, 0.0, fn i, m -> max(m, abs(elem(tuple, i))) end)
+    thr = 0.1 * peak
 
-          if gap_frames * @hop_ms < @merge_gap_ms,
-            do: [prev ++ seg | rest],
-            else: [seg | acc]
+    s0 = Enum.find(lo..hi//1, lo, fn i -> abs(elem(tuple, i)) >= thr end)
+    s1 = Enum.find(hi..lo//-1, hi, fn i -> abs(elem(tuple, i)) >= thr end)
+    {s0, s1}
+  end
+
+  # Events separated by less than @merge_gap_ms of acoustic silence are one event.
+  defp merge_close_spans(spans) do
+    spans
+    |> Enum.reduce([], fn {s0, s1}, acc ->
+      case acc do
+        [{p0, p1} | rest] ->
+          if (s0 - p1 - 1) * 1000 < @merge_gap_ms * @sample_rate,
+            do: [{p0, s1} | rest],
+            else: [{s0, s1} | acc]
 
         [] ->
-          [seg]
+          [{s0, s1}]
       end
     end)
     |> Enum.reverse()

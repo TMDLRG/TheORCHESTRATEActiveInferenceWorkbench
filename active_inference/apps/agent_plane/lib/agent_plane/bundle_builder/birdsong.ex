@@ -116,6 +116,7 @@ defmodule AgentPlane.BundleBuilder.Birdsong do
       softmax_temperature: Keyword.get(opts, :softmax_temperature, 0.5),
       action_selection: Keyword.get(opts, :action_selection, :sample),
       rng_seed: Keyword.get(opts, :rng_seed, 0),
+      inference_path: AgentPlane.BundleBuilder.inference_path(opts),
       bundle_id: generate_bundle_id(),
       spec_id: nil,
       family_id: @pomdp_family_name,

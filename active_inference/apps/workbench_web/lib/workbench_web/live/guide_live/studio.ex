@@ -72,7 +72,7 @@ defmodule WorkbenchWeb.GuideLive.Studio do
           <tr><th>Agent origin</th><td>Fresh spawn per click</td><td>Attach existing OR fresh spawn</td></tr>
           <tr><th>Lifecycle tracking</th><td>None</td><td>Live / stopped / archived / trashed</td></tr>
           <tr><th>World</th><td>Any registered maze</td><td>Any registered maze that matches the agent</td></tr>
-          <tr><th>Custom worlds</th><td>No (mazes only)</td><td>Not yet (mazes only)</td></tr>
+          <tr><th>Custom worlds</th><td>No (mazes only)</td><td>The episode runner yes (<code class="inline">:behaviour_worlds</code>); the pages draw mazes</td></tr>
           <tr><th>Non-regression promise</th><td><strong>Stable</strong></td><td>Evolving</td></tr>
         </tbody>
       </table>
@@ -86,9 +86,10 @@ defmodule WorkbenchWeb.GuideLive.Studio do
         <code class="inline">blanket/0</code>, <code class="inline">dims/0</code>,
         <code class="inline">boot/1</code>, <code class="inline">step/2</code>,
         <code class="inline">terminal?/1</code>, <code class="inline">reset/1</code>,
-        <code class="inline">stop/1</code>).  <code class="inline">WorldPlane.WorldRegistry</code> can boot and
-        step any module that implements it.  Studio cannot run one yet: its episodes
-        and its map view are written for mazes.
+        <code class="inline">stop/1</code>).  <code class="inline">WorldPlane.WorldRegistry</code> boots and
+        steps any module that implements it (add it under
+        <code class="inline">config :world_plane, :behaviour_worlds</code>), and
+        <code class="inline">WorkbenchWeb.Episode</code> runs it.  <%= WorkbenchWeb.StudioWorlds.sentence() %>
       </p>
     </div>
     """

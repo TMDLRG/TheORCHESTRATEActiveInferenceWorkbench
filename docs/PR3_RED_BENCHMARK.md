@@ -130,3 +130,35 @@ Same harness, same 36 configs, `:argmax`. Left of each arrow: the corrected reru
 | tiny_open_goal | 6 | 1.000 -> 1.000 | 0.994 -> 0.996 | 6 -> 6 of 6 |
 
 Localization and goal reaching are unchanged in every world; only p(true state) moves slightly (corridor_turns 0.972 -> 0.952 is the one decrease; deceptive_dead_end 0.991 -> 1.000 the largest gain).
+
+## Re-run with the noisy frog_pond cue (issue #66)
+`frog_pond` now emits a goal cue that is wrong 25% of the time (`cue_noise`), deterministic per run id, tick and tile. Same harness, 36 configs, `:argmax`, default bundle cue reliability 0.9 (the recipe sets 0.75). Receipt `docs/benchmarks/pr3_after_66.json`; left of each arrow is the previous section (`pr3_after_67.json`). The other worlds moved slightly in p(true) because master also changed between the two runs.
+
+| world | L | mean p(true) | goal reached |
+|---|---|---|---|
+| ALL | 0.972 -> 0.972 | 0.963 -> 0.968 | 8 -> 8 of 36 |
+| corridor_turns | 1.000 -> 1.000 | 0.952 -> 0.957 | 0 -> 0 of 6 |
+| deceptive_dead_end | 1.000 -> 1.000 | 1.000 -> 1.000 | 0 -> 0 of 6 |
+| forked_paths | 1.000 -> 1.000 | 0.997 -> 0.999 | 0 -> 0 of 6 |
+| frog_pond | 0.833 -> 0.833 | 0.834 -> 0.854 | 2 -> 2 of 6 |
+| hierarchical_maze | 1.000 -> 1.000 | 0.997 -> 1.000 | 0 -> 0 of 6 |
+| tiny_open_goal | 1.000 -> 1.000 | 0.996 -> 0.999 | 6 -> 6 of 6 |
+
+Localization and goal reaching are unchanged in every world, including frog_pond (L 0.833, 2/6 reach the goal), so the noisy cue does not hurt the deterministic benchmark.
+
+## Addendum: the exact filtering path (`:marginal_message_passing`, issue #28 item 7)
+The mean-field sweep sends messages from future slots that carry no observation back into tau = 0 (an echo through a near-identity B), which over-sharpens any factor the observation does not constrain. The exact path computes tau = 0 as `softmax(ln D + ln A[o])`, later slots as the exact predictive `B s_prev`, and uses the matching marginal VFE term. Same harness (argmax, 36 configs, 0 failures, commit-stamped rows in `docs/benchmarks/pr3_MARGINAL.json`), arm selected with `BENCH_PATH=marginal_message_passing`:
+
+| Arm | commit it ran on | L | mean p(true) | R | steps to goal |
+|---|---|---|---|---|---|
+| FIXED (mean-field, 64-code observation) | `130a16d` (master at the time) | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
+| MARGINAL (exact path, 64-code observation, `pr3_MARGINAL.json`) | `8fceb00` (this branch, built before #52 landed) | 1.000 | 0.996 | 0.583 (21/36) | 5.1 |
+| FIXED after #52 (mean-field, 640-code observation, `pr3_after_52.json`) | master after #52 (`a2920c7`) | 0.972 | 0.968 | 0.222 (8/36) | 2.5 |
+| MARGINAL after #52 (exact path, `pr3_MARGINAL_after_52.json`) | `5c36cf9` (this branch merged with master incl. #52) | 1.000 | 0.996 | 0.556 (20/36) | 5.2 |
+| FIXED after #52 + #67 (mean-field, redesigned deceptive maze, `pr3_after_67.json`) | master after #67 | 0.972 | 0.963 | 0.222 (8/36) | 2.5 |
+| **MARGINAL after #52 + #67 (exact path, `pr3_MARGINAL_after_67.json`) — latest tree** | `e7a8617` (this branch merged with master incl. #301/#67) | **1.000** | **0.996** | **0.444** (16/36) | 4.8 |
+
+The like-for-like comparison is the last two rows (same code except the path, 640-code maze observation, redesigned deceptive maze, harness v2, argmax, 36 configs, 0 failures). Paired MARGINAL vs mean-field on that tree: localization 2 wins / 34 ties / 0 losses; goal reaching **8 / 28 / 0**. Per world (goal reached out of 6): tiny_open_goal 6, corridor_turns 4 (was 0), forked_paths 0, deceptive_dead_end 0 (the redesigned maze: the earlier 4/6 on the old maze did not carry over), hierarchical_maze 0, frog_pond 6 (was 2). Earlier arms on the pre-#67 trees (rows above) gave goal reaching 0.583 and 0.556; the headline for the code that merges is **0.444 vs 0.222**. The pre-registered gates are met with margin (L ≥ OLD − 0.02, R ≥ OLD − 0.05, no world worse than OLD on both, L > BROKEN).
+
+**Default and provenance.** `:marginal_message_passing` is the default path; `inference_path: :mean_field_vmp` selects the previous behaviour per bundle (tested). This supersedes the 2026-05-25 UNI path ruling as the default: the user directed that the mean-field saturation be fixed properly instead of being defended by that ruling (issue #28 item 7). The ruling's consistency requirement still holds inside each path (one transition form per path, never blended; build gate #4).
+Caveats: one run per config (argmax is deterministic); forked_paths and hierarchical_maze are still never solved by either path.
