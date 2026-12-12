@@ -99,7 +99,8 @@ defmodule WorldModels.Spec.BlockSchema do
         %{
           name: :temperature,
           type: :float,
-          default: 0.5,
+          # The engine's own default, so a block nobody touched changes nothing.
+          default: 2.0,
           min: 0.01,
           max: 10.0,
           description: "Softmax temperature for the policy posterior (lower = more decisive)."

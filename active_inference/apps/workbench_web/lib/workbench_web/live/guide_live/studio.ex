@@ -21,7 +21,7 @@ defmodule WorkbenchWeb.GuideLive.Studio do
     <p style="color:#9cb0d6;max-width:900px;">
       Complements <.link navigate={~p"/labs"}>/labs</.link>.  Labs is the stable
       "fresh agent + fresh world per click" runner; Studio is the workshop --
-      attach an existing agent to any world, manage the agent lifecycle,
+      attach an existing agent to any maze it fits, manage the agent lifecycle,
       soft-delete into trash, and restore.
     </p>
 
@@ -30,7 +30,7 @@ defmodule WorkbenchWeb.GuideLive.Studio do
       <ol>
         <li>
           <strong>Attach existing agent.</strong> Pick any <code class="inline">:live</code>
-          or <code class="inline">:stopped</code> agent and any world; Studio runs a
+          or <code class="inline">:stopped</code> agent and a maze it fits; Studio runs a
           preflight compatibility check then boots an Episode against the existing agent.
         </li>
         <li>
@@ -71,8 +71,8 @@ defmodule WorkbenchWeb.GuideLive.Studio do
         <tbody>
           <tr><th>Agent origin</th><td>Fresh spawn per click</td><td>Attach existing OR fresh spawn</td></tr>
           <tr><th>Lifecycle tracking</th><td>None</td><td>Live / stopped / archived / trashed</td></tr>
-          <tr><th>World</th><td>Any registered maze</td><td>Any registered world (via <code class="inline">WorldPlane.WorldRegistry</code>)</td></tr>
-          <tr><th>Custom-world ready?</th><td>No (maze-only)</td><td>Yes -- any module implementing <code class="inline">WorldPlane.WorldBehaviour</code></td></tr>
+          <tr><th>World</th><td>Any registered maze</td><td>Any registered maze that matches the agent</td></tr>
+          <tr><th>Custom worlds</th><td>No (mazes only)</td><td>Not yet (mazes only)</td></tr>
           <tr><th>Non-regression promise</th><td><strong>Stable</strong></td><td>Evolving</td></tr>
         </tbody>
       </table>
@@ -86,9 +86,9 @@ defmodule WorkbenchWeb.GuideLive.Studio do
         <code class="inline">blanket/0</code>, <code class="inline">dims/0</code>,
         <code class="inline">boot/1</code>, <code class="inline">step/2</code>,
         <code class="inline">terminal?/1</code>, <code class="inline">reset/1</code>,
-        <code class="inline">stop/1</code>).  A future custom world builder will let
-        users define their own worlds that plug into Studio without modifying the
-        runtime.  All native Jido on the BEAM.
+        <code class="inline">stop/1</code>).  <code class="inline">WorldPlane.WorldRegistry</code> can boot and
+        step any module that implements it.  Studio cannot run one yet: its episodes
+        and its map view are written for mazes.
       </p>
     </div>
     """

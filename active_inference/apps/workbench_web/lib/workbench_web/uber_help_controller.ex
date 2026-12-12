@@ -121,6 +121,14 @@ defmodule WorkbenchWeb.UberHelpController do
           hint: "./Qwen3.6/scripts/start_qwen.ps1"
         })
 
+      {:error, :unauthorized} ->
+        conn
+        |> put_status(503)
+        |> json(%{
+          error: "qwen refused the API key",
+          hint: "Start the workbench with the same QWEN_API_KEY as the model server."
+        })
+
       {:error, :malformed} ->
         conn |> put_status(502) |> json(%{error: "qwen malformed response"})
 
