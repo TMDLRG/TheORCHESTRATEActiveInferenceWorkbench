@@ -153,7 +153,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
         session_id: session_id,
         meadow_pid: meadow_pid,
         birds: birds,
-        max_steps: 1_000_000
+        max_steps: 10_000
       )
 
     Process.send_after(self(), :tick, socket.assigns.tick_ms)

@@ -252,7 +252,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
       state
       | agents: new_agents,
         steps: state.steps + 1,
-        history: state.history ++ populated_entries
+        history: cap_history(state.history ++ populated_entries)
     }
 
     _ = next_obs_map
@@ -408,6 +408,14 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
   end
 
   # -- Helpers ----------------------------------------------------------------
+
+  # Issue #29 item 7: the history is a bounded window (app env
+  # `:workbench_web, :meadow_history_limit`, default 400 entries = 200 two-bird
+  # steps), not an ever-growing list copied on every tick and snapshot.
+  defp cap_history(history) do
+    limit = Application.get_env(:workbench_web, :meadow_history_limit, 400)
+    if length(history) > limit, do: Enum.take(history, -limit), else: history
+  end
 
   defp ref_to_pid(pid) when is_pid(pid), do: pid
 
