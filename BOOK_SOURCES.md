@@ -35,7 +35,7 @@ If you are developing on this repo and want the book files alongside the code, d
 - **License:** Creative Commons **CC BY-NC-ND 4.0** — attribution required, non-commercial, no derivatives
 - **Where to obtain:** https://mitpress.mit.edu/9780262045353/active-inference/ (also available as a free PDF from the publisher under the CC license)
 - **Local-only path (gitignored):** `book_9780262369978.pdf` + `book_9780262369978 (1).txt` at repo root
-- **What the suite uses:** the equations, chapter structure, and session decomposition from the book drive the entire learning system. The extracted files under `active_inference/apps/workbench_web/priv/book/chapters/*.txt` and `.../sessions/*.txt` (plus the chapter text, figures and TTS narration under `priv/static/book/`) *are committed* as verbatim, attributed excerpts for non-commercial educational use; attribution ships in the root `NOTICE` and in a `NOTICE.md` beside each directory. CC BY-NC-ND forbids distributing *adapted* material, and whether chapter splitting / machine narration counts as adaptation is a legal question this repository does not settle — **have counsel review before any commercial or wider distribution.** The original full-text PDF/TXT is not needed at runtime and is therefore not tracked.
+- **What the suite uses:** the equations, chapter structure, and session decomposition from the book drive the entire learning system. The extracted files under `active_inference/apps/workbench_web/priv/book/chapters/*.txt` and `.../sessions/*.txt` (plus the chapter text and page figures under `priv/static/book/`) *are committed* as verbatim, attributed excerpts for non-commercial educational use; attribution ships in the root `NOTICE` and in a `NOTICE.md` beside each directory. The audio episodes under `priv/static/book/audio` are different: they are scripted, synthetic-voice discussions *about* the chapters, not a reading of the text (see [docs/BOOK_AUDIO_PROVENANCE.md](docs/BOOK_AUDIO_PROVENANCE.md)). CC BY-NC-ND forbids distributing *adapted* material, and whether those episodes count as adaptation is a legal question this repository does not settle — **have counsel review before any commercial or wider distribution.** The original full-text PDF/TXT is not needed at runtime and is therefore not tracked.
 
 ---
 
@@ -53,7 +53,7 @@ THE ORCHESTRATE METHOD™ and LEVEL UP are **commercial works** copyrighted by M
 - ✅ Cite the books with title, author, ISBN, and purchase link.
 - ❌ Do not paste paragraphs, chapter text, tables, worksheets, or multi-sentence examples from the books.
 - ❌ Do not include the book source files (.txt / .pdf) in git.
-- ✅ For Active Inference (CC BY-NC-ND), attributed verbatim excerpts in `priv/book/` are committed with a NOTICE; nothing else from that book is adapted or rewritten.
+- ✅ For Active Inference (CC BY-NC-ND), attributed verbatim excerpts in `priv/book/` are committed with a NOTICE. The project's own explanatory texts and audio episodes are new works about the book's ideas, not excerpts; they are described honestly in `NOTICE` and `docs/BOOK_AUDIO_PROVENANCE.md`.
 
 This rule is enforced by `python scripts/release_gate.py` (run in CI and before tagging): it fails if a protected book source is tracked, if any tracked file contains a verbatim 12-word run fingerprinted from the Polzin books (`scripts/release_gate_fingerprints.txt` holds hashes only, never prose), or if NOTICE/attribution is missing. Regenerate the fingerprints from local copies with `python scripts/release_gate.py --build-fingerprints <book.txt>...`.
 
@@ -61,4 +61,4 @@ This rule is enforced by `python scripts/release_gate.py` (run in CI and before 
 
 ## History note
 
-The three books were previously tracked in git; they were removed from the index via `git rm --cached` (not `git rm`), so old commits still contain them. If you need to purge them from history as well, that is a separate `git filter-repo` operation not covered here.
+An earlier version of this note said the three books were previously tracked in git and so remain in old commits. Checked on 2026-12-12 across all refs of this repository: no commit adds or touches any of the five protected source paths (`THE ORCHESTRATE METHOD.txt`, `LEVEL_UP_KDP_Interior.pdf`, `book_9780262369978.pdf`, `book_9780262369978 (1).txt`, `book_9780262369978.txt`), and no commit contains a large PDF/TXT/EPUB blob. If a different local clone has older history, check it separately (`git log --all -- <path>`); purging history would be a separate `git filter-repo` operation not covered here.

@@ -10,6 +10,9 @@ here to satisfy attribution requirements; it does not change any license.
 Authors:    Thomas Parr, Giovanni Pezzulo, Karl J. Friston
 Publisher:  MIT Press, 2022 (ISBN 9780262369978)
 Source:     https://mitpress.mit.edu/9780262045353/active-inference/
+Open access: https://direct.mit.edu/books/oa-monograph/5299/Active-Inference-The-Free-Energy-Principle-in-Mind
+            (copyright box: (c) 2022 MIT; CC BY-NC-ND 4.0 International Public
+            License; open access edition funded by MIT Press Direct to Open)
 License:    Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
             International (CC BY-NC-ND 4.0)
             https://creativecommons.org/licenses/by-nc-nd/4.0/
@@ -17,13 +20,28 @@ License:    Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
 The files under
   active_inference/apps/workbench_web/priv/book/        (chapters, sessions)
   active_inference/apps/workbench_web/priv/static/book/ (chapters, figures, audio)
-are excerpts of, or media derived from, that book (text split per chapter with
-headings removed; text-to-speech narration; page figures). They are shared
-for non-commercial educational use with attribution to the authors and
-publisher above. No endorsement by the authors or MIT Press is implied.
-Because the license has a NoDerivatives term, redistribution of these files
-outside this project (or any commercial use) is not covered by this notice;
-obtain the book from the publisher link above. See BOOK_SOURCES.md.
+are of three kinds:
+
+  * Text: verbatim excerpts of the book, split per chapter and section, with
+    headings, page furniture and soft hyphens removed. Shared unmodified for
+    non-commercial educational use with attribution to the authors and
+    publisher above, as CC BY-NC-ND 4.0 permits.
+  * Figures: page figures taken from the book, shared on the same basis.
+  * Audio (static/book/audio, captions in static/book/captions): scripted
+    three-voice discussion episodes ABOUT the chapters, voiced with synthetic
+    voices. They are NOT a reading of the book: they run about 4 hours, against
+    about 9 hours for a verbatim reading at a normal speaking rate, and a
+    measurement of their captions against the book found about 0.6% of 8-word
+    runs in common (docs/BOOK_AUDIO_PROVENANCE.md). They were produced by this
+    project, not by the authors or MIT Press, and are new works about the
+    book's ideas. Whether they count as "Adapted Material" under the
+    NoDerivatives term has not been settled by counsel, so they are offered on
+    the same non-commercial, attributed basis and are the first thing to remove
+    or replace if that is ever in doubt.
+
+No endorsement by the authors or MIT Press is implied. Redistribution of these
+files outside this project (or any commercial use) is not covered by this
+notice; obtain the book from the publisher link above. See BOOK_SOURCES.md.
 
 --------------------------------------------------------------------------
 2. Jido

@@ -1,0 +1,93 @@
+# Book audio: what it is, and what has and has not been established
+
+Issue #118 asked whether the book material this repository ships raises a copyright
+problem. This note records the facts that were checked so the question can be
+answered with evidence, and lists what is still unknown. **It is not legal advice.**
+
+## The source and its license
+
+*Active Inference: The Free Energy Principle in Mind, Brain, and Behavior* (Parr,
+Pezzulo, Friston; MIT Press, 2022; ISBN 9780262369978) is published open access.
+Both the book's own copyright page and the MIT Press Direct open-access page
+(`https://direct.mit.edu/books/oa-monograph/5299/Active-Inference-The-Free-Energy-Principle-in-Mind`,
+copyright box seen by the repository owner on 2026-12-12) state
+**Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International**
+(CC BY-NC-ND 4.0), (c) 2022 MIT, open access edition funded by MIT Press Direct to Open.
+Being free to download is not itself a license; the CC license is what permits sharing.
+
+What CC BY-NC-ND 4.0 permits: sharing **unmodified** copies, with attribution,
+for **non-commercial** purposes. What it does not permit: sharing "Adapted Material"
+(translations, abridgments and other transformations that need the author's
+permission under copyright), or commercial use. Copyright protects expression,
+not ideas, facts or equations; text that covers the same ideas in new words does
+not automatically need the author's permission.
+
+## What this repository ships, by kind
+
+| Material | What it is | Position |
+|---|---|---|
+| Chapter and session text under `priv/book/` and `priv/static/book/` | Verbatim excerpts, split by chapter/section, headings and page furniture removed | Unmodified sharing with attribution; non-commercial |
+| `priv/static/book/figures` | Page figures from the book | Same basis. The book carries only three credit-style lines, such as "Source: Parr and Friston 2018" (the authors' earlier work); no "reproduced with permission" notices were found |
+| `priv/static/book/audio` (+ `captions/*.vtt`) | Scripted three-voice discussion episodes about the chapters, voiced with synthetic voices | **Not a reading of the text.** New works about the book's ideas; whether they are "Adapted Material" is not settled |
+| Authored session texts / quizzes (`book/sessions.ex`) | The project's own explanations | New expression; measured below |
+
+## Evidence about the audio
+
+* The source files are speaker-labelled blocks (`000_ALEX.wav`, `001_MAYA.wav`,
+  `002_PRIYA.wav`, ...), and each episode's `manifest.json` lists a three-voice cast
+  and a `source_ref` such as "Chapter 1, sections 1.1-1.3". The original files
+  are local-only and gitignored.
+* Length: the audio totals about 4.0 hours. A verbatim reading of the committed chapter text
+  (about 81,500 words) at 150 words per minute would take about 9.1 hours.
+* Measured with `scripts/book_overlap_check.py` against a local copy of the book
+  (31 caption files, 31,057 words, 1,739 sentences):
+
+| Measure | Result |
+|---|---|
+| 8-word runs shared with the book | 0.6% (mean per episode 0.7%, largest episode 4.6%) |
+| 5-word runs shared with the book | 3.0% |
+| Sentences at least 0.8 similar to their nearest book sentence | 0.4% |
+| Sentences at least 0.6 similar | 2.0% |
+| Median best sentence similarity (1.0 = identical) | 0.15 |
+
+  A control (the verbatim chapter-1 extract against the book) scores about 73% on the same
+  8-word measure, so the method does detect copying. The authored session texts in
+  `sessions.ex` share 0.0% of 8-word runs.
+* Reading the closest pairs: a handful of sentences are taken over almost word for word
+  (for instance one of the book's worked examples, and a few one-line definitions);
+  the typical case is a sentence-by-sentence paraphrase of the same idea in new wording.
+
+## What has NOT been established
+
+1. **Non-literal similarity.** Shared wording is low, but the episodes follow the
+   chapters section by section and paraphrase closely in places. Whether that is
+   only reuse of ideas or an adaptation of protected expression is a legal
+   judgement this measurement cannot make.
+2. **Who or what wrote the scripts, and with which tools.** The repository does not record it.
+   The owner should write down: script author (human, model, or both), the speech
+   engine and each voice's license (the cast names look like a speech model's built-in
+   voices; some such models restrict commercial use), and the date.
+3. **Third-party rights in the figures.** Only the book's own pages were checked, not
+   each figure's original publication, and MIT Press's rights pages could not be fetched
+   by the tooling used for this note (HTTP 403).
+4. **Whether the project's use is non-commercial.** The NC term turns on whether a
+   use is primarily directed toward commercial advantage. Free, open, educational
+   sharing is typically non-commercial; paid workshops or products built on the
+   book material would change that.
+
+## If it is ever in doubt
+
+Remove or replace the audio first (it is the only material that is not an
+unmodified copy), or ask the rights holders for permission. Keep the verbatim
+text and figures attributed and non-commercial. Take legal review before any
+commercial or wider distribution, as `BOOK_SOURCES.md` already says.
+
+## Reproduce
+
+```
+python scripts/book_overlap_check.py --book path/to/book_9780262369978.pdf \
+    --captions active_inference/apps/workbench_web/priv/static/book/captions [--top 5]
+```
+
+The book copy stays local; `--top` prints sentence pairs, which must not be pasted
+into tracked files.
