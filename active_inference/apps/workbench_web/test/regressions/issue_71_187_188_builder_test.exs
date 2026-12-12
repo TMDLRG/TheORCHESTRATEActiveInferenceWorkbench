@@ -280,7 +280,8 @@ defmodule WorkbenchWeb.Regressions.Issue71And187And188Test do
 
       assert opts[:learner_params][DirichletUpdateA] == %{
                prior_concentration: 0.5,
-               learning_rate: 0.25
+               learning_rate: 0.25,
+               decay: 1.0
              }
 
       assert opts[:perceive_params] == %{n_iters: 3}
