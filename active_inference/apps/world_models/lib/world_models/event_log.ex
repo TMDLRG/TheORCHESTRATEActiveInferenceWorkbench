@@ -159,21 +159,28 @@ defmodule WorldModels.EventLog do
     :ok
   end
 
-  @spec purge_older_than(integer()) :: :ok
+  @doc """
+  Delete every event with `ts_usec <= ts_usec`. Walks the ordered_set from the
+  oldest key and stops at the first newer one, so the cost is proportional to
+  the rows deleted, not the table size. Returns `{:error, reason}` (instead of
+  exiting) when Mnesia is unavailable (issue #113).
+  """
+  @spec purge_older_than(integer()) :: :ok | {:error, term()}
   def purge_older_than(ts_usec) when is_integer(ts_usec) do
-    match_spec = [
-      {
-        {@table, {:"$1", :"$2"}, :_, :_, :_, :_, :_},
-        [{:"=<", :"$1", ts_usec}],
-        [{{:"$1", :"$2"}}]
-      }
-    ]
-
-    :mnesia.dirty_select(@table, match_spec)
-    |> Enum.each(&:mnesia.dirty_delete(@table, &1))
-
-    :ok
+    purge_walk(:mnesia.dirty_first(@table), ts_usec)
+  catch
+    :exit, reason -> {:error, reason}
   end
+
+  defp purge_walk(:"$end_of_table", _cutoff), do: :ok
+
+  defp purge_walk({ts, _id} = key, cutoff) when ts <= cutoff do
+    next = :mnesia.dirty_next(@table, key)
+    :mnesia.dirty_delete(@table, key)
+    purge_walk(next, cutoff)
+  end
+
+  defp purge_walk(_newer, _cutoff), do: :ok
 
   @spec count() :: non_neg_integer()
   def count do
