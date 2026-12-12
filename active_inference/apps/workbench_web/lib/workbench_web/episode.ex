@@ -240,7 +240,7 @@ defmodule WorkbenchWeb.Episode do
   # Issue #45: equal dimensions are not enough -- two mazes of the same size
   # have different wall layouts, so a bundle whose likelihood A was built for one
   # would silently mis-infer in the other. Compare, per state, which wall
-  # signature (obs_idx div 4) the A column emits, against the world's own.
+  # signature (obs_idx div 40) the A column emits, against the world's own.
   # A spec with its own A (uniform, custom...) encodes no maze, so there is
   # nothing to compare (issue #187).
   defp check_structure(%{geometry: :custom}, _world_id), do: :ok
@@ -282,7 +282,8 @@ defmodule WorkbenchWeb.Episode do
     |> Enum.zip_with(& &1)
     |> Enum.map(fn column ->
       {_max, idx} = column |> Enum.with_index() |> Enum.max_by(&elem(&1, 0))
-      div(idx, 4)
+      # obs_idx = (wall_sig * 4 + goal * 2 + hit) * 10 + cue * 2 + start
+      idx |> div(10) |> div(4)
     end)
   end
 

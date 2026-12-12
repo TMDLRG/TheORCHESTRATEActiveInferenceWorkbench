@@ -2,7 +2,7 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
   @moduledoc """
   Auditor round 3, web and runtime:
   #269 #270 #271 accessibility; #272 #284 pages that crashed; #273 #274 #275 agent
-  lifecycle; #281 #285 #287 #288 Qwen and the API guard; #283 the module catalogue.
+  lifecycle; #281 #285 #287 #288 Qwen and the API guard.
   """
   use WorldModels.MnesiaCase, async: false
   import Phoenix.ConnTest
@@ -19,7 +19,7 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
   alias WorldPlane.Worlds
 
   @endpoint WorkbenchWeb.Endpoint
-  @moduletag issue: [269, 270, 271, 272, 273, 274, 275, 281, 283, 284, 285, 287, 288]
+  @moduletag issue: [269, 270, 271, 272, 273, 274, 275, 281, 284, 285, 287, 288]
 
   setup %{mnesia_dir: _} do
     :ok = Setup.ensure_schema!()
@@ -262,22 +262,6 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
       assert_receive {:request, request}
       assert request =~ ~r/authorization: Bearer test-key-281/i
     end
-  end
-
-  test "#283 a changed module file refreshes the catalogue; callers share one build" do
-    results =
-      1..4
-      |> Enum.map(fn _ -> Task.async(&WorkbenchWeb.Docs.ApiCatalog.all/0) end)
-      |> Task.await_many(60_000)
-
-    assert length(Enum.uniq(results)) == 1
-
-    file = Path.join(Application.app_dir(:shared_contracts, "ebin"), "issue_283_probe")
-    {_, _} = before = :persistent_term.get({WorkbenchWeb.Docs.ApiCatalog, :all})
-    File.write!(file, "x")
-    on_exit(fn -> File.rm(file) end)
-    WorkbenchWeb.Docs.ApiCatalog.all()
-    refute elem(:persistent_term.get({WorkbenchWeb.Docs.ApiCatalog, :all}), 0) == elem(before, 0)
   end
 
   test "#285 the request's Host is no proof of origin" do

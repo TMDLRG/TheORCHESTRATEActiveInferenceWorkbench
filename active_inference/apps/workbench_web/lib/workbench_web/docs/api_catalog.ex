@@ -63,39 +63,82 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @doc "Catalog for every umbrella app, grouped by app atom."
   @spec all() :: [{atom(), [module_entry()]}]
   def all do
-    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms or more, so the
-    # result is kept until a compiled file changes (#123, #283). One caller builds
-    # it; the others wait for that instead of all doing the same work.
-    key = beam_stamp()
+    # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms, so the catalog is
+    # cached (#123). The key covers the module set AND each module's .beam stamp
+    # (a recompile invalidates it, #283), and a cold build is single-flight: concurrent
+    # callers wait for the first builder instead of each introspecting everything.
+    #
+    # Stat-ing ~200 beam files per call would defeat the cache, so the stamp is only
+    # re-validated every `:api_catalog_recheck_ms` (default 1000) per VM.
+    now = System.monotonic_time(:millisecond)
+    recheck = Application.get_env(:workbench_web, :api_catalog_recheck_ms, 1_000)
 
-    with nil <- cached(key) do
-      :global.trans({{__MODULE__, :all}, self()}, fn -> cached(key) || build(key) end, [node()])
-    end
-  end
-
-  defp cached(key) do
     case :persistent_term.get({__MODULE__, :all}, nil) do
-      {^key, catalog} -> catalog
-      _ -> nil
+      {_key, catalog, checked} when now - checked < recheck ->
+        catalog
+
+      cache ->
+        key = cache_key()
+
+        case cache do
+          {^key, catalog, _} ->
+            :persistent_term.put({__MODULE__, :all}, {key, catalog, now})
+            catalog
+
+          _ ->
+            build_single_flight(key)
+        end
     end
   end
 
-  defp build(key) do
-    catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
-    :persistent_term.put({__MODULE__, :all}, {key, catalog})
-    catalog
+  defp build_single_flight(key) do
+    :global.trans({{__MODULE__, :build}, self()}, fn ->
+      case :persistent_term.get({__MODULE__, :all}, nil) do
+        {^key, catalog, _} ->
+          catalog
+
+        _ ->
+          catalog = Enum.map(@umbrella_apps, &{&1, modules_for(&1)})
+
+          :persistent_term.put(
+            {__MODULE__, :all},
+            {key, catalog, System.monotonic_time(:millisecond)}
+          )
+
+          bump_builds()
+          catalog
+      end
+    end)
   end
 
-  # Docs live outside the code a module's MD5 covers, so look at the files.
-  defp beam_stamp do
-    :erlang.phash2(
-      for app <- @umbrella_apps,
-          dir = Application.app_dir(app, "ebin"),
-          file <- File.ls!(dir),
-          {:ok, stat} <- [File.stat(Path.join(dir, file), time: :posix)],
-          do: {file, stat.mtime, stat.size}
-    )
+  defp cache_key do
+    @umbrella_apps
+    |> Enum.flat_map(&(Application.spec(&1, :modules) || []))
+    |> Enum.map(fn mod ->
+      stamp =
+        case :code.which(mod) do
+          path when is_list(path) ->
+            case File.stat(path, time: :posix) do
+              {:ok, %File.Stat{mtime: m, size: s}} -> {m, s}
+              _ -> nil
+            end
+
+          _ ->
+            nil
+        end
+
+      {mod, stamp}
+    end)
+    |> :erlang.phash2()
   end
+
+  defp bump_builds do
+    :persistent_term.put({__MODULE__, :builds}, build_count() + 1)
+  end
+
+  @doc "How many times the catalog has been (re)built in this VM (test/diagnostic aid)."
+  @spec build_count() :: non_neg_integer()
+  def build_count, do: :persistent_term.get({__MODULE__, :builds}, 0)
 
   @doc """
   Fetch a single module_entry by module name. Accepts atoms or strings
