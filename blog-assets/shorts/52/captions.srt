@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§8.4 Continuous play. — Where you turn the knobs.
+
+2
+00:00:04,000 --> 00:00:16,000
+Play with generalised coordinates. — Crank velocity precision. Drop sensory precision. — Feel the trade-offs.
+
+3
+00:00:16,000 --> 00:00:27,000
+Continuous-time math is more abstract. — You have to see it to feel it.
+
+4
+00:00:27,000 --> 00:00:40,000
+Agile — Balanced precisions. Tracks the world. — Rigid — Model precision too high. Ignores new data. — Hallucinating — Motion that isn't there.
+
+5
+00:00:40,000 --> 00:00:48,000
+Turn the knobs. Watch.
+
+6
+00:00:48,000 --> 00:00:53,000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

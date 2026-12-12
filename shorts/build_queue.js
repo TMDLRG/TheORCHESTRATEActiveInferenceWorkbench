@@ -1,6 +1,9 @@
 // build_queue.js — assemble shorts/queue.json with metadata for scheduled uploads.
 // Reads each spec JSON (for title/topic hints) + the canned description template.
 const fs = require('fs');
+const { loadQueue, saveQueue, mergeQueue } = require('./lib/queue');
+
+const QUEUE_PATH = 'shorts/queue.json';
 
 const LIVE_IDS = {
   1: '1iqMVSIfaP4', 2: 'mjTubFiR8PY', 3: '9lJSifZ09aM',
@@ -107,20 +110,29 @@ Book reference: Active Inference — Parr, Pezzulo, Friston (MIT Press, 2022)`;
 
 const TAGS_BASE = ["Active Inference","Free Energy Principle","Neuroscience","AI","Karl Friston","ORCHESTRATE","Shorts"];
 
-// Prior-parts list helper for cross-linking. For any N, put ALL previously-live shorts as "Part 1..N-1" links.
-function priorPartsBlock(n) {
-  const prior = Object.entries(LIVE_IDS).map(([k,v])=>({k:parseInt(k),v})).sort((a,b)=>a.k-b.k);
-  const lines = prior.filter(p => p.k < n).slice(-10).map(p => `· Part ${p.k}: https://www.youtube.com/shorts/${p.v}`);
-  // After upload goes live, queue.json entries will gradually get IDs too; for now limit to last 10 live
+// Prior-parts list helper for cross-linking. Links the 10 nearest earlier shorts
+// whose YouTube video id is actually known: the hand-recorded LIVE_IDS plus any
+// queue entry that has a video_id. Nothing is invented for shorts without one.
+function priorPartsBlock(n, knownIds) {
+  const lines = Object.entries(knownIds)
+    .map(([k, v]) => ({ k: parseInt(k, 10), v }))
+    .filter(p => p.k < n)
+    .sort((a, b) => a.k - b.k)
+    .slice(-10)
+    .map(p => `· Part ${p.k}: https://www.youtube.com/shorts/${p.v}`);
   return lines.length ? `\n\nPrior parts (recent):\n${lines.join('\n')}` : '';
 }
 
-const queue = [];
+const existing = loadQueue(QUEUE_PATH);
+const knownIds = Object.assign({}, LIVE_IDS);
+for (const e of existing) if (e.video_id) knownIds[e.n] = e.video_id;
+
+const generated = [];
 for (let n = 28; n <= 100; n++) {
   const meta = INDEX[n];
   if (!meta) continue;
-  const desc = `Part ${n} of 100 — The Learn Arc.\n\n${meta.topic}.${priorPartsBlock(n)}${FOOTER}\n\n#ActiveInference #Shorts`;
-  queue.push({
+  const desc = `Part ${n} of 100 — The Learn Arc.\n\n${meta.topic}.${priorPartsBlock(n, knownIds)}${FOOTER}\n\n#ActiveInference #Shorts`;
+  generated.push({
     n,
     file_path: `/app/content/media/shorts/${String(n).padStart(2, '0')}/short-${String(n).padStart(2, '0')}.mp4`,
     title: meta.title,
@@ -128,9 +140,13 @@ for (let n = 28; n <= 100; n++) {
     tags: TAGS_BASE,
     privacy: "public",
     category_id: "27",
-    status: "pending"   // pending | uploading | live | failed
+    status: "pending"   // pending | scheduled | uploading | live | failed
   });
 }
 
-fs.writeFileSync('shorts/queue.json', JSON.stringify(queue, null, 2));
-console.log(`queue.json written: ${queue.length} entries pending (shorts 28-100).`);
+// Merge, never overwrite: existing entries (incl. 101-111) keep their status,
+// schedule ids and video ids; only missing ids are added as pending.
+const queue = mergeQueue(existing, generated);
+saveQueue(QUEUE_PATH, queue);
+const pending = queue.filter(q => q.status === 'pending').length;
+console.log(`queue.json: ${queue.length} entries (${pending} pending, ${queue.length - pending} with upload state preserved).`);

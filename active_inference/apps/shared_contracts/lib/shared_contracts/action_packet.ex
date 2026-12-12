@@ -32,6 +32,15 @@ defmodule SharedContracts.ActionPacket do
           blanket: SharedContracts.Blanket.t()
         }) :: t()
   def new(%{t: t, action: action, agent_id: agent_id, blanket: blanket}) do
+    # Issue #124: validate the whole packet, not just the action.
+    unless is_integer(t) and t >= 0 do
+      raise ArgumentError, "t must be a non-negative integer, got #{inspect(t)}"
+    end
+
+    unless is_binary(agent_id) and agent_id != "" do
+      raise ArgumentError, "agent_id must be a non-empty string, got #{inspect(agent_id)}"
+    end
+
     unless action in blanket.action_vocabulary do
       raise ArgumentError,
             "blanket violation: action #{inspect(action)} is not in the blanket's action vocabulary #{inspect(blanket.action_vocabulary)}"

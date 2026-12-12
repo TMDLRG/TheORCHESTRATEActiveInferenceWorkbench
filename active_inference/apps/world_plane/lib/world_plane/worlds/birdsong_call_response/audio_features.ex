@@ -62,7 +62,8 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures do
        ) do
     with <<1::little-16, 1::little-16, sample_rate::little-32, _byte_rate::little-32,
            _block_align::little-16, 16::little-16, _::binary>> <- fmt,
-         {:ok, data} <- find_data_chunk(rest) do
+         {:ok, data} <- find_data_chunk(rest),
+         :ok <- validate_byte_size(data, sample_rate) do
       samples =
         for <<s::little-signed-16 <- data>> do
           s / 32_768.0
@@ -70,6 +71,7 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures do
 
       {:ok, %{sample_rate: sample_rate, samples: samples}}
     else
+      {:error, {:clip_too_long_ms, _}} = too_long -> too_long
       _ -> {:error, :unsupported_wav_format}
     end
   end
@@ -85,6 +87,20 @@ defmodule WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures do
        do: find_data_chunk(rest)
 
   defp find_data_chunk(_), do: {:error, :missing_data_chunk}
+
+  # Issue #45: reject an over-long clip from its byte size, BEFORE decoding every
+  # sample into a float (a 5 MB upload used to allocate ~90 MB first).
+  defp validate_byte_size(data, sample_rate) when sample_rate > 0 do
+    duration_ms = div(byte_size(data), 2) / sample_rate * 1000
+
+    if duration_ms <= @max_duration_ms do
+      :ok
+    else
+      {:error, {:clip_too_long_ms, round(duration_ms)}}
+    end
+  end
+
+  defp validate_byte_size(_data, _sample_rate), do: {:error, :unsupported_wav_format}
 
   defp validate_duration(samples) do
     duration_ms = length(samples) / @sample_rate * 1000

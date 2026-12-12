@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:05,000
+§4.5 How you actually ship one. — Not a reveal. A loop.
+
+2
+00:00:05,000 --> 00:00:20,000
+1 — Sketch — Paper. States, obs, actions. No math. — 2 — Fill — A, B, C, D. — 3 — One step — Notebook. Pass obs. Print belief.
+
+3
+00:00:20,000 --> 00:00:34,000
+4 — Ten steps — Watch the trajectory. — 5 — Ask — Does this behave right? — 6 — Fix + repeat — Each fix has meaning.
+
+4
+00:00:34,000 --> 00:00:47,000
+Each error has a semantic name. — A miscalibrated. C too sharp. B off-by-one transition. — The math becomes testable.
+
+5
+00:00:47,000 --> 00:00:55,000
+Press Step. Iterate. Ship.
+
+6
+00:00:55,000 --> 00:01:00,000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

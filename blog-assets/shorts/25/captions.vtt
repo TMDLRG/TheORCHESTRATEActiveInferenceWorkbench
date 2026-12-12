@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 25/100 §2.2 Why free energy ? Why not MCMC? Why not exact?
+
+00:00:05.000 --> 00:00:15.000
+Because It's the quantity the agent can actually compute . Locally. Every tick. With no magic.
+
+00:00:15.000 --> 00:00:27.000
+The upper bound F ≥ surprise Minimise F → squeeze Q toward the posterior. Two birds. One gradient.
+
+00:00:27.000 --> 00:00:41.000
+Everything you need is already there F uses only: · the likelihood · the prior · the current belief Q No hidden integral. No sampling magic.
+
+00:00:41.000 --> 00:00:50.000
+Why it matters Runs in a neuron. Runs in a circuit. Runs in 40 lines of Elixir.
+
+00:00:50.000 --> 00:00:55.000
+25 / 100 Tractable. On purpose . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.

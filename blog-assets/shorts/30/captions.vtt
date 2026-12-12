@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§3.3 The softmax policy. — And its precision knob γ.
+
+00:00:04.000 --> 00:00:17.000
+Pick a policy — π ∝ exp(−γ · G) — Higher γ — commits. Lower γ — spreads. — γ is precision.
+
+00:00:17.000 --> 00:00:30.000
+High γ — Near-deterministic. Picks the winner. Fast, confident. — Low γ — Spread across. Explores. Hedges.
+
+00:00:30.000 --> 00:00:44.000
+γ itself can be inferred. — The agent tunes its own precision as the situation demands. — Same equation. One level up.
+
+00:00:44.000 --> 00:00:52.000
+γ has a name: dopamine. — Same chemical that modulates motivation.
+
+00:00:52.000 --> 00:00:57.000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

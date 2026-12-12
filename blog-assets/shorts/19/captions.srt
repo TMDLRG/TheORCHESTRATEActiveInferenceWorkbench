@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 19/100 Chapter 8. Continuous time. "The motion of the mode is the mode of the motion."
+
+2
+00:00:04,000 --> 00:00:16,000
+Generalized coordinates The belief is a tower . State. Velocity. Acceleration. Jerk. … At one instant.
+
+3
+00:00:16,000 --> 00:00:28,000
+Eq 4.19 — the quadratic F Free energy goes quadratic. F = Σ π (pred. error)² Minimise via gradient descent .
+
+4
+00:00:28,000 --> 00:00:41,000
+Same F. Two gradients. ∂F/∂μ Perception. Descent in the belief. ∂F/∂a Action. Descent on the world. One equation. Two handles.
+
+5
+00:00:41,000 --> 00:00:47,000
+Bridges, for free Predictive coding. Kalman filters. Control theory .
+
+6
+00:00:47,000 --> 00:00:52,000
+19 / 100 Same philosophy. New calculus . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.

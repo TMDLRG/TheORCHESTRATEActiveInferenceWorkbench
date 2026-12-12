@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§4.4 The MDP world. — Where A B C D run together.
+
+00:00:04.000 --> 00:00:17.000
+Discrete states. Discrete time. — Pick an action. State transitions. Observe. Repeat. — RL cut its teeth here.
+
+00:00:17.000 --> 00:00:30.000
+RL — Reward function. Policy network. — Active Inference — Preferences C. Enumerate + score with G.
+
+00:00:30.000 --> 00:00:43.000
+A · observation. — B · transitions. C · preferences. D · initial prior. — Fully specified agent + world.
+
+00:00:43.000 --> 00:00:52.000
+Tiny open goal. T-maze. Three-state corridor. — Same equation across all.
+
+00:00:52.000 --> 00:00:57.000
+Want to level up how you work with AI? — Get my book — LEVEL UP — The AI Usage Maturity Model. — Michael Polzin

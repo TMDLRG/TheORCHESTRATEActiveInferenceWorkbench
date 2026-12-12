@@ -292,7 +292,7 @@ All inlined into each sim's HTML via a build-optional pattern: either literally 
 
 ## 12. Files this plan will touch
 
-- All seven HTML files under `learninglabs/`.
+- All 15 HTML files under `learninglabs/` (7 simulations + the 8 `cbt_module_*.html` modules; this plan's detailed uplift list covers the 7 simulations — the CBT modules still need a pass).
 - New shared snippets in inline `<style>`/`<script>` of each (copy-pasted from a maintenance template).
 - Optional sibling JSONs: `learninglabs/glossary.json`, `learninglabs/analogies.json`, `learninglabs/exercises/*.md`, `learninglabs/beats/*.json` (sim-keyed).
 - `QA_MASTER_REPORT.md`, `FINAL_ACCEPTANCE_TABLE.md`, `QA_ISSUES_CHECKLIST.md` — updated after each sim lands.

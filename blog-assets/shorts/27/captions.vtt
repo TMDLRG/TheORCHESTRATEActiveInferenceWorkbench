@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The Learn Arc · 27/100 §2.4 Action is inference . The flip that sets up the whole book.
+
+00:00:05.000 --> 00:00:19.000
+The two questions Perception Given the observations, what's the state? Action Given the state + goals, what observations should I make happen ? Both are inference.
+
+00:00:19.000 --> 00:00:32.000
+What the flip buys Control theory stops being separate. RL stops being the only game. Beliefs and actions collapse into one .
+
+00:00:32.000 --> 00:00:39.000
+Sets up Chapter 3 The flip becomes Expected Free Energy .
+
+00:00:39.000 --> 00:00:46.000
+The payoff, restated Perception. Action. Learning. Not three algorithms. One .
+
+00:00:46.000 --> 00:00:52.000
+27 / 100 Want to level up how you work with AI? Get my book LEVEL UP The AI Usage Maturity Model. — Michael Polzin

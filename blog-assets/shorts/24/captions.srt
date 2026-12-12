@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 24/100 §2.1 Every inference problem is the same problem.
+
+2
+00:00:04,000 --> 00:00:16,000
+One identity posterior ∝ likelihood × prior Prior · what you think. Observation · what you see. Combine. Update.
+
+3
+00:00:16,000 --> 00:00:30,000
+Same identity, different left-hand side Perception Bayes on states . Learning Bayes on parameters . Model selection Bayes on models . One rule. Three uses.
+
+4
+00:00:30,000 --> 00:00:43,000
+Free energy is how Not a new kind of inference. A computable approximation to the same Bayes. When the integral won't close.
+
+5
+00:00:43,000 --> 00:00:49,000
+In the workbench Bayes-chips lab. One-step update .
+
+6
+00:00:49,000 --> 00:00:54,000
+24 / 100 One rule. Three uses . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.
