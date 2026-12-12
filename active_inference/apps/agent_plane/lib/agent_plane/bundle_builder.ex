@@ -60,6 +60,9 @@ defmodule AgentPlane.BundleBuilder do
     * `:c_preference_override` — optional list of per-observation log-preferences
       (length `n_obs`).  If given, replaces the default goal/hit C entirely.
       Cookbook preference/pragmatic recipes (G6) use this to reshape C.
+    * `:d_prior` — `:start_tile` (default: D is a point mass on `start_idx`, so no
+      observation can move the first belief) or `:uniform` (D is uniform over all
+      tiles, so the first observation reweights them; issue #155).
     * `:action_selection` — `:sample` (default) or `:argmax`. Forwarded onto the
       bundle (issue #148); `:argmax` makes the agent deterministic.
     * `:rng_seed` — integer seed for `:sample` mode; the draw is a pure function of this
@@ -224,9 +227,18 @@ defmodule AgentPlane.BundleBuilder do
       end)
 
     d =
-      0..(n_states - 1)
-      |> Enum.map(fn s -> if s == start_idx, do: 1.0, else: 0.0 end)
-      |> M.normalise()
+      case normalise_d_prior(Keyword.get(opts, :d_prior, :start_tile)) do
+        :start_tile ->
+          0..(n_states - 1)
+          |> Enum.map(fn s -> if s == start_idx, do: 1.0, else: 0.0 end)
+          |> M.normalise()
+
+        :uniform ->
+          M.uniform(n_states)
+
+        bad ->
+          raise ArgumentError, "d_prior must be :start_tile or :uniform, got #{inspect(bad)}"
+      end
 
     # C on the 64-dim combined modality — per-obs preferences factorise
     # over (wall_sig, goal, hit). The wall signature is uninformative
@@ -478,6 +490,10 @@ defmodule AgentPlane.BundleBuilder do
     end
     |> renormalise_columns()
   end
+
+  defp normalise_d_prior("start_tile"), do: :start_tile
+  defp normalise_d_prior("uniform"), do: :uniform
+  defp normalise_d_prior(other), do: other
 
   defp popcount(n), do: for(i <- 0..3, Bitwise.band(n, Bitwise.bsl(1, i)) != 0, do: 1) |> length()
 

@@ -14,6 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
+    "d_prior": "uniform",
     "expected_outcome": "Free-energy F drops sharply over the first 2-3 sweeps then plateaus. Most convergence is bought by the first pass."
   },
   "runnable": {
@@ -40,7 +41,7 @@
   "orchestrate": {
     "objective": "Show that 2-3 sweep iterations capture most of the variational gain.",
     "role": "Convergence-budget tutor; practical calibration for n_iters.",
-    "context": "tiny_open_goal, observe one obs, log Delta F over n_iters in {1..8}."
+    "context": "tiny_open_goal, uniform prior over tiles (runtime d_prior = uniform), observe one obs, log Delta F over n_iters in {1..8}."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), App B.",

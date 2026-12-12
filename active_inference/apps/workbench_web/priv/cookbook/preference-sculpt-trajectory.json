@@ -21,7 +21,7 @@
     "labs_url": "/labs?recipe=preference-sculpt-trajectory&world=forked_paths"
   },
   "math": {
-    "latex": "C = \\lambda \\cdot \\text{one-hot}(o_{\\text{waypoint}}) + \\text{goal logits}",
+    "latex": "\\ln C = \\ln\\sigma(\\ell),\\quad \\ell_o = \\lambda\\,[o = o_{\\text{waypoint}}] + \\mu\\,[o = o_{\\text{goal}}]",
     "symbols": {
       "waypoint preference": "temporary high logit on a mid-path observation",
       "lambda": "scalar controlling how strongly the agent detours"
@@ -29,8 +29,8 @@
   },
   "audiences": {
     "kid": "Tell the agent it would enjoy a particular stop on the way. It'll go that way even if the shortest route skips it.",
-    "real": "Adding a mid-path logit to C creates a waypoint attractor. The agent's policy posterior now prefers trajectories that pass through the waypoint.",
-    "equation": "C = waypoint_logits + goal_logits. Tune lambda to control detour strength relative to the goal.",
+    "real": "A mid-path logit in the C override creates a waypoint attractor. Note that c_preference_override REPLACES the default C: whatever goal and wall-hit logits you want to keep must be part of the list you pass.",
+    "equation": "C = log softmax(logits), where logits is the full list you supply (one number per observation code). Waypoint and goal logits must both be in it; tune lambda against the goal logit for detour strength.",
     "derivation": "Waypoint preferences are a form of shaping: the pragmatic term becomes a sum of log-preferences each of which pulls the trajectory through its favoured observation. Standard constrained-optimisation intuition."
   },
   "equation_refs": ["eq-4-10"],
@@ -40,7 +40,7 @@
   "orchestrate": {
     "objective": "Make the agent take a detour by adding a mid-path preference to C.",
     "role": "Advanced C-engineering tutor.",
-    "context": "forked_paths; c_preference_override adds a high logit on a mid-path tile observation plus the default goal logit."
+    "context": "forked_paths; supply a c_preference_override list (64 logits) containing a high logit on a mid-path observation and the goal logit you want to keep. The default goal and hit logits are not kept automatically."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4."

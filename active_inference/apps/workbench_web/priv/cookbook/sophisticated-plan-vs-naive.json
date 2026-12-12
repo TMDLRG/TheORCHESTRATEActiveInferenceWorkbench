@@ -1,6 +1,6 @@
 {
   "slug": "sophisticated-plan-vs-naive",
-  "title": "Sophisticated vs. Naive: When the Extra Depth Pays",
+  "title": "Deep Beam Planner vs. the Default Planner",
   "level": 4,
   "tier_label": "Strategic Director",
   "minutes": 10,
@@ -14,31 +14,31 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "On open mazes (forked_paths) naive enumeration and sophisticated plan match. On adversarial mazes (deceptive) sophisticated wins."
+    "expected_outcome": "On open mazes (forked_paths) the two planners tend to pick the same actions. SophisticatedPlan can look deeper than the bundle's own policy depth, so it can differ where useful plans are longer. No ordering of their quality is guaranteed."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-vs-naive",
     "labs_url": "/labs?recipe=sophisticated-plan-vs-naive&world=forked_paths"
   },
   "math": {
-    "latex": "\\text{Policy quality}_{\\text{soph}} \\ge \\text{Policy quality}_{\\text{naive}} \\text{ at equal depth}",
+    "latex": "\\text{Plan: } \\pi \\in \\Pi_{d_{\\text{bundle}}} \\qquad \\text{SophisticatedPlan: } \\pi \\in \\Pi_{T}\\ (\\text{optionally a beam})",
     "symbols": {
-      "naive plan": "expectation under a fixed future policy",
-      "sophisticated plan": "min under the best future policy"
+      "d_bundle": "policy depth fixed in the bundle",
+      "T": "horizon requested at plan time"
     }
   },
   "audiences": {
-    "kid": "Thinking harder about what you'll do next means you pick a better move now -- but only in tricky situations.",
-    "real": "Sophisticated inference is a policy-quality improvement in adversarial or sparse-reward settings; on easy layouts the extra compute is wasted.",
-    "equation": "Sophisticated >= naive in the min-at-each-step sense; equality when the agent's best future plan equals its average future plan.",
-    "derivation": "The min operator lower-bounds the expectation, so sophisticated EFE <= naive EFE, making the sophisticated policy at least as good (Friston et al. 2021)."
+    "kid": "One planner thinks a few moves ahead; the other can think further ahead, but only about the most promising plans. In easy places they agree.",
+    "real": "Both planners score whole policies with the same expected free energy. The difference is depth and pruning: SophisticatedPlan re-enumerates policies at the requested horizon (optionally beamed). It uses no minimum over future policies, so it is not guaranteed to be at least as good.",
+    "equation": "Same G(pi); different policy sets: Plan uses the bundle's policies, SophisticatedPlan re-enumerates at horizon T.",
+    "derivation": "More depth sees longer routes but costs |A|^T policies unless beamed, and a beam can miss the best policy. Neither planner dominates the other in general."
   },
   "equation_refs": ["eq-b-22"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Quantify when sophisticated planning pays off vs. the extra compute cost.",
+    "objective": "Quantify when the deeper beam planner changes the chosen action compared with the default planner.",
     "role": "Planner-comparison tutor.",
     "context": "Run both Plan and SophisticatedPlan on forked_paths and deceptive_dead_end; log compute + episode length."
   },

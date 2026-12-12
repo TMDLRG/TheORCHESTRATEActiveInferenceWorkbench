@@ -14,7 +14,7 @@
     "horizon": 2,
     "policy_depth": 2,
     "preference_strength": 2.0,
-    "expected_outcome": "Changing the log-preference on one observation bit flips the preferred action. C = softmax(logits); logits encode preference."
+    "expected_outcome": "Changing the log-preference on one observation bit flips the preferred action. The stored C is log softmax(logits): every entry is negative."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=preference-c-vector-basics",
@@ -31,7 +31,7 @@
   "audiences": {
     "kid": "You write a list of what you like. Bigger numbers mean 'I want this more'. The agent picks plans that lead to the high-number things.",
     "real": "C is a vector of log-preferences over observations. The pragmatic term of G is negative expected log-preference, so bigger C entries pull action toward those observations.",
-    "equation": "logits[o] = preference; C = softmax(logits); pragmatic(pi) = -sum_o q(o|pi) log p(o). Higher logits[o] -> stronger pull.",
+    "equation": "logits[o] = preference; stored C = log softmax(logits); pragmatic(pi) = -sum_o q(o|pi) C[o]. Higher logits[o] -> stronger pull.",
     "derivation": "From the generative model p(o, s), factor p(o) is the prior over outcomes; log p(o) is the surprise-minimisation target. Preferences are literally log-probabilities in the agent's model (Friston et al. 2017)."
   },
   "equation_refs": ["eq-4-10"],

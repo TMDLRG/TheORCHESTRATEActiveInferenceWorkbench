@@ -1,6 +1,6 @@
 {
   "slug": "sophisticated-plan-commitment",
-  "title": "Commitment vs. Re-planning",
+  "title": "Re-planning Every Tick (There Is No Commitment Knob)",
   "level": 4,
   "tier_label": "Strategic Director",
   "minutes": 9,
@@ -14,33 +14,33 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Replanning every step is safer; committing to 2+ steps is faster. Recipe shows the tradeoff in expected regret."
+    "expected_outcome": "The runner re-plans on every tick and executes only the first action of the best policy (commitment k = 1). Committing to k > 1 actions before looking again is not implemented, so this recipe shows the re-planning baseline only."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-commitment",
     "labs_url": "/labs?recipe=sophisticated-plan-commitment&world=corridor_turns"
   },
   "math": {
-    "latex": "\\text{regret}(\\text{commit } k) = \\mathbb{E}[\\text{min } G^*] - \\mathbb{E}[\\text{committed } G]",
+    "latex": "a_t = \\pi^*_t(1),\\quad \\pi^*_t = \\arg\\min_{\\pi} G(\\pi \\mid o_{1:t})",
     "symbols": {
-      "commit k": "execute k actions before replanning",
-      "G*": "best policy under fully re-planned trajectory"
+      "a_t": "the action executed at tick t",
+      "pi*_t(1)": "first action of the best policy at tick t"
     }
   },
   "audiences": {
-    "kid": "Do you decide every move, or plan two moves ahead and only rethink then? Depends on how much the world surprises you.",
-    "real": "Replanning-every-step is robust to noise. Committing to k>1 actions saves compute but can be costly if observations reveal the committed plan is wrong.",
-    "equation": "Expected regret of commitment grows with env stochasticity and policy_depth. Tunable by Application.",
-    "derivation": "Commitment trades expected regret for compute savings. Optimal commitment depth k* solves argmin_k compute(k) + regret(k)."
+    "kid": "The agent makes a whole plan but only takes the first step, then looks around again and re-plans. It never promises to follow the plan for several steps.",
+    "real": "Each tick the agent re-scores its policies from its latest belief and executes only the first action. There is no setting for committing to several actions before looking again.",
+    "equation": "a_t = first action of argmin_pi G(pi); then perceive, then re-plan. Commit-k (execute k actions blind) is not available.",
+    "derivation": "This is receding-horizon control: plan over T steps, act once, observe, re-plan. A commit-k variant would trade responsiveness for compute; it is not implemented here, so no regret curve over k can be produced from this runtime."
   },
   "equation_refs": ["eq-b-22"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Show the commitment-vs-replanning tradeoff on a simple maze.",
-    "role": "Commitment-policy tutor.",
-    "context": "corridor_turns; run SophisticatedPlan with commit in {1, 2, 3}."
+    "objective": "Observe receding-horizon re-planning on a maze with a turn.",
+    "role": "Re-planning tutor.",
+    "context": "corridor_turns; SophisticatedPlan at depth 3; watch that the best policy is re-derived on every tick and only its first action is executed."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND)."
