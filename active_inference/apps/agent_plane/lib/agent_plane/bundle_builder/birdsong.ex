@@ -9,7 +9,9 @@ defmodule AgentPlane.BundleBuilder.Birdsong do
 
   Hidden state factors:
 
-    * heard motif: `[:silence, :a, :b, :c, :d, :unknown]`
+    * call motif being answered (held through the response window, and the heard
+      channel carries it on both the call and the response-due tick):
+      `[:silence, :a, :b, :c, :d, :unknown]`
     * turn phase: `[:call, :gap, :response_due, :refractory]`
     * interaction mode: `[:echo, :complement, :withhold]`
     * self motif: `[:none, :a, :b, :c, :d]`
@@ -165,7 +167,7 @@ defmodule AgentPlane.BundleBuilder.Birdsong do
           p_fit =
             categorical_match(
               fit_o,
-              expected_fit(motif_s, mode_s, self_s),
+              expected_fit(motif_s, mode_s, self_s, phase_s),
               BirdsongObsAdapter.fit_values(),
               0.90
             )
@@ -185,8 +187,8 @@ defmodule AgentPlane.BundleBuilder.Birdsong do
 
           for curr_idx <- 0..(@n_states - 1) do
             {motif_c, phase_c, mode_c, _self_c} = decode_state(curr_idx)
-            p_motif = categorical_match(motif_n, motif_c, @motifs, 0.96)
-            p_phase = categorical_match(phase_n, next_phase(phase_c, action), @phases, 0.97)
+            p_motif = motif_transition(motif_n, motif_c, phase_c)
+            p_phase = categorical_match(phase_n, next_phase(phase_c), @phases, 0.97)
             p_mode = categorical_match(mode_n, mode_c, @modes, 0.98)
             p_self = categorical_match(self_n, action_to_self(action), @self_values, 0.99)
 
@@ -262,26 +264,44 @@ defmodule AgentPlane.BundleBuilder.Birdsong do
     M.softmax(logits)
   end
 
-  defp next_phase(:call, _action), do: :response_due
-  defp next_phase(:gap, _action), do: :response_due
-  defp next_phase(:response_due, action) when action == :listen, do: :response_due
-  defp next_phase(:response_due, _action), do: :refractory
-  defp next_phase(:refractory, _action), do: :call
+  # The world is timeline-driven, so the phase successor does not depend on the
+  # action: call/gap -> response_due -> gap (next motif) -> response_due ...
+  # `:refractory -> :call` is kept for models of repeated sessions; the lab's
+  # world never emits `:refractory` (see the world-vs-model conformance test).
+  defp next_phase(:call), do: :response_due
+  defp next_phase(:gap), do: :response_due
+  defp next_phase(:response_due), do: :gap
+  defp next_phase(:refractory), do: :call
 
-  defp expected_fit(_motif, :withhold, :none), do: :none
-  defp expected_fit(_motif, :withhold, _self), do: :poor_fit
-  defp expected_fit(_motif, _mode, :none), do: :none
-  defp expected_fit(motif, :echo, self) when motif in @singable and self == motif, do: :good_fit
+  # The latent motif is the call currently being answered. It stays fixed through
+  # the response window and is re-drawn (uniformly) when a new call arrives.
+  defp motif_transition(motif_n, motif_c, phase_c) do
+    if next_phase(phase_c) == :response_due do
+      categorical_match(motif_n, motif_c, @motifs, 0.96)
+    else
+      1.0 / @n_motif
+    end
+  end
 
-  defp expected_fit(motif, :complement, self) when motif in @singable do
+  # Fit is scored by the world against the call that was audible when the agent
+  # sang, and reported on the next observation, which is the `:response_due` state.
+  defp expected_fit(_motif, _mode, _self, phase) when phase != :response_due, do: :none
+  defp expected_fit(_motif, :withhold, :none, _phase), do: :none
+  defp expected_fit(_motif, :withhold, _self, _phase), do: :poor_fit
+  defp expected_fit(_motif, _mode, :none, _phase), do: :none
+
+  defp expected_fit(motif, :echo, self, _phase) when motif in @singable and self == motif,
+    do: :good_fit
+
+  defp expected_fit(motif, :complement, self, _phase) when motif in @singable do
     if self == complement(motif), do: :good_fit, else: :poor_fit
   end
 
-  defp expected_fit(motif, mode, self)
+  defp expected_fit(motif, mode, self, _phase)
        when motif in @singable and mode in [:echo, :complement] and self in @singable,
        do: :poor_fit
 
-  defp expected_fit(_, _, _), do: :none
+  defp expected_fit(_, _, _, _), do: :none
 
   defp action_to_self(:listen), do: :none
   defp action_to_self(:sing_a), do: :a
