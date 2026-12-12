@@ -19,9 +19,14 @@ defmodule WorkbenchWeb.GuideLive.Tutorial do
 
   @impl true
   def handle_event("goto", %{"step" => step}, socket) do
-    step = String.to_integer(step)
-    {:noreply, assign(socket, step: max(1, min(step, 6)))}
+    # Issue #134: a malformed step is ignored, not a crash.
+    case Integer.parse(to_string(step)) do
+      {n, ""} -> {:noreply, assign(socket, step: max(1, min(n, 6)))}
+      _ -> {:noreply, socket}
+    end
   end
+
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do

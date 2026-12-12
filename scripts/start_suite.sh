@@ -30,32 +30,8 @@ SPEECH_MCP_PORT=${SPEECH_MCP_PORT:-7711}
 LIBRECHAT_PORT=${LIBRECHAT_PORT:-3080}
 QWEN_PORT=${QWEN_PORT:-8090}
 
-cyan()   { printf "\e[1;36m%s\e[0m\n" "$*"; }
-green()  { printf "\e[1;32m%s\e[0m\n" "$*"; }
-yellow() { printf "\e[1;33m%s\e[0m\n" "$*"; }
-red()    { printf "\e[1;31m%s\e[0m\n" "$*"; }
-
-up_http() {
-  local url="$1" timeout_s="${2:-3}"
-  curl -s --max-time "$timeout_s" -o /dev/null -w "%{http_code}" "$url" 2>/dev/null || echo "000"
-}
-
-wait_until_up() {
-  local name="$1" url="$2" max_s="$3" check_code="${4:-200}"
-  local t=0
-  while (( t < max_s )); do
-    local code
-    code=$(up_http "$url" 3)
-    if [[ "$code" == "$check_code" ]]; then
-      green "  ✓ $name ready at $url ($(( t ))s)"
-      return 0
-    fi
-    sleep 5
-    t=$(( t + 5 ))
-  done
-  red "  ✗ $name did not come up within ${max_s}s"
-  return 1
-}
+# shellcheck source=lib/suite_common.sh
+source "$ROOT/scripts/lib/suite_common.sh"
 
 # ---------------------------------------------------------------------------
 # 1. Qwen 3.6 (llama-server).  Loading 36 GB Q8 weights takes ~2 minutes.
@@ -65,9 +41,14 @@ if [[ "$(up_http "http://127.0.0.1:$QWEN_PORT/v1/models")" == "200" ]]; then
   green "  ✓ Qwen already running on :$QWEN_PORT"
 else
   if [[ -f "$ROOT/Qwen3.6/scripts/start_qwen.sh" ]]; then
-    ( cd "$ROOT/Qwen3.6" && bash scripts/start_qwen.sh > "$LOG_DIR/qwen.log" 2>&1 & echo $! > "$STATE_DIR/qwen.pid" )
+    # start_qwen.sh is cross-platform, records the real llama-server PID in
+    # Qwen3.6/.qwen_pid (stop_suite.sh uses stop_qwen.sh, not this wrapper pid)
+    # and exits non-zero if the server dies or never becomes healthy.
+    ( cd "$ROOT/Qwen3.6" && START_PORT="$QWEN_PORT" bash scripts/start_qwen.sh > "$LOG_DIR/qwen.log" 2>&1 ) &
+    qwen_wrapper=$!
+    echo "$qwen_wrapper" > "$STATE_DIR/qwen.pid"
     yellow "  … Qwen starting (see $LOG_DIR/qwen.log). Loading 36 GB weights may take ~2 minutes."
-    wait_until_up "Qwen" "http://127.0.0.1:$QWEN_PORT/v1/models" 240 || red "  Qwen startup timed out; suite will still run but uber-help will be offline."
+    wait_until_up "Qwen" "http://127.0.0.1:$QWEN_PORT/v1/models" 240 200 "$qwen_wrapper" || { red "  Qwen did not start (tail of $LOG_DIR/qwen.log):"; tail -n 5 "$LOG_DIR/qwen.log" 2>/dev/null || true; red "  Suite continues but uber-help will be offline."; }
   else
     yellow "  Qwen start script not found at Qwen3.6/scripts/start_qwen.sh — skipping."
   fi
@@ -91,7 +72,7 @@ else
     ( cd "$ROOT/Qwen3.6/librechat" && docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml up -d > "$LOG_DIR/librechat.log" 2>&1 )
     wait_until_up "LibreChat" "http://127.0.0.1:$LIBRECHAT_PORT/" 120 || red "  LibreChat startup timed out; full chat tab will show offline page."
     wait_until_up "Speech HTTP (voice container)" "http://127.0.0.1:$SPEAK_PORT/healthz" 30 || yellow "  voice HTTP slow to start — Phoenix Narrator falls back to Web Speech."
-    wait_until_up "Speech MCP  (voice container)" "http://127.0.0.1:$SPEECH_MCP_PORT/sse" 30 || yellow "  voice MCP slow to start — LibreChat speak~voice tool will attach late."
+    wait_until_up "Speech MCP  (voice container)" "http://127.0.0.1:$SPEECH_MCP_PORT/sse" 30 200 || yellow "  voice MCP slow to start — LibreChat speak~voice tool will attach late."
   else
     yellow "  Docker or compose file missing — skipping LibreChat."
   fi

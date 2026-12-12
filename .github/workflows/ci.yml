@@ -107,6 +107,27 @@ jobs:
         working-directory: ClaudeSpeak/claude-voice-connector-stdio
         run: PYTHONPATH=src python -m pytest tests/test_voice_hardening.py -q
 
+  repo-scripts:
+    name: Setup scripts, Docker context, release gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: pip install pytest pyyaml
+
+      - name: Copyright release gate
+        run: python scripts/release_gate.py
+
+      - name: Script + Docker-context tests
+        run: python -m pytest scripts/tests -q
+
   dependency-audit:
     name: Hex dependency audit
     runs-on: ubuntu-latest

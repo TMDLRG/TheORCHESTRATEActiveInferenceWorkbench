@@ -65,3 +65,15 @@ if grep -A2 "REASONING OFF" "$OUT" | tail -2 | grep -q "Paris"; then
 else
     echo "FAIL: direct mode did not return 'Paris'" | tee -a "$OUT"
 fi
+
+# A smoke test must be enforceable: exit non-zero if any check failed or the
+# server was unreachable.
+if grep -q "^FAIL" "$OUT"; then
+    echo "Smoke test FAILED (see $OUT)" >&2
+    exit 1
+fi
+if ! grep -q "^PASS" "$OUT"; then
+    echo "Smoke test produced no PASS lines - is the server up at $HOST?" >&2
+    exit 1
+fi
+exit 0

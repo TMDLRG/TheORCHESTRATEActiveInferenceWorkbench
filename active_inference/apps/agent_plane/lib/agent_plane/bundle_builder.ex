@@ -48,6 +48,10 @@ defmodule AgentPlane.BundleBuilder do
     * `:c_preference_override` — optional list of per-observation log-preferences
       (length `n_obs`).  If given, replaces the default goal/hit C entirely.
       Cookbook preference/pragmatic recipes (G6) use this to reshape C.
+    * `:action_selection` — `:sample` (default) or `:argmax`. Forwarded onto the
+      bundle (issue #148); `:argmax` makes the agent deterministic.
+    * `:rng_seed` — integer seed for `:sample` mode (default 0); the draw is a pure
+      function of this seed and the call inputs (issue #6).
     * `:learning_enabled` — boolean.  When true, the Dirichlet-update actions
       (`AgentPlane.Actions.DirichletUpdateA` / `DirichletUpdateB`) are allowed
       to mutate the A / B posteriors.  Default false.
@@ -66,6 +70,12 @@ defmodule AgentPlane.BundleBuilder do
     horizon = Keyword.get(opts, :horizon, 6)
     pref_strength = Keyword.get(opts, :preference_strength, 4.0)
     wall_hit_penalty = Keyword.get(opts, :wall_hit_penalty, pref_strength)
+    action_selection = Keyword.get(opts, :action_selection, :sample)
+
+    unless action_selection in [:sample, :argmax] do
+      raise ArgumentError,
+            "action_selection must be :sample or :argmax, got #{inspect(action_selection)}"
+    end
 
     n_states = width * height
 
@@ -233,6 +243,9 @@ defmodule AgentPlane.BundleBuilder do
       # G6 cookbook options -- read by the skills and the Dirichlet actions.
       precision_vector: precision_vector,
       learning_enabled: Keyword.get(opts, :learning_enabled, false),
+      # Issue #148 / #6: forwarded (was silently dropped, so :argmax never applied).
+      action_selection: action_selection,
+      rng_seed: Keyword.get(opts, :rng_seed, 0),
 
       # Plan §7.1 provenance tuple — foreign keys into the taxonomy + registry.
       # Filled in at build time so the agent, the signal, and the Glass Engine

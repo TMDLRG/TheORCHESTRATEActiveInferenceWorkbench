@@ -1,6 +1,6 @@
 # Book Sources
 
-This suite cites three books. **None of the book source files are tracked in git.** Contributors supply their own local copies; the repo's runtime does not require the originals — only the derivative extracts under `active_inference/apps/workbench_web/priv/book/` (already committed with attribution).
+This suite cites three books. **None of the book source files are tracked in git.** Contributors supply their own local copies; the repo's runtime does not require the originals — only the excerpts under `active_inference/apps/workbench_web/priv/book/` (already committed with attribution).
 
 If you are developing on this repo and want the book files alongside the code, drop them at the paths below. They are already listed in [.gitignore](.gitignore) so git will not re-track them.
 
@@ -35,7 +35,7 @@ If you are developing on this repo and want the book files alongside the code, d
 - **License:** Creative Commons **CC BY-NC-ND 4.0** — attribution required, non-commercial, no derivatives
 - **Where to obtain:** https://mitpress.mit.edu/9780262045353/active-inference/ (also available as a free PDF from the publisher under the CC license)
 - **Local-only path (gitignored):** `book_9780262369978.pdf` + `book_9780262369978 (1).txt` at repo root
-- **What the suite uses:** the equations, chapter structure, and session decomposition from the book drive the entire learning system. The extracted derivative files under `active_inference/apps/workbench_web/priv/book/chapters/*.txt` and `.../sessions/*.txt` *are committed* because the CC license permits attributed redistribution and they are the code-grade source of truth for the equation registry and chapter navigation. The original full-text PDF/TXT is not needed at runtime and is therefore not tracked.
+- **What the suite uses:** the equations, chapter structure, and session decomposition from the book drive the entire learning system. The extracted files under `active_inference/apps/workbench_web/priv/book/chapters/*.txt` and `.../sessions/*.txt` (plus the chapter text, figures and TTS narration under `priv/static/book/`) *are committed* as verbatim, attributed excerpts for non-commercial educational use; attribution ships in the root `NOTICE` and in a `NOTICE.md` beside each directory. CC BY-NC-ND forbids distributing *adapted* material, and whether chapter splitting / machine narration counts as adaptation is a legal question this repository does not settle — **have counsel review before any commercial or wider distribution.** The original full-text PDF/TXT is not needed at runtime and is therefore not tracked.
 
 ---
 
@@ -53,9 +53,9 @@ THE ORCHESTRATE METHOD™ and LEVEL UP are **commercial works** copyrighted by M
 - ✅ Cite the books with title, author, ISBN, and purchase link.
 - ❌ Do not paste paragraphs, chapter text, tables, worksheets, or multi-sentence examples from the books.
 - ❌ Do not include the book source files (.txt / .pdf) in git.
-- ✅ For Active Inference (CC BY-NC-ND), attributed derivative extracts in `priv/book/` are permitted and committed.
+- ✅ For Active Inference (CC BY-NC-ND), attributed verbatim excerpts in `priv/book/` are committed with a NOTICE; nothing else from that book is adapted or rewritten.
 
-This rule is enforced by convention and by a release-gate grep in the QA checklist.
+This rule is enforced by `python scripts/release_gate.py` (run in CI and before tagging): it fails if a protected book source is tracked, if any tracked file contains a verbatim 12-word run fingerprinted from the Polzin books (`scripts/release_gate_fingerprints.txt` holds hashes only, never prose), or if NOTICE/attribution is missing. Regenerate the fingerprints from local copies with `python scripts/release_gate.py --build-fingerprints <book.txt>...`.
 
 ---
 
