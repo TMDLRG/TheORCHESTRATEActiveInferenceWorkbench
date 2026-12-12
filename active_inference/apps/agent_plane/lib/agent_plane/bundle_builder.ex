@@ -52,9 +52,8 @@ defmodule AgentPlane.BundleBuilder do
     * `:action_selection` — `:sample` (default) or `:argmax`. Forwarded onto the
       bundle (issue #148); `:argmax` makes the agent deterministic.
     * `:rng_seed` — integer seed for `:sample` mode; the draw is a pure function of this
-      seed and the call inputs (issue #6). Every builder carries it (issue #224). When
-      omitted a seed is drawn per bundle, so independent runs explore differently while an
-      explicit seed reproduces exactly.
+      seed and the call inputs (issue #6). Every builder carries it (issue #224).
+      Default 0 (deterministic); pass distinct seeds for independent runs.
     * `:learning_enabled` — boolean.  When true, the Dirichlet-update actions
       (`AgentPlane.Actions.DirichletUpdateA` / `DirichletUpdateB`) are allowed
       to mutate the A / B posteriors.  Default false.
@@ -277,14 +276,14 @@ defmodule AgentPlane.BundleBuilder do
   end
 
   @doc """
-  The `:rng_seed` for a bundle: `opts[:rng_seed]` when given, else a fresh per-bundle
-  integer (so unseeded runs differ from each other, seeded runs repeat exactly).
+  The `:rng_seed` for a bundle: `opts[:rng_seed]` when an integer, else 0 (deterministic;
+  callers that want independent runs pass distinct seeds — see issue #224).
   """
   @spec rng_seed(keyword()) :: non_neg_integer()
   def rng_seed(opts) do
-    case Keyword.get(opts, :rng_seed) do
+    case Keyword.get(opts, :rng_seed, 0) do
       seed when is_integer(seed) -> seed
-      _ -> :erlang.phash2({:erlang.unique_integer(), :erlang.monotonic_time()}, 4_294_967_296)
+      other -> raise ArgumentError, "rng_seed must be an integer, got #{inspect(other)}"
     end
   end
 
