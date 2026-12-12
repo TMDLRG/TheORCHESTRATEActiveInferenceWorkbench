@@ -152,7 +152,10 @@ defmodule AgentPlane.Runtime do
   """
   @spec state(String.t() | pid()) :: {:ok, Jido.AgentServer.State.t()} | {:error, term()}
   def state(ref) do
-    AgentServer.state(resolve_ref(ref))
+    case resolve_ref(ref) do
+      pid when is_pid(pid) -> AgentServer.state(pid)
+      _not_running -> {:error, :not_found}
+    end
   catch
     :exit, {:timeout, _} -> {:error, :timeout}
     :exit, _ -> {:error, :not_found}

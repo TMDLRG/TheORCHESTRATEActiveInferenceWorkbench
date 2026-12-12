@@ -361,6 +361,19 @@ defmodule WorkbenchWeb.StudioLive.New do
   end
 
   defp humanise({:unknown_agent, _}), do: "Selected agent is not registered."
+
+  defp humanise({:agent_not_running, _}),
+    do: "This agent is stopped. Restart it from its Studio page first."
+
+  defp humanise({:agent_busy, _}),
+    do: "This agent is busy computing and did not answer. Try again in a moment."
+
+  defp humanise(:already_attached),
+    do: "Another run is using this agent. Stop or detach that run first."
+
+  defp humanise({:structure, _}),
+    do: "The agent was built for a maze with a different wall layout."
+
   defp humanise({:unknown_world, _}), do: "World is not registered."
 
   defp humanise({:dims, %{agent: a, world: w}}),

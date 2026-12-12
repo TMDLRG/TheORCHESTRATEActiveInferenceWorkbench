@@ -214,4 +214,110 @@ defmodule WorkbenchWeb.Regressions.Issue183And184Test do
     assert srv.agent.state.goal_idx == SpecCompiler.goal_idx(maze)
     assert :ok = Episode.check_compatibility(aid, :forked_paths)
   end
+
+  describe "#219 a finished run gives its agent back" do
+    test "another run can attach at once; the result stays readable" do
+      e = attached()
+      # 5 steps at most, then {:done, _}.
+      assert Enum.any?(1..7, fn _ -> match?({:done, _}, Episode.step(e.sid)) end)
+      assert %{steps: steps} = Episode.inspect_state(e.sid)
+      assert steps > 0
+
+      assert {:ok, next, _} =
+               Episode.attach(agent_id: e.aid, world_id: :tiny_open_goal, max_steps: 2)
+
+      # The finished run may not take the agent back while it is in use ...
+      assert {:error, :already_attached} = Episode.reset(e.sid)
+      assert {:error, :already_attached} = Episode.reset_world(e.sid)
+      # ... but may once it is free again.
+      Episode.stop_attached(next)
+      await_lease_free(e.aid)
+      assert {:error, :agent_beliefs_kept} = Episode.reset(e.sid)
+      assert {:ok, _} = Episode.step(e.sid)
+
+      assert {:error, :already_attached} =
+               Episode.attach(agent_id: e.aid, world_id: :tiny_open_goal, max_steps: 2)
+    end
+
+    test "a finished, forgotten run ends by itself; a reset keeps it" do
+      put_env(:episode_finished_ttl_ms, 300)
+      e = attached()
+      Enum.each(1..7, fn _ -> Episode.step(e.sid) end)
+      {:error, :agent_beliefs_kept} = Episode.reset(e.sid)
+      ref = Process.monitor(e.pid)
+      refute_receive {:DOWN, ^ref, _, _, _}, 600
+
+      Enum.each(1..7, fn _ -> Episode.step(e.sid) end)
+      assert_receive {:DOWN, ^ref, _, _, :normal}, 5_000
+      await_down(e.world)
+    end
+  end
+
+  describe "#218 attach preflight" do
+    test "stopped, missing and busy agents are answers" do
+      {aid, _} = tracked(Worlds.tiny_open_goal())
+      {:ok, _} = Runtime.stop_tracked(aid)
+
+      assert {:error, {:agent_not_running, ^aid}} =
+               Episode.check_compatibility(aid, :tiny_open_goal)
+
+      assert {:error, {:unknown_agent, "nope"}} =
+               Episode.check_compatibility("nope", :tiny_open_goal)
+
+      {busy, pid} = tracked(Worlds.tiny_open_goal())
+      :sys.suspend(pid)
+      assert {:error, {:agent_busy, ^busy}} = Episode.check_compatibility(busy, :tiny_open_goal)
+
+      :ok = RunOwners.claim_agent(busy, @owner)
+      {:ok, view, _} = live(conn(), "/studio/new")
+      render_hook(view, "select_world", %{"world_id" => "tiny_open_goal"})
+      render_hook(view, "select_agent", %{"agent_id" => busy})
+      assert render_hook(view, "start_attach", %{}) =~ "busy computing"
+      :sys.resume(pid)
+    end
+  end
+
+  describe "#220" do
+    test "a :live row whose pid is some other process is demoted" do
+      {aid, _} = tracked(Worlds.tiny_open_goal())
+
+      {:ok, _} =
+        Instances.create(agent_id: "agent-reused", spec_id: "s", pid: self(), state: :live)
+
+      assert {:ok, ids} = Instances.reconcile_orphans()
+      assert "agent-reused" in ids
+      refute aid in ids
+    end
+
+    test "a supervised Episode ends when its agent is stopped, world included" do
+      {:ok, pid} = Episode.start_detached(start_opts(:supervised))
+      %{world_pid: world, agent_id: aid} = :sys.get_state(pid)
+      Runtime.stop_agent(aid)
+      await_down(pid)
+      await_down(world)
+    end
+
+    test "listings do not depend on the cache having been warmed" do
+      owner = "owner-cold-#{System.unique_integer([:positive])}"
+      :ok = RunOwners.claim("sess-cold", owner)
+      :ok = RunOwners.claim_agent("agent-cold", owner)
+      :ets.delete_all_objects(RunOwners)
+      assert RunOwners.session_ids_for(owner) == ["sess-cold"]
+      assert RunOwners.agent_ids_for(owner) == ["agent-cold"]
+    end
+
+    test "#92 claims are as durable as the rest of the store, also on an unnamed node" do
+      :ok = RunOwners.claim("sess-disc", @owner)
+
+      assert :mnesia.table_info(:workbench_owners, :storage_type) ==
+               :mnesia.table_info(:schema, :storage_type)
+    end
+  end
+
+  # Registry drops a dead holder asynchronously; poll without sleeping.
+  defp await_lease_free(aid) do
+    assert Enum.find_value(1..200_000, fn _ ->
+             Registry.lookup(WorkbenchWeb.Episode.Leases, aid) == [] or (:erlang.yield() && nil)
+           end)
+  end
 end

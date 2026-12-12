@@ -59,7 +59,8 @@ defmodule WorkbenchWeb.Regressions.Issue87And92Test do
 
     # Process (and its ETS table) gone: deny/lookup must not raise.
     assert is_boolean(RunOwners.owner?("sess-i92-a", @owner_a))
-    assert RunOwners.session_ids_for(@owner_a) == []
+    # The durable copy still answers (issue #220).
+    assert "sess-i92-a" in RunOwners.session_ids_for(@owner_a)
     assert :ok = RunOwners.claim("sess-i92-b", @owner_a)
 
     {:ok, _} = Supervisor.restart_child(WorkbenchWeb.Supervisor, RunOwners)

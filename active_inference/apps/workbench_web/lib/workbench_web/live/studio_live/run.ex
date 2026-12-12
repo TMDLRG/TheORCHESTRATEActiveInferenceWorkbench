@@ -102,6 +102,9 @@ defmodule WorkbenchWeb.StudioLive.Run do
   def handle_event("reset", _params, %{assigns: %{session_id: sid}} = socket) do
     note =
       case Episode.reset(sid) do
+        {:error, :already_attached} ->
+          "This run has finished and its agent is now used by another run, so it cannot be reset."
+
         {:error, :agent_beliefs_kept} ->
           "World and step counter reset; the attached agent keeps its beliefs (Stop and start a new run for a fresh agent)."
 

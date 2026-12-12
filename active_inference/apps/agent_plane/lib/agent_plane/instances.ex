@@ -320,15 +320,19 @@ defmodule AgentPlane.Instances do
   # -- Boot reconciliation --------------------------------------------------
 
   @doc """
-  On Phoenix boot, any `:live` row whose pid is no longer alive is
-  demoted to `:stopped`.  Returns the list of reconciled agent_ids.
+  On Phoenix boot, any `:live` row that is not the AgentServer registered
+  under its agent id is demoted to `:stopped`.  Returns the list of reconciled
+  agent_ids.  "Some process has that pid" is not enough (issue #220): pid
+  numbers are reused after a restart, so a dead agent could look alive.
   Called from `WorkbenchWeb.Application.start/2` after Mnesia is ready.
   """
   @spec reconcile_orphans() :: {:ok, [String.t()]}
   def reconcile_orphans do
     orphans =
       list(states: [:live])
-      |> Enum.reject(fn i -> is_pid(i.pid) and Process.alive?(i.pid) end)
+      |> Enum.reject(fn i ->
+        is_pid(i.pid) and Jido.whereis(AgentPlane.JidoInstance, i.agent_id) == i.pid
+      end)
 
     reconciled =
       for %Instance{agent_id: id} <- orphans do
