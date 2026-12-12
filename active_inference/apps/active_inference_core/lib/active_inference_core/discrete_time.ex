@@ -717,6 +717,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # so every existing caller computes the full risk + ambiguity EFE.
     include_ambiguity = Keyword.get(opts, :ambiguity, true)
     h = Keyword.get(opts, :ambiguity_h) || M.ambiguity_vector(a)
+    terms = Keyword.get(opts, :terms, %{})
 
     c_log_per_tau =
       case c_log do
@@ -732,14 +733,12 @@ defmodule ActiveInferenceCore.DiscreteTime do
         if tau <= t_now do
           acc
         else
-          # Call the inner math directly — a predict_obs span for every
-          # (policy × τ) cell would drown the event stream.
-          o_pi = M.matvec(a, s_tau)
-          log_o = M.log_eps(o_pi)
-          c_tau = Enum.at(c_log_per_tau, min(tau, length(c_log_per_tau) - 1))
+          {ambiguity, risk} =
+            Map.get_lazy(terms, {preference_index(c_log, tau), s_tau}, fn ->
+              c_tau = Enum.at(c_log_per_tau, min(tau, length(c_log_per_tau) - 1))
+              efe_terms(s_tau, a, h, c_tau, include_ambiguity)
+            end)
 
-          ambiguity = if include_ambiguity, do: M.dot(h, s_tau), else: 0.0
-          risk = M.dot(o_pi, M.sub(log_o, c_tau))
           g_tau = ambiguity + risk
 
           %{
@@ -751,6 +750,41 @@ defmodule ActiveInferenceCore.DiscreteTime do
         end
       end
     )
+  end
+
+  # Ambiguity and risk of one predicted belief. Calls the inner math directly: a
+  # predict_obs span for every (policy × τ) cell would drown the event stream.
+  defp efe_terms(s, a, h, c_tau, include_ambiguity) do
+    o_pi = M.matvec(a, s)
+    ambiguity = if include_ambiguity, do: M.dot(h, s), else: 0.0
+    {ambiguity, M.dot(o_pi, M.sub(M.log_eps(o_pi), c_tau))}
+  end
+
+  # Which preference vector applies at τ: a single C is the same at every τ.
+  defp preference_index([first | _] = per_tau, tau) when is_list(first),
+    do: min(tau, length(per_tau) - 1)
+
+  defp preference_index(_vec, _tau), do: 0
+
+  # Policies that share a prefix share predicted beliefs, so the exhaustive planner
+  # needs each distinct (C_τ, s_τ) pair only once, not once per policy.
+  defp shared_efe_terms(beliefs, a, h, c_log, t_now, include_ambiguity) do
+    keys =
+      for {_pi, chain} <- beliefs,
+          {s, tau} <- Enum.with_index(chain),
+          tau > t_now,
+          uniq: true,
+          do: {preference_index(c_log, tau), s}
+
+    Map.new(keys, fn {i, s} = key ->
+      c_tau =
+        case c_log do
+          [first | _] when is_list(first) -> Enum.at(c_log, i)
+          vec -> vec
+        end
+
+      {key, efe_terms(s, a, h, c_tau, include_ambiguity)}
+    end)
   end
 
   # ---------------------------------------------------------------------------
@@ -1086,6 +1120,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # the EFE information/ambiguity term to show the epistemic drive matters.
     efe_ambiguity = Map.get(bundle, :efe_ambiguity, true)
 
+    terms = shared_efe_terms(beliefs, a, ambiguity_h, c_log, t_now_eff, efe_ambiguity)
+
     efe_per_policy =
       policies
       |> Enum.with_index()
@@ -1093,7 +1129,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
         expected_free_energy(Map.fetch!(beliefs, pi), a, c_log, t_now_eff,
           ambiguity: efe_ambiguity,
           provenance: provenance,
-          ambiguity_h: ambiguity_h
+          ambiguity_h: ambiguity_h,
+          terms: terms
         )
       end)
 
@@ -1305,24 +1342,27 @@ defmodule ActiveInferenceCore.DiscreteTime do
     %{d: d, horizon: h, b: b_per_action, policies: policies} = bundle
 
     prov = provenance_of(bundle)
+    b_rows = Map.new(b_per_action, fn {k, m} -> {k, sparse_rows(m)} end)
 
     policies
     |> Enum.with_index()
     |> Enum.into(%{}, fn {policy, pi} ->
-      {pi, rollout_span(d, policy, b_per_action, h, prov)}
+      {pi, rollout_span(d, policy, b_rows, h, prov)}
     end)
   end
 
   @doc "Pure forward predictive rollout: s^π_0 = D, s^π_{τ+1} = B^π_τ s^π_τ."
   @spec rollout_forward(M.vec(), [atom()], map(), non_neg_integer()) :: belief()
-  def rollout_forward(d, policy, b_per_action, horizon),
-    do: rollout_span(d, policy, b_per_action, horizon, nil)
+  def rollout_forward(d, policy, b_per_action, horizon) do
+    b_rows = Map.new(Map.take(b_per_action, policy), fn {k, m} -> {k, sparse_rows(m)} end)
+    rollout_span(d, policy, b_rows, horizon, nil)
+  end
 
-  defp rollout_span(d, policy, b_per_action, horizon, provenance) do
+  defp rollout_span(d, policy, b_rows, horizon, provenance) do
     with_span(
       :rollout_forward,
       4,
-      fn -> do_rollout_forward(d, policy, b_per_action, horizon) end,
+      fn -> do_rollout_forward(d, policy, b_rows, horizon) end,
       provenance
     )
   end
@@ -1334,13 +1374,12 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # scored with another (or raises KeyError on a nil action).
   defp policy_action(policy, tau), do: Enum.at(policy, min(tau, length(policy) - 1))
 
-  defp do_rollout_forward(d, policy, b_per_action, horizon) do
+  defp do_rollout_forward(d, policy, b_rows, horizon) do
     # `//1`: horizon = 0 is an empty step range, not the descending [0, -1].
     Enum.reduce(0..(horizon - 1)//1, [d], fn tau, acc ->
       latest = hd(acc)
       action = policy_action(policy, tau)
-      b = Map.fetch!(b_per_action, action)
-      [M.matvec(b, latest) | acc]
+      [rows_mv(Map.fetch!(b_rows, action), latest) | acc]
     end)
     |> Enum.reverse()
   end
