@@ -54,7 +54,7 @@ export function loadLab(file, opts = {}) {
       },
       get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); String(v).split(/\s+/).filter(Boolean).forEach(x => cls.add(x)); notify(el); },
       addEventListener: (t, fn) => L.add(t, fn), removeEventListener: noop,
-      appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, append(c) { return el.appendChild(c); }, prepend(c) { return el.appendChild(c); },
+      appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, append(c) { return el.appendChild(c); }, prepend(c) { c.parentNode = el; el.children.unshift(c); return c; },
       removeChild(c) { el.children = el.children.filter(x => x !== c); return c; }, insertBefore(c) { return el.appendChild(c); },
       remove: noop, setAttribute(k, v) { el.attrs[k] = String(v); notify(el); }, getAttribute: k => (k in el.attrs ? el.attrs[k] : null),
       hasAttribute: k => k in el.attrs, removeAttribute(k) { delete el.attrs[k]; },

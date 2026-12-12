@@ -229,7 +229,6 @@ body.ls-dys{font-family:"Verdana","Tahoma","Trebuchet MS",sans-serif;letter-spac
       <div class="panel">
         <h2>Inference Controls</h2>
         <div class="line"><span>lr beliefs</span><input type="range" id="lrBelief" min="0.05" max="1.0" step="0.05" value="0.35"><input type="number" id="lrBeliefN" step="0.05" value="0.35"></div>
-        <div class="line"><span>lr action</span><input type="range" id="lrAction" min="0.05" max="1.0" step="0.05" value="0.35"><input type="number" id="lrActionN" step="0.05" value="0.35"></div>
         <div class="line"><span>prior frog</span><input type="range" id="priorFrog" min="0.01" max="0.99" step="0.01" value="0.50"><input type="number" id="priorFrogN" step="0.01" value="0.50"></div>
         <div class="topbar" style="margin-top:8px">
           <button id="beliefStepBtn">Belief step</button>
@@ -439,7 +438,6 @@ function bindPair(a,b){
   $(b).addEventListener('input',()=>{$(a).value=$(b).value; update();});
 }
 bindPair('lrBelief','lrBeliefN');
-bindPair('lrAction','lrActionN');
 bindPair('priorFrog','priorFrogN');
 
 const obsKeys = {
@@ -452,7 +450,8 @@ const obsKeys = {
 const presets = [
   {
     name:'Clear jumping frog',
-    mission:'Raise the frog posterior above 0.90 by using multisensory evidence.',
+    mission:'Raise the frog posterior above 0.90 by using multisensory evidence (press Belief step).',
+    goal:{dir:'above', value:0.90},
     prior:0.5,
     obs:{visual:'jumping_green',audio:'croak',intero:'high_hr',tactile:'wrinkly'},
     action:'touch',
@@ -465,7 +464,8 @@ const presets = [
   },
   {
     name:'Ambiguous animal',
-    mission:'Disambiguate the concept by choosing an action that improves tactile evidence.',
+    mission:'Negative-result demonstration: the cues are ambiguous and the tactile reading is "unclear", which is evidence AGAINST a frog. Choose touch (it doubles down on that reading) and press Belief step: the posterior stays below 0.05 instead of rising. Then set tactile to "wrinkly" to see what a useful touch looks like (it reaches only about 0.41, so no single cue rescues this case).',
+    goal:{dir:'below', value:0.05, action:'touch'},
     prior:0.5,
     obs:{visual:'blur',audio:'quiet',intero:'unclear',tactile:'unclear'},
     action:'do_nothing',
@@ -478,7 +478,8 @@ const presets = [
   },
   {
     name:'Conflicting cues',
-    mission:'See how contradictory modalities compete in the posterior computation.',
+    mission:'Contradictory cues compete. Make the tactile channel win: set tactile to "wrinkly", choose touch, and press Belief step until the posterior passes 0.85.',
+    goal:{dir:'above', value:0.85},
     prior:0.5,
     obs:{visual:'jumping_green',audio:'quiet',intero:'calm',tactile:'smooth'},
     action:'touch',
@@ -492,6 +493,20 @@ const presets = [
 ];
 
 let model = {};
+let currentPreset = 0;
+
+// Mission state is derived from the CURRENT posterior on every update (enter and leave), never latched.
+function missionCleared(){
+  const g = presets[currentPreset].goal;
+  if(!g) return false;
+  if(g.action && model.action !== g.action) return false;
+  return g.dir === 'above' ? model.posterior > g.value : model.posterior < g.value;
+}
+function renderMission(){
+  const p = presets[currentPreset], g = p.goal;
+  const target = g ? `Target posterior ${g.dir === 'above' ? '>' : '<'} ${g.value.toFixed(2)}${g.action ? ' with action = ' + g.action : ''}` : 'Open-ended';
+  $('mission').innerHTML = `<div class="small">${p.mission}<br><span class="pill">${target}</span>${missionCleared() ? ' <span class="pill">Mission cleared</span>' : ''}</div>`;
+}
 
 function clamp(x,a,b){ return Math.max(a,Math.min(b,x)); }
 function fmt(x){ x = Math.abs(x)<1e-10 ? 0 : x; return Number(x).toFixed(3); }
@@ -534,6 +549,7 @@ function normalizeDist(d){
 }
 
 function loadPreset(i){
+  currentPreset = i;
   const p = presets[i];
   model = JSON.parse(JSON.stringify(p));
   normalizeDist(model.lik.visual);
@@ -547,7 +563,6 @@ function loadPreset(i){
   $('obsIntero').value = model.obs.intero;
   $('obsTactile').value = model.obs.tactile;
   $('actionChoice').value = model.action;
-  $('mission').innerHTML = `<div class="small">${p.mission}<br><span class="pill">Target posterior > 0.90</span></div>`;
   renderLikelihoodEditor();
   update();
   log(`Loaded preset: ${p.name}.`);
@@ -642,7 +657,6 @@ function beliefStep(){
 }
 
 function actionStep(){
-  const lr = parseFloat($('lrAction').value);
   // Active inference epistemic value: pick the action that maximizes expected
   // Bayesian surprise on the tactile channel under the current posterior.
   const utilities = {
@@ -651,7 +665,8 @@ function actionStep(){
     poke_fast:  expectedInfoGain('poke_fast')
   };
   const target = Object.keys(utilities).reduce((a,b)=> utilities[a] >= utilities[b] ? a : b);
-  if(Math.random() < lr) model.action = target;
+  // Deterministic: the argmax action is always adopted (it used to be adopted only with probability lr).
+  model.action = target;
   $('actionChoice').value = model.action;
   update();
   log(`Action step: expected info gain (touch=${fmt(utilities.touch)}, do_nothing=${fmt(utilities.do_nothing)}, poke_fast=${fmt(utilities.poke_fast)}). Target=${target}. Selected=${model.action}.`);
@@ -673,6 +688,11 @@ function resetBeliefs(){
   log('Reset posterior and action.');
 }
 
+// Likelihood entries must be finite probabilities inside the editor's declared range 0.01..0.98 (issue #160).
+function cleanProb(raw){
+  const v = parseFloat(raw);
+  return Number.isFinite(v) ? clamp(v, 0.01, 0.98) : null;
+}
 function renderLikelihoodEditor(){
   const el = $('likelihoodEditor');
   function block(mod, labels){
@@ -692,7 +712,8 @@ function renderLikelihoodEditor(){
     block('tactile', obsKeys.tactile);
   el.querySelectorAll('input[data-mod]').forEach(inp=>{
     inp.addEventListener('input', e=>{
-      const mod=e.target.dataset.mod, key=e.target.dataset.key, v=parseFloat(e.target.value);
+      const mod=e.target.dataset.mod, key=e.target.dataset.key, v=cleanProb(e.target.value);
+      if(v===null) return;
       model.lik[mod][key]=v;
       el.querySelector(`input[data-modn="${mod}"][data-keyn="${key}"]`).value=v;
       update();
@@ -700,7 +721,8 @@ function renderLikelihoodEditor(){
   });
   el.querySelectorAll('input[data-modn]').forEach(inp=>{
     inp.addEventListener('input', e=>{
-      const mod=e.target.dataset.modn, key=e.target.dataset.keyn, v=parseFloat(e.target.value);
+      const mod=e.target.dataset.modn, key=e.target.dataset.keyn, v=cleanProb(e.target.value);
+      if(v===null) return;
       model.lik[mod][key]=v;
       el.querySelector(`input[data-mod="${mod}"][data-key="${key}"]`).value=v;
       update();
@@ -962,15 +984,13 @@ Qualitative action value
 2) Create a conflict: set visual to jumping_green but audio to quiet and tactile to smooth.
 3) Notice how the posterior becomes a compromise across channels.
 4) In the ambiguous preset, switch action from do_nothing to touch.
-5) Watch tactile evidence become more diagnostic and the posterior move.`;
+5) The tactile reading is "unclear", so touch makes that evidence more diagnostic AGAINST a frog: the posterior falls (about 0.009 to 0.005). Now set tactile to "wrinkly" and watch it rise (to about 0.41).`;
 
   drawGraph(c);
   drawBayes(c);
   drawAction(c);
 
-  if(model.posterior > 0.90){
-    $('mission').innerHTML = `<div class="small">${presets[$('presetSelect').value || 0].mission}<br><span class="pill">Mission cleared</span></div>`;
-  }
+  renderMission();
 }
 
 document.querySelectorAll('.tab').forEach(tab=>{
