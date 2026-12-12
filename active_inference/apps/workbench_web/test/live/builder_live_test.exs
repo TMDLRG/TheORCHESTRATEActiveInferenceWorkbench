@@ -119,10 +119,13 @@ defmodule WorkbenchWeb.BuilderLiveTest do
         ]
       }
 
+      # The idle page must not already show the error (#75: the old substring
+      # check passed without the action having any effect).
+      refute render(view) =~ "dangling_edge"
+
       render_hook(view, "topology_changed", %{"topology" => bad})
 
-      html = render(view)
-      assert html =~ "dangling_edge" or html =~ "validation error"
+      assert render(view) =~ "dangling_edge"
     end
   end
 
@@ -198,9 +201,16 @@ defmodule WorkbenchWeb.BuilderLiveTest do
       render_hook(view, "seed_archetype", %{"archetype_id" => "continuous_generalized_filter"})
       render_hook(view, "save_spec", %{})
 
-      render_hook(view, "instantiate", %{})
+      before = render(view)
+      result = render_hook(view, "instantiate", %{})
       html = render(view)
-      assert html =~ "disabled" or html =~ "cannot instantiate" or html =~ "not yet runnable"
+
+      # Refused: no redirect to a Glass agent page, and the validation error the
+      # handler assigns (`:archetype_disabled`) is rendered -- text the idle page
+      # (which already says "not yet runnable" on the archetype card) lacks.
+      refute match?({:error, {:live_redirect, _}}, result)
+      refute before =~ "archetype_disabled"
+      assert html =~ "archetype_disabled"
     end
   end
 end
