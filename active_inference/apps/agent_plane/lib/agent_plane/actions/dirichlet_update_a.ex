@@ -10,6 +10,12 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   over hidden states, `η` the learning rate, and `𝟙[o]` the one-hot of
   the just-observed channel index.
 
+  With `decay` γ < 1 (default 1.0 = no forgetting) the EXISTING counts are
+  discounted before each update, `α_A ← γ·α_A + η · q(s) · 𝟙[o]`, so old evidence
+  fades with an effective memory of about `1/(1-γ)` updates and the learner can
+  track a changing world (issue #158). The first update seeds from the prior and is
+  not discounted.
+
   The rebuilt A is then `A[o, s] = α_A[o, s] / Σ_o' α_A[o', s]` —
   column-stochastic, interpretable as Dirichlet means.
 
@@ -27,27 +33,35 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
     description: "Online Dirichlet update to A (eq 7.10).",
     schema: [
       prior_concentration: [type: :float, default: 1.0],
-      learning_rate: [type: :float, default: 1.0]
+      learning_rate: [type: :float, default: 1.0],
+      decay: [type: :float, default: 1.0]
     ]
 
   alias AgentPlane.Telemetry.Context
 
   @impl true
-  def run(%{prior_concentration: alpha0, learning_rate: eta}, context) do
+  def run(%{prior_concentration: alpha0, learning_rate: eta} = params, context) do
     state = context.state
     bundle = state.bundle
+    decay = Map.get(params, :decay, 1.0)
 
     cond do
-      err = params_error(alpha0, eta) -> err
-      Map.get(bundle, :learning_enabled, false) -> learn(state, bundle, alpha0, eta)
+      err = params_error(alpha0, eta, decay) -> err
+      Map.get(bundle, :learning_enabled, false) -> learn(state, bundle, alpha0, eta, decay)
       true -> {:ok, %{}}
     end
   end
 
   # Issue #236: a non-positive concentration or negative rate produced negative or
   # infinite "probabilities" that poisoned all later inference.
-  defp params_error(alpha0, eta) do
+  defp params_error(alpha0, eta, decay) do
     cond do
+      not (is_number(decay) and decay > 0 and decay <= 1) ->
+        {:error,
+         Jido.Error.validation_error("decay must be in (0, 1], got #{inspect(decay)}",
+           kind: :config
+         )}
+
       not (is_number(alpha0) and alpha0 > 0) ->
         {:error,
          Jido.Error.validation_error("prior_concentration must be > 0, got #{inspect(alpha0)}",
@@ -65,7 +79,7 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
     end
   end
 
-  defp learn(state, bundle, alpha0, eta) do
+  defp learn(state, bundle, alpha0, eta, decay) do
     a = bundle.a
     obs = List.last(state.obs_history) || List.duplicate(0.0, length(a))
 
@@ -82,7 +96,7 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
 
     alpha_a =
       Context.with_agent_context(state, fn ->
-        update_counts(Map.get(bundle, :dirichlet_a_counts), a, alpha0, obs, q_s, eta)
+        update_counts(Map.get(bundle, :dirichlet_a_counts), a, alpha0, obs, q_s, eta, decay)
       end)
 
     new_a = renormalise_columns(alpha_a)
@@ -93,13 +107,17 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
      }}
   end
 
-  defp update_counts(nil, a, alpha0, obs, q_s, eta) do
+  defp update_counts(nil, a, alpha0, obs, q_s, eta, _decay) do
     # Seed from the existing A (issue #7), not a uniform alpha0 matrix.
     seed = Enum.map(a, fn row -> Enum.map(row, &(alpha0 * max(&1, 1.0e-6))) end)
     apply_outer(seed, obs, q_s, eta)
   end
 
-  defp update_counts(counts, _a, _alpha0, obs, q_s, eta), do: apply_outer(counts, obs, q_s, eta)
+  defp update_counts(counts, _a, _alpha0, obs, q_s, eta, decay),
+    do: counts |> discount(decay) |> apply_outer(obs, q_s, eta)
+
+  defp discount(counts, 1.0), do: counts
+  defp discount(counts, g), do: Enum.map(counts, fn row -> Enum.map(row, &(&1 * g)) end)
 
   defp apply_outer(counts, obs, q_s, eta) do
     obs_t = List.to_tuple(obs)

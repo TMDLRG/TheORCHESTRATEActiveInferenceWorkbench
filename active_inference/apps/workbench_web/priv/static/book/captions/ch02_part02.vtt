@@ -1,0 +1,319 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.400
+Welcome back. This is part 2 of Chapter 2. Last time we did Perception as Inference,
+
+00:00:06.960 --> 00:00:12.160
+the Bayesian brain, generative models, and the subtle distinction between the model and the
+
+00:00:12.160 --> 00:00:17.760
+real process out in the world. Today, we extend the inferential framing out to action,
+
+00:00:18.720 --> 00:00:23.440
+and we meet the star of the chapter. Variational Free Energy
+
+00:00:23.440 --> 00:00:31.520
+Three sections today. Action as Inference. Minimizing the discrepancy between model and world.
+
+00:00:32.080 --> 00:00:38.560
+Then the formal move to variational free energy. Section 2.4 is where active inference actually
+
+00:00:38.560 --> 00:00:44.720
+diverges from standard Bayesian brain theory. The big move. Action is also inference.
+
+00:00:46.000 --> 00:00:52.480
+The logic is elegant. Bayesian inference minimizes surprise, or equivalently,
+
+00:00:52.480 --> 00:00:58.480
+maximizes model evidence. So far we've talked about this as picking the model that best explains the
+
+00:00:58.480 --> 00:01:06.400
+data. But surprise doesn't only depend on the model. It also depends on the data. So if you
+
+00:01:06.400 --> 00:01:11.440
+can act on the world to change the data, to bring in observations that are less surprising under
+
+00:01:11.440 --> 00:01:17.840
+your model, you've found a second lever for reducing surprise. And organisms with
+
+00:01:17.840 --> 00:01:23.680
+motor systems have exactly that second lever. The authors sketch the full action perception cycle.
+
+00:01:24.240 --> 00:01:29.200
+The environment sends an observation. The organism does approximate Bayesian inference
+
+00:01:29.200 --> 00:01:34.720
+to get a belief about hidden states. It generates an action. The action is sent back
+
+00:01:34.720 --> 00:01:40.800
+to the environment, which executes it, generates a new observation, and the cycle repeats.
+
+00:01:40.800 --> 00:01:48.960
+The authors flag a subtlety. Describing this as a sequence, observation, then inference,
+
+00:01:48.960 --> 00:01:56.080
+then action, then new observation, is a didactic simplification. In real biological systems,
+
+00:01:56.800 --> 00:02:01.680
+these are continuous dynamical processes happening together, not discrete steps.
+
+00:02:02.880 --> 00:02:08.480
+And here's the crucial claim. Active inference doesn't just notice that perception and action
+
+00:02:08.480 --> 00:02:15.280
+are both inferential. It claims they both optimize the same objective, not two objectives, one.
+
+00:02:16.560 --> 00:02:21.280
+Which is counterintuitive if you come from, say, classical optimal control,
+
+00:02:21.280 --> 00:02:28.320
+where perception optimizes accuracy and action optimizes utility. In active inference,
+
+00:02:28.320 --> 00:02:33.840
+both are minimizing the same single quantity. The authors eventually name that quantity
+
+00:02:33.840 --> 00:02:41.440
+variational free energy. And the book warns about terminology soup. The single objective gets called
+
+00:02:41.440 --> 00:02:46.800
+different names in different literatures. Prediction error minimization in biology.
+
+00:02:46.800 --> 00:02:52.240
+Variational free energy minimization in machine learning. All the same quantity
+
+00:02:52.880 --> 00:02:58.080
+under different disciplinary accents. Section 25 gives the intuition before the
+
+00:02:58.080 --> 00:03:02.880
+formalism. The common objective can be described approximately as minimizing the
+
+00:03:02.880 --> 00:03:07.840
+discrepancy between the model and the world, or equivalently, prediction error.
+
+00:03:08.880 --> 00:03:14.720
+The worked example, someone expects to see an apple. They generated a top-down prediction,
+
+00:03:14.720 --> 00:03:20.800
+something red, not jumping. The actual sensation is something jumping, discrepancy.
+
+00:03:22.000 --> 00:03:27.200
+The person has two ways to resolve that discrepancy. One, change her belief.
+
+00:03:27.760 --> 00:03:35.120
+Conclude. It's a frog instead of an apple. Update to match the world. That's perception.
+
+00:03:36.480 --> 00:03:41.200
+Two, change the world to match her belief. Foveate the nearest apple tree.
+
+00:03:41.760 --> 00:03:46.400
+See something that really does look like an apple, and resolve the discrepancy that way.
+
+00:03:46.960 --> 00:03:51.440
+That's action. The book calls it the other direction of fit.
+
+00:03:52.400 --> 00:03:57.360
+And the authors introduce a lovely second example to show why action sometimes matters more than
+
+00:03:57.360 --> 00:04:02.000
+perception. Imagine a person who expects body temperature in a normal range,
+
+00:04:02.000 --> 00:04:07.680
+and senses a high temperature via central thermo-receptors. Very large discrepancy.
+
+00:04:08.240 --> 00:04:12.640
+Perception could in principle say, oh, I guess I'm fine with being this hot.
+
+00:04:13.360 --> 00:04:20.160
+But that's maladaptive. Action has to do the work. Open the window. Drink water. Move to
+
+00:04:20.240 --> 00:04:27.840
+shade. Which shows the active inference twist on the concept of surprise. Surprise for an active
+
+00:04:27.840 --> 00:04:33.920
+inference agent has absorbed homistatic and allostatic set points. The agent's model literally
+
+00:04:33.920 --> 00:04:39.520
+assigns high probability to the states it prefers to occupy. For a fish, that's a high
+
+00:04:39.520 --> 00:04:44.720
+marginal likelihood for being in water. Preferred states and likely states under the agent's
+
+00:04:44.720 --> 00:04:51.440
+own model are the same thing. One important consequence. Whether the agent resolves a discrepancy
+
+00:04:51.440 --> 00:04:57.120
+by perception or by action depends on how confident it is in the prior belief. Low
+
+00:04:57.120 --> 00:05:02.400
+confidence prior about what fruit you're looking at. You change your mind. High
+
+00:05:02.400 --> 00:05:07.760
+confidence prior about your body temperature. You change the world because you're extremely
+
+00:05:07.760 --> 00:05:12.560
+committed to the preferred state. Confidence sets the direction of fit.
+
+00:05:13.040 --> 00:05:19.760
+Beautiful little piece of the theory. Section 2.6 is where we finally get the
+
+00:05:19.760 --> 00:05:26.320
+formal machinery. Variational free energy. Tria, why do we need an approximation in the
+
+00:05:26.320 --> 00:05:33.600
+first place? Because exact Bayesian inference is almost always intractable. Two problems.
+
+00:05:34.320 --> 00:05:38.480
+For complex models, there are many hidden variables that would all need to be
+
+00:05:38.560 --> 00:05:45.200
+marginalized out, computationally explosive. And the marginalization operation might require
+
+00:05:45.200 --> 00:05:52.160
+integrals that have no closed form at all. So active inference uses a variational
+
+00:05:52.160 --> 00:05:57.680
+approximation. The intractable model evidence gets replaced by a tractable quantity.
+
+00:05:58.240 --> 00:06:04.000
+Variational free energy. The intractable posterior gets replaced by an approximate
+
+00:06:04.000 --> 00:06:10.240
+posterior Q, sometimes called the recognition distribution. Negative variational free energy
+
+00:06:10.240 --> 00:06:16.160
+is also known in machine learning as the elbow. The evidence lower bound.
+
+00:06:17.280 --> 00:06:24.320
+The crucial reframing. Bayesian inference is now an optimization problem. Minimizer F,
+
+00:06:24.320 --> 00:06:29.840
+that's the whole game. Perception, action, all reduced to minimizing F.
+
+00:06:30.800 --> 00:06:34.960
+Equation 2.5 is the chapter's most important formula,
+
+00:06:34.960 --> 00:06:41.360
+and it has three equivalent decompositions. Tria, walk us through all three in speech.
+
+00:06:42.640 --> 00:06:50.160
+All three decompositions are of the same quantity. F of Q, y, the variational free
+
+00:06:50.160 --> 00:06:55.600
+energy is a functional of the approximate posterior Q and a function of the data y.
+
+00:06:56.560 --> 00:07:05.040
+First decomposition. F equals negative expected value under Q of x of the log joint probability
+
+00:07:05.040 --> 00:07:14.240
+of y and x. Call that the energy term, minus the entropy of Q of x. So free energy equals
+
+00:07:14.240 --> 00:07:18.720
+energy minus entropy. Classic statistical physics form.
+
+00:07:19.680 --> 00:07:25.600
+Intuition. Minimizing this means finding beliefs Q that are consistent with the
+
+00:07:25.600 --> 00:07:31.600
+generative model, that's the energy. While also keeping Q as uncertain as possible,
+
+00:07:31.600 --> 00:07:36.160
+that's the entropy term. It's Jane's's maximum entropy principle in disguise.
+
+00:07:37.040 --> 00:07:40.480
+Don't commit to narrow beliefs unless the evidence forces you to.
+
+00:07:41.440 --> 00:07:48.880
+Second decomposition. F equals the key L divergence from Q of x to the prior P of x,
+
+00:07:48.880 --> 00:07:53.360
+call that complexity. Minus the expected value under Q of the log like
+
+00:07:53.360 --> 00:08:01.760
+Kluywood P of y given x, call that accuracy. In words, free energy is complexity minus accuracy.
+
+00:08:02.880 --> 00:08:07.680
+Which is Occam's razor in mathematical form. The best explanation is the simplest one that
+
+00:08:07.680 --> 00:08:12.160
+still accounts for the data. Accuracy pulls you toward explaining the data well.
+
+00:08:12.720 --> 00:08:20.160
+Complexity penalizes how far you had to move from your prior to get there. Minimize both together.
+
+00:08:21.360 --> 00:08:27.040
+And there's a nice cognitive reading here too. Complexity is how much you had to change your
+
+00:08:27.040 --> 00:08:35.680
+mind. Divergence from prior to posterior is Bayesian surprise. So every accurate explanation
+
+00:08:35.760 --> 00:08:42.240
+of incoming data incurs a cost proportional to how much you had to update. Variational free energy
+
+00:08:42.240 --> 00:08:46.560
+scores the trade off between accuracy and how much belief update it took.
+
+00:08:47.680 --> 00:08:55.440
+Third decomposition. F equals the key L divergence from Q of x to the true posterior P of x given
+
+00:08:55.440 --> 00:09:03.440
+y, the divergence minus log P of y, the evidence which you might also recognize as negative surprise.
+
+00:09:03.440 --> 00:09:10.400
+This is the most important decomposition for our purposes. Because the divergence term is always
+
+00:09:10.400 --> 00:09:18.160
+greater than or equal to zero. So f is always greater than or equal to negative log evidence.
+
+00:09:18.800 --> 00:09:25.840
+That is greater than or equal to surprise. Free energy is an upper bound on surprise.
+
+00:09:26.480 --> 00:09:29.200
+Drive f down and you drive surprise down along with it.
+
+00:09:29.200 --> 00:09:36.320
+And now the division of labor between perception and action makes perfect sense in the formalism.
+
+00:09:36.880 --> 00:09:41.520
+Perception can only change Q, which means it can only affect the divergence term.
+
+00:09:42.400 --> 00:09:46.720
+Push the key L divergence from Q to P of x given y down to zero
+
+00:09:47.520 --> 00:09:54.640
+and free energy collapses to exact surprise. Action can only change the log evidence term
+
+00:09:54.640 --> 00:09:59.840
+because log evidence depends on which way you observed and action changes which observations
+
+00:09:59.840 --> 00:10:06.880
+you get. So action is what reduces surprise itself once perception has done its part.
+
+00:10:08.000 --> 00:10:14.720
+Figure 2.5 in the book draws it as a two lane street. Perception change beliefs to minimize
+
+00:10:14.720 --> 00:10:22.320
+divergence. Action change observations to maximize evidence both lanes to send free energy together.
+
+00:10:23.280 --> 00:10:31.040
+Section 2.6 ends with a limitation worth flagging. Variational free energy is retrospective.
+
+00:10:31.600 --> 00:10:37.040
+It's a function of past and present observations. It can help you infer things
+
+00:10:37.040 --> 00:10:41.760
+about the future on the basis of past data, but it can't directly score our candidate
+
+00:10:41.760 --> 00:10:48.080
+future trajectories, candidate plans. Which is where the next section is going.
+
+00:10:48.640 --> 00:10:54.560
+Planning requires something new. Expected free energy. That's our part 3.
+
+00:10:55.920 --> 00:11:03.840
+Next time. Expected free energy. Planning as inference. The beautiful decomposition of
+
+00:11:03.840 --> 00:11:11.040
+expected free energy into exploration plus exploitation. And the chapter's closing summary.
+
+00:11:11.040 --> 00:11:17.920
+The end of the low road. See you shortly.

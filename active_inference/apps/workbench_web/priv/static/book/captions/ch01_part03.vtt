@@ -1,0 +1,229 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.840
+Welcome to the third and final part of chapter 1.
+
+00:00:03.840 --> 00:00:09.640
+In parts 1 and 2 we laid out the central question, the first principle stance, and the two roads
+
+00:00:09.640 --> 00:00:11.920
+into active inference.
+
+00:00:11.920 --> 00:00:17.960
+Today we preview part 2 of the book, the practical, applied chapters, and close with the chapter
+
+00:00:17.960 --> 00:00:19.920
+summary.
+
+00:00:19.920 --> 00:00:23.440
+So from here on we're previewing chapters 6 through 10.
+
+00:00:23.440 --> 00:00:27.040
+This is the half of the book that goes from theory to actual models you could sit
+
+00:00:27.040 --> 00:00:29.360
+down and code.
+
+00:00:29.360 --> 00:00:32.040
+Chapter 6 is the recipe chapter.
+
+00:00:32.040 --> 00:00:35.080
+The authors give you a step by step procedure for building an active
+
+00:00:35.080 --> 00:00:38.560
+inference model for some phenomenon you care about.
+
+00:00:38.560 --> 00:00:41.320
+Which is refreshingly engineering flavoured?
+
+00:00:41.320 --> 00:00:46.720
+The recipe covers, identify the system of interest, choose the appropriate
+
+00:00:46.720 --> 00:00:54.840
+form of generative model, discrete or continuous time, and specify the variables you need.
+
+00:00:54.840 --> 00:00:58.200
+This is the design principles chapter that underwrites
+
+00:00:58.200 --> 00:01:01.120
+everything that comes after.
+
+00:01:01.120 --> 00:01:04.920
+Chapter 7 handles active inference in discrete time.
+
+00:01:04.920 --> 00:01:09.760
+The relevant math here is hidden Markov models, and partially observable Markov
+
+00:01:09.760 --> 00:01:13.640
+decision processes, Pomteyou Mayes.
+
+00:01:13.640 --> 00:01:18.480
+The worked examples include a perceptual processing model and a foraging model, a
+
+00:01:18.480 --> 00:01:23.600
+little agent deciding whether to turn left or right to get a reward.
+
+00:01:23.600 --> 00:01:29.680
+And chapter 7 is where information seeking, learning, and novelty seeking all appear.
+
+00:01:29.680 --> 00:01:33.960
+Because the expected free energy decomposition we talked about in part 2 naturally
+
+00:01:33.960 --> 00:01:36.840
+accommodates all of those.
+
+00:01:36.840 --> 00:01:40.800
+Chapter 8 is active inference in continuous time.
+
+00:01:40.800 --> 00:01:44.880
+Stochastic differential equations.
+
+00:01:44.880 --> 00:01:49.520
+This is where some of the most distinctive predictions of the theory come out.
+
+00:01:49.520 --> 00:01:53.040
+Like the claim that movement generation is nothing but the fulfillment of
+
+00:01:53.080 --> 00:01:58.600
+sensory predictions or the precision control account of attention.
+
+00:01:58.600 --> 00:02:01.120
+And it's also where hybrid models appear.
+
+00:02:01.120 --> 00:02:07.480
+Models that mix discrete variables choose target A or target B with continuous ones,
+
+00:02:07.480 --> 00:02:12.320
+like the oculometer movement that actually succades to whichever target you chose.
+
+00:02:12.320 --> 00:02:17.120
+Those hybrid models are important because real cognition is clearly a mix of
+
+00:02:17.120 --> 00:02:21.560
+discrete decisions and continuous motor execution.
+
+00:02:21.560 --> 00:02:25.880
+Chapter 9 is about model-based data analysis.
+
+00:02:25.880 --> 00:02:30.360
+How do you take actual behavioral data from an experiment, fit an active
+
+00:02:30.360 --> 00:02:35.440
+inference model to it, and then use the fitted model to interpret the data
+
+00:02:35.440 --> 00:02:39.360
+at the individual participant level or at the group level?
+
+00:02:39.360 --> 00:02:44.800
+This is the chapter that moves from simulation to empirical science.
+
+00:02:44.800 --> 00:02:48.880
+Chapter 10 is the synthesis chapter.
+
+00:02:48.920 --> 00:02:53.160
+The authors compare active inference to other major theories in psychology,
+
+00:02:53.160 --> 00:02:56.800
+neuroscience, AI, and philosophy.
+
+00:02:56.800 --> 00:03:00.680
+They highlight what distinguishes active inference from each and
+
+00:03:00.680 --> 00:03:02.320
+also where it happens to converge.
+
+00:03:03.560 --> 00:03:06.880
+There are also three appendices that we're not rendering in this book as
+
+00:03:06.880 --> 00:03:08.720
+podcast run.
+
+00:03:08.720 --> 00:03:13.200
+They cover the mathematical background, Taylor series approximations,
+
+00:03:13.200 --> 00:03:17.080
+variational place, variational calculus,
+
+00:03:17.080 --> 00:03:20.440
+plus a concise collection of the main equations, and
+
+00:03:20.440 --> 00:03:23.920
+an annotated walkthrough of a MATLAB example.
+
+00:03:23.920 --> 00:03:27.440
+Their reference material and probably better read than listened to.
+
+00:03:28.720 --> 00:03:31.240
+Section 150 is a short summary.
+
+00:03:31.240 --> 00:03:34.360
+The authors restate what chapter one tried to do.
+
+00:03:34.360 --> 00:03:36.400
+One, plant the problem.
+
+00:03:36.400 --> 00:03:40.040
+How do living organisms persist and act adaptively?
+
+00:03:40.040 --> 00:03:45.080
+Two, stake out the first principles, normative approach.
+
+00:03:45.080 --> 00:03:49.800
+Three, preview the division of the book into theory and practice.
+
+00:03:49.800 --> 00:03:54.640
+Four, flag the features that distinguish active inference from alternatives.
+
+00:03:55.840 --> 00:03:59.400
+And in a single sentence of self description, the authors hope to
+
+00:03:59.400 --> 00:04:03.360
+persuade you that active inference is not only a unifying principle for
+
+00:04:03.360 --> 00:04:06.840
+understanding behavior, but also a tractable approach for
+
+00:04:06.840 --> 00:04:10.240
+studying action and perception in autonomous systems.
+
+00:04:11.400 --> 00:04:14.400
+One meta observation before we close.
+
+00:04:14.400 --> 00:04:19.440
+This chapter felt thin if you come to it cold because it's almost entirely a map.
+
+00:04:19.440 --> 00:04:23.120
+But if you come back to it after listening to chapters two through five,
+
+00:04:23.120 --> 00:04:26.400
+you'll find it's actually a very useful index.
+
+00:04:26.400 --> 00:04:31.160
+It's the table of contents structured as prose worth rereading or
+
+00:04:31.160 --> 00:04:34.480
+re-listening once the theory pieces are in place.
+
+00:04:35.640 --> 00:04:40.920
+Next episode, chapter two, the low road to active inference.
+
+00:04:40.920 --> 00:04:44.360
+This is where we start the real technical work.
+
+00:04:44.360 --> 00:04:49.280
+Perception as inference, generative models, Bayes rule.
+
+00:04:49.280 --> 00:04:53.480
+And the variational approximation that makes active inference tractable.
+
+00:04:54.760 --> 00:04:58.320
+William James Epigraph at the top of chapter two.
+
+00:04:58.320 --> 00:05:02.680
+My thinking is first and last and always for the sake of my doing.
+
+00:05:02.680 --> 00:05:06.080
+Which foreshadows the whole chapter, thinking in service of action.
+
+00:05:07.360 --> 00:05:08.200
+Thanks for listening.

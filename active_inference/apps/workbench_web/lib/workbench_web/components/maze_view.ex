@@ -73,17 +73,67 @@ defmodule WorkbenchWeb.Components.MazeView do
 
     ~H"""
     <div class={["maze-cell", Atom.to_string(@tile)]} title={percent(@p)}
-         style={@tile != :wall && "background: rgba(52,211,153,#{@alpha});font-size:9px;color:#{if @alpha > 0.5, do: "#04130d", else: "#e8ecf1"};"}>
+         style={@tile != :wall && "background: rgba(52,211,153,#{@alpha});font-size:9px;color:#{text_colour(@alpha)};"}>
       <%= if @tile != :wall and @p >= 0.01, do: round(@p * 100) %>
     </div>
     """
+  end
+
+  @green {52, 211, 153}
+
+  @doc """
+  Black or white, whichever reads better on the heatmap's green at `alpha` over
+  the black grid. One of the two always has a contrast of at least 4.5 (issue #270).
+  """
+  @spec text_colour(number()) :: String.t()
+  def text_colour(alpha) do
+    {r, g, b} = @green
+    l = 0.2126 * linear(r * alpha) + 0.7152 * linear(g * alpha) + 0.0722 * linear(b * alpha)
+    if (l + 0.05) / 0.05 > 1.05 / (l + 0.05), do: "#000", else: "#fff"
+  end
+
+  defp linear(channel) do
+    c = channel / 255
+    if c <= 0.04045, do: c / 12.92, else: :math.pow((c + 0.055) / 1.055, 2.4)
   end
 
   @doc "Text alternative of the maze."
   @spec describe_maze(map(), term()) :: String.t()
   def describe_maze(maze, pos) do
     "Maze #{maze.name}, #{maze.width} by #{maze.height} tiles. " <>
-      "Agent at #{place(pos)}, goal at #{place(maze.goal)}."
+      "Agent at #{place(pos)}, goal at #{place(maze.goal)}. Open tiles: " <>
+      Enum.map_join(0..(maze.height - 1), "", &open_tiles(maze, &1)) <>
+      "all others are walls."
+  end
+
+  defp open_tiles(maze, row) do
+    runs =
+      0..(maze.width - 1)
+      |> Enum.filter(&(Map.get(maze.grid, {&1, row}, :empty) != :wall))
+      |> Enum.chunk_while(
+        [],
+        fn
+          c, [prev | _] = run when c == prev + 1 -> {:cont, [c | run]}
+          c, [] -> {:cont, [c]}
+          c, run -> {:cont, run, [c]}
+        end,
+        fn run -> {:cont, run, []} end
+      )
+      |> Enum.reject(&(&1 == []))
+
+    if runs == [] do
+      ""
+    else
+      columns =
+        Enum.map_join(runs, " and ", fn run ->
+          case {List.last(run) + 1, hd(run) + 1} do
+            {c, c} -> "#{c}"
+            {from, to} -> "#{from} to #{to}"
+          end
+        end)
+
+      "row #{row + 1}, columns #{columns}; "
+    end
   end
 
   @doc "Text alternative of the heatmap: the three most likely tiles."

@@ -35,7 +35,8 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
       |> allow_upload(:birdsong,
         accept: ~w(.wav audio/wav),
         max_entries: 1,
-        max_file_size: 5_000_000
+        # Issue #45: 5 s of 16 kHz 16-bit mono is 160 kB; the rest is for headers.
+        max_file_size: 500_000
       )
 
     {:ok, socket}

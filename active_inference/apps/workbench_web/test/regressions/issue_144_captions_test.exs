@@ -33,6 +33,14 @@ defmodule WorkbenchWeb.Regressions.Issue144CaptionsTest do
     end
   end
 
+  test "every podcast MP3 has generated captions" do
+    audio = Path.expand("../../priv/static/book/audio", __DIR__)
+
+    for mp3 <- Path.wildcard(Path.join(audio, "**/*.mp3")) do
+      assert WorkbenchWeb.Book.Captions.track_url(mp3), "no captions for #{Path.basename(mp3)}"
+    end
+  end
+
   test "players render a <track> once captions exist for the file", %{conn: conn} do
     vtt = Path.join(Captions.dir(), "ch04_part01.vtt")
     existed = File.exists?(vtt)

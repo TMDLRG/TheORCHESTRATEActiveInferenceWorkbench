@@ -99,7 +99,8 @@ defmodule WorldModels.Spec.BlockSchema do
         %{
           name: :temperature,
           type: :float,
-          default: 0.5,
+          # The engine's own default, so a block nobody touched changes nothing.
+          default: 2.0,
           min: 0.01,
           max: 10.0,
           description: "Softmax temperature for the policy posterior (lower = more decisive)."
@@ -240,14 +241,32 @@ defmodule WorldModels.Spec.BlockSchema do
           max: 100.0,
           description: "Initial Dirichlet pseudo-count α₀ before learning starts."
         },
-        %{name: :learning_rate, type: :float, default: 1.0, min: 0.0, max: 10.0}
+        %{name: :learning_rate, type: :float, default: 1.0, min: 0.0, max: 10.0},
+        %{
+          name: :decay,
+          type: :float,
+          default: 1.0,
+          min: 0.01,
+          max: 1.0,
+          description:
+            "Forgetting factor γ: counts are multiplied by γ before each update (1 = none)."
+        }
       ]
     },
     "dirichlet_b_learner" => %{
       description: "Online update to B's per-action Dirichlet hyper-params (eq 7.10).",
       fields: [
         %{name: :prior_concentration, type: :float, default: 1.0, min: 0.01, max: 100.0},
-        %{name: :learning_rate, type: :float, default: 1.0, min: 0.0, max: 10.0}
+        %{name: :learning_rate, type: :float, default: 1.0, min: 0.0, max: 10.0},
+        %{
+          name: :decay,
+          type: :float,
+          default: 1.0,
+          min: 0.01,
+          max: 1.0,
+          description:
+            "Forgetting factor γ: counts are multiplied by γ before each update (1 = none)."
+        }
       ]
     },
     "epistemic_preference" => %{

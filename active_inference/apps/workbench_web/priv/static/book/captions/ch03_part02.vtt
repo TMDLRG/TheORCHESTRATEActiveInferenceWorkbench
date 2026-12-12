@@ -1,0 +1,451 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.360
+Welcome back. This is part 2 of our walk through chapter 3 of Active Inference. Last time
+
+00:00:06.360 --> 00:00:11.000
+we set up Markov blankets and showed why a living system needs a formal boundary between
+
+00:00:11.000 --> 00:00:18.080
+itself and its environment. Today we go deeper, we connect surprise minimization to Bayesian
+
+00:00:18.080 --> 00:00:23.800
+inference, to free energy, and to a very old principle from physics called the Principle
+
+00:00:24.640 --> 00:00:28.000
+Hi everyone. Maya here.
+
+00:00:28.000 --> 00:00:34.000
+And Priya. Today is equation heavy, but we'll speak every equation out loud,
+
+00:00:34.000 --> 00:00:37.440
+because staring at symbols is not the same thing as understanding them.
+
+00:00:37.440 --> 00:00:44.360
+Section 3.3 is called surprise minimization and self-evidence. Maya,
+
+00:00:44.360 --> 00:00:48.080
+what's the Bayesian reading of a system with a Markov blanket?
+
+00:00:48.800 --> 00:00:54.760
+From a Bayesian perspective, the internal states of a system, the stuff inside the blanket,
+
+00:00:54.760 --> 00:01:00.320
+behave as if they carry a probabilistic belief about the states outside. Their
+
+00:01:00.320 --> 00:01:06.400
+dynamics are a form of approximate Bayesian inference. The internal motion is effectively
+
+00:01:06.400 --> 00:01:12.960
+updating the agent's belief about the external world, using an implicit generative model of
+
+00:01:12.960 --> 00:01:20.040
+how sensations are generated. And the word generative is doing real work there. The
+
+00:01:20.040 --> 00:01:25.800
+model isn't just a passive recognizer, it can generate predicted sensations. That's what
+
+00:01:25.800 --> 00:01:32.680
+lets you compare predictions to evidence. Right, I T M. But the authors make a crucial
+
+00:01:32.680 --> 00:01:38.760
+point. The agent's generative model cannot just copy external dynamics. If it did,
+
+00:01:38.960 --> 00:01:44.080
+the agent would just drift along with the environment, like a leaf in a stream.
+
+00:01:44.080 --> 00:01:50.640
+So the ma model must also encode preferred states. The regions the agent has to stay in
+
+00:01:50.640 --> 00:01:57.040
+to keep existing. Those preferences show up as the priors of the generative model. The model
+
+00:01:57.040 --> 00:02:02.400
+implicitly assumes its preferred sensations are more likely to occur. The authors call this
+
+00:02:02.400 --> 00:02:07.720
+an optimism bias and it's necessary. Without it, the agent would never act to bring
+
+00:02:07.760 --> 00:02:14.560
+itself back to its characteristic states. Then the big unifying claim, optimal behavior,
+
+00:02:14.560 --> 00:02:21.960
+can be described as maximizing model evidence. Good fit of the model to sensations means two
+
+00:02:21.960 --> 00:02:27.920
+things at once. Descriptively, the model explains what's happening. Prescriptively,
+
+00:02:27.920 --> 00:02:33.960
+the preferred sensations are being realized. This is where the first equation lands.
+
+00:02:34.720 --> 00:02:41.600
+Pria, read it the way you'd actually say it. The book writes a prize of y as the negative
+
+00:02:41.600 --> 00:02:47.280
+natural log of the probability of y. In spoken terms, the surprise of observing a
+
+00:02:47.280 --> 00:02:54.240
+sensation i is simply minus log p of y. The less likely the observation, the bigger
+
+00:02:54.240 --> 00:03:00.640
+the surprise. Maximizing model evidence, which is p of y, is the same operation as
+
+00:03:00.680 --> 00:03:06.600
+minimizing surprise because one is just the negative log of the other. This is why the
+
+00:03:06.600 --> 00:03:13.240
+authors use the phrase self evidencing, borrowed from Jacob Hoey. A living system is in
+
+00:03:13.240 --> 00:03:18.120
+effect acting to garner sensory data that is consistent with its own model. It is
+
+00:03:18.120 --> 00:03:24.880
+producing evidence of itself. Subsection 3.3, the one connects this to the
+
+00:03:24.880 --> 00:03:29.760
+Hamiltonian principle of least action. Maya, give us the physics picture.
+
+00:03:30.920 --> 00:03:36.040
+Picture a ball on a hilly landscape. High places correspond to surprising states.
+
+00:03:36.280 --> 00:03:41.200
+Low valleys correspond to probable, preferred states. A living system on
+
+00:03:41.200 --> 00:03:47.080
+average descends the landscape. Anytime a random fluctuation pushes it upward, the
+
+00:03:47.080 --> 00:03:51.600
+average flow corrects it and pushes it back down into a probability dense
+
+00:03:51.600 --> 00:03:58.480
+region, which means surprise minimization is literally the system rolling down
+
+00:03:58.480 --> 00:04:04.240
+hill on an energy landscape. Physicists would call that energy function a
+
+00:04:04.240 --> 00:04:08.800
+Hamiltonian, and the thing being minimized can be read as negative log
+
+00:04:08.800 --> 00:04:15.560
+evidence or equivalently surprise. And the books figure 3.3 contrasts two
+
+00:04:15.560 --> 00:04:20.760
+systems. The one that minimizes surprise stays in a tight region of state
+
+00:04:20.760 --> 00:04:25.600
+space over time. The one that doesn't, whose dynamics bear no relation to
+
+00:04:25.600 --> 00:04:31.440
+surprise, just dissipates outward and never settles anywhere. Only the first
+
+00:04:31.440 --> 00:04:36.880
+kind is in scope for active inference. There's a lovely link to thermodynamics
+
+00:04:36.880 --> 00:04:42.840
+here. Surprise minimization is how living organisms temporarily resist the
+
+00:04:42.840 --> 00:04:49.680
+second law. Entropy always grows on average. And entropy is on average just
+
+00:04:49.760 --> 00:04:55.680
+surprise. The book states this as equation 3.
+
+00:04:55.680 --> 00:05:03.840
+Equation 3.1 says the Shannon entropy of the probability of y equals the expected
+
+00:05:03.840 --> 00:05:09.320
+value under p of y of the surprise of y, which is the same as minus the expected
+
+00:05:09.320 --> 00:05:17.200
+value under p of y of the log of p of y. In everyday language, entropy is the
+
+00:05:17.200 --> 00:05:22.200
+long run average of surprise. Stay unsurprised on average and you stay low
+
+00:05:22.200 --> 00:05:28.240
+entropy, which is exactly what a living organism does. For a physiologist, this is
+
+00:05:28.240 --> 00:05:34.120
+just homostasis. Zenzor leaves its optimal range. Negative feedback kicks in.
+
+00:05:34.120 --> 00:05:39.480
+The sensor comes back. For a control theorist, it's tracking a preferred
+
+00:05:39.480 --> 00:05:45.960
+steady state distribution. Section 3.4 lays out the equivalences between
+
+00:05:45.960 --> 00:05:52.680
+statistical physics, Bayesian inference, and cognition. The authors quote E.T.
+
+00:05:52.680 --> 00:05:58.080
+Janes, who famously said that inference, information theory, and statistical
+
+00:05:58.080 --> 00:06:01.920
+physics are different perspectives on the same thing.
+
+00:06:01.920 --> 00:06:08.080
+Table 3.1 in the book lines them up. Minimizing variational free energy in
+
+00:06:08.080 --> 00:06:12.520
+the physics column is maximizing model evidence in the Bayesian column and its
+
+00:06:12.520 --> 00:06:18.160
+perception and action in the cognitive column. Minimizing expected free energy
+
+00:06:18.160 --> 00:06:22.880
+in physics is inferring the most likely course of action in Bayesian terms, and
+
+00:06:22.880 --> 00:06:28.840
+that's planning as inference cognitively. Gradient descent on free energy in
+
+00:06:28.840 --> 00:06:33.400
+physics is gradient descent on model evidence in Bayesian terms, and that
+
+00:06:33.400 --> 00:06:39.640
+becomes neuronal dynamics at the cognitive level. Same math, three languages.
+
+00:06:39.640 --> 00:06:46.760
+Box 3.2 flags an important subtlety. The word free energy in statistical physics
+
+00:06:46.760 --> 00:06:52.200
+usually refers to thermodynamic free energy. Active inference uses the same
+
+00:06:52.200 --> 00:06:59.640
+equations but applies them to a systems belief state, not to its particles.
+
+00:06:59.640 --> 00:07:03.920
+Which is why the authors consistently say variational free energy, a term
+
+00:07:03.920 --> 00:07:07.560
+borrowed from machine learning to avoid anyone thinking we're claiming the
+
+00:07:07.560 --> 00:07:13.040
+brain, is literally a thermodynamic engine. It's about the dynamics of
+
+00:07:13.040 --> 00:07:20.120
+beliefs, not the dynamics of molecules. Subsection 3.4 to 1 makes the bound
+
+00:07:20.120 --> 00:07:28.400
+precise. Priya, take the big equation. The book labels this equation 3.2.
+
+00:07:28.400 --> 00:07:36.440
+Spoken, the surprise of y given a model m equals negative log p of y given m.
+
+00:07:36.440 --> 00:07:40.920
+And that is less than or equal to the KeL divergence from q of x to the true
+
+00:07:40.920 --> 00:07:47.040
+posterior p of x given y and m minus the log of p of y given m.
+
+00:07:47.040 --> 00:07:52.360
+The right hand side is the variational free energy. The middle term is minus
+
+00:07:52.360 --> 00:07:56.640
+log model evidence, which is just the surprise again.
+
+00:07:56.640 --> 00:08:00.920
+The key move in plain English, variational free energy is an
+
+00:08:00.920 --> 00:08:05.560
+upper bound on surprise. It equals surprise when the KeL divergence is
+
+00:08:05.560 --> 00:08:11.280
+zero, and it's strictly greater otherwise. So if you're minimizing free
+
+00:08:11.280 --> 00:08:14.720
+energy, you're pushing down an upper bound on the thing you actually
+
+00:08:14.720 --> 00:08:20.920
+care about, surprise. And crucially, free energy, unlike surprise,
+
+00:08:20.920 --> 00:08:26.760
+can be minimized efficiently. The KeL divergence term is how far your
+
+00:08:26.760 --> 00:08:33.720
+approximate posterior q of x is from the true posterior p of x, given y. Push
+
+00:08:33.720 --> 00:08:40.480
+that term to zero, and free energy collapses back to surprise.
+
+00:08:40.480 --> 00:08:45.400
+Now here's the division of labor. Perception can only minimize the KeL
+
+00:08:45.400 --> 00:08:49.800
+divergence piece. It cannot minimize the evidence piece, because
+
+00:08:49.800 --> 00:08:55.000
+perception doesn't change the sensations, it just reinterprets them.
+
+00:08:55.000 --> 00:09:00.600
+So perception closes the gap between q and the true posterior.
+
+00:09:00.600 --> 00:09:05.440
+Action is the other lever. Action cannot change beliefs directly, but it can
+
+00:09:05.440 --> 00:09:10.680
+change what sensations arrive in the first place. So, action targets the
+
+00:09:10.680 --> 00:09:16.840
+evidence piece. Perception tunes the model, action tunes the world.
+
+00:09:16.840 --> 00:09:21.520
+The authors give a beautiful concrete example. Imagine your model prior says you expect high
+
+00:09:21.560 --> 00:09:28.080
+blood glucose. You should be satiated. You sense low glucose. Perception handles
+
+00:09:28.080 --> 00:09:34.240
+step one. You infer you're hungry, which closes the KeL divergence. But
+
+00:09:34.240 --> 00:09:39.240
+perception alone can't fix the mismatch between prior and observation. Only
+
+00:09:39.240 --> 00:09:44.600
+action can, by eating dessert. That tiny example contains the whole
+
+00:09:44.600 --> 00:09:50.040
+theory. Perception is inference about hidden states. Action is inference
+
+00:09:50.040 --> 00:09:55.440
+becoming active, because changing the sensations is the only other way to
+
+00:09:55.440 --> 00:10:02.120
+drive free energy down. Subsection 3.42 introduces expected free
+
+00:10:02.120 --> 00:10:10.880
+energy. The forward looking cousin. It scores not where you are, but where
+
+00:10:10.880 --> 00:10:16.400
+you could go. A policy is a candidate trajectory across states.
+
+00:10:16.400 --> 00:10:20.480
+And the crucial formal trick is this. The log probability of a policy
+
+00:10:20.600 --> 00:10:25.760
+is set proportional to the expected free energy of that policy. Which means the
+
+00:10:25.760 --> 00:10:30.280
+most probable path in the agent's own generative model is the one that
+
+00:10:30.280 --> 00:10:36.240
+minimizes expected free energy. Exactly like a physical system following
+
+00:10:36.240 --> 00:10:41.000
+Hamilton's principle of least action. Of all the trajectories a particle
+
+00:10:41.000 --> 00:10:44.960
+could take, the one it actually follows is the one where the
+
+00:10:44.960 --> 00:10:49.960
+integrated action is minimized. Active inference says organisms do the
+
+00:10:49.960 --> 00:10:53.040
+same, with free energy playing the role of action.
+
+00:10:54.160 --> 00:11:00.040
+Section 3.5 frames. Active inference as a novel foundation for
+
+00:11:00.040 --> 00:11:03.880
+behavior and cognition in contrast to the reinforcement learning
+
+00:11:03.880 --> 00:11:04.400
+tradition.
+
+00:11:05.480 --> 00:11:09.280
+In classical optimal control and reinforcement learning, you have a
+
+00:11:09.280 --> 00:11:13.080
+value function over states, typically learned from a reward
+
+00:11:13.080 --> 00:11:17.960
+signal. Behavior is pick actions that maximize cumulative
+
+00:11:17.960 --> 00:11:21.560
+reward. Bellman's equation in every intro textbook.
+
+00:11:22.640 --> 00:11:26.800
+In active inference, behavior is not the output of a value
+
+00:11:26.800 --> 00:11:31.440
+function. It's the result of inference. Preference and belief
+
+00:11:31.440 --> 00:11:34.880
+are the same object. The agent's prior belief that it will
+
+00:11:34.880 --> 00:11:36.560
+realize its preferences.
+
+00:11:37.600 --> 00:11:41.400
+Which sounds like a purely philosophical move, but has three
+
+00:11:41.400 --> 00:11:46.960
+concrete payoffs. First, it's self consistent and naturally
+
+00:11:46.960 --> 00:11:51.000
+purposive. If you endow the agent with a preference, it acts to
+
+00:11:51.000 --> 00:11:54.720
+realize it, because that's the only trajectory consistent with
+
+00:11:54.720 --> 00:11:55.560
+its own prior.
+
+00:11:56.640 --> 00:12:01.000
+Second, casting behavior as a functional of beliefs automatically
+
+00:12:01.000 --> 00:12:05.080
+gives you uncertainty and degree of belief for free. Classical
+
+00:12:05.080 --> 00:12:09.560
+RL has to bolt those on. Sequential and itinerant behaviors
+
+00:12:09.760 --> 00:12:12.720
+where you cycle through a set of states rather than reach one
+
+00:12:12.720 --> 00:12:16.720
+fixed goal, drop out naturally here, and they're famously
+
+00:12:16.720 --> 00:12:18.800
+awkward for value function approaches.
+
+00:12:19.840 --> 00:12:24.400
+Third, and this is the one physicists love. Optimal behavior
+
+00:12:24.400 --> 00:12:28.400
+now follows the Hamiltonian principle of least action. Same
+
+00:12:28.400 --> 00:12:32.040
+master equation used to derive classical mechanics applied to
+
+00:12:32.040 --> 00:12:34.440
+belief dynamics in living systems.
+
+00:12:35.520 --> 00:12:39.200
+So to summarize today, surprise model evidence and free
+
+00:12:39.200 --> 00:12:43.320
+energy are three sides of the same coin. Perception minimizes
+
+00:12:43.320 --> 00:12:47.760
+the key L piece. Action minimizes the evidence piece. And
+
+00:12:47.760 --> 00:12:52.560
+behavior at the deepest level, obeys a least action principle.
+
+00:12:53.640 --> 00:12:56.520
+Next time, we'll close out chapter three by looking at
+
+00:12:56.520 --> 00:13:00.040
+models, policies and trajectories, and at how active
+
+00:13:00.040 --> 00:13:04.640
+inference reconciles inactive cybernetic and predictive
+
+00:13:04.640 --> 00:13:08.520
+theories, plus the bridge from the emergence of life to full
+
+00:13:08.520 --> 00:13:09.600
+blown agency.
+
+00:13:10.720 --> 00:13:12.360
+Until next episode.

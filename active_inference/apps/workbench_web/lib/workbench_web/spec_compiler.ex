@@ -207,7 +207,8 @@ defmodule WorkbenchWeb.SpecCompiler do
       {mod,
        %{
          prior_concentration: params["prior_concentration"],
-         learning_rate: params["learning_rate"]
+         learning_rate: params["learning_rate"],
+         decay: params["decay"]
        }}
     end
   end
@@ -492,9 +493,10 @@ defmodule WorkbenchWeb.SpecCompiler do
     %{bundle | c: Enum.map(scaled, &(&1 - log_z))}
   end
 
-  # The engine's `:softmax_temperature` is an INVERSE temperature.
+  # The engine divides ln E - F - G by `:softmax_temperature`: lower is more
+  # decisive, as the block says. (This passed 1/t, which turned the knob around.)
   defp apply_temperature(bundle, %{"temperature" => t}) when is_number(t) and t > 0,
-    do: Map.put(bundle, :softmax_temperature, 1.0 / t)
+    do: Map.put(bundle, :softmax_temperature, t * 1.0)
 
   defp apply_temperature(bundle, _), do: bundle
 
