@@ -135,5 +135,4 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute readme =~ "- **Verified**:"
     refute readme =~ "(verified / scaffolded / uncertain)"
   end
-
 end
