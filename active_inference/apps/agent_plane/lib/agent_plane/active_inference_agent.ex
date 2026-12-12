@@ -89,7 +89,12 @@ defmodule AgentPlane.ActiveInferenceAgent do
   def fresh(agent_id, bundle, blanket, opts \\ []) do
     # Issue #18/#28/#49: reject a structurally invalid bundle here, with a clear
     # error, instead of a BadMapError / silent truncation deep inside inference.
-    :ok = AgentPlane.BundleValidator.validate!(bundle)
+    :ok = AgentPlane.BundleValidator.validate_runnable!(bundle)
+
+    # Issue #236: a fresh agent starts a new episode, so the previous episode's B-learning
+    # memory (last marginal / action) must not survive in the bundle, or the first update
+    # would credit a transition that never happened.
+    bundle = Map.drop(bundle, [:prev_marginal_state_belief, :prev_action])
 
     goal_idx = Keyword.get(opts, :goal_idx, 0)
 

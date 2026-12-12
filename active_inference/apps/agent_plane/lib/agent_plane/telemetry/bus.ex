@@ -96,7 +96,10 @@ defmodule AgentPlane.Telemetry.Bus do
     cfg = Application.get_env(:agent_plane, :equation_telemetry, [])
     mode = Keyword.get(cfg, :mode, :aggregate)
     duration = Map.get(measurements, :duration, 0)
-    key = {Map.get(metadata, :fn), Map.get(metadata, :arity)}
+    # Issue #29 item 11: bundle provenance carried by the call outranks the ambient context.
+    prov = Map.get(metadata, :provenance)
+    key = {Map.get(metadata, :fn), Map.get(metadata, :arity), prov}
+    ctx = if ctx && prov, do: Map.merge(ctx, prov), else: ctx
 
     case {mode, ctx} do
       {:off, _} ->
@@ -177,7 +180,8 @@ defmodule AgentPlane.Telemetry.Bus do
     :ok
   end
 
-  defp emit_equation(ctx, {fn_name, arity}, agg, aggregated?) do
+  defp emit_equation(ctx, {fn_name, arity, prov}, agg, aggregated?) do
+    ctx = if prov, do: Map.merge(ctx, prov), else: ctx
     equation_id = EquationMap.lookup(DiscreteTime, fn_name, arity)
 
     event =
