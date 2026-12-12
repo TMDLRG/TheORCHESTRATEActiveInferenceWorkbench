@@ -63,7 +63,7 @@ defmodule WorldModels.Event do
       end
 
     %__MODULE__{
-      id: Map.get_lazy(opts, :id, &generate_id/0),
+      id: Map.get_lazy(opts, :id, fn -> generate_id(ts_usec) end),
       ts: ts,
       ts_usec: ts_usec,
       version: Map.get(opts, :version, "1.0"),
@@ -73,7 +73,29 @@ defmodule WorldModels.Event do
     }
   end
 
-  defp generate_id do
-    "evt-" <> (:crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false))
+  # Issue #122: the id embeds the event's `ts_usec` (base 36) so the log's
+  # primary key `{ts_usec, id}` can be rebuilt from the id alone
+  # (`ts_from_id/1`) and `EventLog.fetch_event/1` is a direct lookup instead of
+  # a full-table scan. Ids passed explicitly (legacy/imported) carry no
+  # timestamp and fall back to a scan.
+  defp generate_id(ts_usec) do
+    "evt-" <>
+      Integer.to_string(abs(ts_usec), 36) <>
+      "-" <> (:crypto.strong_rand_bytes(8) |> Base.url_encode64(padding: false))
+  end
+
+  @doc """
+  Recover the `ts_usec` embedded in a generated event id, or `:error` for ids
+  that do not carry one (legacy or caller-supplied ids).
+  """
+  @spec ts_from_id(String.t()) :: {:ok, integer()} | :error
+  def ts_from_id(id) when is_binary(id) do
+    with "evt-" <> rest <- id,
+         [b36, _rand] <- String.split(rest, "-", parts: 2),
+         {ts, ""} <- Integer.parse(b36, 36) do
+      {:ok, ts}
+    else
+      _ -> :error
+    end
   end
 end
