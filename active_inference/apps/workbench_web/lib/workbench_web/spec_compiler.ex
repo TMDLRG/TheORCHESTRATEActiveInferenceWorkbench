@@ -9,8 +9,11 @@ defmodule WorkbenchWeb.SpecCompiler do
 
       SpecCompiler.compile(spec, maze) -> {:ok, bundle, agent_opts}
 
-  **Pure** — no process mucking, no Mnesia writes. Given the same spec
-  and maze, the same bundle comes back.
+  No process mucking, no Mnesia writes. Given the same spec and maze the same
+  bundle content comes back, with ONE documented exception: `:bundle_id` is an
+  *instance* identity generated per build (random, so two builds of the same spec
+  are distinguishable in Glass -- see `AgentPlane.BundleBuilder`); compare bundles
+  with `Map.delete(bundle, :bundle_id)` (issue #29 item 13).
 
   Archetype rules (reused, not redefined):
 
