@@ -56,6 +56,7 @@ defmodule WorkbenchWeb.Docs.ApiCatalogTest do
     handle_params
     handle_call
     handle_cast
+    handle_async
     handle_continue
     terminate
     controller
