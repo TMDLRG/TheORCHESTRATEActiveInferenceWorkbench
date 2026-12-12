@@ -11,12 +11,21 @@ defmodule WorkbenchWeb.GlassLive.Agent do
   6. Timeline scrub (slider over ts_usec; renders the reconstructed state
      at that instant via `EventLog.snapshot_at/2`).
 
-  Every new event on `events:agent:<id>` re-loads the snapshot.
+  The log is read once, at mount, into a bounded `GlassLive.History`. New events
+  on `events:agent:<id>` are collected and folded in every 200 ms; the live
+  AgentServer is asked for its state in the background, so a busy agent can
+  never stall or crash the page.
   """
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.Runtime
-  alias WorldModels.{AgentRegistry, Bus, EventLog}
+  alias WorldModels.{AgentRegistry, Bus}
+  alias WorkbenchWeb.GlassLive.History
+
+  @flush_ms 200
+  # How long the first render waits for a live agent before showing the
+  # reconstructed state instead.
+  @first_state_ms 500
 
   @impl true
   def mount(%{"agent_id" => agent_id}, _session, socket) do
@@ -32,132 +41,138 @@ defmodule WorkbenchWeb.GlassLive.Agent do
        filter_equation: nil,
        filter_type: nil,
        scrub_ts: nil,
+       scrub_state: nil,
+       pending: [],
+       flush_timer: nil,
+       history: History.load(agent_id),
+       srv_state: fetch_state(agent_id, @first_state_ms),
        qwen_page_type: :glass_agent,
        qwen_page_key: agent_id,
        qwen_page_title: "Glass · " <> agent_id
      )
-     |> load_snapshot()}
+     |> resolve_spec()
+     |> load_river()}
   end
 
   @impl true
-  def handle_info({:world_event, _event}, socket), do: {:noreply, load_snapshot(socket)}
+  def handle_info({:world_event, event}, socket) do
+    timer = socket.assigns.flush_timer || Process.send_after(self(), :flush, @flush_ms)
+    {:noreply, assign(socket, pending: [event | socket.assigns.pending], flush_timer: timer)}
+  end
+
+  def handle_info(:flush, socket) do
+    %{pending: pending, history: history, filter_type: type, filter_equation: eq} =
+      socket.assigns
+
+    events = Enum.reverse(pending)
+    agent_id = socket.assigns.agent_id
+
+    {:noreply,
+     socket
+     |> assign(
+       pending: [],
+       flush_timer: nil,
+       history: History.add(history, events),
+       visible_events: History.extend_river(socket.assigns.visible_events, events, type, eq)
+     )
+     |> resolve_spec()
+     |> start_async(:srv_state, fn -> fetch_state(agent_id, 5_000) end)}
+  end
+
+  def handle_info(_other, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_async(:srv_state, {:ok, state}, socket),
+    do: {:noreply, assign(socket, srv_state: state)}
+
+  def handle_async(:srv_state, _exit, socket), do: {:noreply, socket}
 
   @impl true
   def handle_event("filter_equation", %{"equation_id" => eq}, socket) do
-    {:noreply,
-     assign(socket, filter_equation: if(eq == "", do: nil, else: eq)) |> load_snapshot()}
+    {:noreply, socket |> assign(filter_equation: presence(eq)) |> load_river()}
   end
 
   def handle_event("filter_type", %{"type" => t}, socket) do
-    {:noreply, assign(socket, filter_type: if(t == "", do: nil, else: t)) |> load_snapshot()}
+    {:noreply, socket |> assign(filter_type: presence(t)) |> load_river()}
   end
 
-  def handle_event("scrub", %{"ts" => ts_str}, socket) do
-    case Integer.parse(ts_str) do
-      {ts, _} -> {:noreply, assign(socket, scrub_ts: ts) |> load_snapshot()}
+  def handle_event("scrub", %{"ts" => ts_str}, socket) when is_binary(ts_str) do
+    with {ts, _} <- Integer.parse(ts_str),
+         # The browser reports one position twice (input + change).
+         true <- ts != socket.assigns.scrub_ts do
+      {:noreply,
+       assign(socket, scrub_ts: ts, scrub_state: History.at(socket.assigns.agent_id, ts))}
+    else
       _ -> {:noreply, socket}
     end
   end
 
   def handle_event("scrub_reset", _, socket) do
-    {:noreply, assign(socket, scrub_ts: nil) |> load_snapshot()}
+    {:noreply, assign(socket, scrub_ts: nil, scrub_state: nil)}
   end
 
   def handle_event(_, _, socket), do: {:noreply, socket}
 
   # -- Data loading ---------------------------------------------------------
 
-  defp load_snapshot(socket) do
-    agent_id = socket.assigns.agent_id
+  defp presence(""), do: nil
+  defp presence(v) when is_binary(v), do: v
+  defp presence(_), do: nil
 
+  defp load_river(socket) do
+    %{history: h, agent_id: id, filter_type: type, filter_equation: eq} = socket.assigns
+    assign(socket, visible_events: History.river(h, id, type, eq))
+  end
+
+  defp resolve_spec(socket) do
     live_row =
-      case AgentRegistry.fetch_live(agent_id) do
+      case AgentRegistry.fetch_live(socket.assigns.agent_id) do
         {:ok, row} -> row
         :error -> nil
       end
 
-    all_events = EventLog.query(agent_id: agent_id, order: :asc)
-
-    spec_id =
-      cond do
-        live_row && live_row.spec_id -> live_row.spec_id
-        true -> fallback_spec_id(all_events)
-      end
+    spec_id = (live_row && live_row.spec_id) || socket.assigns.history.last_spec_id
+    known = socket.assigns[:spec]
 
     spec =
-      case spec_id && AgentRegistry.fetch_spec(spec_id) do
-        {:ok, s} -> s
-        _ -> nil
+      if known && known.id == spec_id do
+        known
+      else
+        case spec_id && AgentRegistry.fetch_spec(spec_id) do
+          {:ok, s} -> s
+          _ -> nil
+        end
       end
 
-    srv_state =
-      case Runtime.state(agent_id) do
-        {:ok, state} -> state
-        _ -> nil
-      end
-
-    # Timeline: latest 50 events unless scrubbing.
-    visible_events = filter_events(all_events, socket.assigns)
-
-    scrub_state =
-      case socket.assigns.scrub_ts do
-        nil -> nil
-        ts -> EventLog.snapshot_at(agent_id, ts)
-      end
-
-    # Reconstructed "latest" state fallback for when the AgentServer is
-    # gone (e.g., Episode used :pure mode, or BEAM was restarted).
-    latest_state =
-      case all_events do
-        [] -> nil
-        _ -> EventLog.snapshot_at(agent_id, List.last(all_events).ts_usec)
-      end
-
-    by_type = all_events |> Enum.frequencies_by(& &1.type)
-
-    by_equation =
-      all_events
-      |> Enum.map(&Map.get(&1.provenance, :equation_id))
-      |> Enum.reject(&is_nil/1)
-      |> Enum.frequencies()
-
-    ts_range =
-      case all_events do
-        [] -> nil
-        _ -> {hd(all_events).ts_usec, List.last(all_events).ts_usec}
-      end
-
-    assign(socket,
-      live_row: live_row,
-      spec: spec,
-      srv_state: srv_state,
-      all_events: all_events,
-      visible_events: Enum.reverse(visible_events) |> Enum.take(100),
-      by_type: by_type,
-      by_equation: by_equation,
-      ts_range: ts_range,
-      scrub_state: scrub_state,
-      latest_state: latest_state
-    )
+    assign(socket, live_row: live_row, spec: spec)
   end
 
-  defp filter_events(events, %{filter_equation: eq, filter_type: ty}) do
-    events
-    |> then(fn es ->
-      if eq, do: Enum.filter(es, &(Map.get(&1.provenance, :equation_id) == eq)), else: es
-    end)
-    |> then(fn es -> if ty, do: Enum.filter(es, &(&1.type == ty)), else: es end)
-  end
+  # Only what the page shows: the full AgentServer state carries the bundle
+  # (megabytes). `nil` when the agent is gone or does not answer in time.
+  defp fetch_state(agent_id, timeout) do
+    task =
+      Task.async(fn ->
+        try do
+          case Runtime.state(agent_id) do
+            {:ok, %{agent: %{state: s}}} ->
+              Map.new([:policy_posterior, :last_f, :last_g, :marginal_state_belief], fn k ->
+                # One more than is shown, so the ellipsis is still right.
+                {k, s |> Map.get(k) |> List.wrap() |> Enum.take(6)}
+              end)
+              |> Map.merge(%{t: s.t, last_action: s.last_action})
 
-  defp fallback_spec_id(events) do
-    events
-    |> Enum.reverse()
-    |> Enum.find_value(fn e ->
-      case e.provenance do
-        %{spec_id: sid} when is_binary(sid) -> sid
-        _ -> nil
-      end
-    end)
+            _ ->
+              nil
+          end
+        catch
+          :exit, _ -> nil
+        end
+      end)
+
+    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, state} -> state
+      _ -> nil
+    end
   end
 
   # -- Render ---------------------------------------------------------------
@@ -196,27 +211,33 @@ defmodule WorkbenchWeb.GlassLive.Agent do
         <.state_tree
           srv_state={@srv_state}
           scrub_state={@scrub_state}
-          latest_state={@latest_state} />
-        <.provenance_trace events={@all_events} spec={@spec} />
+          latest_state={latest_state(@history)} />
+        <.provenance_trace sample={@history.first_action} spec={@spec} />
       </div>
 
       <div>
         <.signal_river
           visible_events={@visible_events}
-          by_type={@by_type}
-          by_equation={@by_equation}
+          total={@history.count}
+          by_type={@history.by_type}
+          by_equation={@history.by_equation}
           filter_type={@filter_type}
           filter_equation={@filter_equation}
           agent_id={@agent_id} />
 
         <.timeline
-          ts_range={@ts_range}
+          ts_range={@history.first_ts && {@history.first_ts, @history.last_ts}}
           scrub_ts={@scrub_ts}
           scrub_state={@scrub_state} />
       </div>
     </div>
     """
   end
+
+  # State rebuilt from the log, for when the AgentServer is gone (the Episode
+  # ran in :pure mode, or the BEAM was restarted).
+  defp latest_state(%History{count: 0}), do: nil
+  defp latest_state(%History{} = h), do: %{state: h.state, count: h.count}
 
   # -- Sub-components -------------------------------------------------------
 
@@ -286,7 +307,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
           <p style="color:#9cb0d6; font-size:12px;">
             [live] Jido.AgentServer.state/1
           </p>
-          <% s = @srv_state.agent.state %>
+          <% s = @srv_state %>
           <dl class="state-dl">
             <dt class="mono">t</dt>
             <dd class="mono"><%= s.t %></dd>
@@ -333,28 +354,21 @@ defmodule WorkbenchWeb.GlassLive.Agent do
       <dd class="mono"><%= format_list(Map.get(@snap.state, :g, []), 5) %></dd>
       <dt class="mono">policy_posterior (first 5)</dt>
       <dd class="mono"><%= format_list(Map.get(@snap.state, :policy_posterior, []), 5) %></dd>
-      <dt class="mono">marginal_state_belief (beliefs)</dt>
-      <dd class="mono"><%= format_list(Map.get(@snap.state, :marginal_state_belief, []), 5) %></dd>
+      <dt class="mono">beliefs</dt>
+      <dd class="mono">not recorded in the event log (only a live agent shows them)</dd>
       <dt class="mono">best_policy_index</dt>
       <dd class="mono"><%= inspect(Map.get(@snap.state, :best_policy_index)) %></dd>
     </dl>
     <p style="color:#9cb0d6; font-size:12px;">
-      (<%= length(@snap.events) %> events in window)
+      (<%= @snap.count %> events in window)
     </p>
     """
   end
 
-  attr :events, :list, required: true
+  attr :sample, :any, required: true
   attr :spec, :any, required: true
 
   defp provenance_trace(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :action_events,
-        Enum.filter(assigns.events, &(&1.type == "agent.action_emitted"))
-      )
-
     ~H"""
     <div class="card">
       <h2>Provenance trace</h2>
@@ -362,10 +376,10 @@ defmodule WorkbenchWeb.GlassLive.Agent do
         Pick any action event → follow agent_id → bundle_id → spec_id →
         family_id → primary_equation_ids. Every hop is server-verified.
       </p>
-      <%= case @action_events do %>
-        <% [] -> %>
+      <%= case @sample do %>
+        <% nil -> %>
           <p style="color:#9cb0d6;">No action events recorded for this agent.</p>
-        <% [sample | _] -> %>
+        <% sample -> %>
           <ol>
             <li>event: <code class="inline"><%= sample.id %></code>
               (<%= sample.type %>)</li>
@@ -397,6 +411,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
   end
 
   attr :visible_events, :list, required: true
+  attr :total, :integer, required: true
   attr :by_type, :map, required: true
   attr :by_equation, :map, required: true
   attr :filter_type, :any, required: true
@@ -407,6 +422,9 @@ defmodule WorkbenchWeb.GlassLive.Agent do
     ~H"""
     <div class="card">
       <h2>Signal river</h2>
+      <p style="color:#9cb0d6;font-size:12px;">
+        Newest <%= length(@visible_events) %> matching events of <%= @total %> recorded.
+      </p>
       <div class="river-filters">
         <form phx-change="filter_type">
           <label>type</label>
@@ -476,6 +494,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
                    min={from_ts}
                    max={to_ts}
                    step="1"
+                   phx-debounce="150"
                    value={@scrub_ts || to_ts}
                    style="width:100%;" />
           </form>
@@ -483,7 +502,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
           <%= if @scrub_state do %>
             <p style="color:#9cb0d6; font-size: 12px;">
               Scrubbing to ts <code class="inline"><%= @scrub_ts %></code> replays
-              <strong><%= length(@scrub_state.events) %></strong> events.
+              <strong><%= @scrub_state.count %></strong> events.
             </p>
           <% end %>
       <% end %>
