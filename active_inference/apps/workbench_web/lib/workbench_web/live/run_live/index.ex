@@ -77,56 +77,12 @@ defmodule WorkbenchWeb.RunLive.Index do
      )}
   end
 
-  def handle_event("create_episode", _params, socket) do
-    world = socket.assigns.selected_world
-    blanket = socket.assigns.blanket
-
-    walls =
-      world.grid
-      |> Enum.filter(fn {_k, t} -> t == :wall end)
-      |> Enum.map(fn {{c, r}, _} -> r * world.width + c end)
-
-    start_idx = elem(world.start, 1) * world.width + elem(world.start, 0)
-    goal_idx = elem(world.goal, 1) * world.width + elem(world.goal, 0)
-
-    bundle =
-      BundleBuilder.for_maze(
-        width: world.width,
-        height: world.height,
-        start_idx: start_idx,
-        goal_idx: goal_idx,
-        walls: walls,
-        blanket: blanket,
-        horizon: socket.assigns.horizon,
-        policy_depth: socket.assigns.policy_depth,
-        preference_strength: socket.assigns.preference_strength
-      )
-
-    session_id = "session-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
-    agent_id = "agent-" <> session_id
-
-    {:ok, pid} =
-      Episode.start_link(
-        session_id: session_id,
-        maze: world,
-        blanket: blanket,
-        bundle: bundle,
-        agent_id: agent_id,
-        max_steps: max_steps(world),
-        goal_idx: goal_idx
-      )
-
-    if connected?(socket), do: AgentPlane.Telemetry.subscribe(agent_id)
-
-    {:noreply,
-     assign(socket,
-       episode_pid: pid,
-       session_id: session_id,
-       history: [],
-       summary: Episode.inspect_state(pid),
-       running?: true,
-       auto_running?: false
-     )}
+  def handle_event("create_episode", params, socket) do
+    do_create_episode(params, socket)
+  rescue
+    # Issue #90: an over-budget model (BundleBuilder guard) must not kill the LiveView.
+    e in ArgumentError ->
+      {:noreply, put_flash(socket, :error, "Model too large to build: " <> Exception.message(e))}
   end
 
   def handle_event("step", _params, %{assigns: %{episode_pid: pid}} = socket)
@@ -180,14 +136,68 @@ defmodule WorkbenchWeb.RunLive.Index do
     {:noreply, assign(socket, blanket: blanket, selected_observation_channels: new)}
   end
 
+  defp do_create_episode(_params, socket) do
+    world = socket.assigns.selected_world
+    blanket = socket.assigns.blanket
+
+    walls =
+      world.grid
+      |> Enum.filter(fn {_k, t} -> t == :wall end)
+      |> Enum.map(fn {{c, r}, _} -> r * world.width + c end)
+
+    start_idx = elem(world.start, 1) * world.width + elem(world.start, 0)
+    goal_idx = elem(world.goal, 1) * world.width + elem(world.goal, 0)
+
+    bundle =
+      BundleBuilder.for_maze(
+        width: world.width,
+        height: world.height,
+        start_idx: start_idx,
+        goal_idx: goal_idx,
+        walls: walls,
+        blanket: blanket,
+        horizon: socket.assigns.horizon,
+        policy_depth: socket.assigns.policy_depth,
+        preference_strength: socket.assigns.preference_strength
+      )
+
+    session_id = "session-" <> (:crypto.strong_rand_bytes(6) |> Base.url_encode64(padding: false))
+    agent_id = "agent-" <> session_id
+
+    {:ok, pid} =
+      Episode.start_link(
+        session_id: session_id,
+        maze: world,
+        blanket: blanket,
+        bundle: bundle,
+        agent_id: agent_id,
+        max_steps: max_steps(world),
+        goal_idx: goal_idx
+      )
+
+    if connected?(socket), do: AgentPlane.Telemetry.subscribe(agent_id)
+
+    {:noreply,
+     assign(socket,
+       episode_pid: pid,
+       session_id: session_id,
+       history: [],
+       summary: Episode.inspect_state(pid),
+       running?: true,
+       auto_running?: false
+     )}
+  end
+
   defp toggle_action(socket, act_atom) do
     current = socket.assigns.selected_action_vocabulary
 
+    # Issue #90: never empty (an empty vocabulary has no policies) and never more
+    # than the four allowlisted moves (the caller already filtered to those).
     new =
-      if act_atom in current do
-        List.delete(current, act_atom)
-      else
-        current ++ [act_atom]
+      cond do
+        act_atom in current and length(current) > 1 -> List.delete(current, act_atom)
+        act_atom in current -> current
+        true -> Enum.uniq(current ++ [act_atom])
       end
 
     blanket = Blanket.with_action_vocabulary(socket.assigns.blanket, new)

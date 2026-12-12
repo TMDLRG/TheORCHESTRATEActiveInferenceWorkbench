@@ -67,8 +67,9 @@ defmodule AgentPlane.Actions.PredictiveCodingPass do
     mu2_new = if Map.get(params, :prior, false), do: mu2, else: mu2 + lr * (pi2 * err_top_down)
 
     # Diagnostic: approximate free energy at each level for Glass traces.
-    f1 = 0.5 * pi1 * err_obs * err_obs
-    f2 = 0.5 * pi2 * err_top_down * err_top_down
+    # Evaluated at the returned means so `f_total` matches `mu1` / `mu2` (issue #28 §9).
+    f1 = 0.5 * pi1 * (y - mu1_new) * (y - mu1_new)
+    f2 = 0.5 * pi2 * (mu1_new - mu2_new) * (mu1_new - mu2_new)
 
     {:ok,
      %{

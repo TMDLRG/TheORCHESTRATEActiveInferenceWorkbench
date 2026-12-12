@@ -283,7 +283,7 @@
         The organism in the lab is <strong>built to run</strong> exactly this loop, with <strong>no weather app</strong>. It gets a raw
         sensory hint, its model turns that hint into a lean about what comes next, and when the world disagrees it
         registers the mismatch — prediction error — and adjusts. You reading the sky and it reading its sensors run the
-        <em>same loop</em>. (Functional quantities only — it has dynamics that lower a number; we never say it “feels.” What’s proven today is the free-energy arithmetic, Gate F0 sealed; the full running behaviour is the build underway.)
+        <em>same loop</em>. (Functional quantities only — it has dynamics that lower a number; we never say it “feels.” What’s checked today is the free-energy arithmetic (its reference value is pinned by this lab’s regression test); the full running behaviour is the build underway.)
       </div>
     </details>
     <p class="hint" style="max-width:72ch">And the weather app? It was never in this scene. The lean came first, and it came from you. We’ll get to the app next.</p>
@@ -359,7 +359,7 @@
       <div class="box-body">
         This is exactly, mechanically, what the organism is <strong>built to do</strong>: it is handed a <em>numberless</em> hint — not a probability — reads it
         through <em>its model</em> (its internal <span class="mono">likelihood</span>, <span class="mono">o = A·s</span>),
-        forms a lean, and only then produces a number. The tie to reality here isn’t a metaphor — it’s the arithmetic the code runs (Gate F0 sealed); the fuller behaviour is the build underway. Neither you nor it is ever handed the number from outside. And
+        forms a lean, and only then produces a number. The tie to reality here isn’t a metaphor — it’s the arithmetic the code runs (its reference value is pinned by this lab’s regression test); the fuller behaviour is the build underway. Neither you nor it is ever handed the number from outside. And
         the weather app? Just <strong>another mind doing your job</strong> — reading raw hints through <em>its</em> model
         and writing <em>its</em> lean down as a percentage. Its “90%” is its hunch, no more the world’s oracle than yours.
       </div>
@@ -467,13 +467,13 @@
           <div class="suspects" id="imp-suspects" aria-live="polite"></div>
           <div class="btnrow">
             <span style="align-self:center; font-size:14px; font-weight:600">Test a pair:</span>
-            <button type="button" data-pair="two-coins">Two coins (½, ½)</button>
-            <button type="button" data-pair="coin-die">Coin &amp; die (½, ⅙)</button>
-            <button type="button" data-pair="two-dice">Two dice (⅙, ⅙)</button>
+            <button type="button" data-pair="two-coins" disabled>Two coins (½, ½)</button>
+            <button type="button" data-pair="coin-die" disabled>Coin &amp; die (½, ⅙)</button>
+            <button type="button" data-pair="two-dice" disabled>Two dice (⅙, ⅙)</button>
           </div>
           <div class="btnrow">
-            <button type="button" id="imp-all" class="primary">Run all three in order</button>
-            <button type="button" id="imp-reset" class="ghost">Reset the tests</button>
+            <button type="button" id="imp-all" class="primary" disabled>Run all three in order</button>
+            <button type="button" id="imp-reset" class="ghost" disabled>Reset the tests</button>
           </div>
           <div id="imp-results" aria-live="polite"></div>
           <p class="statusline" id="imp-status"></p>
@@ -585,14 +585,14 @@
         <p style="font-size:15px; margin:6px 0">
           In the system’s first reproducibility test, the model’s <em>own</em> lean — the probability it had built for
           the thing it then observed, the same way you built your rain number in §1.5 — was <span class="k">0.69</span>.
-          Compute its surprisal by hand, then we’ll show you the sealed record.
+          Compute its surprisal by hand, then we’ll show you the pinned reference.
         </p>
         <div class="btnrow"><button type="button" id="gold-go" class="primary">Compute −ln(0.69)</button></div>
         <div class="ex-answer" id="gold-out" role="status">
           <p style="margin:2px 0"><strong>Your arithmetic:</strong> <span class="mono big" id="gold-you" style="font-size:22px"></span> nats</p>
-          <p style="margin:8px 0"><strong>Sealed reference in the release gate:</strong> <span class="mono" style="font-size:17px">0.3710636814</span> nats</p>
+          <p style="margin:8px 0"><strong>Pinned reference value:</strong> <span class="mono" style="font-size:17px">0.3710636814</span> nats</p>
           <p style="margin:8px 0" id="gold-match"></p>
-          <p class="hint" style="margin-top:10px">The seal is <em>not</em> why you believe it — you just computed it. The seal is the independent, hash-locked record that <em>your</em> arithmetic and the running code land on the same digits. Trust is the match, never the authority.</p>
+          <p class="hint" style="margin-top:10px">The pin is <em>not</em> why you believe it — you just computed it. It is a fixture in this repository (<code>learninglabs/_baselines/CBT_M1.golden.json</code>) that a test recomputes from −ln(0.69), so <em>your</em> arithmetic and the page land on the same digits. Trust is the match, never the authority.</p>
         </div>
       </div>
     </div>
@@ -686,7 +686,7 @@
     </p>
     <p>
       Lesson text from <em>The UNI Book</em>, Lesson 1 — <em>Surprise</em>. Every number here is computed live from what
-      you enter; the one sealed constant, <code>−ln(0.69) = 0.3710636814</code>, is shown only so your own arithmetic
+      you enter; the one pinned constant, <code>−ln(0.69) = 0.3710636814</code>, is shown only so your own arithmetic
       can land on it. The <code>⬡ See it in UNI</code> claims name the engine’s own mechanism (a numberless hint read
       through a learned likelihood); no runtime source is reproduced here.
     </p>
@@ -701,7 +701,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var ln = function (x) { return Math.log(x); };
   var log2 = function (x) { return Math.log2(x); };
-  function tidy(x) { if (!isFinite(x)) return "∞"; var r = Math.round(x * 1000) / 1000; if (Number.isInteger(r)) return String(r); return r.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); }
+  function tidy(x) { if (!isFinite(x)) return "∞"; if (x !== 0 && Math.abs(x) < 0.001) return String(+x.toPrecision(2)); var r = Math.round(x * 1000) / 1000; if (Number.isInteger(r)) return String(r); return r.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); }
   function fx(x, n) { return isFinite(x) ? x.toFixed(n == null ? 4 : n) : "∞"; }
 
   // shared: the probability the learner builds in §1.5
@@ -744,7 +744,14 @@
         "<p style='margin:10px 0; font-size:14.5px; color:var(--muted)'>Your cues <em>are</em> the parts of that model: your region’s climate and every past October = your <strong>prior</strong>; this morning’s sky, damp and smell = the <strong>evidence</strong>; your number = the prior nudged by the evidence, read out last.</p>";
       // hand the built number to the Three-jobs tool
       var jr = $("#jobs-range"); if (jr) { jr.value = String(p); jr.dispatchEvent(new Event("input")); }
-      var dp = $("#door-p"); if (dp) { dp.value = p.toFixed(2); }
+      // A model that is certain (0 or 10 mornings out of 10) is the edge case section 4 refuses: explain it here and hand
+      // section 4 the nearest valid probability instead of a value it would reject with an empty readout.
+      var handed = p;
+      if (p <= 0 || p >= 1) {
+        handed = p >= 1 ? 0.99 : 0.01;
+        out.innerHTML += "<p style='margin:10px 0'><strong>Edge case — total certainty.</strong> " + n + " out of 10 gives p(rain) = " + p.toFixed(2) + ". A model that certain is never surprised when it is right (−ln 1 = 0), but it is <em>infinitely</em> surprised if it is wrong (−ln 0 = ∞) and can never recover — Rule 1: never park probability 0 on something that can happen. A real mind keeps p strictly between 0 and 1, so section 4 starts from " + handed.toFixed(2) + " instead.</p>";
+      }
+      var dp = $("#door-p"); if (dp) { dp.value = handed.toFixed(2); }
     });
   })();
 
@@ -825,6 +832,7 @@
       }
     }
     function testPair(pairKey) {
+      if (!prediction) return; // the gate is real: nothing is revealed before the prediction is locked
       if (shown[pairKey]) return; shown[pairKey] = true;
       var pr = PAIRS[pairKey];
       var rows = SUSPECTS.map(function (s) {
@@ -853,12 +861,13 @@
       predErr.style.display = "none";
       prediction = { a: predA.value, b: predB.value, conf: predConf.value };
       testBlock.classList.remove("locked"); testBlock.setAttribute("aria-disabled", "false");
+      $$("button", testBlock).forEach(function (b) { b.disabled = false; });
       $("#pred-lock").textContent = "Prediction locked ✓"; $("#pred-lock").disabled = true;
       predA.disabled = predB.disabled = predConf.disabled = true;
     });
     $$("button[data-pair]", root).forEach(function (b) { b.addEventListener("click", function () { testPair(b.getAttribute("data-pair")); }); });
-    $("#imp-all").addEventListener("click", function () { reset(); ORDER.forEach(function (k) { testPair(k); }); });
-    $("#imp-reset").addEventListener("click", reset);
+    $("#imp-all").addEventListener("click", function () { if (!prediction) return; reset(); ORDER.forEach(function (k) { testPair(k); }); });
+    $("#imp-reset").addEventListener("click", function () { if (prediction) reset(); });
     reset();
   })();
 
@@ -912,7 +921,7 @@
     $("#gold-go").addEventListener("click", function () {
       var v = -ln(0.69); goldYou.textContent = v.toFixed(10);
       goldMatch.innerHTML = Math.abs(v - 0.3710636814) < 5e-11
-        ? "<strong style='color:var(--ok-ink)'>✓ They match, digit for digit.</strong> Your calculator and the sealed record agree — and you didn’t take anyone’s word for it."
+        ? "<strong style='color:var(--ok-ink)'>✓ They match, digit for digit.</strong> Your calculator and the pinned reference agree — and you didn’t take anyone’s word for it."
         : "The values agree to the precision shown.";
       goldOut.classList.add("show");
     });
@@ -935,7 +944,14 @@
     if (!btn) return;
     btn.addEventListener("click", function () {
       var p = parseFloat(inp.value);
-      if (isNaN(p) || p <= 0 || p >= 1) { err.style.display = "block"; err.textContent = "Enter your rain probability strictly between 0 and 1 (e.g. 0.70)."; return; }
+      if (isNaN(p) || p <= 0 || p >= 1) {
+        err.style.display = "block";
+        err.textContent = (!isNaN(p) && (p === 0 || p === 1))
+          ? "Enter your rain probability strictly between 0 and 1 (e.g. 0.70). p = " + p + " means total certainty: the model could never be surprised if right, and would be infinitely surprised (−ln 0 = ∞) if wrong — Rule 1."
+          : "Enter your rain probability strictly between 0 and 1 (e.g. 0.70).";
+        out.innerHTML = "";
+        return;
+      }
       err.style.display = "none";
       var sRain = -ln(p), sDry = -ln(1 - p), coin = -ln(0.5);
       out.innerHTML =

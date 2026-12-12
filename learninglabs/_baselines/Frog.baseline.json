@@ -1,0 +1,14 @@
+{
+  "preset_0": {
+    "posterior_belief": "0.500",
+    "exact": "1.000"
+  },
+  "preset_1": {
+    "posterior_belief": "0.500",
+    "exact": "0.009"
+  },
+  "preset_2": {
+    "posterior_belief": "0.500",
+    "exact": "0.082"
+  }
+}

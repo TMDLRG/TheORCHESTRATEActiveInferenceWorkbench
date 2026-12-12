@@ -59,6 +59,15 @@ defmodule AgentPlane.Actions.ContinuousStep do
     x = x || Map.get(carried, :x) || 0.0
     v = v || Map.get(carried, :v) || 0.0
 
+    # Issue #58: with no explicit dy, difference the observation against the previous
+    # tick's y (carried in state) so the order-1 sensory term is actually used.
+    dy =
+      cond do
+        not is_nil(dy) -> dy
+        is_number(Map.get(carried, :y)) -> (y - Map.get(carried, :y)) / dt
+        true -> nil
+      end
+
     {:ok, filter_result} =
       GeneralizedFilter.run(
         %{
