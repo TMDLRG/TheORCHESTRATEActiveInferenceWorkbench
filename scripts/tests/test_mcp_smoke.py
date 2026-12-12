@@ -20,18 +20,31 @@ class Mock(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     eol = "\n"  # LF framing: the old CRLF-only parser hung on this
     broken_tools_list = False
+    split = False  # write SSE bytes one at a time (TCP may split "\r" from "\n")
     sessions: dict = {}
 
     def log_message(self, *a):
         pass
+
+    @staticmethod
+    def write_frame(wfile, data: bytes):
+        import time as _t
+
+        if Mock.split:
+            for i in range(len(data)):
+                wfile.write(data[i:i + 1])
+                wfile.flush()
+                _t.sleep(0.002)
+        else:
+            wfile.write(data)
+            wfile.flush()
 
     def do_GET(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         e = self.eol
-        self.wfile.write(f"event: endpoint{e}data: /messages/?s=1{e}{e}".encode())
-        self.wfile.flush()
+        Mock.write_frame(self.wfile, f"event: endpoint{e}data: /messages/?s=1{e}{e}".encode())
         Mock.sessions["wfile"] = self.wfile
         Mock.sessions["done"] = threading.Event()
         Mock.sessions["done"].wait(15)
@@ -53,12 +66,11 @@ class Mock(http.server.BaseHTTPRequestHandler):
         else:
             return
         e = self.eol
-        Mock.sessions["wfile"].write(f"event: message{e}data: {json.dumps(reply)}{e}{e}".encode())
-        Mock.sessions["wfile"].flush()
+        Mock.write_frame(Mock.sessions["wfile"], f"event: message{e}data: {json.dumps(reply)}{e}{e}".encode())
 
 
-def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="3000"):
-    Mock.eol, Mock.broken_tools_list = eol, broken
+def run_smoke(eol="\n", broken=False, args=(), port=None, timeout_ms="3000", split=False):
+    Mock.eol, Mock.broken_tools_list, Mock.split = eol, broken, split
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
@@ -98,3 +110,10 @@ def test_connect_failure_times_out_with_exit_1():
 def test_shell_wrapper_targets_the_shipped_voice_server_by_default():
     text = (REPO / "Qwen3.6/scripts/test_orchestrate_mcp.sh").read_text(encoding="utf-8")
     assert "7711" in text and "mcp_smoke.mjs" in text and "tools/list" in text
+
+
+def test_crlf_frames_split_across_tcp_chunks_still_parse():
+    """Found against the real MCP SSE server: a chunk boundary between \r and \n
+    produced a bogus blank line and a corrupt endpoint."""
+    r = run_smoke(eol="\r\n", split=True, args=["--expect-tool", "speak"])
+    assert r.returncode == 0, r.stdout + r.stderr

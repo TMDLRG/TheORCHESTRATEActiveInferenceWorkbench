@@ -27,9 +27,16 @@ const headers = key ? { Authorization: `Bearer ${key}` } : {};
 /** Incremental SSE parser: feed text, get {event, data} frames. */
 export function createSseParser(onFrame) {
   let buf = "";
+  let carry = "";
   return (chunk) => {
-    buf += chunk;
+    // A "\r" at the very end of a chunk may be the first half of "\r\n" split by
+    // TCP; hold it back until the next chunk (found against the real MCP server:
+    // converting it early produced a bogus blank line and a corrupt endpoint).
+    let incoming = carry + chunk;
+    carry = incoming.endsWith("\r") ? "\r" : "";
+    if (carry) incoming = incoming.slice(0, -1);
     // A frame ends at a blank line; normalise all three line-ending styles first.
+    buf += incoming;
     buf = buf.replace(/\r\n|\r/g, "\n");
     let idx;
     while ((idx = buf.indexOf("\n\n")) !== -1) {
