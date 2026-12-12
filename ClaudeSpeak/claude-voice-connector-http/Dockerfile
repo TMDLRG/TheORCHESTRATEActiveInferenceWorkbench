@@ -70,10 +70,11 @@ ENV PYTHONPATH=/app/claude-voice-connector-stdio/src \
 
 # Run unprivileged (#22): the service only needs read access to the models and
 # a writable HOME / model cache.
-RUN groupadd --system --gid 1000 voice \
- && useradd --system --uid 1000 --gid voice --home-dir /home/voice --create-home voice \
- && chown -R voice:voice /app /opt/tts-cache /opt/torch-cache /home/voice
-USER voice
+# (Debian's python base image already ships a `voice` group, so use another name.)
+RUN groupadd --system --gid 1001 voicesvc \
+ && useradd --system --uid 1001 --gid voicesvc --home-dir /home/voicesvc --create-home voicesvc \
+ && chown -R voicesvc:voicesvc /app /opt/tts-cache /opt/torch-cache /home/voicesvc
+USER voicesvc
 
 EXPOSE 7711 7712
 

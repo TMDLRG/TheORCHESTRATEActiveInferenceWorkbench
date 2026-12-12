@@ -7,6 +7,9 @@ cd "$ROOT"
 
 PORT="${PORT:-$(cat .qwen_port 2>/dev/null || echo 8090)}"
 HOST="${HOST:-http://127.0.0.1:$PORT}"
+# start_qwen.sh --api-key support: send QWEN_API_KEY when set.
+AUTH=()
+[[ -n "${QWEN_API_KEY:-}" ]] && AUTH=(-H "Authorization: Bearer $QWEN_API_KEY")
 OUT="$ROOT/logs/api-proof.txt"
 mkdir -p "$ROOT/logs"
 
@@ -14,13 +17,13 @@ echo "=== $(date -Iseconds) — Direct API proof against $HOST ===" | tee "$OUT"
 
 echo ""                                         | tee -a "$OUT"
 echo "--- GET /v1/models ---"                   | tee -a "$OUT"
-curl -s "$HOST/v1/models" | tee -a "$OUT"
+curl -s "${AUTH[@]}" "$HOST/v1/models" | tee -a "$OUT"
 echo ""                                         | tee -a "$OUT"
 
 # Reasoning (enable_thinking=true) — expect <think>...</think> block.
 echo ""                                         | tee -a "$OUT"
 echo "--- POST /v1/chat/completions (REASONING ON) ---" | tee -a "$OUT"
-curl -s "$HOST/v1/chat/completions" \
+curl -s "${AUTH[@]}" "$HOST/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
         "model": "Qwen3.6-35B-A3B-Q8_0",
@@ -35,7 +38,7 @@ echo ""                                         | tee -a "$OUT"
 # Direct (enable_thinking=false) — expect no <think> block.
 echo ""                                         | tee -a "$OUT"
 echo "--- POST /v1/chat/completions (REASONING OFF) ---" | tee -a "$OUT"
-curl -s "$HOST/v1/chat/completions" \
+curl -s "${AUTH[@]}" "$HOST/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
         "model": "Qwen3.6-35B-A3B-Q8_0",
