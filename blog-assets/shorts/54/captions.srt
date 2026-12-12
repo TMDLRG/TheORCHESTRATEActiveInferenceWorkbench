@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:05,000
+§9.2 Comparing models. — Which one explains the data?
+
+2
+00:00:05,000 --> 00:00:18,000
+−F ≤ log P(data | M) — F is a lower bound on log evidence. — Lower F → better model.
+
+3
+00:00:18,000 --> 00:00:30,000
+F = Complexity − Accuracy. — Every extra knob costs. — Complexity grows with more parameters.
+
+4
+00:00:30,000 --> 00:00:41,000
+A simpler model that fits almost as well — Because it didn't have to stretch as far. — often wins.
+
+5
+00:00:41,000 --> 00:00:49,000
+Occam's razor built into the equation. — No separate penalty term. No BIC. No AIC.
+
+6
+00:00:49,000 --> 00:00:54,000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

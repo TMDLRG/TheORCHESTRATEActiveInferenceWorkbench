@@ -1,0 +1,14 @@
+{
+  "_comment": "Image sources referenced by committed slides that do not exist anywhere in the repo or its history. Lint tolerates exactly these; remove an entry as soon as the file is restored (lint fails on stale entries).",
+  "missing_images": [
+    {
+      "slide": "blog-assets/shorts/15/slides/slide-05-live.html",
+      "image": "blog-assets/series-01/05-chapter-4.png",
+      "reason": "Chapter-4 workbench screenshot was never committed (absent from every revision; no other screenshot is a drop-in). Recapture the /learn chapter-4 page at 1080x1920 and drop it at this path, then delete this entry."
+    }
+  ],
+  "legacy_without_spec": {
+    "range": [1, 28],
+    "reason": "Shorts 01-28 were authored before gen.js existed (hand-written slide HTML; 01 via make_slides.sh). Their generator inputs were never committed, so no spec can be recovered; the committed slide HTML + concat.txt are the source of truth."
+  }
+}

@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Atlas. Click a brain region. — See its math.
+
+2
+00:00:04,000 --> 00:00:16,000
+Visual cortex — Hierarchical perception. — Hippocampus — Place + time backbone. — Basal ganglia — Softmax + γ.
+
+3
+00:00:16,000 --> 00:00:25,000
+One paragraph. One math role. — One experimental signature. — Links to the sessions.
+
+4
+00:00:25,000 --> 00:00:33,000
+Neuroscience concept → math role. — Instant.
+
+5
+00:00:33,000 --> 00:00:40,000
+Show students the mathematical role. — Of any region.
+
+6
+00:00:40,000 --> 00:00:44,000
+Want the full write-up? — Read the series — 50 posts on dev.to — dev.to/tmdlrg — Michael Polzin

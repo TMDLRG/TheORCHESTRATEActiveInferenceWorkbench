@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+The Learn Arc · 21/100 §1.1 What Active Inference actually claims . Not metaphorical. Specific.
+
+2
+00:00:04,000 --> 00:00:22,000
+Three specific claims 1. Every agent has a generative model . 2. Every agent has beliefs Q . 3. Every agent minimises free energy F .
+
+3
+00:00:22,000 --> 00:00:36,000
+Same F. Three minimisations. Perception F minimised over Q. Action F minimised over sensors. Learning F minimised over parameters. Not three algorithms.
+
+4
+00:00:36,000 --> 00:00:49,000
+Why it's strong Find any adaptive agent. A cell. A cortex. A robot. You should be able to write its generative model .
+
+5
+00:00:49,000 --> 00:00:55,000
+In the workbench The session page. Live.
+
+6
+00:00:55,000 --> 00:01:00,000
+21 / 100 One quantity. Three jobs . ⭐ Workbench on GitHub 📖 Full blog series 🤝 Connect on LinkedIn Follow The Learn Arc.

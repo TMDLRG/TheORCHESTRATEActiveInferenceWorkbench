@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Eq 4.11. Trajectory F. — F, summed across time.
+
+2
+00:00:04,000 --> 00:00:15,000
+F = Σ_t F_t — Per-step F, integrated. — The whole episode.
+
+3
+00:00:15,000 --> 00:00:26,000
+Beliefs propagate. — A good step-1 belief leads to a better step-2. — The trajectory captures the dependency.
+
+4
+00:00:26,000 --> 00:00:36,000
+Hierarchical agents minimise this. — Not just one step. The whole episode.
+
+5
+00:00:36,000 --> 00:00:45,000
+Extend to expected future obs → — You get G (Eq 4.14).
+
+6
+00:00:45,000 --> 00:00:49,000
+Know someone who would love this? — Share it — Right now — Takes ten seconds.

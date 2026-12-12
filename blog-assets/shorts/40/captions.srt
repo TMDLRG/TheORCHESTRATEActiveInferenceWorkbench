@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§5.4 The brain map. — Which role lives where.
+
+2
+00:00:04,000 --> 00:00:16,000
+Visual cortex — Hierarchical perception. — Hippocampus — Place + time backbone.
+
+3
+00:00:16,000 --> 00:00:28,000
+Prefrontal — Policy scoring. Which plan is best now? — Basal ganglia — The softmax. Dopamine sets γ.
+
+4
+00:00:28,000 --> 00:00:39,000
+Subthalamic — Global braking when conflicts arise. — Midbrain — Arousal. Via NE and ACh.
+
+5
+00:00:39,000 --> 00:00:46,000
+Predicts lesions. Predicts pharmacology. Predicts imaging.
+
+6
+00:00:46,000 --> 00:00:51,000
+Know someone who would love this? — Share it — Right now — Takes ten seconds.

@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Myth. "Dopamine = reward." — Actually — precision on reward.
+
+2
+00:00:04,000 --> 00:00:16,000
+Dopamine = precision on reward- related errors. — Not the reward itself.
+
+3
+00:00:16,000 --> 00:00:27,000
+DA high — Trust the error. Update hard. — DA low — Downweight. Ignore.
+
+4
+00:00:27,000 --> 00:00:38,000
+Reward sensitivity. Extinction. Blocking. — Plus novelty responses classical RL can't explain.
+
+5
+00:00:38,000 --> 00:00:46,000
+Dopamine isn't reward. — It's how much you trust your reward.
+
+6
+00:00:46,000 --> 00:00:50,000
+Want to run this yourself? — Fork / star — The Workbench on GitHub — MIT licensed. Link in description.

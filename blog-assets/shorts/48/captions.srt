@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+§7.5 The worked example. — Chapter 7's capstone.
+
+2
+00:00:04,000 --> 00:00:18,000
+Two layers — Hierarchical. — Dirichlet A + B — Learning live. — Live EFE — Policy scoring every tick.
+
+3
+00:00:18,000 --> 00:00:30,000
+Every concept from Ch 4 – 7 pulls its weight. — All running together. — Belief · Policy Dirichlet · Hierarchy.
+
+4
+00:00:30,000 --> 00:00:42,000
+Framework → runnable system. — If you've followed this far, you have a complete agent in your head.
+
+5
+00:00:42,000 --> 00:00:50,000
+Watch every scalar. Every tick. — Fully assembled.
+
+6
+00:00:50,000 --> 00:00:55,000
+Know someone who would love this? — Share it — Right now — Takes ten seconds.

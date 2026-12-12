@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+Eq 2.1. Bayes' rule. — The identity everything else inherits.
+
+00:00:05.000 --> 00:00:16.000
+P(s|o) = P(o|s)·P(s) / P(o) — Posterior = likelihood × prior ÷ evidence. — One identity. Four terms.
+
+00:00:16.000 --> 00:00:31.000
+P(s|o) — What to believe, given what you saw. — P(o|s) — How likely this obs would be, if s were true. — P(s) — What you thought before. — P(o) — Total probability of the observation.
+
+00:00:31.000 --> 00:00:39.000
+Every posterior in the universe. — Likelihood-weighted prior, normalised.
+
+00:00:39.000 --> 00:00:46.000
+Approximating P(o) when it's intractable. — Or extending the identity across time.
+
+00:00:46.000 --> 00:00:50.000
+Working on something like this? — Let's connect — LinkedIn: mpolzin — Link in description.

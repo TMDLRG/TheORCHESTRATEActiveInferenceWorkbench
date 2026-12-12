@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:04,000
+Five things to keep. — If you remember nothing else.
+
+2
+00:00:04,000 --> 00:00:15,000
+One — Perception, action, learning are three faces of F minimisation. — Two — F is an upper bound on surprise.
+
+3
+00:00:15,000 --> 00:00:24,000
+Three — Preferences live in C as a distribution. Exploration is free.
+
+4
+00:00:24,000 --> 00:00:33,000
+Four — Precision is the knob. Dopamine. ACh. Noradrenaline.
+
+5
+00:00:33,000 --> 00:00:42,000
+Five — Hierarchy = same equation, deeper model. Not a hack.
+
+6
+00:00:42,000 --> 00:00:46,000
+Part 98 drops tomorrow. — Do the thing — 👍 + Subscribe — So you don't miss it.

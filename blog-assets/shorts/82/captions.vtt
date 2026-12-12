@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Eq 4.14. Action selection. In one line. — G → probability over plans.
+
+00:00:04.000 --> 00:00:16.000
+π ∝ exp(−γ · G) — G = expected free energy. γ = precision. — Low G → high π.
+
+00:00:16.000 --> 00:00:28.000
+High γ — Near-argmax. Commits hard. — Low γ — Flat softmax. Explores.
+
+00:00:28.000 --> 00:00:38.000
+Turns a utility-like G into a probability. — Elegant. Tractable. Derivable.
+
+00:00:38.000 --> 00:00:46.000
+Commitment is a chemical.
+
+00:00:46.000 --> 00:00:50.000
+Like the way I break down big math? — Get my book — ORCHESTRATE Prompting — Link in description. — Michael Polzin

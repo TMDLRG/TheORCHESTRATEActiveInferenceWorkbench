@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:05,000
+The Learn Arc · 11/100 Chapter 0. The preface. Why this book exists — and how to read it.
+
+2
+00:00:05,000 --> 00:00:19,000
+The audacious claim One variational rule. Minimise surprise. Explains: perception · action · learning · curiosity. All four. No bolt-ons.
+
+3
+00:00:19,000 --> 00:00:33,000
+The wall 240 pages of measure theory factor graphs generalised coords six flavours of free energy You'll put it down by chapter two .
+
+4
+00:00:33,000 --> 00:00:48,000
+The map Every chapter picks one face of the one equation. Ch 2 · Bayes → Free Energy Ch 7 · Discrete-time POMDPs Ch 8 · Continuous-time Ch 9 · Fitting data All running the same rule.
+
+5
+00:00:48,000 --> 00:00:54,000
+The workbench tears a hole Ten chapters. Thirty-nine sessions. One rule.
+
+6
+00:00:54,000 --> 00:01:00,000
+11 / 100 The map is set. Now we climb . Follow The Learn Arc.

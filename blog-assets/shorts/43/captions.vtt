@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+§6.3 Run and inspect. — The debugging loop.
+
+00:00:04.000 --> 00:00:18.000
+Belief Q — Sharp where expected? Flat where it shouldn't be? — Policy posterior — Winner makes sense? Suspicious? Trace G.
+
+00:00:18.000 --> 00:00:32.000
+Surprise: the observation probability. — Your A is wrong. Go fix it. — High and persistent?
+
+00:00:32.000 --> 00:00:43.000
+Run. Print. Read. Fix one matrix. — Run again.
+
+00:00:43.000 --> 00:00:52.000
+Belief. Policies. G. Surprise. — All live.
+
+00:00:52.000 --> 00:00:57.000
+Want to level up how you work with AI? — Get my book — LEVEL UP — The AI Usage Maturity Model. — Michael Polzin
