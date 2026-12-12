@@ -42,8 +42,8 @@ export function loadLab(file, opts = {}) {
       tagName: tag.toUpperCase(), id, attrs, children: [], parentNode: null, _L: L,
       value: attrs.value !== undefined ? attrs.value : '',
       checked: 'checked' in attrs, disabled: 'disabled' in attrs, hidden: 'hidden' in attrs,
-      textContent: '', innerText: '', title: attrs.title || '', _html: '', _kids: new Map(),
-      get innerHTML() { return el._html; }, set innerHTML(v) { el._html = String(v); el._kids = new Map(); },
+      textContent: '', innerText: '', title: attrs.title || '', _html: '', _nodes: null,
+      get innerHTML() { return el._html; }, set innerHTML(v) { el._html = String(v); el._nodes = null; },
       style: new Proxy({}, { get: (t, k) => (k in t ? t[k] : ''), set: (t, k, v) => { t[k] = v; return true; } }),
       dataset: {}, width: +attrs.width || 300, height: +attrs.height || 150, tabIndex: 0, offsetWidth: 100, offsetHeight: 20,
       classList: {
@@ -71,33 +71,37 @@ export function loadLab(file, opts = {}) {
   }
   // Very small selector support over the HTML a lab assigns to innerHTML (tag, .class, [attr], tag[attr="v"]).
   function camel(k) { return k.replace(/^data-/, '').replace(/-([a-z])/g, (_, c) => c.toUpperCase()); }
-  function queryParsed(host, selList) {
-    if (host._kids.has(selList)) return host._kids.get(selList);
+  function parsedNodes(host) {
+    if (host._nodes) return host._nodes;
     const out = [];
-    const parts = selList.split(',').map(s => s.trim());
     const tagRe2 = /<(\w+)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*\/?>/g;
     let t;
     while ((t = tagRe2.exec(host._html))) {
       const attrs = {};
       for (const a of t[2].matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = a[2] === undefined ? '' : a[2];
-      const classes = (attrs.class || '').split(/\s+/);
-      const ok = parts.some(p => {
-        const m2 = /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(p);
-        if (!m2) return false;
-        if (m2[1] && m2[1].toLowerCase() !== t[1].toLowerCase()) return false;
-        if (m2[2] && !m2[2].split('.').filter(Boolean).every(c => classes.includes(c))) return false;
-        if (m2[3] && !(m2[3] in attrs)) return false;
-        if (m2[4] !== undefined && attrs[m2[3]] !== m2[4]) return false;
-        return true;
-      });
-      if (!ok) continue;
       const kid = makeEl(t[1], attrs, attrs.id || '');
       for (const k of Object.keys(attrs)) if (k.startsWith('data-')) kid.dataset[camel(k)] = attrs[k];
       kid.parentNode = host;
       out.push(kid);
     }
-    host._kids.set(selList, out);
+    host._nodes = out;
     return out;
+  }
+  function selMatch(sel, kid) {
+    const attrs = kid.attrs, classes = (attrs.class || '').split(/\s+/);
+    return sel.split(',').map(p => p.trim()).some(p => {
+      const m2 = /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(p);
+      if (!m2) return false;
+      if (m2[1] && m2[1].toLowerCase() !== kid.tagName.toLowerCase()) return false;
+      if (m2[2] && !m2[2].split('.').filter(Boolean).every(c => classes.includes(c))) return false;
+      if (m2[3] && !(m2[3] in attrs)) return false;
+      if (m2[4] !== undefined && attrs[m2[3]] !== m2[4]) return false;
+      return true;
+    });
+  }
+  function queryParsed(host, sel) {
+    const own = parsedNodes(host).filter(k => selMatch(sel, k));
+    return own.concat(...host.children.map(c => queryParsed(c, sel)));
   }
   const generic = new Map();
   function stubFor(key) { if (!generic.has(key)) generic.set(key, makeEl('div', {}, key)); return generic.get(key); }
@@ -148,12 +152,15 @@ export function loadLab(file, opts = {}) {
   const ctx = vm.createContext(sandbox);
 
   const scripts = [...src.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(s => s[1]);
-  // opts.expose = code run INSIDE the first script's closure (just before its final "})();") so tests can
+  // opts.expose = code run INSIDE the simulation script's closure (just before its final "})();") so tests can
   // reach private math: e.g. expose: 'window.__t = { compute, model: () => model };'
   if (opts.expose) {
-    const at = scripts[0].lastIndexOf('})()');
+    // the simulation script = the longest inline script that is not the shared Learning Shell
+    let ix = -1;
+    scripts.forEach((s, i) => { if (!/Learning Shell/.test(s) && (ix < 0 || s.length > scripts[ix].length)) ix = i; });
+    const at = scripts[ix].lastIndexOf('})()');
     if (at < 0) throw new Error('expose: no IIFE close found');
-    scripts[0] = scripts[0].slice(0, at) + ';' + opts.expose + '\n' + scripts[0].slice(at);
+    scripts[ix] = scripts[ix].slice(0, at) + ';' + opts.expose + '\n' + scripts[ix].slice(at);
   }
   const errors = [];
   scripts.forEach((code, i) => {

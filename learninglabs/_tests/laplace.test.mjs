@@ -41,15 +41,15 @@ test('#54 on-screen equations mention the sensory-target term and the new f', ()
   const lab = open();
   assert.match(lab.text('summaryEq'), /y\*|sensory target/i);
   assert.ok(!/not directly used in F/.test(lab.text('ledger')));
-  assert.match(lab.text('summaryEq'), /f\^\(i\)_k = α μx_k \+ β μv_k|α·μx\[k\]/);
+  assert.match(lab.text('summaryEq'), /α·μx\^\(i\)\[k\] \+ β·μv\^\(i\)\[k\]/);
 });
 
 test('#63 missions start uncleared, are reachable, and the pill follows the current F', () => {
   for (let i = 0; i < 3; i++) {
     const lab = open();
-    loadPreset(lab, i);
+    loadPreset(lab, i); lab.set('lrMu', 0.2); lab.set('lrU', 0.2);
     assert.ok(!/Mission cleared/.test(lab.html('mission')), `preset ${i} must not start cleared (F=${lab.text('Ftot')})`);
-    for (let k = 0; k < 1500 && !/Mission cleared/.test(lab.html('mission')); k++) { T(lab).beliefStep(); T(lab).actionStep(); }
+    for (let k = 0; k < 150 && !/Mission cleared/.test(lab.html('mission')); k++) { T(lab).beliefStep(); T(lab).actionStep(); }
     assert.match(lab.html('mission'), /Mission cleared/, `preset ${i} target reachable (F=${lab.text('Ftot')})`);
     assert.equal((lab.html('mission').match(/Mission cleared/g) || []).length, 1);
     // push F back above target: pill must go away

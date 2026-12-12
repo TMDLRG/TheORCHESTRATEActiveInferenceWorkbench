@@ -340,6 +340,7 @@
           <div class="card"><div class="small">Observation term</div><div class="big" id="Fy">0.000</div><div class="small">½ Πy εy²</div></div>
           <div class="card"><div class="small">Dynamics term</div><div class="big" id="Fx">0.000</div><div class="small">Σ ½ Πx ||εx||²</div></div>
           <div class="card"><div class="small">Hierarchy term</div><div class="big" id="Fv">0.000</div><div class="small">Σ ½ Πv ||εv||²</div></div>
+          <div class="card"><div class="small">Goal term (sensory target)</div><div class="big" id="Fg">0.000</div><div class="small">½ Πy (y − y*)²</div></div>
           <div class="card"><div class="small">Action</div><div class="big" id="uVal">0.000</div><div class="small">y(u)=base+gain·u</div></div>
         </div>
       </div>
@@ -445,7 +446,7 @@ var labStore = (function(){
   const presets = [
     {
       name:'1 level / 2 orders — sensory intuition',
-      mission:'Bring F below 0.20. Start with a single level and see how action can reduce the lowest-level sensory error.',
+      mission:'Bring F below 0.40. Start with a single level and see how action can reduce the lowest-level sensory error.',
       build:()=>makeModel(1,2,{
         yBase:0, yTarget:1.6, actGain:1.0,
         levels:[
@@ -453,11 +454,11 @@ var labStore = (function(){
            mux:[-0.6,0.1], muv:[0.2,0.0], eta:[0.0,0.0]}
         ]
       }),
-      target:0.2
+      target:0.4
     },
     {
       name:'2 levels / 2 orders — predictive coding hierarchy',
-      mission:'Bring F below 0.50. The upper level predicts lower-level hidden causes.',
+      mission:'Bring F below 0.70. The upper level predicts lower-level hidden causes.',
       build:()=>makeModel(2,2,{
         yBase:0.0, yTarget:1.8, actGain:0.9,
         levels:[
@@ -465,11 +466,11 @@ var labStore = (function(){
           {px:1.0,pv:0.9,aObsX:0.0,aObsV:0.0,alpha:0.7,beta:0.4,predX:0.0,predV:0.0,mux:[0.8,-0.2],muv:[0.3,0.0],eta:[0,0]}
         ]
       }),
-      target:0.5
+      target:0.7
     },
     {
       name:'3 levels / 3 orders — generalized motion',
-      mission:'Bring F below 1.50. Try belief steps first, then action once the hierarchy is coherent.',
+      mission:'Bring F below 0.60. Try belief steps first, then action once the hierarchy is coherent.',
       build:()=>makeModel(3,3,{
         yBase:-0.3, yTarget:2.2, actGain:1.2,
         levels:[
@@ -478,7 +479,7 @@ var labStore = (function(){
           {px:0.9,pv:0.8,aObsX:0,aObsV:0,alpha:0.6,beta:0.35,predX:0,predV:0,mux:[0.4,0.1,0.0],muv:[0.2,0.0,0.0],eta:[0,0,0]}
         ]
       }),
-      target:1.5
+      target:0.6
     }
   ];
 
@@ -540,8 +541,9 @@ var labStore = (function(){
   }
   function dynPred(level){
     return level.mux.map((_,k)=>{
-      const nextx = (k < level.mux.length-1 ? level.mux[k+1] : 0);
-      return level.alpha*nextx + level.beta*level.muv[k];
+      // f_k = alpha*mu_x[k] + beta*mu_v[k]. It must NOT use mu_x[k+1] (that is exactly D mu_x[k]):
+      // with alpha = 1 the eps_x = D mu_x - f terms would cancel and Fx would not depend on mu_x (issue #54).
+      return level.alpha*level.mux[k] + level.beta*level.muv[k];
     });
   }
   function downPred(upper, O){
@@ -556,9 +558,12 @@ var labStore = (function(){
       y,
       ey: y - obsPred(m.levels[0]),
       levels: [],
-      Fy:0, Fx:0, Fv:0, F:0
+      Fy:0, Fx:0, Fv:0, Fg:0, F:0
     };
     out.Fy = 0.5 * m.py * out.ey*out.ey;
+    // Sensory goal prior: the "sensory target" slider y* enters F (and so the action gradient dF/du).
+    out.eg = y - m.yTarget;
+    out.Fg = 0.5 * m.py * out.eg*out.eg;
     for(let i=0;i<m.levels.length;i++){
       const L = m.levels[i];
       const Dmx = Dshift(L.mux);
@@ -579,7 +584,7 @@ var labStore = (function(){
       out.Fx += Fx_i; out.Fv += Fv_i;
       out.levels.push({Dmx,Dmv,f,ex,ev,predFromAbove,Fx_i,Fv_i});
     }
-    out.F = out.Fy + out.Fx + out.Fv;
+    out.F = out.Fy + out.Fx + out.Fv + out.Fg;
     return out;
   }
 
@@ -683,6 +688,7 @@ var labStore = (function(){
     renderEditors(); update(); log('Reset μ and action.');
   }
 
+  const EDITOR_LIMITS = { px:[0.1,8], pv:[0.1,8], alpha:[-2,2], beta:[-2,2], predX:[-2,2], predV:[-2,2], aObsX:[-3,3], aObsV:[-3,3], mux:[-5,5], muv:[-5,5], eta:[-5,5] };
   function inputNum(value, min, max, step, onchange){
     return `<input type="number" value="${value}" min="${min}" max="${max}" step="${step}" data-hook="${onchange}">`;
   }
@@ -733,8 +739,14 @@ var labStore = (function(){
     wrap.querySelectorAll('input[data-hook]').forEach(inp=>{
       inp.addEventListener('input', e=>{
         const parts = e.target.dataset.hook.split('|');
-        const val = parseFloat(e.target.value);
         const key = parts[0], i = parseInt(parts[1],10);
+        // Reject empty / non-numeric text and clamp to the editor's declared range (issue #160):
+        // precisions must stay finite and strictly positive or F, Fx, Fv go negative / NaN.
+        const lim = EDITOR_LIMITS[key] || [-5,5];
+        const raw = parseFloat(e.target.value);
+        if(!Number.isFinite(raw)) return;
+        const val = clamp(raw, lim[0], lim[1]);
+        if(val !== raw) e.target.value = val;
         if(key==='px'||key==='pv'||key==='alpha'||key==='beta'||key==='predX'||key==='predV'||key==='aObsX'||key==='aObsV'){
           model.levels[i][key] = val;
         } else {
@@ -748,17 +760,12 @@ var labStore = (function(){
     });
   }
 
-  function setMission(text, target=null){
-    $('mission').innerHTML = `<div class="small">${text}${target!=null?`<br><span class="pill">Target F < ${fmt(target)}</span>`:''}</div>`;
-  }
-
   function loadPreset(ix){
     currentPreset = ix;
     model = presets[ix].build();
     $('yBase').value = $('yBaseN').value = model.yBase;
     $('yTarget').value = $('yTargetN').value = model.yTarget;
     $('actGain').value = $('actGainN').value = model.actGain;
-    setMission(presets[ix].mission, presets[ix].target);
     renderEditors(); update(); log(`Loaded preset: ${presets[ix].name}.`);
   }
 
@@ -775,6 +782,7 @@ var labStore = (function(){
     $('Fy').textContent = fmt(C.Fy);
     $('Fx').textContent = fmt(C.Fx);
     $('Fv').textContent = fmt(C.Fv);
+    $('Fg').textContent = fmt(C.Fg);
     $('uVal').textContent = fmt(model.u);
     $('meterF').style.width = Math.min(100, C.F*8)+'%';
 
@@ -797,14 +805,16 @@ q(x) ≈ N(μ, Σ⁻¹)
 Σ⁻¹ = - ∂² ln p(x,y) / ∂x² |_(x=μ)
 
 Free energy (quadratic local form)
-F ≈ 1/2 Πy εy² + Σ_i 1/2 Πx^(i) ||εx^(i)||² + Σ_i 1/2 Πv^(i) ||εv^(i)||²
+F ≈ 1/2 Πy εy² + Σ_i 1/2 Πx^(i) ||εx^(i)||² + Σ_i 1/2 Πv^(i) ||εv^(i)||² + 1/2 Πy (y(u) − y*)²
+(last term = sensory goal prior; y* is the "sensory target" slider)
 
 Lowest level sensory error
 εy = y(u) - g₀(μx^(1), μv^(1))
 y(u) = base + gain · u
 
 Within-level temporal error
-εx^(i) = Dμx^(i) - f^(i)(μx^(i), μv^(i))
+εx^(i) = Dμx^(i) - f^(i)(μx^(i), μv^(i)),   (Dμx)[k] = μx[k+1]
+f^(i)[k] = α·μx^(i)[k] + β·μv^(i)[k]        (α, β are the "alpha/beta in f" fields)
 
 Between-level hierarchical error
 εv^(i) = μv^(i) - g^(i+1)(μx^(i+1), μv^(i+1))
@@ -815,7 +825,7 @@ u_dot = -∂F/∂u`;
 
     const lines = [];
     lines.push(`Current sensory stream: y(u) = ${fmt(model.yBase)} + ${fmt(model.actGain)}·${fmt(model.u)} = ${fmt(C.y)}`);
-    lines.push(`Desired sensory target (for experimentation): ${fmt(model.yTarget)}  (not directly used in F unless you shape the model to predict it)`);
+    lines.push(`Sensory target y* = ${fmt(model.yTarget)} ; goal error y − y* = ${fmt(C.eg)} ; Fg = 1/2·${fmt(model.py)}·(y − y*)² = ${fmt(C.Fg)}`);
     lines.push(`Lowest-level observation prediction g0 = ${fmt(obsPred(model.levels[0]))}`);
     lines.push(`εy = ${fmt(C.ey)} ; Fy = 1/2·${fmt(model.py)}·εy² = ${fmt(C.Fy)}`);
     model.levels.forEach((L,i)=>{
@@ -838,7 +848,7 @@ u_dot = -∂F/∂u`;
       lines.push(`Fv(level) = 1/2·${fmt(L.pv)}·||εv||² = ${fmt(R.Fv_i)}`);
     });
     lines.push('');
-    lines.push(`TOTAL F = Fy + ΣFx + ΣFv = ${fmt(C.F)}`);
+    lines.push(`TOTAL F = Fy + ΣFx + ΣFv + Fg = ${fmt(C.F)}`);
     $('ledger').textContent = lines.join('\n');
 
     $('notes').textContent =
@@ -867,11 +877,13 @@ The simulator uses linear g and f maps so you can keep expanding the structure w
     checkMission(C.F);
   }
 
+  // Mission state is derived from the CURRENT F on every render (issue #63): the cleared pill is
+  // added when F is under the target and removed again when F rises above it.
   function checkMission(F){
-    const target = presets[currentPreset]?.target;
-    if(target!=null && F < target){
-      $('mission').innerHTML = `<div class="small">${presets[currentPreset].mission}<br><span class="pill">Mission cleared</span></div>`;
-    }
+    const p = presets[currentPreset];
+    const target = p?.target;
+    const cleared = target!=null && F < target;
+    $('mission').innerHTML = `<div class="small">${p ? p.mission : ''}<br><span class="pill">Target F < ${fmt(target ?? 0)}</span>${cleared ? ' <span class="pill">Mission cleared</span>' : ''}</div>`;
   }
 
   function drawTower(m, C){
