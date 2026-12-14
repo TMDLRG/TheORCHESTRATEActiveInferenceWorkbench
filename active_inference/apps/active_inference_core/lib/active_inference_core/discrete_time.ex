@@ -959,37 +959,23 @@ defmodule ActiveInferenceCore.DiscreteTime do
           nil
 
         counts ->
+          # Same order as the fixed likelihood (precision-weight, then log), so
+          # exact zeros infer alike before and after learning starts, at any gamma_a.
           counts
-          |> log_mean()
-          |> precision_weight_log(Map.get(bundle, :gamma_a, 1.0))
+          |> column_mean()
+          |> M.precision_weight(Map.get(bundle, :gamma_a, 1.0))
+          |> M.log_eps_mat()
       end
     end
   end
 
-  # Column-normalise the counts and take the (floored) log.
-  defp log_mean(counts) do
+  # Column-normalise the counts.
+  defp column_mean(counts) do
     counts
     |> M.transpose()
     |> Enum.map(fn col ->
       total = max(Enum.sum(col), 1.0e-16)
-      M.log_eps(Enum.map(col, &(&1 / total)))
-    end)
-    |> M.transpose()
-  end
-
-  # Precision-weight a log-likelihood matrix the way `Math.precision_weight/2`
-  # weights a probability matrix: column-wise `gamma * ln A`, renormalised in
-  # log space (issue #10 — the learned-A path used to ignore gamma_a).
-  defp precision_weight_log(ln_a, gamma) when gamma == 1.0, do: ln_a
-
-  defp precision_weight_log(ln_a, gamma) do
-    ln_a
-    |> M.transpose()
-    |> Enum.map(fn col ->
-      scaled = Enum.map(col, &(&1 * gamma))
-      m = Enum.max(scaled)
-      lse = m + :math.log(Enum.sum(Enum.map(scaled, &:math.exp(&1 - m))))
-      Enum.map(scaled, &(&1 - lse))
+      Enum.map(col, &(&1 / total))
     end)
     |> M.transpose()
   end
@@ -1103,7 +1089,10 @@ defmodule ActiveInferenceCore.DiscreteTime do
     provenance = provenance_of(bundle)
 
     # Issue #235: a LEARNED A uses the Dirichlet-expected entropy E[H(A)], which accounts
-    # for uncertainty about A (the sweep and VFE plug in E[A]); a fixed A keeps H(A). With gamma_a != 1 the counts' precision
+    # for uncertainty about A (the sweep and VFE plug in E[A]); a fixed A keeps H(A).
+    # Deliberately not H(E[A]), although that would match the plug-in inference: in a
+    # review's forked_paths learning episodes, H(E[A]) never reached the goal (the agent
+    # oscillated) and E[H(A)] did. `SophisticatedPlan` uses the same choice. With gamma_a != 1 the counts' precision
     # weighting is not representable here, so the mean-based vector is kept (documented).
     ambiguity_h =
       case Map.get(bundle, :dirichlet_a_counts) do
