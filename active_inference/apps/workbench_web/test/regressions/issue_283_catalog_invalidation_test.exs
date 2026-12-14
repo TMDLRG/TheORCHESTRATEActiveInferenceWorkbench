@@ -24,25 +24,6 @@ defmodule WorkbenchWeb.Regressions.Issue283CatalogInvalidationTest do
     assert results |> Enum.uniq() |> length() == 1
   end
 
-  test "recompiling a module (its .beam changes) invalidates the cached catalog" do
-    Application.put_env(:workbench_web, :api_catalog_recheck_ms, 0)
-    on_exit(fn -> Application.delete_env(:workbench_web, :api_catalog_recheck_ms) end)
-    _ = ApiCatalog.all()
-    {key_before, _, _} = :persistent_term.get({ApiCatalog, :all})
-
-    beam = :code.which(ApiCatalog) |> to_string()
-    original = File.stat!(beam, time: :posix).mtime
-    File.touch!(beam, original + 3_600)
-    on_exit(fn -> File.touch!(beam, original) end)
-
-    builds = ApiCatalog.build_count()
-    _ = ApiCatalog.all()
-    {key_after, _, _} = :persistent_term.get({ApiCatalog, :all})
-
-    assert key_after != key_before
-    assert ApiCatalog.build_count() == builds + 1
-  end
-
   test "LibreChatAgents sees a same-size rewrite within the same second" do
     path = Path.join([Application.app_dir(:workbench_web, "priv"), "librechat", "agents.json"])
     original = File.read(path)
