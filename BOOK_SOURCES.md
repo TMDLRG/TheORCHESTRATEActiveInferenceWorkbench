@@ -55,7 +55,7 @@ THE ORCHESTRATE METHOD™ and LEVEL UP are **commercial works** copyrighted by M
 - ❌ Do not include the book source files (.txt / .pdf) in git.
 - ✅ For Active Inference (CC BY-NC-ND), attributed excerpts in `priv/book/`, marked as modified, are committed with a NOTICE. The project's own explanatory texts and audio episodes are new works about the book's ideas, not excerpts; they are described honestly in `NOTICE` and `docs/BOOK_AUDIO_PROVENANCE.md`.
 
-This rule is enforced by `python scripts/release_gate.py` (run in CI and before tagging): it fails if a protected book source is tracked, if any tracked file contains a verbatim 12-word run fingerprinted from the Polzin books (`scripts/release_gate_fingerprints.txt` holds hashes only, never prose), or if NOTICE/attribution is missing. Regenerate the fingerprints from local copies with `python scripts/release_gate.py --build-fingerprints <book.txt>...`.
+This rule is enforced by `python scripts/release_gate.py` (run in CI and before tagging): it fails if a protected book source is tracked, if any tracked file, whatever its extension, contains a verbatim 12-word run fingerprinted from the Polzin books (`scripts/release_gate_fingerprints.txt` holds hashes only, never prose; the named Active Inference excerpt files are the one exception), if a PDF, e-book, office document or archive is tracked (the gate cannot read inside them), or if NOTICE/attribution is missing. Regenerate the fingerprints from local copies with `python scripts/release_gate.py --build-fingerprints <book.txt>...`.
 
 ---
 
