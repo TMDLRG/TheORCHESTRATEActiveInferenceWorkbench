@@ -13,12 +13,21 @@ red()    { printf "\e[1;31m%s\e[0m\n" "$*"; }
 # could never match 200).
 up_http() {
   local url="$1" timeout_s="${2:-3}" token="${3:-}" code
-  local auth=()
-  # A token-gated endpoint (VOICE_API_TOKEN) answers 401 to an anonymous probe;
-  # send the token so a correctly secured server is reported healthy (#227).
-  [[ -n "$token" ]] && auth=(-H "Authorization: Bearer $token")
-  code=$(curl -s --max-time "$timeout_s" "${auth[@]}" -o /dev/null -w "%{http_code}" "$url" 2>/dev/null || true)
+  code=$(curl -s --max-time "$timeout_s" -o /dev/null -w "%{http_code}" "$url" 2>/dev/null || true)
+  # A token-gated endpoint (VOICE_API_TOKEN, llama-server --api-key) answers 401
+  # to an anonymous probe; only then send the token, so it never reaches an open
+  # endpoint such as /healthz or some other program on the port (#227, #327).
+  # It goes through stdin (`curl -K -`), never argv, which `ps` shows to everyone.
+  if [[ -n "$token" && ( "$code" == 401 || "$code" == 403 ) ]]; then
+    code=$(curl_bearer_config "$token" | curl -K - -s --max-time "$timeout_s" -o /dev/null -w "%{http_code}" "$url" 2>/dev/null || true)
+  fi
   echo "${code:-000}"
+}
+
+# curl config line carrying the bearer token (printf is a builtin: no argv).
+curl_bearer_config() {
+  local t="${1//\\/\\\\}"
+  printf 'header = "Authorization: Bearer %s"\n' "${t//\"/\\\"}"
 }
 
 # ensure_voice_token STATE_DIR
