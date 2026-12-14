@@ -219,7 +219,7 @@ defmodule WorkbenchWeb.SpecCompiler do
   end
 
   # Issue #7: the learner actions are no-ops unless learning is enabled, and
-  # inference only uses E[ln A] when it is. Issue #71: a wired learner block
+  # inference only uses the learned counts when it is. Issue #71: a wired learner block
   # enables learning on any archetype.
   defp with_learners(bundle, agent_opts, []),
     do: {:ok, bundle, Keyword.put(agent_opts, :extra_actions, [])}

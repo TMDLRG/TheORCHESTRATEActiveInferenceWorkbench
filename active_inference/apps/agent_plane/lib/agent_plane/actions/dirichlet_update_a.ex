@@ -22,11 +22,11 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   ## Prior and gating (issue #7)
 
   The first update seeds the counts from the bundle's EXISTING likelihood,
-  `α_A = prior_concentration · A` (no floor: an impossible outcome stays impossible;
-  `DiscreteTime.inference_log_a/1` keeps E[ln A] finite for tiny counts, issue #317),
+  `α_A = prior_concentration · A` (no floor: an impossible outcome stays impossible),
   so `prior_concentration` is the pseudo-count weight of the hand-built A (it used to be discarded for a uniform
   prior). The action is a no-op unless `bundle.learning_enabled` is true, which
-  is also what makes inference use the expected log E[ln A].
+  is also what makes inference use the counts, as ln E[A]
+  (`DiscreteTime.inference_log_a/1`).
   """
 
   use Jido.Action,

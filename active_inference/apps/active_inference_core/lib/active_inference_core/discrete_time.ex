@@ -258,9 +258,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # the fly. For a 64×n_states A and 4 B matrices that was dominating
     # step time. Precompute once here and thread the cache down.
     #
-    # When A is being *learned*, `opts[:ln_a]` carries the Dirichlet expected
-    # log E[ln A] = ψ(α) − ψ(Σα); inference must use that, NOT ln of the
-    # Dirichlet mean held in `a`. Absent it, log the fixed likelihood `a`.
+    # When A is being *learned*, `opts[:ln_a]` carries the log-likelihood built
+    # from the counts (`inference_log_a/1`). Absent it, log the fixed likelihood `a`.
     path = Keyword.get(opts, :inference_path, inference_path())
 
     # Issue #277: every incoming belief slot must match the model's state count (the sparse
@@ -397,7 +396,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # weighted per observation by `precision` (the bundle's `:precision_vector`, issue
   # #28 §6). One-hot observations take a fast path: the message is the matching row
   # of ln A (times that observation's precision) — O(n_states), not O(n_obs·n_states).
-  # `ln_a` is the learned expected log E[ln A] when A is being learned, else nil.
+  # `ln_a` is the learned log-likelihood (`inference_log_a/1`) when A is being learned, else nil.
   defp likelihood_message(a, ln_a, obs, precision) do
     source = ln_a || a
 
@@ -608,7 +607,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     last_obs = List.last(obs_history)
     obs_window = [last_obs | List.duplicate(nil, length(chain) - 1)]
 
-    # Use the learned expected log E[ln A] when supplied (must match the
+    # Use the learned log-likelihood when supplied (must match the
     # sweep's accuracy term), else ln of the fixed likelihood. Hoisted out
     # of the τ-loop — the transpose is constant across the chain.
     # Issue #141: callers evaluating many policies pass the tau = 0 likelihood
@@ -919,36 +918,38 @@ defmodule ActiveInferenceCore.DiscreteTime do
   end
 
   # ---------------------------------------------------------------------------
-  # Learned-likelihood inference: expected log E[ln A]
+  # Learned-likelihood inference: ln E[A] from the Dirichlet counts
   # ---------------------------------------------------------------------------
 
   @doc """
   Return the log-likelihood matrix to use for **inference**, given a bundle.
 
   When the bundle is actively learning A — `:learning_enabled` is true and live
-  Dirichlet counts `:dirichlet_a_counts` are present — variational inference must
-  use the **expected log** under the Dirichlet posterior,
+  Dirichlet counts `:dirichlet_a_counts` are present — this is the log of the
+  posterior mean of A,
 
-      E[ln A_ij] = ψ(α_ij) − ψ(Σ_k α_kj),
+      ln E[A_ij] = ln(α_ij / Σ_k α_kj),
 
-  NOT `ln E[A]` (the log of the Dirichlet mean held in `bundle.a`). Returns that
-  matrix. Otherwise returns `nil`, signalling callers to log the fixed `bundle.a`
-  as usual.
+  with `gamma_a` precision applied. Otherwise returns `nil`, signalling callers to
+  log the fixed `bundle.a` as usual.
 
-  ## Bounded uncertainty penalty (issue #317)
+  ## Which log, and what F then means (issue #317, owner decision)
 
-  For a pseudo-count far below 1, `ψ(α) ≈ −1/α`: a designed likelihood seeded at
-  concentration ~1 would read `E[ln A] ≈ −10⁶` for its small entries, and one
-  observation would override the model. Each entry is therefore kept within one nat
-  of the log of its Dirichlet mean: `max(E[ln A], ln E[A] − 1)`. This is a deliberate
-  departure from the textbook expectation. It is inactive for well-counted entries
-  (α ≳ 1), where the exact value already lies within that nat.
+  The counts learn (eq 7.10); inference plugs in θ = E[θ].
+  The exact expected log under the Dirichlet posterior is
+  `E[ln A] = ψ(α) − ψ(Σα)` (`Math.dirichlet_expected_log/1`), but at pseudo-counts
+  far below 1, which a designed likelihood seeded at concentration ~1 has, it is
+  about −1/α and lets one observation override the model.
+
+  A free energy computed with this matrix is therefore the VFE of q(s) **given**
+  θ = E[θ]. It is not the VFE of q(s)q(θ), has no parameter complexity term, and
+  must not be used to compare models or structures; that needs the digamma form.
+  Nothing in this code base does such a comparison with it: F ranks one agent's
+  own policies, which share θ.
 
   Pass the result as `ln_a:` to `sweep_state_beliefs/8` and
   `variational_free_energy/7` so the state-update accuracy term and the VFE
-  accuracy term stay on one consistent (learned) generative model. The EFE's
-  forward prediction and ambiguity continue to use the Dirichlet mean `bundle.a`
-  (= E[A]), which is the correct point estimate for predicting outcomes.
+  accuracy term stay on one model.
   """
   @spec inference_log_a(map()) :: M.mat() | nil
   def inference_log_a(bundle) do
@@ -959,30 +960,21 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
         counts ->
           counts
-          |> bounded_expected_log()
+          |> log_mean()
           |> precision_weight_log(Map.get(bundle, :gamma_a, 1.0))
       end
     end
   end
 
-  # Largest amount (nats) by which E[ln A] may fall below ln E[A] (issue #317).
-  @max_uncertainty_penalty 1.0
-
-  defp bounded_expected_log(counts) do
-    ln_mean =
-      counts
-      |> M.transpose()
-      |> Enum.map(fn col ->
-        total = max(Enum.sum(col), 1.0e-16)
-        M.log_eps(Enum.map(col, &(&1 / total)))
-      end)
-      |> M.transpose()
-
+  # Column-normalise the counts and take the (floored) log.
+  defp log_mean(counts) do
     counts
-    |> M.dirichlet_expected_log()
-    |> Enum.zip_with(ln_mean, fn expected, mean ->
-      Enum.zip_with(expected, mean, &max(&1, &2 - @max_uncertainty_penalty))
+    |> M.transpose()
+    |> Enum.map(fn col ->
+      total = max(Enum.sum(col), 1.0e-16)
+      M.log_eps(Enum.map(col, &(&1 / total)))
     end)
+    |> M.transpose()
   end
 
   # Precision-weight a log-likelihood matrix the way `Math.precision_weight/2`
@@ -1046,7 +1038,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     validate_preferences!(a, c, e, policies)
 
     # Learned-likelihood inference: when A is being learned, the state-update
-    # and VFE accuracy terms use E[ln A] (Dirichlet expected log), not ln(mean).
+    # and VFE accuracy terms use ln E[A] built from the counts.
     # `nil` ⇒ fixed likelihood, callers log `a`. Computed from the post-precision
     # bundle; precision weighting touches only `:a`/`:b`, never the counts.
     ln_a = inference_log_a(bundle)
@@ -1110,8 +1102,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
     provenance = provenance_of(bundle)
 
-    # Issue #235: a LEARNED A uses the Dirichlet-expected entropy (the same E[ln A] model
-    # the sweep and VFE use); a fixed A keeps H(A). With gamma_a != 1 the counts' precision
+    # Issue #235: a LEARNED A uses the Dirichlet-expected entropy E[H(A)], which accounts
+    # for uncertainty about A (the sweep and VFE plug in E[A]); a fixed A keeps H(A). With gamma_a != 1 the counts' precision
     # weighting is not representable here, so the mean-based vector is kept (documented).
     ambiguity_h =
       case Map.get(bundle, :dirichlet_a_counts) do

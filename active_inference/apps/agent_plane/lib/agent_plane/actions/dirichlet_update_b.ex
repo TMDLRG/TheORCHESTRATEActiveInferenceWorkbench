@@ -16,7 +16,7 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
   the NEXT transition). The action therefore rotates through the bundle exactly
   like the marginal does (`:prev_action` next to `:prev_marginal_state_belief`)
   and is the one credited. Counts are seeded from the existing
-  `α_B[a] = prior_concentration · max(B[a], 1e-6)` (not a uniform prior), and the
+  `α_B[a] = prior_concentration · B[a]` (no floor, so zeros stay zero), and the
   action is a no-op unless `bundle.learning_enabled` is true.
 
   > #### Reference-implementation-sensitive {: .warning}
@@ -28,8 +28,8 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
   > used, and whether inference consumes the Dirichlet mean or the expected log
   > E[ln B] = ψ(α) − ψ(Σα)). We therefore do **not** claim B/E learning is
   > exact against Parr, Pezzulo & Friston (2022). The A-likelihood path is the
-  > one held to the expected-log standard — see
-  > `ActiveInferenceCore.DiscreteTime.inference_log_a/1` and
+  > one with a defined rule for what inference consumes — see
+  > `ActiveInferenceCore.DiscreteTime.inference_log_a/1` (ln E[A]) and
   > `AgentPlane.Actions.DirichletUpdateA`.
   """
 
@@ -173,7 +173,7 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
 
   defp update_counts(nil, b, alpha0, q_prev, q_now, eta, _decay) do
     # Seed from the existing B[a] (issue #8), not a uniform alpha0 matrix.
-    seed = Enum.map(b, fn row -> Enum.map(row, &(alpha0 * max(&1, 1.0e-6))) end)
+    seed = Enum.map(b, fn row -> Enum.map(row, &(alpha0 * &1)) end)
     apply_outer(seed, q_now, q_prev, eta)
   end
 

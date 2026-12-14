@@ -177,29 +177,19 @@ defmodule AgentPlane.BuildGateTest do
     end
   end
 
-  # ── Gate 7 — learned A uses E[ln A] (digamma), not ln E[A] ──
-  describe "Gate 7 — learned-likelihood uses E[ln A]" do
-    test "inference_log_a returns ψ(α)−ψ(Σα), strictly below ln(mean A)" do
+  # ── Gate 7 — learned A uses ln E[A] from the counts (owner decision, #317) ──
+  describe "Gate 7 — learned-likelihood uses the log of the Dirichlet mean" do
+    test "inference_log_a returns ln E[A], above the digamma expected log" do
       counts = [[8.0, 1.0], [2.0, 9.0]]
 
-      e_log_a =
+      ln_a =
         DiscreteTime.inference_log_a(%{learning_enabled: true, dirichlet_a_counts: counts})
 
-      assert e_log_a == Math.dirichlet_expected_log(counts)
+      assert ln_a == Math.log_eps_mat([[0.8, 0.1], [0.2, 0.9]])
 
-      # ln of the Dirichlet mean — the WRONG quantity the gate guards against.
-      log_mean =
-        counts
-        |> Math.transpose()
-        |> Enum.map(&Math.normalise/1)
-        |> Enum.map(&Math.log_eps/1)
-        |> Math.transpose()
-
-      # Jensen: E[ln A] ≤ ln E[A] everywhere, and strictly below on a column
-      # carrying finite evidence (so the two are genuinely different).
-      pairs = Enum.zip(List.flatten(e_log_a), List.flatten(log_mean))
-      assert Enum.all?(pairs, fn {e, lm} -> e <= lm + 1.0e-12 end)
-      assert Enum.any?(pairs, fn {e, lm} -> e < lm - 1.0e-6 end)
+      # Jensen: the digamma form is E[ln A] <= ln E[A], strictly here.
+      pairs = Enum.zip(List.flatten(Math.dirichlet_expected_log(counts)), List.flatten(ln_a))
+      assert Enum.all?(pairs, fn {e, lm} -> e < lm end)
     end
   end
 

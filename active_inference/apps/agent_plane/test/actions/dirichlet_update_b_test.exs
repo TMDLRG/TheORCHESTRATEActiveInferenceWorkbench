@@ -37,7 +37,7 @@ defmodule AgentPlane.Actions.DirichletUpdateBTest do
 
   defp seed(action, r, c) do
     b = Meadow.simple(width: 4, height: 4, preferred_token: :t1).b
-    max(b |> Map.fetch!(action) |> Enum.at(r) |> Enum.at(c), 1.0e-6)
+    b |> Map.fetch!(action) |> Enum.at(r) |> Enum.at(c)
   end
 
   defp run_update(agent) do

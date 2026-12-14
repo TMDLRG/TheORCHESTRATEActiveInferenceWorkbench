@@ -2,14 +2,14 @@ defmodule AgentPlane.Regressions.Issue317Test do
   @moduledoc """
   #317: the counts are seeded at `prior_concentration * A`, so an entry A = p holds a
   pseudo-count far below 1 and digamma of it is about -1/p·c: one eta = 0 update turned
-  a valid likelihood into E[ln A] near -1_000_000. Before any evidence, the likelihood
-  used for inference must stay close to ln A.
+  a valid likelihood into E[ln A] near -1_000_000. Inference uses ln E[A], the log of
+  the posterior mean, so before any evidence it is exactly ln A.
   """
   use ExUnit.Case, async: true
   @moduletag issue: [317]
 
   alias ActiveInferenceCore.{DiscreteTime, Math}
-  alias AgentPlane.Actions.DirichletUpdateA
+  alias AgentPlane.Actions.{DirichletUpdateA, DirichletUpdateB}
   alias AgentPlane.BundleBuilder
   alias SharedContracts.Blanket
 
@@ -29,21 +29,17 @@ defmodule AgentPlane.Regressions.Issue317Test do
     bundle
   end
 
-  defp assert_close_to_ln(bundle, a) do
+  defp assert_ln(bundle, a) do
     DiscreteTime.inference_log_a(bundle)
     |> List.flatten()
     |> Enum.zip(a |> Math.log_eps_mat() |> List.flatten())
-    |> Enum.each(fn {learned, fixed} ->
-      # At most one nat more pessimistic than the fixed likelihood, never more optimistic.
-      assert learned >= fixed - 1.0 - 1.0e-9, "E[ln A] #{learned} against ln A #{fixed}"
-      assert learned <= fixed + 1.0e-6, "E[ln A] #{learned} against ln A #{fixed}"
-    end)
+    |> Enum.each(fn {learned, fixed} -> assert_in_delta learned, fixed, 1.0e-9 end)
   end
 
   for alpha0 <- [0.01, 0.5, 1.0] do
     test "two-state likelihood, prior_concentration #{alpha0}" do
       a = [[0.99, 0.01], [0.01, 0.99]]
-      assert_close_to_ln(seeded(a, unquote(alpha0)), a)
+      assert_ln(seeded(a, unquote(alpha0)), a)
     end
 
     test "shipped maze likelihood, prior_concentration #{alpha0}" do
@@ -59,22 +55,40 @@ defmodule AgentPlane.Regressions.Issue317Test do
           policy_depth: 1
         ).a
 
-      assert_close_to_ln(seeded(a, unquote(alpha0)), a)
+      assert_ln(seeded(a, unquote(alpha0)), a)
     end
   end
 
-  test "an impossible outcome stays finite and no likelier than under the fixed likelihood" do
+  test "an impossible outcome stays as impossible as under the fixed likelihood" do
     a = [[1.0, 0.0], [0.0, 1.0]]
-    log_a = DiscreteTime.inference_log_a(seeded(a, 1.0))
 
-    for x <- List.flatten(log_a), do: assert(x > -40.0 and x <= 1.0e-6)
-    assert Enum.at(Enum.at(log_a, 0), 1) <= :math.log(1.0e-16)
+    assert_ln(seeded(a, 1.0), a)
   end
 
-  test "with ample counts the expected log is the exact Dirichlet one" do
-    counts = [[50.0, 2.0], [5.0, 60.0]]
+  test "with evidence, inference uses the log of the learned mean, not the digamma form" do
+    counts = [[8.0, 0.2], [2.0, 0.1]]
     bundle = %{learning_enabled: true, dirichlet_a_counts: counts}
 
-    assert DiscreteTime.inference_log_a(bundle) == Math.dirichlet_expected_log(counts)
+    assert_ln(bundle, [[0.8, 2 / 3], [0.2, 1 / 3]])
+  end
+
+  test "a first B update without evidence leaves B as it was, zeros included" do
+    b = [[1.0, 0.3], [0.0, 0.7]]
+
+    state = %{
+      bundle: %{
+        b: %{stay: b},
+        learning_enabled: true,
+        prev_action: :stay,
+        prev_marginal_state_belief: [0.5, 0.5]
+      },
+      marginal_state_belief: [0.5, 0.5],
+      last_action: :stay
+    }
+
+    {:ok, %{bundle: bundle}} =
+      DirichletUpdateB.run(%{prior_concentration: 1.0, learning_rate: 0.0}, %{state: state})
+
+    assert bundle.b.stay == b
   end
 end

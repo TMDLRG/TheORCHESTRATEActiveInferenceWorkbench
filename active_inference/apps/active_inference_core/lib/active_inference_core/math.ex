@@ -281,8 +281,9 @@ defmodule ActiveInferenceCore.Math do
 
       E[ln A_ij] = ψ(α_ij) − ψ(Σ_k α_kj)
 
-  This is the quantity that enters variational inference when the likelihood is
-  *learned* — NOT `ln E[A_ij]` (the log of the Dirichlet mean). By Jensen's
+  This is the exact variational expectation (eq 7.10), the form to use for model
+  or structure comparison. State inference here plugs in `ln E[A_ij]` instead, see
+  `ActiveInferenceCore.DiscreteTime.inference_log_a/1`. By Jensen's
   inequality E[ln A] ≤ ln E[A], so these values sit at or below the log-mean
   whenever a column carries finite evidence. Counts are floored at `@eps` so a
   zero count cannot send ψ to −∞.
