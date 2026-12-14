@@ -354,8 +354,8 @@ defmodule WorkbenchWeb.GlassLive.Agent do
       <dd class="mono"><%= format_list(Map.get(@snap.state, :g, []), 5) %></dd>
       <dt class="mono">policy_posterior (first 5)</dt>
       <dd class="mono"><%= format_list(Map.get(@snap.state, :policy_posterior, []), 5) %></dd>
-      <dt class="mono">beliefs</dt>
-      <dd class="mono">not recorded in the event log (only a live agent shows them)</dd>
+      <dt class="mono">marginal_state_belief (first 5 — beliefs)</dt>
+      <dd class="mono"><%= beliefs(@snap.state) %></dd>
       <dt class="mono">best_policy_index</dt>
       <dd class="mono"><%= inspect(Map.get(@snap.state, :best_policy_index)) %></dd>
     </dl>
@@ -530,6 +530,15 @@ defmodule WorkbenchWeb.GlassLive.Agent do
   end
 
   defp format_list(_, _), do: "—"
+
+  # Issue #331: show the belief vector the log actually carries (folded from
+  # `agent.perceived`); say so only when it does not.
+  defp beliefs(state) do
+    case Map.get(state, :marginal_state_belief) do
+      list when is_list(list) and list != [] -> format_list(list, 5)
+      _ -> "not recorded in the event log (only a live agent shows them)"
+    end
+  end
 
   # Studio S13 -- show the Studio banner when this agent is tracked in
   # `AgentPlane.Instances`.  Cheap lookup; safe to call on every render.

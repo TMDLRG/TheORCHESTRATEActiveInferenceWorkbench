@@ -68,7 +68,7 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
     # (a recompile invalidates it, #283), and a cold build is single-flight: concurrent
     # callers wait for the first builder instead of each introspecting everything.
     #
-    # Stat-ing ~200 beam files per call would defeat the cache, so the stamp is only
+    # Reading ~200 beam files per call would defeat the cache, so the stamp is only
     # re-validated every `:api_catalog_recheck_ms` (default 1000) per VM.
     now = System.monotonic_time(:millisecond)
     recheck = Application.get_env(:workbench_web, :api_catalog_recheck_ms, 1_000)
@@ -118,8 +118,10 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
       stamp =
         case :code.which(mod) do
           path when is_list(path) ->
-            case File.stat(path, time: :posix) do
-              {:ok, %File.Stat{mtime: m, size: s}} -> {m, s}
+            # The file's CONTENT, not its whole-second mtime and size: a same-size
+            # recompile within one second must still invalidate (#338).
+            case File.read(path) do
+              {:ok, bytes} -> {byte_size(bytes), :erlang.crc32(bytes)}
               _ -> nil
             end
 
