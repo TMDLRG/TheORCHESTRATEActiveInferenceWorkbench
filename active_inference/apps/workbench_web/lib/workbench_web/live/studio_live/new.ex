@@ -43,8 +43,6 @@ defmodule WorkbenchWeb.StudioLive.New do
         _ -> nil
       end
 
-    default_world = world_id(params["world"]) || recipe_world
-
     specs = AgentRegistry.list_specs()
     mazes = Worlds.all()
     mine = MapSet.new(WorkbenchWeb.RunOwners.agent_ids_for(owner_id))
@@ -63,6 +61,10 @@ defmodule WorkbenchWeb.StudioLive.New do
     # /studio/agents/:id "New run with this agent" link lands here too.
     flow = initial_flow(default_recipe, default_agent)
     attachable? = Enum.any?(attachable, &(&1.agent_id == default_agent))
+
+    default_world =
+      world_id(params["world"]) || recipe_world ||
+        (attachable? && agent_world(default_agent)) || nil
 
     {:ok,
      socket
@@ -91,6 +93,21 @@ defmodule WorkbenchWeb.StudioLive.New do
      )
      |> refresh_preview()
      |> maybe_run_preflight()}
+  end
+
+  # Issue #332: the maze the agent was built for, or else the first one that fits it.
+  # The old default, always the smallest maze, was a dead end for any other agent.
+  defp agent_world(agent_id) do
+    built_for =
+      case Instances.get(agent_id) do
+        {:ok, %Instance{world_id: id}} when not is_nil(id) -> Worlds.fetch(id) && id
+        _ -> nil
+      end
+
+    built_for ||
+      Enum.find_value(Worlds.all(), fn maze ->
+        if Episode.check_compatibility(agent_id, maze.id) == :ok, do: maze.id
+      end)
   end
 
   # World ids are resolved against the catalogue by name, never by atom.
@@ -125,7 +142,12 @@ defmodule WorkbenchWeb.StudioLive.New do
   def handle_event("select_agent", %{"agent_id" => id}, socket) do
     # Issue #222: only agents the picker offers as attachable.
     id = if Enum.any?(socket.assigns.agents, &(&1.agent_id == id)), do: id
-    {:noreply, socket |> assign(selected_agent_id: id, error: nil) |> maybe_run_preflight()}
+    world = (id && agent_world(id)) || socket.assigns.selected_world_id
+
+    {:noreply,
+     socket
+     |> assign(selected_agent_id: id, selected_world_id: world, error: nil)
+     |> maybe_run_preflight()}
   end
 
   def handle_event("select_spec", %{"spec_id" => id}, socket) do
@@ -182,7 +204,9 @@ defmodule WorkbenchWeb.StudioLive.New do
               _ -> []
             end
 
-          case Episode.attach([agent_id: aid, world_id: wid, max_steps: 36] ++ planner_opts) do
+          opts = [agent_id: aid, world_id: wid, max_steps: Episode.max_steps(Worlds.fetch(wid))]
+
+          case Episode.attach(opts ++ planner_opts) do
             {:ok, _pid, session_id} ->
               :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
               {:noreply, push_navigate(socket, to: ~p"/studio/run/#{session_id}")}
@@ -269,7 +293,7 @@ defmodule WorkbenchWeb.StudioLive.New do
                    [
                      agent_id: agent_id,
                      world_id: maze.id,
-                     max_steps: max_steps(maze)
+                     max_steps: Episode.max_steps(maze)
                    ] ++ Episode.planner_opts(spec.id, maze)
                  ) do
             :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
@@ -309,6 +333,7 @@ defmodule WorkbenchWeb.StudioLive.New do
   defp refresh_preview(%{assigns: %{selected_world_id: world_id}} = socket)
        when not is_nil(world_id) do
     with {:ok, spec} <- chosen_spec(socket.assigns),
+         :ok <- SpecCompiler.validate(spec),
          maze when not is_nil(maze) <- Worlds.fetch(world_id),
          {:ok, bundle, agent_opts} <-
            SpecCompiler.compile(spec, maze, blanket: Blanket.maze_default()) do
@@ -373,13 +398,14 @@ defmodule WorkbenchWeb.StudioLive.New do
 
   defp humanise({:unknown_world, _}), do: "World is not registered."
 
+  defp humanise({:world_not_observable, _}),
+    do: "Studio cannot run this world: it offers no observation to start from."
+
   defp humanise({:dims, %{agent: a, world: w}}),
     do: "Dim mismatch. Agent: #{inspect(a)}. World: #{inspect(w)}."
 
   defp humanise({:invalid_state, s}), do: "Agent is in invalid state #{inspect(s)}."
   defp humanise(other), do: inspect(other)
-
-  defp max_steps(maze), do: maze.width * maze.height * 4
 
   # -- Render ---------------------------------------------------------------
 
@@ -529,7 +555,7 @@ defmodule WorkbenchWeb.StudioLive.New do
 
               <% %{status: :error, reason: reason} -> %>
                 <p style="color:#fb7185;">
-                  <%= if is_binary(reason), do: reason, else: "Compile failed: " <> inspect(reason) %>
+                  <%= "Cannot run: " <> WorkbenchWeb.SpecErrors.describe(reason) %>
                 </p>
 
               <% _ -> %>

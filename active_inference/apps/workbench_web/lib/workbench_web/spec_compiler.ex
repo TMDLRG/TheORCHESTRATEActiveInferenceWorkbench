@@ -83,6 +83,39 @@ defmodule WorkbenchWeb.SpecCompiler do
   end
 
   @doc """
+  The topology with the block types its archetype needs. They are checked, not stored:
+  they are not part of what the user composed (and must not change the spec's hash).
+  """
+  @spec required_topology(term(), String.t() | nil) :: map()
+  def required_topology(topology, archetype_id) do
+    topology = Topology.normalize(topology)
+
+    required =
+      case Archetypes.fetch(archetype_id) do
+        %{required_types: types} -> types
+        _ -> []
+      end
+
+    %{topology | required_types: Enum.uniq(topology.required_types ++ required)}
+  end
+
+  @doc """
+  Whether the canvas of `spec` is complete, as the Builder's Instantiate demands. Every
+  page that starts a saved spec asks this first: Studio and Labs used to run specs that
+  the Builder refuses (issue #333). `compile/3` itself ignores unwired blocks and does
+  not check. A spec without a canvas (`/world`) has none to check.
+  """
+  @spec validate(Spec.t()) :: :ok | {:error, {:invalid_topology, [Topology.error()]}}
+  def validate(%Spec{topology: nil}), do: :ok
+
+  def validate(%Spec{} = spec) do
+    case Topology.validate(required_topology(spec.topology, spec.archetype_id)) do
+      :ok -> :ok
+      {:error, errors} -> {:error, {:invalid_topology, errors}}
+    end
+  end
+
+  @doc """
   The blanket a spec's agent must run with: the saved channels and action
   vocabulary laid over `opts[:blanket]` (default: the maze blanket). Unknown
   channels/actions are `{:error, {:invalid_blanket, names}}`.

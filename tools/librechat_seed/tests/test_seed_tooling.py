@@ -169,12 +169,23 @@ def test_export_validates_before_writing_and_is_atomic(tmp_path):
 
 
 def test_generators_skip_on_fresh_clone_using_committed_output(tmp_path):
-    (tmp_path / "agents.generated.yaml").write_text("agents: []")
-    assert "committed" in seed.should_skip("agents_from_content.py", tmp_path)
-    assert seed.should_skip("prompts_from_content.py", tmp_path) is None  # no committed output -> must run
-    (tmp_path / "suite_content.json").write_text("{}")
-    assert seed.should_skip("agents_from_content.py", tmp_path) is None   # input present -> regenerate
-    assert seed.should_skip("files.py", tmp_path) is None
+    here = tmp_path / "tools" / "librechat_seed"
+    here.mkdir(parents=True)
+    (here / "agents.generated.yaml").write_text("agents: []")
+    assert "committed" in seed.should_skip("agents_from_content.py", here)
+    assert seed.should_skip("prompts_from_content.py", here) is None  # no committed output -> must run
+    snapshot = tmp_path / "scripts" / ".suite" / "state" / "suite_content.json"
+    snapshot.parent.mkdir(parents=True)
+    snapshot.write_text("{}")
+    assert seed.should_skip("agents_from_content.py", here) is None   # input present -> regenerate
+    assert seed.should_skip("files.py", here) is None
+
+
+def test_seed_looks_for_the_snapshot_where_the_generators_read_it():
+    import agents_from_content
+
+    wanted = Path(common.__file__).parents[2] / seed.CONTENT
+    assert agents_from_content.CONTENT_JSON == wanted == prompts_from_content.CONTENT_JSON
 
 
 def test_missing_suite_content_does_not_truncate_the_committed_prompts(tmp_path, monkeypatch):
@@ -476,3 +487,113 @@ def test_runbook_agent_count_matches_the_generated_catalogue():
     n = len(yaml.safe_load((root / "agents.generated.yaml").read_text(encoding="utf-8"))["agents"])
     runbook = (root.parent.parent / "scripts" / "RELEASE_RUNBOOK.md").read_text(encoding="utf-8")
     assert f"| Agents | {n} " in runbook
+
+
+# ------------------------------------------------------------ #330
+
+
+def _snapshot(**overrides):
+    data = {
+        "chapters": [{"num": n, "slug": f"c{n}", "title": f"T{n}", "hero": "h"} for n in range(11)],
+        "equations": [{"id": f"eq_{n}_x"} for n in range(12)],
+        "models": [{"id": "m", "name": "M"}],
+        "sessions": [{"chapter": 1, "slug": "s", "minutes": 5, "title": "S"}],
+        "glossary": [{"key": "k", "name": "n"}],
+        "labs": ["lab"],
+        "paths": ["kid", "real"],
+    }
+    data.update(overrides)
+    return data
+
+
+def _generator(monkeypatch, tmp_path, name, content):
+    """Point a generator at a made-up snapshot and a temp output file."""
+    import importlib
+    import json
+
+    mod = importlib.import_module(name)
+    source = tmp_path / "suite_content.json"
+    source.write_text(json.dumps(content))
+    out = tmp_path / f"{name}.yaml"
+    monkeypatch.setattr(mod, "CONTENT_JSON", source)
+    monkeypatch.setattr(mod, "OUT_YAML" if name.startswith("agents") else "OUTPUT_YAML", out)
+    monkeypatch.delenv("SEED_ALLOW_SHRINK", raising=False)
+    return mod, source, out
+
+
+@pytest.mark.parametrize("name", ["agents_from_content", "prompts_from_content"])
+@pytest.mark.parametrize("content", [{}, [], _snapshot(chapters=[]), _snapshot(glossary=None)])
+def test_an_empty_or_partial_snapshot_is_refused(monkeypatch, tmp_path, name, content):
+    mod, _, out = _generator(monkeypatch, tmp_path, name, content)
+    assert mod.main() == 1
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("name,truncated", [
+    ("agents_from_content", {"chapters": _snapshot()["chapters"][:3]}),
+    ("prompts_from_content", {"chapters": _snapshot()["chapters"][:3]}),
+    ("prompts_from_content", {"equations": [{"id": "eq_1_x"}]}),  # same groups, smaller dropdowns
+])
+def test_a_truncated_snapshot_cannot_shrink_the_catalogue(monkeypatch, tmp_path, name, truncated):
+    import json
+
+    mod, source, out = _generator(monkeypatch, tmp_path, name, _snapshot())
+    assert mod.main() == 0
+    before = out.read_text(encoding="utf-8")
+    source.write_text(json.dumps(_snapshot(**truncated)))
+    assert mod.main() == 1
+    assert out.read_text(encoding="utf-8") == before
+    monkeypatch.setenv("SEED_ALLOW_SHRINK", "1")  # deliberate removal
+    assert mod.main() == 0 and out.read_text(encoding="utf-8") != before
+
+
+def test_agent_reconcile_refuses_a_mass_delete(monkeypatch):
+    import guards
+
+    monkeypatch.delenv("SEED_ALLOW_SHRINK", raising=False)
+    assert guards.mass_removal(2, 27) is None
+    assert guards.mass_removal(11, 27)
+    assert guards.mass_removal(13, 16)
+    monkeypatch.setenv("SEED_ALLOW_SHRINK", "1")
+    assert guards.mass_removal(11, 27) is None
+
+
+def test_agents_seeder_does_not_delete_most_of_the_catalogue(monkeypatch, tmp_path):
+    import json
+
+    import agents
+
+    catalogue = tmp_path / "agents.yaml"
+    catalogue.write_text("agents:\n- {slug: a0, name: A0}\n")
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({f"a{i}": f"id{i}" for i in range(12)}))
+    deleted = []
+
+    class Response:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"id": "id0", "_id": "m0"}
+
+    def fake(method, url, **kwargs):
+        if method == "DELETE":
+            deleted.append(url)
+        return Response()
+
+    monkeypatch.delenv("SEED_ALLOW_SHRINK", raising=False)
+    monkeypatch.setattr(agents, "AGENTS_YAML", catalogue)
+    monkeypatch.setattr(agents, "AGENTS_STATE", state)
+    monkeypatch.setattr(agents, "FILES_STATE", tmp_path / "none.json")
+    monkeypatch.setattr(agents, "load_admin", lambda: type("A", (), {"token": "t", "email": "e"})())
+    monkeypatch.setattr(agents, "list_agents", lambda token: [])
+    monkeypatch.setattr(agents, "lc_curl", fake)
+    monkeypatch.setattr(agents, "_payload", lambda *a: {})
+    monkeypatch.setattr(agents, "_ensure_file_ids_attached", lambda *a: None)
+    monkeypatch.setattr(agents, "_share_agent_public", lambda *a: None)
+
+    assert agents.main() == 1
+    assert deleted == []
+    assert len(json.loads(state.read_text())) == 12  # still tracked for later

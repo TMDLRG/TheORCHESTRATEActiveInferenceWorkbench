@@ -15,11 +15,12 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
-from urllib.parse import unquote
+from urllib.parse import parse_qs, quote, unquote
 
 from .logging_setup import get_logger
 from .transcript_store import TranscriptStore
@@ -40,6 +41,11 @@ def allowed_hosts(port: int) -> set[str]:
 
 
 def request_allowed(headers, port: int) -> bool:
+    """:func:`same_site_request` plus, when ``VOICE_UI_TOKEN`` is set, the token."""
+    return same_site_request(headers, port) and token_ok(presented_token(headers))
+
+
+def same_site_request(headers, port: int) -> bool:
     """Host must be allow-listed; a present Origin must be same-origin."""
     host = (headers.get("Host") or "").strip().lower()
     if host not in allowed_hosts(port):
@@ -49,15 +55,41 @@ def request_allowed(headers, port: int) -> bool:
         origin_host = origin.split("://", 1)[-1].strip().lower()
         if origin_host not in allowed_hosts(port):
             return False
-    token = os.environ.get("VOICE_UI_TOKEN", "").strip()
-    if token:
-        presented = (headers.get("X-Voice-Token") or "").strip()
-        auth = headers.get("Authorization") or ""
-        if auth.lower().startswith("bearer "):
-            presented = auth[7:].strip()
-        if not hmac.compare_digest(presented.encode(), token.encode()):
-            return False
     return True
+
+
+COOKIE_NAME = "voice_ui_token"
+_ENTRY_ID = re.compile(r"[0-9]{1,18}")  # fits SQLite's signed 64-bit rowid
+
+LOGIN_HTML = """<!DOCTYPE html>
+<meta charset="utf-8"><title>ClaudeSpeak - Sign in</title>
+<form method="post" action="/login">
+  <label>VOICE_UI_TOKEN <input type="password" name="token" autofocus></label>
+  <button>Open history</button>
+</form>
+"""
+
+
+def token_ok(presented: str) -> bool:
+    """True when no ``VOICE_UI_TOKEN`` is set, or ``presented`` matches it."""
+    token = os.environ.get("VOICE_UI_TOKEN", "").strip()
+    return not token or hmac.compare_digest(presented.encode(), token.encode())
+
+
+def presented_token(headers) -> str:
+    """Token from the Authorization / X-Voice-Token header, else the login cookie.
+
+    A browser cannot put headers on a page load or an ``<audio>`` element (#327)."""
+    auth = headers.get("Authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    if headers.get("X-Voice-Token"):
+        return headers.get("X-Voice-Token").strip()
+    for part in (headers.get("Cookie") or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == COOKIE_NAME:
+            return unquote(value)
+    return ""
 
 
 INDEX_HTML = """<!DOCTYPE html>
@@ -331,12 +363,34 @@ class TranscriptUIServer:
                 self.send_error(403, "Forbidden")
                 return False
 
+            def do_POST(self):
+                if self.path != "/login" or not same_site_request(self.headers, self.server.server_port):
+                    self.send_error(403, "Forbidden")
+                    return
+                length = self.headers.get("Content-Length") or ""
+                if not (length.isascii() and length.isdigit() and int(length) <= 4096):
+                    self.send_error(400, "Bad Request")
+                    return
+                form = parse_qs(self.rfile.read(int(length)).decode("utf-8", "replace"))
+                token = (form.get("token") or [""])[0].strip()
+                if not token_ok(token):
+                    self.send_error(403, "Forbidden")
+                    return
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.send_header(
+                    "Set-Cookie",
+                    f"{COOKIE_NAME}={quote(token, safe='')}; HttpOnly; SameSite=Strict; Path=/",
+                )
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
             def do_DELETE(self):
                 if not self._guard():
                     return
                 path = unquote(self.path.split("?", 1)[0])
                 parts = path.split("/")
-                if len(parts) == 4 and parts[1:3] == ["api", "transcripts"] and parts[3].isdigit():
+                if len(parts) == 4 and parts[1:3] == ["api", "transcripts"] and _ENTRY_ID.fullmatch(parts[3]):
                     if store_ref.delete_entry(int(parts[3])):
                         self._send_json({"deleted": int(parts[3])})
                     else:
@@ -346,6 +400,14 @@ class TranscriptUIServer:
 
             # --- routes ---
             def do_GET(self):
+                # A browser without the token gets a sign-in form, never data.
+                if (
+                    self.path.split("?", 1)[0] in ("/", "/index.html")
+                    and same_site_request(self.headers, self.server.server_port)
+                    and not token_ok(presented_token(self.headers))
+                ):
+                    self._send_html(LOGIN_HTML)
+                    return
                 if not self._guard():
                     return
                 try:

@@ -15,11 +15,12 @@ All together: ~27 visible agents.  Every tutor and every specialist has the
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 import yaml
+
+from guards import load_suite_content, shrunk
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent.parent
@@ -142,7 +143,11 @@ def main() -> int:
     if not CONTENT_JSON.exists():
         print(f"[agents-gen] missing {CONTENT_JSON} -- run the content export first", file=sys.stderr)
         return 1
-    content = json.loads(CONTENT_JSON.read_text(encoding="utf-8"))
+    try:
+        content = load_suite_content(CONTENT_JSON)
+    except ValueError as e:
+        print(f"[agents-gen] {e}; leaving {OUT_YAML} untouched", file=sys.stderr)
+        return 1
     base = yaml.safe_load(BASE_YAML.read_text(encoding="utf-8")) if BASE_YAML.exists() else {"agents": []}
 
     # Start from base + add specialists + coaches.
@@ -170,6 +175,12 @@ def main() -> int:
         "mcp_tools": base.get("mcp_tools") or MCP_TOOLS,
         "agents": agents,
     }
+    if OUT_YAML.exists():
+        previous = yaml.safe_load(OUT_YAML.read_text(encoding="utf-8")) or {}
+        why = shrunk({"agents": len(previous.get("agents") or [])}, {"agents": len(agents)})
+        if why:
+            print(f"[agents-gen] {why}; leaving {OUT_YAML} untouched", file=sys.stderr)
+            return 1
     OUT_YAML.write_text(
         yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, width=120),
         encoding="utf-8",

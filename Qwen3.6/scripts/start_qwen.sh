@@ -73,7 +73,15 @@ args=(
 )
 
 [[ "$KV_OFFLOAD" == "0" ]] && args+=(--no-kv-offload)
-[[ -n "${QWEN_API_KEY:-}" ]] && args+=(--api-key "$QWEN_API_KEY")
+# The key goes in an owner-only file, not on the command line: `ps` shows argv to
+# every local user for as long as the server runs (#327). Removed on exit.
+if [[ -n "${QWEN_API_KEY:-}" ]]; then
+  key_file="$ROOT/.qwen_api_key"
+  rm -f "$key_file"
+  ( umask 077; printf '%s\n' "$QWEN_API_KEY" > "$key_file" )
+  trap 'rm -f "$key_file"' EXIT
+  args+=(--api-key-file "$key_file")
+fi
 
 if [[ "$NO_YARN" == "0" && "$CTX_SIZE" -gt "$YARN_ORIG_CTX" ]]; then
   scale=$(awk -v a="$CTX_SIZE" -v b="$YARN_ORIG_CTX" 'BEGIN { printf "%.4f", a/b }')
@@ -89,8 +97,15 @@ pid=$!
 echo "$pid" > .qwen_pid
 echo "llama-server PID $pid; waiting for /v1/models (up to ${QWEN_START_TIMEOUT}s)..."
 
-curl_auth=()
-[[ -n "${QWEN_API_KEY:-}" ]] && curl_auth=(-H "Authorization: Bearer $QWEN_API_KEY")
+# Anonymous first; the key is only sent (on stdin) if the server asks for it.
+healthy() {
+  local url="http://127.0.0.1:$port/v1/models" code key
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)
+  [[ "$code" == 200 ]] && return 0
+  [[ -n "${QWEN_API_KEY:-}" && ( "$code" == 401 || "$code" == 403 ) ]] || return 1
+  key="${QWEN_API_KEY//\\/\\\\}"
+  printf 'header = "Authorization: Bearer %s"\n' "${key//\"/\\\"}" | curl -K - -sf "$url" >/dev/null 2>&1
+}
 
 deadline=$((SECONDS + QWEN_START_TIMEOUT))
 while (( SECONDS < deadline )); do
@@ -99,7 +114,7 @@ while (( SECONDS < deadline )); do
         rm -f .qwen_pid
         exit 1
     fi
-    if curl -sf "${curl_auth[@]}" "http://127.0.0.1:$port/v1/models" >/dev/null 2>&1; then
+    if healthy; then
         echo "llama-server is healthy on http://127.0.0.1:$port"
         exit 0
     fi

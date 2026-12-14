@@ -57,3 +57,56 @@ def test_real_repo_passes_the_gate():
     fps = gate.load_fingerprints()
     assert len(fps) > 1000, "fingerprint list must be populated"
     assert gate.check(fingerprints=fps) == []
+
+
+# ------------------------------------------------------------------ #329
+# PROTECTED is made-up text: no book text belongs in fixtures.
+
+
+def _add_bytes(root: Path, rel: str, data: bytes):
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    subprocess.run(["git", "add", "-f", rel], cwd=root, check=True)
+
+
+def _problems(root: Path, rel: str):
+    return [p for p in gate.check(root, fingerprints=gate.fingerprints_of(PROTECTED)) if p.startswith(rel + ":")]
+
+
+@pytest.mark.parametrize("rel,data", [
+    ("docs/notes.tex", PROTECTED.encode()),
+    ("docs/notes.rst", PROTECTED.encode()),
+    ("docs/table.csv", PROTECTED.encode()),
+    ("docs/NOTES", PROTECTED.encode()),
+    ("docs/wide.dat", PROTECTED.encode("utf-16")),
+    ("docs/wide-no-bom.dat", PROTECTED.encode("utf-16-le")),
+    ("docs/padded.bin", b"\x00\x01\x02 " + PROTECTED.encode()),
+    ("docs/fake.onnx", PROTECTED.encode()),
+    ("active_inference/apps/workbench_web/priv/book/extra.txt", PROTECTED.encode()),
+])
+def test_protected_text_is_found_whatever_the_file_is_called(tmp_path, rel, data):
+    root = _repo(tmp_path)
+    _add_bytes(root, rel, data)
+    assert any("12-word window" in p for p in _problems(root, rel))
+
+
+@pytest.mark.parametrize("rel,data", [
+    ("docs/interior.pdf", b"%PDF-1.7 compressed"),
+    ("docs/book-final.epub", b"PK\x03\x04 compressed"),
+    ("docs/draft.docx", b"PK\x03\x04 compressed"),
+    ("docs/renamed.dat", b"%PDF-1.7 compressed"),
+    ("docs/bundle.bin", b"\x1f\x8b\x08 compressed"),
+    ("active_inference/apps/workbench_web/priv/book/all.pdf", b"%PDF-1.7"),
+])
+def test_tracked_documents_and_archives_are_refused(tmp_path, rel, data):
+    root = _repo(tmp_path)
+    _add_bytes(root, rel, data)
+    assert any("cannot be checked" in p for p in _problems(root, rel))
+
+
+def test_pictures_sound_and_models_are_not_flagged(tmp_path):
+    root = _repo(tmp_path)
+    for rel, data in [("a.png", b"\x89PNG\r\n\x1a\n\x00"), ("b.mp3", b"ID3\x04\x00"), ("c.onnx", b"\x08\x07\x00")]:
+        _add_bytes(root, rel, data)
+        assert _problems(root, rel) == []

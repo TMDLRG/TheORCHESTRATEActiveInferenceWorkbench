@@ -85,6 +85,7 @@ defmodule WorkbenchWeb.StudioController do
          {:ok, world_id} <- resolve_world(params["world"] || recipe_world),
          spec_id = spec.id,
          %Maze{} = maze <- Worlds.fetch(world_id),
+         :ok <- SpecCompiler.validate(spec),
          {:ok, blanket} <- SpecCompiler.blanket(spec),
          {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze),
          goal_idx = SpecCompiler.goal_idx(maze),
@@ -109,7 +110,7 @@ defmodule WorkbenchWeb.StudioController do
              [
                agent_id: agent_id,
                world_id: world_id,
-               max_steps: 36
+               max_steps: Episode.max_steps(maze)
              ] ++ Episode.planner_opts(spec_id, maze)
            ) do
       :ok = WorkbenchWeb.RunOwners.claim(session_id, conn.assigns[:owner_id])
@@ -124,7 +125,10 @@ defmodule WorkbenchWeb.StudioController do
         Logger.warning("[studio.run_recipe] error: #{inspect(reason)}")
 
         conn
-        |> put_flash(:error, "Could not start Studio run: #{inspect(reason)}")
+        |> put_flash(
+          :error,
+          "Could not start Studio run: " <> WorkbenchWeb.SpecErrors.describe(reason)
+        )
         |> redirect(to: ~p"/cookbook/#{slug}")
 
       :error ->

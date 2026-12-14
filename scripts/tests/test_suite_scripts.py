@@ -25,6 +25,8 @@ FAKE_SERVER = textwrap.dedent(
     import http.server, sys, json
     args = sys.argv[1:]
     open("fake_args.json", "w").write(json.dumps(args))
+    if "--api-key-file" in args:
+        open("fake_key", "w").write(open(args[args.index("--api-key-file") + 1]).read())
     port = int(args[args.index("--port") + 1])
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -74,7 +76,9 @@ def test_start_qwen_runs_on_posix_layout_binds_loopback_and_stops(qwen):
 
         args = json.loads((qwen / "fake_args.json").read_text())
         assert args[args.index("--host") + 1] == "127.0.0.1"  # not 0.0.0.0 (#22)
-        assert args[args.index("--api-key") + 1] == "k3y"
+        assert "k3y" not in " ".join(args)  # never on the command line (#327)
+        assert (qwen / "fake_key").read_text().strip() == "k3y"
+        assert not (qwen / ".qwen_api_key").exists()
         assert (qwen / ".qwen_pid").exists()
     finally:
         s = run_bash([str(qwen / "scripts" / "stop_qwen.sh")])
@@ -326,3 +330,67 @@ def test_compose_requires_the_voice_token_for_voice_and_librechat():
 def test_both_launchers_provision_the_token():
     assert "ensure_voice_token" in (REPO / "scripts/start_suite.sh").read_text(encoding="utf-8")
     assert "voice.token" in (REPO / "scripts/start_suite.ps1").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ #327
+
+
+def _argv_recording_curl(tmp_path, answers_anonymously):
+    """A fake curl that logs argv and stdin; 401 until it is sent a token."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    log = (tmp_path / "curl.log").as_posix()
+    body = f'echo "argv: $*" >> "{log}"\nauth=""\n'
+    body += f'if [[ " $* " == *" -K - "* ]]; then auth="$(cat)"; echo "stdin: $auth" >> "{log}"; fi\n'
+    if answers_anonymously:
+        body += "printf 200\n"
+    else:
+        body += 'if [[ "$auth" == *Bearer* ]]; then printf 200; else printf 401; fi\n'
+    (bin_ / "curl").write_text("#!/usr/bin/env bash\n" + body, newline="\n")
+    (bin_ / "curl").chmod(0o755)
+    return {"PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}"}
+
+
+@pytest.mark.parametrize("answers_anonymously", [False, True])
+def test_probe_token_never_appears_in_curl_argv(tmp_path, answers_anonymously):
+    lib = (REPO / "scripts/lib/suite_common.sh").as_posix()
+    env = _argv_recording_curl(tmp_path, answers_anonymously)
+    r = run_bash(["-c", f'source "{lib}"; up_http http://x/ 3 SUPERSECRET-ARGV'], env=env)
+    assert r.stdout.strip() == "200"
+    log = (tmp_path / "curl.log").read_text()
+    assert not any("SUPERSECRET" in line for line in log.splitlines() if line.startswith("argv:")), log
+    # an endpoint that answers anonymously is never sent the token at all
+    assert ("SUPERSECRET" in log) is not answers_anonymously
+
+
+def test_start_suite_probes_the_port_qwen_moved_to(tmp_path):
+    """A program already on QWEN_PORT must not be polled with the API key."""
+    seen = []
+
+    class Squatter(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.headers.get("Authorization"))
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    squatter = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Squatter)
+    ours = _keyed_qwen()
+    for srv in (squatter,):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    root = tmp_path / "repo"
+    shutil.copytree(REPO / "scripts", root / "scripts", ignore=shutil.ignore_patterns("tests", "__pycache__", ".suite"))
+    (root / "Qwen3.6" / "scripts").mkdir(parents=True)
+    (root / "Qwen3.6" / "scripts" / "start_qwen.sh").write_text(
+        f"#!/usr/bin/env bash\necho -n {ours.server_port} > .qwen_port\nsleep 8\n", newline="\n")
+    try:
+        r = run_bash([str(root / "scripts" / "start_suite.sh")], env={
+            "QWEN_PORT": str(squatter.server_port), "QWEN_API_KEY": "qwen-key",
+            "SUITE_STOP_AFTER": "qwen", "SUITE_POLL_SECONDS": "1"}, timeout=90)
+        assert f":{ours.server_port}/v1/models" in r.stdout, r.stdout + r.stderr
+        assert all(a is None for a in seen), seen
+    finally:
+        squatter.shutdown()
+        ours.shutdown()

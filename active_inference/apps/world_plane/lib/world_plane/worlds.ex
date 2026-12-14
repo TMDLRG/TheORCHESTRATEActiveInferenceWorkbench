@@ -153,18 +153,24 @@ defmodule WorldPlane.Worlds do
   #
   # Issue #66: the goal cue is NOISY (`cue_noise`): a deterministic fraction of the
   # cues point the wrong way, so it can genuinely conflict with the exact tile and
-  # wall evidence. The three interior tiles stay aliased (same walls, same true cue).
+  # wall evidence.
+  #
+  # Issue #321: in the old one-row pond the true cue was `:east` on every tile the
+  # agent could reach, so the cue said nothing about where it was. The pond is open now
+  # with the goal in the middle: the tiles left and right of the goal have the same
+  # walls, and only the cue (east or west) tells them apart.
   def frog_pond do
     pond =
       Maze.from_rows(
         :frog_pond,
         "Frog Pond (5x3)",
         [
-          "#####",
-          "S...G",
-          "#####"
+          ".....",
+          "S.G..",
+          "....."
         ],
-        "Multi-channel pond: a 4-step corridor where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
+        "Multi-channel pond: an open 5x3 pool with the goal in the middle, where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
+          "The tiles left and right of the goal look the same; only the cue separates them. " <>
           "Its goal cue is noisy (cue_noise 0.25: a deterministic 25% of the cues point the wrong way), so the cue " <>
           "channel can genuinely conflict with the tile and wall evidence; the tile and wall channels stay exact."
       )

@@ -190,6 +190,22 @@ defmodule WorldPlane.WorldRegistry do
   end
 
   @doc """
+  Whether `WorkbenchWeb.Episode` can drive this world: mazes can, a behaviour world
+  only when it exports the optional `current_observation/1` (issue #320).
+  """
+  @spec observable?(world_id()) :: boolean()
+  def observable?(world_id) do
+    case Worlds.fetch(world_id) do
+      %Maze{} ->
+        true
+
+      _ ->
+        mod = behaviour_module(world_id)
+        not is_nil(mod) and function_exported?(mod, :current_observation, 1)
+    end
+  end
+
+  @doc """
   A uniform read of a running world for run summaries: `%{terminal?, maze, pos,
   history, run_id}`. Behaviour worlds report `maze: nil, pos: nil, history: []`.
   """

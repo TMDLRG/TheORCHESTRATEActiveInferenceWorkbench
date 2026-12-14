@@ -125,7 +125,7 @@ class VoiceOrchestrator:
                     break
 
                 if chunk.data:
-                    await self.player.write(chunk.data)
+                    await self.player.write(chunk.data, cancelled=lambda: state.cancelled)
                     # Re-check: the write may have awaited while a newer
                     # request cancelled us.
                     if state.cancelled:
