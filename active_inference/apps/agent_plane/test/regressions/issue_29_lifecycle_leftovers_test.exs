@@ -37,6 +37,36 @@ defmodule AgentPlane.Regressions.Issue29LifecycleLeftoversTest do
     %{agent_id: agent_id, bundle: bundle, blanket: blanket, goal_idx: 8}
   end
 
+  # A read-only table makes every write transaction on it abort.
+  defp with_read_only_instances(fun) do
+    table = WorldModels.EventLog.Setup.instances_table()
+    {:atomic, :ok} = :mnesia.change_table_access_mode(table, :read_only)
+
+    try do
+      fun.()
+    after
+      {:atomic, :ok} = :mnesia.change_table_access_mode(table, :read_write)
+    end
+  end
+
+  test "start_tracked_agent/2 stops the agent when its row cannot be written" do
+    result = with_read_only_instances(fn -> Runtime.start_tracked_agent(spec("cf-29")) end)
+
+    assert {:error, _} = result
+    assert Instances.get("cf-29") == :error
+    refute Enum.any?(JidoInstance.list_agents(), fn {id, _} -> id == "cf-29" end)
+  end
+
+  test "empty_trash/1 reports an aborted delete and keeps the row" do
+    {:ok, _, _} = Runtime.start_tracked_agent(spec("ab-29"))
+    {:ok, _} = Runtime.trash("ab-29")
+
+    result = with_read_only_instances(fn -> Instances.empty_trash(["ab-29"]) end)
+
+    assert {:error, _} = result
+    assert {:ok, %{state: :trashed}} = Instances.get("ab-29")
+  end
+
   test "stop_tracked/1 leaves a trashed or archived row in its state" do
     {:ok, _, _} = Runtime.start_tracked_agent(spec("trash-29"))
     {:ok, %{state: :trashed}} = Runtime.trash("trash-29")
