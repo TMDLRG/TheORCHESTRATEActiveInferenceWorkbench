@@ -337,7 +337,9 @@ defmodule WorkbenchWeb.Cookbook.Loader do
     {~r/epistemic \(info-gain\) and pragmatic \(preference\) columns/i,
      "the engine reports risk and ambiguity columns; ambiguity is not information gain (issue #158)"},
     {~r/prune policies with q\(pi\) < 1e-3|Skip expansion when q\(pi\)/i,
-     "the beam prunes by ambiguity, not by policy probability (issue #157)"}
+     "the beam ranks prefixes by expected free energy, not by policy probability (issue #157)"},
+    {~r/prefixes (by|with the lowest) (single-step )?ambiguity|ranks prefixes by ambiguity/i,
+     "the beam ranks prefixes by expected free energy, not by ambiguity (issue #316)"}
   ]
 
   @doc """

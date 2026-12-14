@@ -14,24 +14,27 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 3.0,
-    "expected_outcome": "A beam of width w keeps only the w best policy prefixes by single-step ambiguity at each depth, so far fewer policies are scored. The result is a heuristic: it is not guaranteed to match exhaustive search."
+    "expected_outcome": "A beam of width w keeps only the w best policy prefixes by discounted expected free energy at each depth, so far fewer policies are scored. The result is a heuristic: it is not guaranteed to match exhaustive search."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-prune",
     "labs_url": "/labs?recipe=sophisticated-plan-prune&world=hierarchical_maze"
   },
   "math": {
-    "latex": "\\text{keep the top-}w\\text{ prefixes by } \\mathbb{E}_{q(s)}\\,H[P(o|s)] \\text{ at each depth}",
+    "latex": "\\text{keep the top-}w\\text{ prefixes by } \\gamma \\sum_{\\tau} \\delta^{\\tau-1} G_\\tau(\\pi) - \\ln E(\\pi) \\text{ at each depth}",
     "symbols": {
       "w": "beam width",
-      "H[P(o|s)]": "single-step ambiguity of a policy prefix"
+      "G_tau": "expected free energy of step tau of a policy prefix (risk plus ambiguity)",
+      "delta": "discount per step",
+      "gamma": "policy precision",
+      "E": "habit prior over policies"
     }
   },
   "audiences": {
     "kid": "You do not have to think through every possible plan: keep the few plan starts that look most promising and drop the rest.",
-    "real": "Beam pruning scores a handful of policies instead of every action sequence. It ranks prefixes by ambiguity, not by policy probability, so it is a heuristic.",
-    "equation": "At each depth keep the w prefixes with the lowest single-step ambiguity; score only the policies built from them.",
-    "derivation": "Exhaustive enumeration costs |A|^T policies; a beam bounds the work by w times |A| per depth. The ranking criterion (ambiguity) is a heuristic and carries no error bound relative to exhaustive search."
+    "real": "Beam pruning scores a handful of policies instead of every action sequence. It ranks the starts of plans by the expected free energy they have so far, so a plan with a poor start and a good end can be lost: a heuristic.",
+    "equation": "At each depth keep the w prefixes with the lowest discounted expected free energy (less the log habit prior); score only the policies built from them.",
+    "derivation": "Exhaustive enumeration costs |A|^T policies; a beam bounds the work by w times |A| per depth. Ranking a prefix says nothing about the steps after it, so it is a heuristic and carries no error bound relative to exhaustive search."
   },
   "equation_refs": ["eq-b-22"],
   "figure_refs": [],

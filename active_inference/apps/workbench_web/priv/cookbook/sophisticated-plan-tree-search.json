@@ -14,7 +14,7 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth (optionally keeping only a beam of the best prefixes by ambiguity), then executes the first action of the lowest-G policy. It is a deeper flat search, not a recursive tree over imagined observations."
+    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth (optionally keeping only a beam of the best prefixes by expected free energy), then executes the first action of the lowest-G policy. It is a deeper flat search, not a recursive tree over imagined observations."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-tree-search",
@@ -24,12 +24,12 @@
     "latex": "G(\\pi) = \\sum_{\\tau=1}^{T} G_\\tau(\\pi),\\quad \\pi^* = \\arg\\min_{\\pi \\in \\text{beam}} G(\\pi)",
     "symbols": {
       "G(pi)": "expected free energy of a whole policy, summed over the horizon",
-      "beam": "the top policy prefixes by single-step ambiguity (every policy in exhaustive mode)"
+      "beam": "the top policy prefixes by discounted expected free energy (every policy in exhaustive mode)"
     }
   },
   "audiences": {
     "kid": "Instead of looking one move ahead, the agent lines up whole plans several moves long and picks the one that looks best from start to finish. A beam keeps only the most promising plan starts, so it does not have to look at every single plan.",
-    "real": "SophisticatedPlan scores complete multi-step policies at a deeper horizon than the bundle's own policies. In beam mode it keeps only the best few prefixes by ambiguity at each depth. It does not branch on imagined observations and does not take a minimum over future policies.",
+    "real": "SophisticatedPlan scores complete multi-step policies at a deeper horizon than the bundle's own policies. In beam mode it keeps only the best few prefixes by expected free energy at each depth. It does not branch on imagined observations and does not take a minimum over future policies.",
     "equation": "G(pi) = sum over tau of G_tau(pi); choose argmin over the (beamed) policy set; execute only the first action, then re-plan on the next tick.",
     "derivation": "The policy posterior is a softmax of -G over the enumerated policies. Pruning to a beam changes which policies are scored, not how they are scored. The recursive form (G_t plus an expectation over observations of the minimum over later policies) is the textbook sophisticated-inference scheme; this runtime does not implement it, so what runs here is deep policy enumeration."
   },
