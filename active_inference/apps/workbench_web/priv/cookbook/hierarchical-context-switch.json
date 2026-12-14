@@ -14,7 +14,7 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.5,
-    "expected_outcome": "AgentPlane.Hierarchical switches the base agent's C mid-trajectory; the base agent changes direction accordingly."
+    "expected_outcome": "Labs and Studio run only the base level: one flat agent with one fixed C in the hierarchical maze. The context switch itself is a library call, AgentPlane.Hierarchical.switch_context/2, which your own code makes between two steps."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=hierarchical-context-switch",

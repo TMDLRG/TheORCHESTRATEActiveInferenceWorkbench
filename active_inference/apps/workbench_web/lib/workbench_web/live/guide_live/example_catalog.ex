@@ -13,10 +13,10 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       slug: "l1-hello-pomdp",
       level: "L1",
       name: "Hello POMDP",
-      tagline: "The core Active Inference loop on a 1-step maze.",
+      tagline: "The core Active Inference loop on the smallest maze.",
       world: "tiny_open_goal",
       world_note:
-        "3×3 single-corridor maze. One east step solves it — perfect to verify the A/B/C/D → Perceive → Plan → Act pipeline end-to-end.",
+        "3×3 maze whose goal is two steps from the start — perfect to verify the A/B/C/D → Perceive → Plan → Act pipeline end-to-end.",
       blocks: [
         "likelihood_matrix (A)",
         "transition_matrix (B)",
@@ -45,7 +45,7 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       tagline: "Zero pragmatic preference — the agent seeks information for its own sake.",
       world: "forked_paths",
       world_note:
-        "7×5 maze with two routes. With C ≈ 0, only the epistemic term of G is non-zero; the agent prefers states that resolve uncertainty about the layout.",
+        "7×6 maze with two branches. With C ≈ 0, only the epistemic term of G is non-zero; the agent prefers states that resolve uncertainty about the layout.",
       blocks: [
         "likelihood_matrix (A)",
         "transition_matrix (B)",
@@ -70,10 +70,10 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       slug: "l3-sophisticated-planner",
       level: "L3",
       name: "Sophisticated planner",
-      tagline: "Deep-horizon iterative policy search that solves the deceptive dead-end.",
+      tagline: "Deep-horizon policy search with a beam, tried on the deceptive dead-end.",
       world: "deceptive_dead_end",
       world_note:
-        "7×6 maze engineered to trap a greedy one-step planner. UAT confirmed the naïve `plan` block wall-bumps here; the sophisticated planner solves it by propagating beliefs recursively under candidate policies.",
+        "7×6 maze engineered to trap a greedy planner: the way to the goal starts by moving away from it, and the goal is eight steps off. The shipped horizon and beam do not see that far, so the agent usually runs out of steps here. Raise them in the Builder and compare.",
       blocks: [
         "likelihood_matrix (A)",
         "transition_matrix (B)",
@@ -85,7 +85,7 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
         "act"
       ],
       teaches:
-        "Sophisticated inference (Ch 7): at each step, propagate beliefs forward under every candidate policy, compute G recursively at each horizon, and re-normalise. The rollout tree is visible in Glass, not just a scalar G.",
+        "Deep policy search: at each step, roll beliefs forward under the candidate policies that the beam keeps, score each whole policy by G, and execute the first action of the best one. It does not branch on imagined observations.",
       equations: [
         "eq_4_13_state_belief_update",
         "eq_4_14_policy_posterior",
@@ -97,13 +97,13 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       slug: "l4-dirichlet-learner",
       level: "L4",
       name: "Online Dirichlet learner",
-      tagline: "Agent starts with wrong A/B priors and learns its world model online.",
+      tagline: "The agent updates its A and B from every step while it navigates.",
       world: "corridor_turns",
       world_note:
-        "5×5 maze needing planning horizon > 1. Spec is seeded with deliberately miscalibrated A and B priors; the agent must learn structure while navigating.",
+        "5×5 maze needing planning horizon > 1. The agent starts from the maze's own A and B, held with low confidence, and what it observes moves them.",
       blocks: [
-        "likelihood_matrix (A, weak prior)",
-        "transition_matrix (B, weak prior)",
+        "likelihood_matrix (A)",
+        "transition_matrix (B)",
         "preference_vector (C)",
         "prior_vector (D)",
         "bundle_assembler",
@@ -114,7 +114,7 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
         "act"
       ],
       teaches:
-        "Structure / parameter learning via Dirichlet counts (eq 7.10). After each observation and action, the A and B pseudo-counts are updated. Glass shows the count tensors evolving until they stabilise.",
+        "Parameter learning via Dirichlet counts (eq 7.10). After each observation and action, the A and B pseudo-counts are updated.",
       equations: [
         "eq_7_10_dirichlet_update",
         "eq_4_13_state_belief_update",
@@ -126,17 +126,17 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       slug: "l5-hierarchical-composition",
       level: "L5",
       name: "Hierarchical composition",
-      tagline: "A meta-agent sets the preference of a sub-agent through a composition wire.",
+      tagline: "The design of a meta-agent that sets the preference of a sub-agent.",
       world: "hierarchical_maze",
       world_note:
-        "11×11 maze logically partitioned into sectors. The meta-agent treats sectors as hidden states; the sub-agent treats tiles as hidden states. Each macro step, the meta's policy posterior writes the sub's preference vector C.",
+        "11×11 maze logically partitioned into sectors. Labs and Studio run one flat agent of this spec, not the two levels. The second level exists as a library: `AgentPlane.Hierarchical` with a sector model, driven by your own loop.",
       blocks: [
         "meta_agent (archetype)",
         "sub_agent (archetype)",
         "wire: meta.preference → sub.preference (the topology seeded in seeds/examples.ex)"
       ],
       teaches:
-        "Hierarchical active inference. Two Jido agents coordinate with no raw `send/2` — only `Jido.Signal` routed by the composition broker. Glass shows signals flowing between agent_ids, not pids.",
+        "The shape of hierarchical active inference: an upper level over sectors, a lower one over tiles. Agents that are deployed together with `CompositionRuntime` talk through `Jido.Signal` routed by its broker, never through raw `send/2`.",
       equations: [
         "eq_4_13_state_belief_update",
         "eq_4_14_policy_posterior"
