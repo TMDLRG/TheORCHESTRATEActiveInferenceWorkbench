@@ -96,7 +96,7 @@ defmodule WorldPlane.Regressions.WorldCatalogTest do
           {pos, WorldPlane.Maze.noisy_goal_bearing(pond, pos, {"run-#{run}", t})}
         end
 
-      wrong = Enum.count(cues, fn {_p, c} -> c != :east end)
+      wrong = Enum.count(cues, fn {pos, c} -> c != Maze.goal_bearing(pond, pos) end)
       rate = wrong / length(cues)
       assert rate > 0.15 and rate < 0.35, "wrong-cue rate #{rate}"
 
@@ -122,7 +122,7 @@ defmodule WorldPlane.Regressions.WorldCatalogTest do
       packets =
         for t <- 0..30 do
           WorldPlane.ObservationEncoder.encode(
-            %{maze: pond, pos: {2, 1}, t: t, run_id: "frog", terminal?: false},
+            %{maze: pond, pos: {1, 1}, t: t, run_id: "frog", terminal?: false},
             blanket
           )
         end
@@ -136,10 +136,39 @@ defmodule WorldPlane.Regressions.WorldCatalogTest do
       assert Enum.all?(packets, &(&1.channels.tile == :empty))
     end
 
-    test "three interior tiles share an observation yet are different states (aliasing is kept)" do
+    # Issue #321: with the goal at the end of a corridor the true cue was :east wherever
+    # the agent could be, so the channel carried no information about the state.
+    test "#321 the cue depends on the tile, and separates tiles that look the same" do
       pond = Worlds.frog_pond()
-      interior = for pos <- open_tiles(pond), pos not in [pond.start, pond.goal], do: pos
-      assert length(interior) >= 3
+      reachable = reachable(pond)
+      assert length(reachable) >= 4
+
+      bearings = Map.new(reachable, &{&1, Maze.goal_bearing(pond, &1)})
+      assert bearings |> Map.values() |> Enum.uniq() |> length() == 4
+
+      walls = fn pos -> for d <- [:north, :east, :south, :west], do: Maze.wall?(pond, pos, d) end
+
+      aliases =
+        for a <- reachable, b <- reachable, a < b, walls.(a) == walls.(b), do: {a, b}
+
+      assert aliases != [], "aliasing is kept: some tiles share their walls"
+      assert Enum.any?(aliases, fn {a, b} -> bearings[a] != bearings[b] end)
+    end
+
+    # Tiles the agent can stand on before the run ends (it ends on the goal).
+    defp reachable(maze), do: grow(maze, [maze.start], MapSet.new([maze.start]))
+
+    defp grow(_maze, [], seen), do: MapSet.to_list(seen)
+
+    defp grow(maze, [pos | rest], seen) do
+      next =
+        for d <- [:north, :south, :east, :west],
+            Maze.wall?(maze, pos, d) == :open,
+            n = neighbour(pos, d),
+            n != maze.goal and n not in seen,
+            do: n
+
+      grow(maze, rest ++ next, MapSet.union(seen, MapSet.new(next)))
     end
   end
 

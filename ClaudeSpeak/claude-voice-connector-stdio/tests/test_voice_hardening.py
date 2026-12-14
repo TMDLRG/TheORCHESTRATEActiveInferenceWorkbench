@@ -27,6 +27,7 @@ except Exception:  # pragma: no cover - environment dependent
     _sd.PortAudioError = RuntimeError
     sys.modules["sounddevice"] = _sd
 
+import numpy as np
 import pytest
 
 from claude_voice_connector.transcript_store import TranscriptStore
@@ -147,7 +148,7 @@ class FakePlayer:
     def stop(self):
         self.calls.append("stop")
 
-    async def write(self, data):
+    async def write(self, data, cancelled=None):
         self.calls.append("write")
 
     async def drain(self, timeout=30.0, cancelled=None):
@@ -402,3 +403,107 @@ def test_piper_synthesis_does_not_block_the_event_loop(monkeypatch, tmp_path):
     ticks, chunks = asyncio.run(scenario())
     assert len([c for c in chunks if c.data]) == 3
     assert ticks >= 20, f"event loop starved during synthesis (only {ticks} ticks in ~0.75 s)"
+
+
+# ------------------------------------------------------------------ #327
+
+
+def test_sanitizer_keeps_words_apart_at_a_non_breaking_space():
+    from claude_voice_connector.mcp_server import _sanitize_text
+
+    assert _sanitize_text("10\u00a0km\u200b") == "10 km"
+
+
+def test_ui_delete_with_a_malformed_id_gets_404(tmp_path):
+    store = TranscriptStore(tmp_path / "data", max_entries=0)
+    ui = TranscriptUIServer(store, host="127.0.0.1", port=0)
+    ui.start()
+    try:
+        base = f"http://127.0.0.1:{ui._httpd.server_port}/api/transcripts"
+        # superscript two passes str.isdigit(); the long one overflows SQLite
+        for bad in ("%C2%B2", "9" * 30):
+            assert _get(f"{base}/{bad}", method="DELETE")[0] == 404
+    finally:
+        ui.stop()
+
+
+def test_ui_with_a_token_is_usable_from_a_browser(tmp_path, monkeypatch):
+    import http.client
+
+    monkeypatch.setenv("VOICE_UI_TOKEN", "t0k en;x")
+    store = TranscriptStore(tmp_path / "data", max_entries=0)
+    store.add_entry("SECRET note", "v", "", _pcm(), 22050, 1)
+    ui = TranscriptUIServer(store, host="127.0.0.1", port=0)
+    ui.start()
+    try:
+        port = ui._httpd.server_port
+
+        def call(method, path, body=None, headers={}):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request(method, path, body, headers)
+            r = c.getresponse()
+            return r.status, r.getheader("Set-Cookie"), r.read()
+
+        status, _, page = call("GET", "/")
+        assert status == 200 and b'action="/login"' in page and b"SECRET" not in page
+        assert call("GET", "/api/transcripts")[0] == 403
+        form = {"Content-Type": "application/x-www-form-urlencoded"}
+        assert call("POST", "/login", "token=wrong", form)[0] == 403
+        assert call("POST", "/login", "token=t0k+en%3Bx", {**form, "Origin": "https://evil.example"})[0] == 403
+        status, cookie, _ = call("POST", "/login", "token=t0k+en%3Bx", form)
+        assert status == 303 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
+        status, _, body = call("GET", "/api/transcripts", headers={"Cookie": cookie.split(";")[0]})
+        assert status == 200 and b"SECRET" in body
+    finally:
+        ui.stop()
+
+
+# ------------------------------------------------------------------ #326
+
+
+@pytest.mark.parametrize("how", ["supersede", "stop"])
+def test_cancelled_speak_never_writes_its_pending_chunk(monkeypatch, how):
+    """A speak held in the backpressure loop must not add its audio to the
+    buffer after it was superseded or stopped. Real player and orchestrator;
+    only the sound device is faked."""
+    from unittest.mock import MagicMock
+
+    from claude_voice_connector import audio_player
+    from claude_voice_connector.config import ConnectorConfig
+
+    monkeypatch.setattr(audio_player, "sd", MagicMock())
+    config = ConnectorConfig()
+    player = audio_player.AudioPlayer(config)
+    high = player._buffer_high_water
+    full = (np.full(high + 100, 1, dtype=np.int16)).tobytes()
+
+    class TTS:
+        async def synthesize(self, text, voice, rate):
+            chunks = [full, full] if text == "A" else [np.full(10, 2, dtype=np.int16).tobytes()]
+            for data in chunks:
+                yield SimpleNamespace(data=data, duration_ms=10)
+
+    orch = VoiceOrchestrator(config, TTS(), player)
+
+    async def consume(text):
+        return [e async for e in orch.speak(text)]
+
+    async def scenario():
+        a = asyncio.create_task(consume("A"))
+        await asyncio.sleep(0.05)  # A's second chunk is now waiting for room
+        if how == "supersede":
+            b = asyncio.create_task(consume("B"))
+        else:
+            await orch.stop()
+            player.start()  # the device is in use again
+        events = await asyncio.wait_for(a, 5)
+        buffered = player.ring_buffer.read(player.ring_buffer.capacity)
+        if how == "supersede":
+            await orch.stop()
+            await asyncio.wait_for(b, 5)
+        return events, buffered
+
+    events, buffered = asyncio.run(scenario())
+    assert events[-1]["type"] == "stopped"
+    assert 1 not in buffered, f"stale audio from the cancelled request: {len(buffered)} samples"
+    assert len(buffered) == (10 if how == "supersede" else 0)

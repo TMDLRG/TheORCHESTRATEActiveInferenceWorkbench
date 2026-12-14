@@ -74,7 +74,17 @@ $args = @(
     "--metrics"
 )
 
-if ($env:QWEN_API_KEY) { $args += @("--api-key", $env:QWEN_API_KEY) }
+# The key goes in a file only this user can read, not on the command line, which
+# other users can list (and which the "Launching:" line below would log) (#327).
+$keyFile = $null
+if ($env:QWEN_API_KEY) {
+    $keyFile = Join-Path $root ".qwen_api_key"
+    Remove-Item $keyFile -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType File -Path $keyFile | Out-Null
+    & icacls $keyFile /inheritance:r /grant:r "$($env:USERNAME):(R,W,D)" | Out-Null
+    Set-Content -Path $keyFile -Value $env:QWEN_API_KEY -Encoding ascii
+    $args += @("--api-key-file", $keyFile)
+}
 
 if (-not $KvOffload) {
     # Keep the full KV cache in system RAM. At 500K ctx it would blow through the T1000's 4 GB.
@@ -107,15 +117,27 @@ $proc = Start-Process -FilePath $bin -ArgumentList $args -NoNewWindow -PassThru 
 Set-Content -Path ".qwen_pid" -Value $proc.Id -NoNewline
 Write-Host "llama-server started (PID $($proc.Id)). Waiting for /v1/models..."
 
-$deadline = (Get-Date).AddMinutes(10)
-while ((Get-Date) -lt $deadline) {
-    try {
-        $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/v1/models" -UseBasicParsing -TimeoutSec 5
-        if ($r.StatusCode -eq 200) {
-            Write-Host "llama-server is healthy on http://127.0.0.1:$port"
-            Write-Host ($r.Content)
-            exit 0
-        }
-    } catch { Start-Sleep -Seconds 5 }
+try {
+    $deadline = (Get-Date).AddMinutes(10)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $url = "http://127.0.0.1:$port/v1/models"
+            try {
+                $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5
+            } catch {
+                # Send the key only when the server asks for it.
+                if (-not $env:QWEN_API_KEY -or [int]$_.Exception.Response.StatusCode -notin 401, 403) { throw }
+                $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5 -Headers @{ Authorization = "Bearer $env:QWEN_API_KEY" }
+            }
+            if ($r.StatusCode -eq 200) {
+                Write-Host "llama-server is healthy on http://127.0.0.1:$port"
+                Write-Host ($r.Content)
+                exit 0
+            }
+        } catch { Start-Sleep -Seconds 5 }
+    }
+    throw "llama-server did not become healthy within 10 minutes. Check logs/llama-server.stderr.log"
+} finally {
+    # llama-server has read the file by now (or we gave up).
+    if ($keyFile) { Remove-Item $keyFile -Force -ErrorAction SilentlyContinue }
 }
-throw "llama-server did not become healthy within 10 minutes. Check logs/llama-server.stderr.log"

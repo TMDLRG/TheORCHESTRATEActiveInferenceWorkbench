@@ -146,7 +146,20 @@ defmodule AgentPlane.Hierarchical do
   end
 
   # Default subgoal of a sector: its open tile closest (Manhattan) to the goal tile.
+  # The mapping may cover walls (issue #322); neither a default nor an override may.
   defp subgoals(base_opts, sectors, overrides) do
+    walls = Keyword.get(base_opts, :walls, [])
+    sectors = Map.drop(sectors, walls)
+
+    Enum.each(overrides, fn {s, tile} ->
+      unless Map.get(sectors, tile) == s,
+        do:
+          raise(
+            ArgumentError,
+            "subgoal #{inspect(tile)} is not an open tile of sector #{inspect(s)}"
+          )
+    end)
+
     w = Keyword.fetch!(base_opts, :width)
     goal = Keyword.fetch!(base_opts, :goal_idx)
     {gc, gr} = {rem(goal, w), div(goal, w)}

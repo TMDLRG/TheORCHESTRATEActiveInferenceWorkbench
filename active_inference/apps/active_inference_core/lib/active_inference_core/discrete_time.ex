@@ -756,6 +756,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # predict_obs span for every (policy × τ) cell would drown the event stream.
   defp efe_terms(s, a, h, c_tau, include_ambiguity) do
     o_pi = M.matvec(a, s)
+
+    # Issue #322: a C longer than the observation set used to be truncated silently.
+    unless length(c_tau) == length(o_pi) do
+      raise ArgumentError,
+            "expected_free_energy: C has #{length(c_tau)} entries for #{length(o_pi)} observations"
+    end
+
     ambiguity = if include_ambiguity, do: M.dot(h, s), else: 0.0
     {ambiguity, M.dot(o_pi, M.sub(M.log_eps(o_pi), c_tau))}
   end
@@ -928,6 +935,15 @@ defmodule ActiveInferenceCore.DiscreteTime do
   matrix. Otherwise returns `nil`, signalling callers to log the fixed `bundle.a`
   as usual.
 
+  ## Bounded uncertainty penalty (issue #317)
+
+  For a pseudo-count far below 1, `ψ(α) ≈ −1/α`: a designed likelihood seeded at
+  concentration ~1 would read `E[ln A] ≈ −10⁶` for its small entries, and one
+  observation would override the model. Each entry is therefore kept within one nat
+  of the log of its Dirichlet mean: `max(E[ln A], ln E[A] − 1)`. This is a deliberate
+  departure from the textbook expectation. It is inactive for well-counted entries
+  (α ≳ 1), where the exact value already lies within that nat.
+
   Pass the result as `ln_a:` to `sweep_state_beliefs/8` and
   `variational_free_energy/7` so the state-update accuracy term and the VFE
   accuracy term stay on one consistent (learned) generative model. The EFE's
@@ -943,10 +959,30 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
         counts ->
           counts
-          |> M.dirichlet_expected_log()
+          |> bounded_expected_log()
           |> precision_weight_log(Map.get(bundle, :gamma_a, 1.0))
       end
     end
+  end
+
+  # Largest amount (nats) by which E[ln A] may fall below ln E[A] (issue #317).
+  @max_uncertainty_penalty 1.0
+
+  defp bounded_expected_log(counts) do
+    ln_mean =
+      counts
+      |> M.transpose()
+      |> Enum.map(fn col ->
+        total = max(Enum.sum(col), 1.0e-16)
+        M.log_eps(Enum.map(col, &(&1 / total)))
+      end)
+      |> M.transpose()
+
+    counts
+    |> M.dirichlet_expected_log()
+    |> Enum.zip_with(ln_mean, fn expected, mean ->
+      Enum.zip_with(expected, mean, &max(&1, &2 - @max_uncertainty_penalty))
+    end)
   end
 
   # Precision-weight a log-likelihood matrix the way `Math.precision_weight/2`

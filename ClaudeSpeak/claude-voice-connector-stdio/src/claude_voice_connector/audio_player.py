@@ -300,9 +300,9 @@ class AudioPlayer:
         self.stop()
 
     # Async aliases for cleaner API
-    async def write(self, data: bytes | np.ndarray) -> int:
+    async def write(self, data: bytes | np.ndarray, cancelled=None) -> int:
         """Async write with backpressure. Alias for write_pcm_async."""
-        return await self.write_pcm_async(data)
+        return await self.write_pcm_async(data, cancelled=cancelled)
 
     async def drain(self, timeout: float = 30.0, cancelled=None) -> bool:
         """Wait for buffer to drain. Alias for wait_for_drain."""
@@ -330,13 +330,16 @@ class AudioPlayer:
 
         return written
 
-    async def write_pcm_async(self, data: bytes | np.ndarray) -> int:
+    async def write_pcm_async(self, data: bytes | np.ndarray, cancelled=None) -> int:
         """Async write with backpressure handling.
 
         Waits if buffer is too full.
 
         Args:
             data: PCM audio data
+            cancelled: optional zero-arg callable; once it returns True nothing
+                is written. The buffer may by then belong to the request that
+                superseded this one (#326).
 
         Returns:
             Number of samples written
@@ -345,8 +348,14 @@ class AudioPlayer:
         while self.ring_buffer.available_read() > self._buffer_high_water:
             if self.state != PlayerState.PLAYING:
                 break
+            if cancelled is not None and cancelled():
+                break
             await asyncio.sleep(0.01)  # 10ms
 
+        # No await between this check and the write, so a newer request cannot
+        # take over in between.
+        if cancelled is not None and cancelled():
+            return 0
         return self.write_pcm(data)
 
     def is_buffer_low(self) -> bool:

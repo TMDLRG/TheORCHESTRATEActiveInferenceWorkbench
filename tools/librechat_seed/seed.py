@@ -12,10 +12,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+CONTENT = "scripts/.suite/state/suite_content.json"
+
 #: generator script -> (input it needs, committed output it refreshes)
 GENERATORS = {
-    "agents_from_content.py": ("suite_content.json", "agents.generated.yaml"),
-    "prompts_from_content.py": ("suite_content.json", "prompts.generated.yaml"),
+    "agents_from_content.py": (CONTENT, "agents.generated.yaml"),
+    "prompts_from_content.py": (CONTENT, "prompts.generated.yaml"),
 }
 
 STEPS = (
@@ -36,7 +38,8 @@ def should_skip(name: str, here: Path = HERE) -> str | None:
     if name not in GENERATORS:
         return None
     needs, output = GENERATORS[name]
-    if not (here / needs).exists() and (here / output).exists():
+    # The same path the generators read (<repo>/scripts/.suite/state/).
+    if not (here.parent.parent / needs).exists() and (here / output).exists():
         return f"{needs} absent; using committed {output}"
     return None
 

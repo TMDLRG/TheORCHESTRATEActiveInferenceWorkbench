@@ -121,7 +121,7 @@ defmodule AgentPlane.Actions.DirichletUpdateATest do
     end
   end
 
-  defp seed(r, c), do: max(hd_a() |> Enum.at(r) |> Enum.at(c), 1.0e-6)
+  defp seed(r, c), do: hd_a() |> Enum.at(r) |> Enum.at(c)
 
   defp hd_a do
     Meadow.simple(width: 4, height: 4, preferred_token: :t1).a

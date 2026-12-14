@@ -110,7 +110,8 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
       recipe = Loader.get("multimodal-conflicting-cues")
       assert recipe["runtime"]["cue_reliability"] == 0.75
       {bundle, maze} = compile(recipe)
-      s = 1 * maze.width + 2
+      # The tile left of the goal: its true cue is east.
+      s = 1 * maze.width + 1
       slots = AgentPlane.ObsAdapter.cue_slots()
 
       by_cue =

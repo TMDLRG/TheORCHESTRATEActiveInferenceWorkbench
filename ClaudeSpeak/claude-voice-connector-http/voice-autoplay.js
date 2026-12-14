@@ -102,8 +102,18 @@
     if (playerTime) playerTime.textContent = "00:00 / 00:00";
   }
 
+  // Job ids are `secrets.token_urlsafe(16)` on the voice server (#327).
+  const JOB_ID = "[A-Za-z0-9_-]{8,64}";
+
+  // Where this script was loaded from, when it came from a <script src> (the
+  // voice server itself): that carries whatever SPEAK_PORT is published.
+  const scriptSrc = (document.currentScript && document.currentScript.src) || "";
+
   function voiceHttpBase() {
-    // LibreChat is usually :3080; voice HTTP is :7712 on the same host.
+    // Bookmarklet / userscript installs have no script src: set
+    // window.__workshopVoiceBase, else :7712 on the same host.
+    if (window.__workshopVoiceBase) return window.__workshopVoiceBase;
+    if (scriptSrc) return new URL(scriptSrc).origin;
     const { protocol, hostname } = window.location;
     return `${protocol}//${hostname}:7712`;
   }
@@ -131,6 +141,12 @@
         const st = await fetch(`${base}/voice/status/${jobId}`, {
           cache: "no-store",
         });
+        if (st.status === 404) {
+          // Another tool's job_id, or a job the server has already dropped.
+          pendingJobPoll.delete(jobId);
+          seen.add(`job:${jobId}`);
+          return;
+        }
         if (!st.ok) {
           setTimeout(tick, 500);
           return;
@@ -185,7 +201,7 @@
       player.removeEventListener("error", onErr);
       player.removeEventListener("canplaythrough", onOk);
       seen.add(url);
-      const m = url.match(/\/voice\/play\/([0-9a-f]+)\.wav/);
+      const m = url.match(new RegExp(`/voice/play/(${JOB_ID})\\.wav`));
       if (m) seen.add(`job:${m[1]}`);
       player.play().catch(() => {});
     };
@@ -199,8 +215,7 @@
   function scan() {
     const text = document.body.innerText || "";
 
-    const urlRe =
-      /(https?:\/\/[^\s"'<>]*\/voice\/play\/([0-9a-f]{8,})\.wav)/g;
+    const urlRe = new RegExp(`(https?://[^\\s"'<>]*/voice/play/(${JOB_ID})\\.wav)`, "g");
     let m;
     while ((m = urlRe.exec(text)) !== null) {
       const url = m[1];
@@ -209,7 +224,7 @@
       playOnceWhenReady(browserUrl, `auto-play job ${m[2]}`);
     }
 
-    const jobRe = /"job_id"\s*:\s*"([0-9a-f]{12})"/g;
+    const jobRe = new RegExp(`"job_id"\\s*:\\s*"(${JOB_ID})"`, "g");
     while ((m = jobRe.exec(text)) !== null) {
       pollJobUntilPlay(m[1]);
     }
@@ -233,7 +248,7 @@
       if (collapsed.has(el)) return;
       const text = (el.innerText || "").trim();
       if (!text) return;
-      const jobMatch = text.match(/"job_id"\s*:\s*"([0-9a-f]{12})"/);
+      const jobMatch = text.match(new RegExp(`"job_id"\\s*:\\s*"(${JOB_ID})"`));
       const urlMatch = text.match(/\/voice\/(?:play|status)\//);
       if (!jobMatch && !urlMatch) return;
       collapsed.add(el);
