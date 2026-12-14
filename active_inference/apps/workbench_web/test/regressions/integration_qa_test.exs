@@ -50,19 +50,23 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
 
     Enum.reduce_while(1..40, nil, fn _, _ ->
       render_click(v, "step", %{})
-      if has_element?(v, "button[phx-click=step][disabled]"), do: {:halt, nil}, else: {:cont, nil}
+      render_async(v, 5_000)
+
+      if has_element?(v, "button[phx-click=step][aria-disabled=true]"),
+        do: {:halt, nil},
+        else: {:cont, nil}
     end)
 
-    assert has_element?(v, "button[phx-click=step][disabled]")
-    assert has_element?(v, "button[phx-click=stop_episode]:not([disabled])")
+    assert has_element?(v, "button[phx-click=step][aria-disabled=true]")
+    assert has_element?(v, "button[phx-click=stop_episode][aria-disabled=false]")
     v |> element("button[phx-click=reset]") |> render_click()
     assert render(v) =~ "Steps: 0"
     v |> element("button[phx-click=step]") |> render_click()
-    assert render(v) =~ ~r/Steps: [12]/
+    assert render_async(v, 5_000) =~ ~r/Steps: [12]/
 
     # Opened again after the end, it offers the same.
     v |> element("button[phx-click=stop_episode]") |> render_click()
-    assert has_element?(v, "button[phx-click=reset][disabled]")
+    assert has_element?(v, "button[phx-click=reset][aria-disabled=true]")
   end
 
   test "pages do not print a bare true or false", %{conn: conn} do
@@ -131,8 +135,8 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
       put_env(:episode_step_budget_ms, 1)
       # Answered at once; the result follows.
       assert render_click(v, "step", %{}) =~ "Computing the step"
-      assert render(v) =~ "This step failed"
-      assert has_element?(v, "button[phx-click=stop]:not([disabled])")
+      assert render_async(v, 5_000) =~ "This step failed"
+      assert has_element?(v, "button[phx-click=stop][aria-disabled=false]")
     end
   end
 

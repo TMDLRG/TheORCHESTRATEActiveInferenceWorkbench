@@ -21,7 +21,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
   """
   use WorkbenchWeb, :live_view
 
-  alias WorkbenchWeb.Book.{Chapters, Sessions, Glossary}
+  alias WorkbenchWeb.Book.{Chapters, FigureDescriptions, Glossary, Sessions}
 
   @impl true
   def mount(%{"num" => num_str, "slug" => slug}, session, socket) do
@@ -205,16 +205,20 @@ defmodule WorkbenchWeb.LearningLive.Session do
       <div id="figures-card" class="card" style="display:none;">
         <h3 style="margin:0 0 10px;color:#b1e4ff;">Figures</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
-          <%= for fig <- @session.figures do %>
+          <%= for fig <- @session.figures, about = FigureDescriptions.get(fig) do %>
             <figure style="margin:0;background:#0a1226;border:1px solid #263257;padding:10px;border-radius:6px;">
               <img src={"/book/figures/fig_" <> String.replace(fig, ".", "_") <> ".png"}
-                   alt={"Book figure #{fig}, from chapter #{@chapter.num}: #{@chapter.title}. The diagram itself has no text version."}
+                   alt={"Book figure #{fig}: #{about.short}"}
                    loading="lazy"
                    data-fallback />
               <div style="display:none;color:#9cb0d6;font-size:12px;padding:20px;text-align:center;">
                 Figure <%= fig %> — PDF extraction pending.
               </div>
               <figcaption style="color:#9cb0d6;font-size:11px;margin-top:6px;">Figure <%= fig %></figcaption>
+              <details style="color:#cbd5e1;font-size:13px;margin-top:6px;">
+                <summary>Description of figure <%= fig %></summary>
+                <p style="margin:6px 0 0;"><%= about.text %></p>
+              </details>
             </figure>
           <% end %>
         </div>

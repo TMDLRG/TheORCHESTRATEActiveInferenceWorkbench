@@ -161,7 +161,7 @@ defmodule WorkbenchWeb.Regressions.Issue134Test do
 
       render_click(v, "create_episode", %{})
       assert Process.alive?(v.pid)
-      assert has_element?(v, "button[phx-click=step]:not([disabled])")
+      assert has_element?(v, "button[phx-click=step][aria-disabled=false]")
     end
 
     test "the spec id is its content, penalty included" do
@@ -188,13 +188,14 @@ defmodule WorkbenchWeb.Regressions.Issue134Test do
 
       Enum.reduce_while(1..80, nil, fn _, _ ->
         render_click(v, "step", %{})
+        render_async(v, 5_000)
 
-        if has_element?(v, "button[phx-click=step][disabled]"),
+        if has_element?(v, "button[phx-click=step][aria-disabled=true]"),
           do: {:halt, nil},
           else: {:cont, nil}
       end)
 
-      assert has_element?(v, "button[phx-click=step][disabled]")
+      assert has_element?(v, "button[phx-click=step][aria-disabled=true]")
       html = render(v)
       render_click(v, "step", %{})
       assert render(v) == html

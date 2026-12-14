@@ -19,7 +19,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
   alias AgentPlane.BundleBuilder
   alias SharedContracts.Blanket
   alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
-  alias WorkbenchWeb.Episode
+  alias WorkbenchWeb.{Episode, RunControls}
   alias WorldModels.{AgentRegistry, Bus, Spec}
   alias WorldPlane.Worlds
 
@@ -54,6 +54,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         episode_pid: nil,
         session_id: nil,
         stepping?: false,
+        reset_pending?: false,
         agent_id: nil,
         spec_id: nil,
         spec_hash: nil,
@@ -142,13 +143,21 @@ defmodule WorkbenchWeb.WorldLive.Index do
   def handle_event("step", _params, %{assigns: %{finished?: true}} = socket),
     do: {:noreply, socket}
 
-  # The click is answered before the work starts: the browser reloads the page when an
-  # answer takes 30 s, which a deep plan in a large maze can.
+  # The step runs in a task: the browser reloads the page when an answer takes 30 s,
+  # which a deep plan in a large maze can, and Stop must work meanwhile.
   def handle_event("step", _params, %{assigns: %{episode_pid: pid, stepping?: false}} = socket)
       when not is_nil(pid) do
-    send(self(), :step)
-    {:noreply, assign(socket, stepping?: true)}
+    {:noreply, RunControls.start_step(socket, pid)}
   end
+
+  # An "off" control can still be clicked (see RunControls): it does nothing.
+  def handle_event(
+        "run_all",
+        _params,
+        %{assigns: %{auto_running?: on?, stepping?: busy?}} = socket
+      )
+      when on? or busy?,
+      do: {:noreply, socket}
 
   def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
@@ -191,6 +200,10 @@ defmodule WorkbenchWeb.WorldLive.Index do
     {:noreply, assign(socket, auto_running?: false)}
   end
 
+  # The step in progress ends first; the page must not wait for it.
+  def handle_event("reset", _params, %{assigns: %{stepping?: true}} = socket),
+    do: {:noreply, assign(socket, reset_pending?: true, auto_running?: false)}
+
   def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
     with :ok <- Episode.reset(pid),
@@ -211,7 +224,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
-    Episode.stop(pid)
+    socket = RunControls.stop(socket, pid)
     release_claim(socket)
 
     {:noreply,
@@ -309,7 +322,8 @@ defmodule WorkbenchWeb.WorldLive.Index do
     {:ok, registered} = AgentRegistry.register_spec(spec)
 
     # One episode per page: the previous one would otherwise keep running.
-    if pid = socket.assigns.episode_pid, do: Episode.stop(pid)
+    pid = socket.assigns.episode_pid
+    socket = if pid, do: RunControls.stop(socket, pid), else: socket
     release_claim(socket)
 
     session_id = "session-world-" <> short_id()
@@ -405,22 +419,10 @@ defmodule WorkbenchWeb.WorldLive.Index do
   def handle_info(:tick, %{assigns: %{auto_running?: false}} = socket), do: {:noreply, socket}
   def handle_info(:tick, %{assigns: %{episode_pid: nil}} = socket), do: {:noreply, socket}
 
-  def handle_info(:tick, socket) do
-    {socket, done?} = do_step(socket)
+  def handle_info(:tick, %{assigns: %{stepping?: true}} = socket), do: {:noreply, socket}
 
-    if not done? and socket.assigns.auto_running? do
-      Process.send_after(self(), :tick, 150)
-    end
-
-    {:noreply, socket}
-  end
-
-  def handle_info(:step, %{assigns: %{episode_pid: nil}} = socket),
-    do: {:noreply, assign(socket, stepping?: false)}
-
-  def handle_info(:step, socket) do
-    {:noreply, socket |> do_step() |> elem(0) |> assign(stepping?: false)}
-  end
+  def handle_info(:tick, socket),
+    do: {:noreply, RunControls.start_step(socket, socket.assigns.episode_pid)}
 
   def handle_info({:world_event, %WorldModels.Event{} = event}, socket) do
     # Glass Engine gets the authoritative stream from WorldModels.EventLog;
@@ -433,12 +435,33 @@ defmodule WorkbenchWeb.WorldLive.Index do
     {:noreply, assign(socket, recent_events: recents)}
   end
 
-  # -- Step driver ----------------------------------------------------------
+  # -- Step result ----------------------------------------------------------
 
-  defp do_step(%{assigns: %{episode_pid: pid}} = socket) do
-    case Episode.step(pid) do
+  @impl true
+  def handle_async(:step, {:ok, result}, socket) do
+    {socket, done?} = socket |> assign(stepping?: false) |> step_done(result)
+
+    cond do
+      # Reset was pressed while this step was being computed.
+      socket.assigns.reset_pending? ->
+        handle_event("reset", %{}, assign(socket, reset_pending?: false))
+
+      not done? and socket.assigns.auto_running? ->
+        Process.send_after(self(), :tick, 150)
+        {:noreply, socket}
+
+      true ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_async(:step, {:exit, _reason}, socket),
+    do: {:noreply, assign(socket, stepping?: false, auto_running?: false, reset_pending?: false)}
+
+  defp step_done(socket, {result, summary}) do
+    case result do
       {:ok, entry} ->
-        case Episode.inspect_state(pid) do
+        case summary do
           {:error, reason} ->
             {episode_lost(socket, reason), true}
 
@@ -625,18 +648,18 @@ defmodule WorkbenchWeb.WorldLive.Index do
         <div class="card">
           <h2>4. Control</h2>
           <button class="btn primary" phx-click="create_episode">Create agent + world</button>
-          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid) or @finished? or @stepping?}>Step</button>
-          <button class="btn primary" phx-click="run_all"
-                  disabled={is_nil(@episode_pid) or @auto_running?}>
+          <RunControls.control event="step" off={is_nil(@episode_pid) or @finished? or @stepping? or @auto_running?}>Step</RunControls.control>
+          <RunControls.control event="run_all" class="btn primary"
+                  off={is_nil(@episode_pid) or @auto_running? or @stepping?}>
             <%= run_button_label(@episodes_completed, @episode_target) %>
-          </button>
-          <button class="btn" phx-click="pause" disabled={not @auto_running?}>Pause</button>
-          <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid) or @stepping?}
+          </RunControls.control>
+          <RunControls.control event="pause" off={not @auto_running?}>Pause</RunControls.control>
+          <RunControls.control event="reset" off={is_nil(@episode_pid)}
                   title="Reset world AND wipe the agent's bundle and beliefs — start over from scratch.">
             Reset (fresh agent)
-          </button>
-          <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid) or @stepping?}>Stop</button>
-          <span role="status"><%= if @stepping?, do: "Computing the step…" %></span>
+          </RunControls.control>
+          <RunControls.control event="stop" off={is_nil(@episode_pid)}>Stop</RunControls.control>
+          <RunControls.step_status stepping?={@stepping?} auto_running?={@auto_running?} />
           <p style="color:#7a8cb3; font-size: 11px; margin: 8px 0 0;">
             <strong>Run</strong> keeps all of the agent's learning across episodes;
             <strong>Reset (fresh agent)</strong> wipes beliefs and Dirichlet counts.

@@ -101,8 +101,11 @@ defmodule WorkbenchWeb.Layouts do
   end
 
   def app(assigns) do
-    # Flash messages were set all over the app but no layout drew them.
+    # Flash messages were set all over the app but no layout drew them. The wrapper is
+    # always there, so that a message does not make the browser rebuild the page below it
+    # and take the focus from the pressed control (issue #334).
     ~H"""
+    <div id="flashes">
     <div :if={msg = Phoenix.Flash.get(@flash, :info)} id="flash-info" role="status" class="flash">
       <span><%= msg %></span>
       <button type="button" phx-click="lv:clear-flash" phx-value-key="info" aria-label="Dismiss message">✕</button>
@@ -110,6 +113,7 @@ defmodule WorkbenchWeb.Layouts do
     <div :if={msg = Phoenix.Flash.get(@flash, :error)} id="flash-error" role="alert" class="flash error">
       <span><%= msg %></span>
       <button type="button" phx-click="lv:clear-flash" phx-value-key="error" aria-label="Dismiss error">✕</button>
+    </div>
     </div>
     <%= @inner_content %>
     """
@@ -338,8 +342,8 @@ defmodule WorkbenchWeb.Layouts do
       background: #1a2342; color: #cbd5e1; cursor: pointer; font-family: inherit;
     }
     .btn.primary { background: #1d4ed8; border-color: #1d4ed8; color: white; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn:hover:not(:disabled) { filter: brightness(1.2); }
+    .btn:disabled, .btn[aria-disabled=true] { opacity: 0.5; cursor: not-allowed; }
+    .btn:hover:not(:disabled):not([aria-disabled=true]) { filter: brightness(1.2); }
     label { font-size: 12px; color: #9cb0d6; display: block; margin-bottom: 4px; }
     select, input[type=text], input[type=number] {
       background: #0a1226; color: #e8ecf1; border: 1px solid #263257; padding: 6px 8px;
