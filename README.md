@@ -4,9 +4,9 @@
 
 > *Built with wisdom from [THE ORCHESTRATE METHOD™](https://www.amazon.com/ORCHESTRATE-Prompting-Professional-AI-Outputs-ebook/dp/B0G2B9LG6V) and [LEVEL UP](https://www.amazon.com/Level-Usage-Maturity-Model-Excellence-ebook/dp/B0GS4WDVFZ) by [Michael Polzin](https://www.linkedin.com/in/mpolzin/) — running on pure [Jido](https://github.com/agentjido/jido) on the BEAM, teaching Active Inference from Parr, Pezzulo & Friston (2022, MIT Press, CC BY-NC-ND).*
 
-A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with mean-field variational message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus a 10-chapter curriculum with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 50-recipe cookbook, and an integrated chat UI with 27 custom tutors. Agents are Jido agents on Elixir/OTP: the default Labs/Studio/Meadow/Birdsong paths run the Jido actions through `cmd/2` on a pure agent struct (`mode: :pure`), and only the `:supervised` / `:attached` modes run a real `Jido.AgentServer` process. No external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
+A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with variational marginal message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus a 10-chapter curriculum with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 50-recipe cookbook (42 runnable, 8 worked examples), and an integrated chat UI with 27 custom tutors. Agents are Jido agents on Elixir/OTP: the default Labs/Studio/Meadow/Birdsong paths run the Jido actions through `cmd/2` on a pure agent struct (`mode: :pure`), and only the `:supervised` / `:attached` modes run a real `Jido.AgentServer` process. No external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
 
-> **Scope honesty.** The mathematical content here implements one derivation under Friston's free-energy principle: discrete-time, finite-state, mean-field VMP, EFE policy posterior. Other derivations (continuous-time, hierarchical, particle-based, sampling-based) are not implemented. The framework is broader than what runs here. Operational ceilings (per-action timeout, depth-vs-substrate limits) and the planned Nx port are documented in [OPS.md](OPS.md). Reviewer findings drive ongoing remediation; see [_local_guides/](_local_guides/) for ADRs.
+> **Scope honesty.** The mathematical content here implements one derivation under Friston's free-energy principle: discrete-time, finite-state, marginal message passing (mean-field VMP is an opt-in per bundle, `inference_path: :mean_field_vmp`), EFE policy posterior. Other derivations (continuous-time, hierarchical, particle-based, sampling-based) are not implemented. The framework is broader than what runs here. Operational ceilings (per-action timeout, depth-vs-substrate limits) and the planned Nx port are documented in [OPS.md](OPS.md). Reviewer findings drive ongoing remediation; see [_local_guides/](_local_guides/) for ADRs.
 
 ---
 
@@ -33,10 +33,10 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 - **Equation registry** — every equation from Parr/Pezzulo/Friston (2022) with source trace, verification status (`verified_against_source`, `verified_against_source_and_appendix`, `extracted_uncertain`, `unavailable`), cross-references.
 - **Model taxonomy** — filterable registry of generative-model archetypes.
 - **Builder** (`/builder/new`) — Lego-style composition canvas with a schema-bound Inspector. Nodes, ports, and type checking come from the topology registry.
-- **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, boots a supervised episode, renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.
+- **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, starts an Episode that runs the agent's actions through `cmd/2` (`mode: :pure` by default, not a `Jido.AgentServer`), renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.
 - **Studio** (`/studio`) — flexible workshop. Attach an already-running agent to a maze it fits. Full lifecycle: **live / stopped / archived / trashed**. Soft-delete + restore + empty-trash. Episodes run in the registered mazes; `WorkbenchWeb.Episode` also runs any `WorldPlane.WorldBehaviour` module listed under `config :world_plane, :behaviour_worlds` (none by default) through `WorldPlane.WorldRegistry`, while the Studio pages (picker, map) are drawn for mazes. See `WorkbenchWeb.StudioWorlds`.
 - **Glass Engine** (`/glass`) — every signal traced back to the book equation that produced it; per-agent history with Mnesia-backed event log.
-- **Cookbook** (`/cookbook`) — 50 runnable recipes, each with a "Run in Builder / Labs / Studio" button. Validated by `mix cookbook.validate` so every recipe compiles against real Jido actions + skills.
+- **Cookbook** (`/cookbook`) — 50 recipes. 42 are runnable, each with "Run in Builder / Labs / Studio" buttons; the other 8 are worked examples of actions that are not part of the episode loop. `mix cookbook.validate` checks that every recipe references real Jido actions + skills.
 - **Running sessions chip** — global nav indicator that lists every live episode and lets you return to any in-progress run from anywhere in the app.
 
 ### Learning Suite
@@ -235,7 +235,7 @@ Once `mix phx.server` is running, open <http://localhost:4000>. Start here:
 | **Overview** | `/` | Orientation + quick links |
 | **Learn hub** | `/learn` | Pick a chapter + path; step through sessions |
 | **Guide** | `/guide` | Tutorial + feature index + prebuilt examples |
-| **Cookbook** | `/cookbook` | Browse 50 runnable recipes; click **Run in Studio** |
+| **Cookbook** | `/cookbook` | Browse 50 recipes; on a runnable one click **Run in Studio** |
 | **Builder** | `/builder/new` | Compose a generative model on the canvas |
 | **Labs** | `/labs` | Open dedicated Workbench labs or run a saved spec × a maze |
 | **Studio** | `/studio` | Long-lived agents with full lifecycle + world attachment |
@@ -275,7 +275,7 @@ Once `mix phx.server` is running, open <http://localhost:4000>. Start here:
 
 ```bash
 cd active_inference
-mix test                 # 60+ tests across 7 apps
+mix test                 # the umbrella suite, all 7 apps
 mix q                    # format check + compile --warnings-as-errors + test --warnings-as-errors (no credo/dialyzer)
 mix cookbook.validate    # verify every cookbook recipe compiles against real actions
 mix docs                 # build API docs to ./doc/
@@ -350,6 +350,7 @@ Honesty policy borrowed from the equation registry ([`ActiveInferenceCore.Equati
 - **Implemented and tested** (not a blanket "verified" claim — high-severity correctness issues are still open in the tracker): discrete-time POMDP inference (eq. 4.10 / 4.11 / 4.13 / 4.14, appendix B.5 / B.9 / B.29 / B.30) and the Labs + Studio episode loops.
 - **Scaffolded**: continuous-time generalised filtering, Dirichlet learning, hybrid + hierarchical models — registry + runtime hooks in place.
 - **Uncertain**: flagged per-function in `@doc` when present.
+- **A stated departure from the book (learned likelihoods).** When a bundle is learning A, the counts update as in eq. 7.10, but state inference uses `ln E[A]` (the log of the column-normalised counts), not the digamma form `E[ln A] = ψ(a) − ψ(Σa)` given with that equation: at pseudo-counts well below 1 the digamma form lets one observation override the model. The resulting F is the free energy of q(s) given θ = E[θ] and must not be used to compare models. Expected free energy still uses the expected entropy `E[H(A)]` for ambiguity.
 
 See `/guide/features` (in-app) or [`active_inference/DELIVERABLE.md`](active_inference/DELIVERABLE.md) (static) for the full inventory.
 

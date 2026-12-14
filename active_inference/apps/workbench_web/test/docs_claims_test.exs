@@ -12,6 +12,62 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert doc =~ "#{Sessions.count()} sessions total"
   end
 
+  # ---- README / OPS state what the code does (#337) -------------------------
+
+  defp repo_doc(name),
+    do: Path.expand("../../../#{name}", @web) |> File.read!() |> String.replace("\r\n", "\n")
+
+  test "README states the real recipe counts (#337)" do
+    recipes = WorkbenchWeb.Cookbook.Loader.list()
+    runnable = Enum.count(recipes, &(WorkbenchWeb.Cookbook.RecipeSpec.runnable(&1) == :ok))
+    readme = repo_doc("README.md")
+
+    assert readme =~
+             "#{length(recipes)}-recipe cookbook (#{runnable} runnable, #{length(recipes) - runnable} worked examples)"
+
+    assert readme =~ "#{length(recipes)} recipes. #{runnable} are runnable"
+    refute readme =~ "#{length(recipes)} runnable recipes"
+  end
+
+  test "README names the default inference path (#337)" do
+    assert ActiveInferenceCore.DiscreteTime.inference_path() == :marginal_message_passing
+    readme = repo_doc("README.md")
+    assert readme =~ "with variational marginal message passing"
+    refute readme =~ "with mean-field variational message passing"
+  end
+
+  test "README states the Labs mode and the learned-likelihood departure (#337)" do
+    run = File.read!(Path.join(@web, "lib/workbench_web/live/labs_live/run.ex"))
+    assert run =~ "get_env(:workbench_web, :labs_mode, :pure)"
+    readme = repo_doc("README.md")
+    refute readme =~ "boots a supervised episode"
+    assert readme =~ "`mode: :pure` by default"
+
+    # Inference really is the log of the mean: one column, counts 1 and 3.
+    [[low], [high]] =
+      ActiveInferenceCore.DiscreteTime.inference_log_a(%{
+        learning_enabled: true,
+        dirichlet_a_counts: [[1.0], [3.0]]
+      })
+
+    assert_in_delta low, :math.log(0.25), 1.0e-9
+    assert_in_delta high, :math.log(0.75), 1.0e-9
+    assert readme =~ "state inference uses `ln E[A]`"
+  end
+
+  test "OPS lists the compose services and the maze step budget (#337)" do
+    ops = repo_doc("OPS.md")
+    [_, block] = Regex.run(~r/^services:\n(.*?)(?=^\S|\z)/ms, repo_doc("docker-compose.yml"))
+    services = Regex.scan(~r/^  ([a-z][\w-]*):$/m, block) |> Enum.map(&List.last/1)
+    assert services == ["workbench"]
+    assert ops =~ "defines one service, `workbench`"
+
+    episode = File.read!(Path.join(@web, "lib/workbench_web/episode.ex"))
+    [_, ms] = Regex.run(~r/:episode_step_budget_ms, ([\d_]+)\)/, episode)
+    seconds = ms |> String.replace("_", "") |> String.to_integer() |> div(1000)
+    assert ops =~ "a budget of #{seconds} s"
+  end
+
   test "every Bus telemetry event is catalogued, and only DiscreteTime :stop is claimed (#112)" do
     names = EventCatalog.by_kind(:telemetry) |> Enum.map(& &1.name)
     assert Enum.any?(names, &(&1 == "[:active_inference_core, :discrete_time, :call, :stop]"))

@@ -292,9 +292,9 @@ issue tracker, and equation-level status lives in the registry
   the `Models` taxonomy lists the family as `mvp_registry_only`. A future
   `AgentPlane.ContinuousInferenceAgent` could reuse the same JIDO
   infrastructure.
-- **Dirichlet learning** (eq. 7.10 only; B.10–B.12 are not separate registry entries): registered, flagged
-  `mvp_registry_only`. The POMDP model family entry documents the
-  concrete plug-in point.
+- **Dirichlet learning** (eq. 7.10; B.10–B.12 are not separate registry entries): implemented for A and B
+  (`DirichletUpdateA` / `DirichletUpdateB`). State inference on learned counts uses `ln E[A]`, a departure
+  from the digamma expected log written with eq. 7.10.
 - **Hybrid models**: taxonomy entry exists; no implementation.
 
 ### Deliberately out of scope
