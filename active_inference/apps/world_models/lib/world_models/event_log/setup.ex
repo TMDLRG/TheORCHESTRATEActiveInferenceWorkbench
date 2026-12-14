@@ -172,15 +172,47 @@ defmodule WorldModels.EventLog.Setup do
   # from disc, and stopping it mid-load made the loader insert into a table that had
   # just been removed (ArgumentError :ets.insert on every boot with data).
   defp ensure_disc_schema! do
+    await_startup()
+
     cond do
       disc_schema_running?() ->
         :ok
 
       disc_schema_on_disk?() ->
-        :ok = :mnesia.start()
+        load_disc_schema!()
 
       true ->
         create_disc_schema!()
+    end
+  end
+
+  # Mnesia still coming up: its tables may be loading, so wait instead of judging
+  # (and never stop it here).
+  defp await_startup(tries \\ 600) do
+    if tries > 0 and :mnesia.system_info(:is_running) == :starting do
+      receive do
+      after
+        50 -> await_startup(tries - 1)
+      end
+    else
+      :ok
+    end
+  end
+
+  # A schema is on disk but Mnesia is not running it: either stopped, or running
+  # RAM-only (issue #318: started before the directory was in place). A RAM-only
+  # instance has nothing loading from disc, so restarting it is safe -- and it is the
+  # only way to make it load the disc schema, keeping the rows stored there.
+  defp load_disc_schema! do
+    _ = :mnesia.stop()
+    :ok = :mnesia.start()
+
+    if disc_schema_running?() do
+      :ok
+    else
+      raise "Mnesia found schema.DAT in #{inspect(Application.get_env(:mnesia, :dir))} but " <>
+              "cannot run it as a disc schema on #{inspect(node())}: was it created by " <>
+              "another node name?"
     end
   end
 
