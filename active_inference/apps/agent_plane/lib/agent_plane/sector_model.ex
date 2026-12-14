@@ -13,7 +13,8 @@ defmodule AgentPlane.SectorModel do
 
   Adjacency is derived from the tiles: two sectors are adjacent when an open tile of
   one is 4-adjacent to an open tile of the other. The mapping tile -> sector comes from
-  the caller (for the hierarchical maze, `WorldPlane.Worlds.sectors_for/1`).
+  the caller (for the hierarchical maze, `WorldPlane.Worlds.sectors_for/1`); it may
+  cover walls, which are dropped here (issue #322).
   """
 
   alias ActiveInferenceCore.Math, as: M
@@ -23,7 +24,7 @@ defmodule AgentPlane.SectorModel do
   Build the sector-level bundle.
 
   Options: `:width`, `:height`, `:walls` (flat tile indices), `:sectors`
-  (`%{tile_idx => sector_id}` over the open tiles; ids `0..n-1`), `:start_idx`,
+  (`%{tile_idx => sector_id}`; ids `0..n-1`, each with an open tile), `:start_idx`,
   `:goal_idx`, `:preference_strength` (4.0), `:p_sector` (0.9), `:p_move` (0.9),
   `:policy_depth` (2), `:horizon` (policy depth), `:action_selection` (`:argmax`).
   """
@@ -31,7 +32,9 @@ defmodule AgentPlane.SectorModel do
   def build(opts) do
     width = Keyword.fetch!(opts, :width)
     walls = MapSet.new(Keyword.get(opts, :walls, []))
-    sectors = Keyword.fetch!(opts, :sectors)
+    height = Keyword.fetch!(opts, :height)
+    mapping = Keyword.fetch!(opts, :sectors)
+    sectors = Map.drop(mapping, MapSet.to_list(walls))
     start_idx = Keyword.fetch!(opts, :start_idx)
     goal_idx = Keyword.fetch!(opts, :goal_idx)
     pref = Keyword.get(opts, :preference_strength, 4.0)
@@ -42,6 +45,11 @@ defmodule AgentPlane.SectorModel do
     ids = sectors |> Map.values() |> Enum.uniq() |> Enum.sort()
     n = length(ids)
 
+    case Enum.uniq(Map.values(mapping)) -- ids do
+      [] -> :ok
+      closed -> raise ArgumentError, "sectors without an open tile: #{inspect(Enum.sort(closed))}"
+    end
+
     if ids != Enum.to_list(0..(n - 1)//1),
       do: raise(ArgumentError, "sector ids must be 0..n-1, got #{inspect(ids)}")
 
@@ -50,7 +58,7 @@ defmodule AgentPlane.SectorModel do
         do: raise(ArgumentError, "#{name} #{idx} is not an open tile of a sector")
     end
 
-    adj = adjacency(sectors, walls, width)
+    adj = adjacency(sectors, width, height)
     actions = for k <- ids, do: :"goto_#{k}"
     off = (1.0 - p_sector) / max(n - 1, 1)
 
@@ -126,14 +134,14 @@ defmodule AgentPlane.SectorModel do
   end
 
   # %{sector => MapSet of adjacent sectors}
-  defp adjacency(sectors, walls, width) do
+  # `sectors` holds open tiles only, so membership is the wall test.
+  defp adjacency(sectors, width, height) do
     Enum.reduce(sectors, %{}, fn {idx, s}, acc ->
       {c, r} = {rem(idx, width), div(idx, width)}
 
       for {nc, nr} <- [{c + 1, r}, {c, r + 1}],
-          nc >= 0,
+          nc < width and nr < height,
           nidx = nr * width + nc,
-          not MapSet.member?(walls, nidx),
           Map.has_key?(sectors, nidx),
           other = Map.fetch!(sectors, nidx),
           other != s,
