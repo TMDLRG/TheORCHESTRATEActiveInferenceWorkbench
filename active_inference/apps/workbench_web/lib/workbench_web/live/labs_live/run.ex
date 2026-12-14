@@ -141,7 +141,8 @@ defmodule WorkbenchWeb.LabsLive.Run do
         do_create_episode(socket, spec, maze, bundle)
 
       %{status: :error, reason: reason} ->
-        {:noreply, assign(socket, error: "Compile failed: #{inspect(reason)}")}
+        {:noreply,
+         assign(socket, error: "Compile failed: #{WorkbenchWeb.SpecErrors.describe(reason)}")}
 
       nil ->
         {:noreply, socket}
@@ -228,6 +229,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
          %{assigns: %{selected_spec_id: spec_id, selected_world_id: world_id}} = socket
        ) do
     with {:ok, spec} <- AgentRegistry.fetch_spec(spec_id),
+         :ok <- SpecCompiler.validate(spec),
          maze when not is_nil(maze) <- Worlds.fetch(world_id),
          {:ok, bundle, agent_opts} <-
            SpecCompiler.compile(spec, maze, blanket: Blanket.maze_default()) do
@@ -339,6 +341,13 @@ defmodule WorkbenchWeb.LabsLive.Run do
   # The episode is fine and still at its last step.
   defp episode_lost(socket, {:action_failed, why}),
     do: assign(socket, auto_running?: false, error: "This step failed: " <> why)
+
+  defp episode_lost(socket, {:world_failed, reason}) do
+    assign(socket,
+      auto_running?: false,
+      error: "The world could not go on: #{inspect(reason, limit: 5)}. Reset to start again."
+    )
+  end
 
   defp episode_lost(socket, _reason) do
     if is_binary(socket.assigns[:session_id]),
@@ -478,7 +487,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
               </p>
 
             <% %{status: :error, reason: reason} -> %>
-              <p style="color:#fca5a5;">Compile failed: <code class="inline"><%= inspect(reason) %></code></p>
+              <p style="color:#fca5a5;">Compile failed: <%= WorkbenchWeb.SpecErrors.describe(reason) %></p>
 
             <% _ -> %>
               <p style="color:#9cb0d6;">Pick a spec and a world.</p>

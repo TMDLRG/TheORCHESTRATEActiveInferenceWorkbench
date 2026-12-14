@@ -466,6 +466,15 @@ defmodule WorkbenchWeb.WorldLive.Index do
     |> put_flash(:error, "This step failed: " <> why)
   end
 
+  defp episode_lost(socket, {:world_failed, reason}) do
+    socket
+    |> assign(auto_running?: false, finished?: true)
+    |> put_flash(
+      :error,
+      "The world could not go on: #{inspect(reason, limit: 5)}. Reset to start again."
+    )
+  end
+
   defp episode_lost(socket, _reason) do
     socket
     |> assign(auto_running?: false, running?: false, episode_pid: nil)

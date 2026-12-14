@@ -233,6 +233,15 @@ defmodule WorkbenchWeb.StudioLive.Run do
     {assign(socket, auto_running?: false, error: "This step failed: " <> why), true}
   end
 
+  # Only Reset and Stop make sense now, as after a finished run (issue #320).
+  defp step_failed(socket, {:world_failed, reason}) do
+    {assign(socket,
+       auto_running?: false,
+       finished?: true,
+       error: "The world could not go on: #{inspect(reason, limit: 5)}. Reset to start again."
+     ), true}
+  end
+
   # A slow step is not a dead episode (issue #183): the controls stay usable.
   defp step_failed(socket, :timeout) do
     {assign(socket, auto_running?: false, error: "The step is taking longer than 30 s."), true}

@@ -26,7 +26,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
   alias SharedContracts.Blanket
   alias WorldModels.{AgentRegistry, Archetypes, Event, EventLog, Spec}
   alias WorldModels.Spec.{BlockSchema, Topology}
-  alias WorkbenchWeb.{RunOwners, SpecCompiler}
+  alias WorkbenchWeb.{RunOwners, SpecCompiler, SpecErrors}
   alias WorldPlane.Worlds
 
   @impl true
@@ -35,8 +35,24 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     families = Models.all()
     equations = Equations.all()
 
+    {:ok,
+     socket
+     |> assign(
+       archetypes: archetypes,
+       families: families,
+       equations: equations,
+       worlds: Worlds.all(),
+       query: "",
+       block_types: block_palette(),
+       node_types_json: Jason.encode!(topology_node_types_for_js())
+     )
+     |> open(params)}
+  end
+
+  # Show what the URL names: a spec, a recipe's spec, or an empty canvas.
+  defp open(socket, url_params) do
     # D5 -- `?recipe=<slug>` opens the recipe's own spec (issue #37).
-    {params, recipe_error} = recipe_params(params)
+    {params, recipe_error} = recipe_params(url_params)
     {topology, selected_archetype_id, loaded_spec} = load_spec_or_empty(params)
 
     # D5 -- Run in Builder hydration.  When the URL carries `?recipe=<slug>`,
@@ -44,35 +60,28 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     # as a banner so the builder user sees the target configuration.
     recipe_banner = recipe_hint(params)
 
-    {:ok,
-     socket
-     |> assign(
-       page_title: "Builder",
-       archetypes: archetypes,
-       families: families,
-       equations: equations,
-       selected_archetype_id: selected_archetype_id,
-       selected_node_id: nil,
-       topology: topology,
-       validation_errors: [],
-       param_errors: %{},
-       spec: loaded_spec,
-       save_error: recipe_error,
-       worlds: Worlds.all(),
-       world_id: recipe_world(recipe_banner) || hd(Worlds.all()).id,
-       recipe_banner: recipe_banner,
-       query: "",
-       block_types: block_palette(),
-       node_types_json: Jason.encode!(topology_node_types_for_js()),
-       qwen_page_type: :builder,
-       qwen_page_key:
-         (recipe_banner && recipe_banner["slug"]) ||
-           (loaded_spec && Map.get(loaded_spec, :id)),
-       qwen_page_title:
-         "Builder" <>
-           if(recipe_banner, do: " · " <> (recipe_banner["title"] || ""), else: "")
-     )
-     |> assign_topology(topology)}
+    socket
+    |> assign(
+      page_title: "Builder",
+      url_key: url_key(url_params),
+      selected_archetype_id: selected_archetype_id,
+      selected_node_id: nil,
+      topology: topology,
+      validation_errors: [],
+      param_errors: %{},
+      spec: loaded_spec,
+      save_error: recipe_error,
+      world_id: recipe_world(recipe_banner) || hd(Worlds.all()).id,
+      recipe_banner: recipe_banner,
+      qwen_page_type: :builder,
+      qwen_page_key:
+        (recipe_banner && recipe_banner["slug"]) ||
+          (loaded_spec && Map.get(loaded_spec, :id)),
+      qwen_page_title:
+        "Builder" <>
+          if(recipe_banner, do: " · " <> (recipe_banner["title"] || ""), else: "")
+    )
+    |> assign_topology(topology)
   end
 
   defp recipe_hint(%{"recipe" => slug}) when is_binary(slug) do
@@ -95,9 +104,17 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     end
   end
 
-  # Save patches the URL to the saved spec; the page already shows it.
+  # Save patches the URL to the saved spec, which the page already shows. Back and
+  # Forward patch it to another one; the page must follow, or Save and Instantiate act
+  # on a spec that the address bar does not name (issue #333).
   @impl true
-  def handle_params(_params, _uri, socket), do: {:noreply, socket}
+  def handle_params(params, _uri, socket) do
+    if url_key(params) == socket.assigns.url_key,
+      do: {:noreply, socket},
+      else: {:noreply, open(socket, params)}
+  end
+
+  defp url_key(params), do: Map.take(params, ["spec_id", "recipe"])
 
   defp recipe_params(%{"recipe" => slug} = params) when not is_map_key(params, "spec_id") do
     case WorkbenchWeb.Cookbook.RecipeSpec.register(slug) do
@@ -297,7 +314,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
         {:noreply,
          socket
-         |> assign(spec: stored, save_error: nil)
+         |> assign(spec: stored, save_error: nil, url_key: %{"spec_id" => stored.id})
          |> push_patch(to: ~p"/builder/#{stored.id}")}
 
       {:error, reason} ->
@@ -314,7 +331,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
     with :ok <- no_unsaved_changes(socket),
          :ok <- enabled(spec),
-         :ok <- Topology.validate(with_required(spec.topology, spec.archetype_id)),
+         :ok <-
+           Topology.validate(SpecCompiler.required_topology(spec.topology, spec.archetype_id)),
          {:ok, blanket} <- SpecCompiler.blanket(spec),
          # Issue #71: the composition on the canvas is what runs (it used to be
          # a hard-coded 3x3 maze whatever the user had built).
@@ -535,7 +553,9 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
 
   defp assign_topology(socket, topology) do
     errors =
-      case Topology.validate(with_required(topology, socket.assigns[:selected_archetype_id])) do
+      case Topology.validate(
+             SpecCompiler.required_topology(topology, socket.assigns[:selected_archetype_id])
+           ) do
         :ok -> []
         {:error, errors} -> errors
       end
@@ -559,20 +579,6 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
             &match?(%{from_node: _, from_port: _, to_node: _, to_port: _}, &1)
           )
     }
-  end
-
-  # The archetype's requirements are checked, not stored: they are not part of
-  # what the user composed (and must not change the spec's hash).
-  defp with_required(topology, archetype_id) do
-    topology = Topology.normalize(topology)
-    %{topology | required_types: Enum.uniq(topology.required_types ++ required_for(archetype_id))}
-  end
-
-  defp required_for(archetype_id) do
-    case Archetypes.fetch(archetype_id) do
-      %{required_types: req} -> req
-      _ -> []
-    end
   end
 
   defp default_blanket_params do
@@ -784,7 +790,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
               <h3>Validation errors</h3>
               <ul>
                 <%= for err <- @validation_errors do %>
-                  <li><%= describe_error(err) %> <code class="inline"><%= inspect(err, limit: 8) %></code></li>
+                  <li><%= SpecErrors.text(err) %> <code class="inline"><%= inspect(err, limit: 8) %></code></li>
                 <% end %>
               </ul>
             </div>
@@ -1073,34 +1079,6 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
               placeholder={@placeholder}><%= @text %></textarea>
     """
   end
-
-  @error_text %{
-    unsaved_changes: "The canvas has changes that are not saved. Save first, then Instantiate.",
-    no_spec_saved: "Save the composition before instantiating it.",
-    archetype_disabled: "This archetype is disabled: registry-only, not yet runnable.",
-    unknown_archetype: "The spec's archetype is not registered."
-  }
-
-  defp describe_error(err) when is_atom(err), do: Map.get(@error_text, err, "")
-  defp describe_error({:missing_required_type, t}), do: "A #{t} block is required."
-
-  defp describe_error({:missing_required_input, {_, t, p}}),
-    do: "#{t} needs its #{p} input wired."
-
-  defp describe_error({:duplicate_node_id, id}), do: "Two blocks share the id #{id}."
-  defp describe_error({:self_loop, _}), do: "A block is wired to itself."
-  defp describe_error({:duplicate_edge, _}), do: "The same wire exists twice."
-
-  defp describe_error({:invalid_matrix, slot}) do
-    "Custom #{slot |> to_string() |> String.upcase()} does not fit this world: wrong shape, or a column that is not a probability distribution."
-  end
-
-  defp describe_error({:invalid_params, msg}) when is_binary(msg), do: msg
-
-  defp describe_error({:invalid_blanket, _}),
-    do: "The saved blanket names unknown channels or actions."
-
-  defp describe_error(_), do: ""
 
   defp selected_node(%{selected_node_id: nil}), do: nil
 
