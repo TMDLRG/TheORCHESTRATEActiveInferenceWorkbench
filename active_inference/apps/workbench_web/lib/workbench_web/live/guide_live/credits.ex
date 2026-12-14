@@ -26,7 +26,7 @@ defmodule WorkbenchWeb.GuideLive.Credits do
         -- Thomas Parr, Giovanni Pezzulo, Karl J. Friston.  MIT Press, 2022.  ISBN 9780262045353.
       </p>
       <p>
-        License: <strong>Creative Commons BY-NC-ND 4.0</strong>.  Committed derivative extracts
+        License: <strong>Creative Commons BY-NC-ND 4.0</strong>.  Committed excerpts (layout modified)
         under <code class="inline">priv/book/chapters/</code> and
         <code class="inline">priv/book/sessions/</code> are attributed per the CC license.
       </p>
