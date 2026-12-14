@@ -102,10 +102,10 @@ defmodule CompositionRuntime do
       # Only agents this composition actually owns: the pid its broker holds must still
       # be the server registered under that id. An id that was freed and reused by
       # someone else is not ours to stop (issue #324).
-      owned =
-        case sup && SignalBroker.agents(id) do
-          %{} = m -> m
-          _ -> Registry.pids(id)
+      {owned, recovering} =
+        case sup && SignalBroker.owned(id) do
+          %{agents: agents, recovering: ids} -> {agents, ids}
+          _ -> {Registry.pids(id), []}
         end
 
       # Stop the broker first so it cannot route to agents being torn down.
@@ -115,6 +115,11 @@ defmodule CompositionRuntime do
       |> Enum.filter(fn {aid, pid} -> AgentPlane.Runtime.whereis(aid) == pid end)
       |> Enum.map(&elem(&1, 0))
       |> stop_agents()
+
+      # A crashed agent comes back under a new pid, which the broker may not know yet.
+      # It is still ours, and stopping it before it is back would stop nothing.
+      Enum.each(recovering, &await_running/1)
+      stop_agents(recovering)
 
       Registry.delete(id)
       :ok
@@ -313,6 +318,17 @@ defmodule CompositionRuntime do
   defp stop_agents(agent_ids) do
     Enum.each(agent_ids, &AgentPlane.Runtime.stop_agent/1)
     Enum.each(agent_ids, &await_released/1)
+  end
+
+  defp await_running(agent_id, tries \\ 200) do
+    if tries > 0 and is_nil(AgentPlane.Runtime.whereis(agent_id)) do
+      receive do
+      after
+        5 -> await_running(agent_id, tries - 1)
+      end
+    else
+      :ok
+    end
   end
 
   defp await_released(agent_id, tries \\ 200) do

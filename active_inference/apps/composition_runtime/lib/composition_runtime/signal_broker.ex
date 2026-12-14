@@ -35,6 +35,7 @@ defmodule CompositionRuntime.SignalBroker do
           composition_id: String.t(),
           agents: %{String.t() => pid()},
           monitors: %{reference() => String.t()},
+          recovering: MapSet.t(String.t()),
           wires: [map()]
         }
 
@@ -68,6 +69,14 @@ defmodule CompositionRuntime.SignalBroker do
   @spec agents(String.t()) :: %{String.t() => pid()} | {:error, Jido.Error.t()}
   def agents(composition_id), do: call(composition_id, :agents)
 
+  @doc """
+  What `CompositionRuntime.terminate/1` has to stop: the registered agents, and the ids
+  of crashed ones whose restarted process is not registered yet.
+  """
+  @spec owned(String.t()) ::
+          %{agents: %{String.t() => pid()}, recovering: [String.t()]} | {:error, Jido.Error.t()}
+  def owned(composition_id), do: call(composition_id, :owned)
+
   # -- GenServer ------------------------------------------------------------
 
   @impl true
@@ -77,6 +86,7 @@ defmodule CompositionRuntime.SignalBroker do
       declared: MapSet.new(Keyword.get(opts, :agent_ids, [])),
       agents: %{},
       monitors: %{},
+      recovering: MapSet.new(),
       wires: Keyword.get(opts, :wires, [])
     }
 
@@ -120,23 +130,14 @@ defmodule CompositionRuntime.SignalBroker do
 
   def handle_call(:agents, _from, state), do: {:reply, state.agents, state}
 
-  @impl true
-  def handle_info({:DOWN, ref, :process, pid, reason}, state) do
-    case Map.pop(state.monitors, ref) do
-      {nil, _} ->
-        {:noreply, state}
-
-      {agent_id, monitors} ->
-        Registry.delete_pid(state.composition_id, agent_id)
-
-        # A crash (not a deliberate stop) of a declared agent: its supervisor restarts
-        # it under a new pid, so look for that pid and re-register it (issue #325).
-        if crashed?(reason) and MapSet.member?(state.declared, agent_id),
-          do: schedule_recovery(agent_id, pid, 0)
-
-        {:noreply, %{state | monitors: monitors, agents: Map.delete(state.agents, agent_id)}}
-    end
+  def handle_call(:owned, _from, state) do
+    state = Enum.reduce(state.monitors, state, &note_death/2)
+    {:reply, %{agents: state.agents, recovering: MapSet.to_list(state.recovering)}, state}
   end
+
+  @impl true
+  def handle_info({:DOWN, ref, :process, pid, reason}, state),
+    do: {:noreply, agent_down(state, ref, pid, reason)}
 
   def handle_info({:recover_agent, agent_id, old_pid, attempt}, state) do
     cond do
@@ -151,11 +152,46 @@ defmodule CompositionRuntime.SignalBroker do
         {:noreply, state}
 
       true ->
-        {:noreply, state}
+        {:noreply, %{state | recovering: MapSet.delete(state.recovering, agent_id)}}
     end
   end
 
   def handle_info(_other, state), do: {:noreply, state}
+
+  defp agent_down(state, ref, pid, reason) do
+    case Map.pop(state.monitors, ref) do
+      {nil, _} ->
+        state
+
+      {agent_id, monitors} ->
+        Registry.delete_pid(state.composition_id, agent_id)
+        state = %{state | monitors: monitors, agents: Map.delete(state.agents, agent_id)}
+
+        # A crash (not a deliberate stop) of a declared agent: its supervisor restarts
+        # it under a new pid, so look for that pid and re-register it (issue #325).
+        if crashed?(reason) and MapSet.member?(state.declared, agent_id) do
+          schedule_recovery(agent_id, pid, 0)
+          %{state | recovering: MapSet.put(state.recovering, agent_id)}
+        else
+          state
+        end
+    end
+  end
+
+  # A dead agent's `:DOWN` can still be on its way when someone asks what we own.
+  defp note_death({ref, agent_id}, state) do
+    pid = Map.get(state.agents, agent_id)
+
+    if is_pid(pid) and not Process.alive?(pid) do
+      receive do
+        {:DOWN, ^ref, :process, ^pid, reason} -> agent_down(state, ref, pid, reason)
+      after
+        1_000 -> state
+      end
+    else
+      state
+    end
+  end
 
   defp crashed?(reason) when reason in [:normal, :shutdown], do: false
   defp crashed?({:shutdown, _}), do: false
@@ -176,6 +212,7 @@ defmodule CompositionRuntime.SignalBroker do
     %{
       state
       | agents: Map.put(state.agents, agent_id, pid),
+        recovering: MapSet.delete(state.recovering, agent_id),
         monitors: Map.put(state.monitors, ref, agent_id)
     }
   end
@@ -187,7 +224,12 @@ defmodule CompositionRuntime.SignalBroker do
     Enum.each(refs, fn {ref, _} -> Process.demonitor(ref, [:flush]) end)
     Registry.delete_pid(state.composition_id, agent_id)
 
-    %{state | monitors: Map.new(monitors), agents: Map.delete(state.agents, agent_id)}
+    %{
+      state
+      | monitors: Map.new(monitors),
+        agents: Map.delete(state.agents, agent_id),
+        recovering: MapSet.delete(state.recovering, agent_id)
+    }
   end
 
   # -- Routing --------------------------------------------------------------
