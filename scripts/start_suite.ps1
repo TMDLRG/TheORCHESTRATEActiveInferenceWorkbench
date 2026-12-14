@@ -87,6 +87,13 @@ function Write-LogTail([string]$path, [int]$lines = 25) {
 }
 
 function Test-Http($url, [int]$timeout=3, [string]$token="") {
+  # Anonymous first: the token is only sent to something that asks for it (#327).
+  $code = Invoke-Probe $url $timeout ""
+  if ($token -and ($code -eq 401 -or $code -eq 403)) { $code = Invoke-Probe $url $timeout $token }
+  return $code
+}
+
+function Invoke-Probe($url, [int]$timeout, [string]$token) {
   # Invoke-WebRequest shows a "Reading web response" progress bar by default; it can linger in the host.
   $prev = $ProgressPreference
   $ProgressPreference = "SilentlyContinue"
@@ -152,6 +159,8 @@ if ($qwenNow -eq 200) {
   if (Test-Path $qwenScript) {
     $qwenLog = Join-Path $logs "qwen.log"
     $qwenErr = Join-Path $logs "qwen.err"
+    $portFile = Join-Path $root "Qwen3.6\.qwen_port"
+    Remove-Item $portFile -Force -ErrorAction SilentlyContinue
     try {
       # Hidden: stdout/stderr go to log files; a visible window would look blank.
       Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$qwenScript`"" -WorkingDirectory (Join-Path $root "Qwen3.6") -RedirectStandardOutput $qwenLog -RedirectStandardError $qwenErr -PassThru | ForEach-Object { $_.Id } | Out-File (Join-Path $state "qwen.pid")
@@ -159,6 +168,9 @@ if ($qwenNow -eq 200) {
       Write-Red "  x could not start Qwen helper process: $($_.Exception.Message)"
       exit 1
     }
+    # start_qwen.ps1 moves to another port when this one is taken: follow it.
+    for ($i = 0; $i -lt 100 -and -not (Test-Path $portFile); $i++) { Start-Sleep -Milliseconds 200 }
+    if (Test-Path $portFile) { $QwenPort = [int](Get-Content $portFile -Raw).Trim() }
     Write-Yellow "  ... loading 36 GB weights may take up to 2 minutes (detail: $qwenLog)"
     if (-not (Wait-Up "Qwen" "http://127.0.0.1:$QwenPort/v1/models" 240 -Token $env:QWEN_API_KEY)) {
       Write-Red "  x Qwen startup timed out; suite continues but local LLM tab may be offline."

@@ -26,7 +26,6 @@ _INVISIBLE_CHARS = (
     "\u200c"  # zero-width non-joiner
     "\u200d"  # zero-width joiner
     "\u2060"  # word joiner
-    "\u00a0"  # non-breaking space (handled by strip, but listed for clarity)
 )
 
 
@@ -39,6 +38,8 @@ def _sanitize_text(text: str) -> str:
     """
     if not text:
         return text
+    # A non-breaking space separates words: keep the separation (#327).
+    text = text.replace("\u00a0", " ")
     # Remove invisible chars anywhere in the string, not just leading
     for ch in _INVISIBLE_CHARS:
         if ch in text:
