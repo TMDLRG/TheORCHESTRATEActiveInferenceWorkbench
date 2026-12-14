@@ -32,6 +32,7 @@ defmodule WorkbenchWeb.Regressions.Issue29MeadowHistoryTest do
 
     snap = MeadowEpisode.snapshot(ep)
     assert snap.steps == 8
-    assert length(snap.history) == 6
+    # Two birds, so six entries are the last three of the eight steps.
+    assert Enum.map(snap.history, & &1.t) == [6, 6, 7, 7, 8, 8]
   end
 end

@@ -37,7 +37,10 @@ defmodule ActiveInferenceCore.Regressions.PlannerSharedWorkTest do
   end
 
   defp count_matvec(fun) do
-    :erlang.trace_pattern(@matvec, true, [:call_count])
+    # Issue #339: tracing a module that is not loaded matches nothing and counts 0,
+    # so the test depended on which tests had run before it.
+    Code.ensure_loaded!(M)
+    1 = :erlang.trace_pattern(@matvec, true, [:call_count])
 
     try do
       result = fun.()
@@ -61,7 +64,7 @@ defmodule ActiveInferenceCore.Regressions.PlannerSharedWorkTest do
       |> length()
 
     assert distinct < 24
-    assert calls <= distinct
+    assert calls == distinct
   end
 
   test "sharing changes no number: G equals the per-policy computation" do
