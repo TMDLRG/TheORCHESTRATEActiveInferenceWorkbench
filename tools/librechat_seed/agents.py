@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from common import atomic_write_text, lc_curl, list_agents, load_admin  # noqa: E402
+from guards import mass_removal  # noqa: E402
 
 REPO_ROOT = HERE.parent.parent
 # Prefer the generated catalogue (base agents + per-chapter specialists + role
@@ -161,7 +162,14 @@ def main() -> int:
     # or removed): they stay server-side and public otherwise (#181). Only ids
     # recorded in our own state file are ever deleted.
     failed = 0
-    for slug, agent_id in stale_agents(previous, slug_to_id):
+    stale = stale_agents(previous, slug_to_id)
+    why = mass_removal(len(stale), len(previous))
+    if why:
+        print(f"[agents] {why}", file=sys.stderr)
+        failed += 1
+        slug_to_id.update(dict(stale))  # keep tracking them
+        stale = []
+    for slug, agent_id in stale:
         d = lc_curl("DELETE", f"/api/agents/{agent_id}", token=admin.token)
         if d.status_code in (200, 204, 404):
             print(f"  [{slug}] pruned stale agent {agent_id}")
