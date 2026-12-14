@@ -161,8 +161,8 @@ defmodule WorkbenchWeb.Episode do
   # already drives this agent. `init/1` re-checks atomically via the registry.
   defp check_lease(agent_id) do
     case Registry.lookup(WorkbenchWeb.Episode.Leases, agent_id) do
+      [{pid, _}] -> if Process.alive?(pid), do: {:error, :already_attached}, else: :ok
       [] -> :ok
-      _ -> {:error, :already_attached}
     end
   end
 
@@ -188,6 +188,10 @@ defmodule WorkbenchWeb.Episode do
 
   def planner_opts(_spec_id, _maze), do: []
 
+  @doc "Step budget of a run in `maze`: four visits per tile, as Labs and Studio use."
+  @spec max_steps(WorldPlane.Maze.t()) :: pos_integer()
+  def max_steps(maze), do: maze.width * maze.height * 4
+
   @doc """
   Studio S3 -- compatibility preflight.  Refuses to attach a mismatched
   {agent, world} pair.  Returns `:ok` or a structured error suitable
@@ -197,7 +201,9 @@ defmodule WorkbenchWeb.Episode do
 
     * The agent is running and answers.
     * World id is registered in `WorldPlane.WorldRegistry`.
+    * The world can be observed without a step (`WorldRegistry.observable?/1`).
     * Bundle dims match world dims (n_obs, n_states).
+    * The agent's model has the maze's walls, as far as its blanket sees them.
   """
   @spec check_compatibility(String.t(), atom()) ::
           :ok
@@ -205,16 +211,18 @@ defmodule WorkbenchWeb.Episode do
           | {:error, {:agent_not_running, String.t()}}
           | {:error, {:agent_busy, String.t()}}
           | {:error, {:unknown_world, atom()}}
+          | {:error, {:world_not_observable, atom()}}
           | {:error, {:dims, map()}}
           | {:error, {:structure, map()}}
   def check_compatibility(agent_id, world_id) do
     with {:ok, srv} <- AgentPlane.Runtime.state(agent_id),
-         world_dims when is_map(world_dims) <- WorldPlane.WorldRegistry.dims(world_id) do
+         world_dims when is_map(world_dims) <- WorldPlane.WorldRegistry.dims(world_id),
+         {:observable, true} <- {:observable, WorldPlane.WorldRegistry.observable?(world_id)} do
       agent_dims = srv.agent.state.bundle[:dims] || %{}
 
       if agent_dims[:n_obs] == world_dims.n_obs and
            world_dims.n_states in [:any, agent_dims[:n_states]] do
-        check_structure(srv.agent.state.bundle, world_id)
+        check_structure(srv.agent.state.bundle, srv.agent.state.blanket, world_id)
       else
         {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
       end
@@ -232,6 +240,9 @@ defmodule WorkbenchWeb.Episode do
       nil ->
         {:error, {:unknown_world, world_id}}
 
+      {:observable, false} ->
+        {:error, {:world_not_observable, world_id}}
+
       other ->
         {:error, other}
     end
@@ -243,9 +254,13 @@ defmodule WorkbenchWeb.Episode do
   # signature (obs_idx div 40) the A column emits, against the world's own.
   # A spec with its own A (uniform, custom...) encodes no maze, so there is
   # nothing to compare (issue #187).
-  defp check_structure(%{geometry: :custom}, _world_id), do: :ok
+  #
+  # The reference is built for the agent's OWN blanket: a blanket may leave out wall
+  # channels, and then A says nothing about those walls (issue #321). B knows every
+  # wall, so it is compared where A cannot tell.
+  defp check_structure(%{geometry: :custom}, _blanket, _world_id), do: :ok
 
-  defp check_structure(bundle, world_id) do
+  defp check_structure(bundle, blanket, world_id) do
     with %WorldPlane.Maze{} = maze <- WorldPlane.Worlds.fetch(world_id),
          agent_a when is_list(agent_a) <- bundle[:a] do
       walls =
@@ -260,12 +275,17 @@ defmodule WorkbenchWeb.Episode do
           start_idx: 0,
           goal_idx: 0,
           walls: walls,
-          blanket: SharedContracts.Blanket.maze_default(),
+          blanket: blanket,
           horizon: 1,
           policy_depth: 1
         )
 
-      if wall_signatures(agent_a) == wall_signatures(expected.a) do
+      same_a? = wall_signatures(agent_a) == wall_signatures(expected.a)
+
+      all_walls? =
+        [:wall_north, :wall_east, :wall_south, :wall_west] -- blanket.observation_channels == []
+
+      if same_a? and (all_walls? or moves(bundle.b) == moves(expected.b)) do
         :ok
       else
         {:error, {:structure, %{world: world_id, reason: :wall_layout_differs}}}
@@ -275,6 +295,18 @@ defmodule WorkbenchWeb.Episode do
     end
   rescue
     _ -> :ok
+  end
+
+  # Per action, where each tile most likely leads.
+  defp moves(b) do
+    Map.new(b, fn {action, matrix} ->
+      {action,
+       matrix
+       |> Enum.zip_with(& &1)
+       |> Enum.map(fn column ->
+         column |> Enum.with_index() |> Enum.max_by(&elem(&1, 0)) |> elem(1)
+       end)}
+    end)
   end
 
   defp wall_signatures(a) do
@@ -540,7 +572,7 @@ defmodule WorkbenchWeb.Episode do
 
   defp resumed(state) do
     if state.expire_timer, do: Process.cancel_timer(state.expire_timer)
-    %{state | expire_timer: nil}
+    %{state | expire_timer: nil, world_failed: nil}
   end
 
   defp finished_ttl_ms,
@@ -559,6 +591,7 @@ defmodule WorkbenchWeb.Episode do
       agent_id: agent_id,
       agent_pid: agent_pid,
       mode: mode,
+      world_failed: nil,
       planner_mode: planner_mode,
       planner_params: planner_params,
       extra_actions: extra_actions,
@@ -577,7 +610,14 @@ defmodule WorkbenchWeb.Episode do
     state
   end
 
+  # Issue #320: the world refused the last action. An agent in its AgentServer has
+  # already perceived and chosen, so going on would count that step twice; only a reset
+  # puts agent and world together again.
   @impl true
+  def handle_call(:step, _from, %{world_failed: reason} = state) when not is_nil(reason) do
+    {:reply, {:error, {:world_failed, reason}}, state}
+  end
+
   def handle_call(:step, _from, %{steps: s, max_steps: m} = state) when s >= m do
     {:reply, {:done, summary(state)}, finished(state)}
   end
@@ -598,6 +638,10 @@ defmodule WorkbenchWeb.Episode do
       # The agent and the world stay as they were before this step.
       {:action_failed, why} ->
         {:reply, {:error, {:action_failed, why}}, state}
+
+      # The run is over, like a finished one: the agent is free for another.
+      {:world_failed, reason} ->
+        {:reply, {:error, {:world_failed, reason}}, finished(%{state | world_failed: reason})}
     end
   end
 
@@ -698,6 +742,11 @@ defmodule WorkbenchWeb.Episode do
 
   @impl true
   def terminate(_reason, state) do
+    # The registry drops a dead process's entries a moment later; without this, a new run
+    # started right after Stop or Detach could be refused as "already attached".
+    if state.mode == :attached,
+      do: Registry.unregister(WorkbenchWeb.Episode.Leases, state.agent_id)
+
     # Issue #23: Engine ignores a :normal exit from its linked Episode, so the
     # Episode stops its own world explicitly -- and the agent it started itself.
     release(%{
@@ -739,10 +788,30 @@ defmodule WorkbenchWeb.Episode do
   # Issue #183: what is left of this step's budget.
   defp time_left(state), do: max(state.deadline - now_ms(), 1)
 
+  # A world is somebody's module: it may return an error (the contract allows that),
+  # something else, or raise. None of those is a reason for this process to die.
+  defp world!(fun) do
+    result =
+      try do
+        fun.()
+      rescue
+        e -> {:error, {:raised, Exception.message(e)}}
+      catch
+        kind, reason -> {:error, {kind, reason}}
+      end
+
+    case result do
+      %SharedContracts.ObservationPacket{} = obs -> obs
+      {:ok, %SharedContracts.ObservationPacket{} = obs} -> obs
+      {:error, reason} -> throw({:world_failed, reason})
+      other -> throw({:world_failed, {:unexpected_reply, other}})
+    end
+  end
+
   # -- Mode-aware agent dispatch ---------------------------------------------
 
   defp run_step(state) do
-    obs_packet = WorldPlane.WorldRegistry.current_observation(state.world_pid)
+    obs_packet = world!(fn -> WorldPlane.WorldRegistry.current_observation(state.world_pid) end)
 
     cond do
       obs_packet.terminal? ->
@@ -851,7 +920,7 @@ defmodule WorkbenchWeb.Episode do
         blanket: agent3.state.blanket
       })
 
-    {:ok, next_obs} = WorldPlane.WorldRegistry.step(state.world_pid, action_packet)
+    next_obs = world!(fn -> WorldPlane.WorldRegistry.step(state.world_pid, action_packet) end)
 
     # Lego-uplift Phase Ω — run any extra learner/maintainer actions
     # from the spec after Act. L4's Dirichlet learners live here:
