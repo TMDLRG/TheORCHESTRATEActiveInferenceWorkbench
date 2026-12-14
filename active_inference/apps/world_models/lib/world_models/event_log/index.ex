@@ -100,15 +100,34 @@ defmodule WorldModels.EventLog.Index do
   defp agents(_end, acc), do: acc
 
   @doc """
-  Build the index for an event log that predates it (no-op when the index already
-  holds rows or the log is empty).
+  Build the index for an event log that predates it. A no-op once a build has finished,
+  unless the newest event has no index rows: then an older version, which does not write
+  them, has used the log since. A build that was interrupted is done again.
   """
   @spec backfill() :: :ok
   def backfill do
-    if :mnesia.table_info(@table, :size) == 0 and :mnesia.table_info(Setup.table(), :size) > 0 do
-      index_from(:mnesia.dirty_first(Setup.table()), [])
-    else
+    if built?() and newest_indexed?() do
       :ok
+    else
+      :ok = index_from(:mnesia.dirty_first(Setup.table()), [])
+      # Kept with the table's definition, on disk, once the last row is written.
+      {:atomic, :ok} = :mnesia.write_table_property(@table, {:built, true})
+      :ok
+    end
+  end
+
+  defp built?, do: {:built, true} in :mnesia.table_info(@table, :user_properties)
+
+  defp newest_indexed? do
+    case :mnesia.dirty_last(Setup.table()) do
+      :"$end_of_table" ->
+        true
+
+      key ->
+        Setup.table()
+        |> :mnesia.dirty_read(key)
+        |> Enum.flat_map(&records/1)
+        |> Enum.all?(fn {@table, row, _} -> :mnesia.dirty_read(@table, row) != [] end)
     end
   end
 
