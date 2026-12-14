@@ -130,7 +130,13 @@ cyan ">> [4/4] Starting Phoenix Workbench…"
 if [[ "$(up_http "http://127.0.0.1:$PHOENIX_PORT/")" == "200" ]]; then
   green "  ✓ Phoenix already running on :$PHOENIX_PORT"
 else
-  ( cd "$ROOT/active_inference" && MIX_ENV=dev PORT=$PHOENIX_PORT mix phx.server > "$LOG_DIR/phoenix.log" 2>&1 & echo $! > "$STATE_DIR/phoenix.pid" )
+  # `cd` is its own statement on purpose: `cd x && mix … &` backgrounds a subshell,
+  # so $! would be that wrapper and stop_suite.sh would leave mix running (#328).
+  (
+    cd "$ROOT/active_inference" || exit 1
+    MIX_ENV=dev PORT=$PHOENIX_PORT mix phx.server > "$LOG_DIR/phoenix.log" 2>&1 &
+    echo $! > "$STATE_DIR/phoenix.pid"
+  )
   wait_until_up "Phoenix" "http://127.0.0.1:$PHOENIX_PORT/" 60 || { red "  Phoenix failed to start. Check $LOG_DIR/phoenix.log"; exit 1; }
 fi
 

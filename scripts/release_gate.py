@@ -4,12 +4,14 @@
 Fails (exit 1) when a release candidate would ship material it must not:
 
 1. a gitignored book source file is tracked in git;
-2. a tracked text file contains a verbatim run of >= SHINGLE words that also
-   appears in a protected (commercial) Polzin book. Matching is done against
-   salted-free SHA-1 *fingerprints* stored in ``scripts/release_gate_fingerprints.txt``
-   -- hashes of 12-word windows, never the prose itself, so the list is itself
-   copyright-safe. Active Inference (CC BY-NC-ND) extracts under ``priv/book``
-   are licensed and exempt, but must carry a NOTICE.md;
+2. a tracked file, whatever its extension, contains a verbatim run of >= SHINGLE
+   words that also appears in a protected (commercial) Polzin book. Matching is
+   done against salted-free SHA-1 *fingerprints* stored in
+   ``scripts/release_gate_fingerprints.txt`` -- hashes of 12-word windows, never
+   the prose itself, so the list is itself copyright-safe. PDF, e-book, office
+   and archive files cannot be read this way, so tracking one is a failure
+   unless it is listed in ALLOWED_DOCUMENTS. The licensed Active Inference
+   extracts under ``priv/book`` must carry a NOTICE.md;
 3. attribution is missing: ``NOTICE`` at the root and ``NOTICE.md`` beside the
    committed extracts, and the Dockerfile must copy LICENSE + NOTICE.
 
@@ -39,11 +41,25 @@ FORBIDDEN_TRACKED = [
     "book_9780262369978 (1).txt",
     "book_9780262369978.txt",
 ]
-TEXT_EXT = {".md", ".txt", ".ex", ".exs", ".heex", ".eex", ".json", ".yml", ".yaml", ".py", ".html", ".js", ".mjs", ".sh", ".ps1", ".toml"}
-# Licensed (CC BY-NC-ND) material and the gate's own data are exempt from the scan.
+# Containers the text scan cannot see into (compressed or encoded content).
+DOCUMENT_EXT = {".pdf", ".epub", ".mobi", ".azw", ".azw3", ".kfx", ".fb2", ".djvu", ".doc", ".docx", ".odt",
+                ".pages", ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst"}
+# The same, recognised by content, so renaming the file does not get it through.
+DOCUMENT_MAGIC = (b"%PDF", b"PK\x03\x04", b"\x1f\x8b", b"BZh9", b"\xfd7zXZ\x00", b"7z\xbc\xaf\x27\x1c",
+                  b"Rar!", b"\xd0\xcf\x11\xe0", b"\x28\xb5\x2f\xfd", b"AT&TFORM")
+# Pictures and sound: no prose to scan.
+MEDIA_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"ID3", b"\xff\xfb", b"\xff\xf3", b"RIFF", b"OggS", b"wOF")
+# Tracked documents that a person has checked and that may ship (none today).
+ALLOWED_DOCUMENTS: frozenset[str] = frozenset()
+# The licensed (CC BY-NC-ND) Active Inference excerpts. They share a stock phrase
+# or two with the protected books, so the word-window match skips exactly these
+# names; anything else placed beside them is scanned.
+LICENSED_EXCERPT = re.compile(
+    r"active_inference/apps/workbench_web/priv/(static/)?book/"
+    r"(chapters/(preface|ch\d\d)|sessions/[a-z-]+__s\d+_[a-z0-9_]+)\.txt"
+)
+# Upstream Jido and the gate's own data.
 EXEMPT_PREFIXES = (
-    "active_inference/apps/workbench_web/priv/book/",
-    "active_inference/apps/workbench_web/priv/static/book/",
     "scripts/release_gate_fingerprints.txt",
     "jido/",
     "knowledgebase/jido/",
@@ -81,6 +97,16 @@ def tracked_files(root: Path) -> list[str]:
     return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
 
 
+def readable_text(rel: str, data: bytes) -> str | None:
+    """The words to scan in ``data``, or ``None`` for pictures, sound and models."""
+    if data.startswith(MEDIA_MAGIC) or (rel.lower().endswith(".onnx") and b"\0" in data):
+        return None
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="ignore")
+    # Dropping NULs also reads UTF-16 without a byte-order mark.
+    return data.replace(b"\0", b"").decode("utf-8", errors="ignore")
+
+
 def check(root: Path = REPO, fingerprints: set[str] | None = None) -> list[str]:
     """Return a list of human-readable problems (empty list = pass)."""
     problems: list[str] = []
@@ -91,18 +117,21 @@ def check(root: Path = REPO, fingerprints: set[str] | None = None) -> list[str]:
         if bad in files:
             problems.append(f"protected book source is tracked in git: {bad}")
 
-    if fps:
-        for rel in files:
-            p = Path(rel)
-            if p.suffix.lower() not in TEXT_EXT or rel.startswith(EXEMPT_PREFIXES):
-                continue
-            try:
-                text = (root / rel).read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            hits = fingerprints_of(text) & fps
-            if hits:
-                problems.append(f"{rel}: {len(hits)} verbatim 12-word window(s) match a protected book")
+    for rel in files:
+        if rel.startswith(EXEMPT_PREFIXES):
+            continue
+        try:
+            data = (root / rel).read_bytes()
+        except OSError:
+            continue  # deleted in the worktree, or a submodule
+        if Path(rel).suffix.lower() in DOCUMENT_EXT or data.startswith(DOCUMENT_MAGIC):
+            if rel not in ALLOWED_DOCUMENTS:
+                problems.append(f"{rel}: document or archive that cannot be checked for book text")
+            continue
+        text = readable_text(rel, data) if fps and not LICENSED_EXCERPT.fullmatch(rel) else None
+        hits = fingerprints_of(text) & fps if text else set()
+        if hits:
+            problems.append(f"{rel}: {len(hits)} verbatim 12-word window(s) match a protected book")
 
     notice = root / "NOTICE"
     if not notice.exists():

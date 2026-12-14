@@ -112,7 +112,11 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
       ns = maze.width * maze.height
 
       for pos <- open_tiles(maze), blocked? <- [false, true] do
-        blocked? = blocked? and :wall_hit in blanket.observation_channels
+        # A move can only be blocked on a tile that has a wall beside it.
+        beside_wall? =
+          Enum.any?([:north, :south, :east, :west], &(Maze.wall?(maze, pos, &1) == :wall))
+
+        blocked? = blocked? and beside_wall? and :wall_hit in blanket.observation_channels
         obs = ObsAdapter.to_obs_vector(packet(maze, blanket, pos, blocked?))
         o = Enum.find_index(obs, &(&1 == 1.0))
         lik = col(b.a, o, idx(maze, pos))

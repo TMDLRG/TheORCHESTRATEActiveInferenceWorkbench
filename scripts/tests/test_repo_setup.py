@@ -141,3 +141,16 @@ def test_the_artefact_pattern_matches_what_it_should():
         assert FORBIDDEN_TRACKED.search(p), p
     for p in ["lib/mnesia_case.ex", "docs/logging.md", "scripts/start_suite.sh"]:
         assert not FORBIDDEN_TRACKED.search(p), p
+
+
+def test_book_notices_say_the_material_is_modified():
+    """#319: edited extracts must not be described as unmodified, and the
+    change must be indicated wherever the attribution is (CC BY-NC-ND 3(a)(1)(B))."""
+    web = REPO / "active_inference/apps/workbench_web"
+    for path in (REPO / "NOTICE", web / "priv/book/NOTICE.md", web / "priv/static/book/NOTICE.md",
+                 REPO / "docs/BOOK_AUDIO_PROVENANCE.md"):
+        text = " ".join(path.read_text(encoding="utf-8").split()).lower()
+        assert "unmodified" not in text, path
+        assert "headings removed" not in text and "with headings," not in text, path
+        for required in ("modified", "soft hyphen", "page numbers", "cropped", "by-nc-nd"):
+            assert required in text, (path, required)
