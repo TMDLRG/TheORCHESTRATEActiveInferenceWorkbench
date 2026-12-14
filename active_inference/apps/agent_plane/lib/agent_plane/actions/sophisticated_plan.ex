@@ -12,6 +12,9 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
      by discounted expected free energy (less the log habit prior), which
      avoids the combinatorial blow-up. A beam is a heuristic: a narrow one can
      drop the policy the exhaustive planner would pick.
+     Pruning scores match the exhaustive planner on the default exact inference
+     path only: under `:mean_field_vmp` it scores predictive rollouts, not swept
+     beliefs, so it can prune differently (the kept policies are still swept).
 
   Mode `:exhaustive` keeps the full enumeration; `:beam` applies the
   prune. Every call emits an `equation.evaluated` span through the same
@@ -291,12 +294,32 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   end
 
   defp prune(bundle, prefixes, beam_width) do
+    prefixes = allowed(bundle, prefixes)
+
     prefixes
     |> score_all(bundle)
     |> Enum.zip(prefixes)
     |> Enum.sort_by(fn {s, _} -> s end)
     |> Enum.take(beam_width)
     |> Enum.map(fn {_, p} -> p end)
+  end
+
+  # E = 0 makes a policy impossible (`policy_posterior` excludes it). A score alone
+  # cannot express that: ln E is floored at about -36.8, which a large enough
+  # -γG outweighs, and a beam left with only forbidden prefixes hits the
+  # posterior's all-priors-zero fallback. So forbidden prefixes are dropped, unless
+  # every one is forbidden (the same fallback as the posterior's).
+  defp allowed(bundle, prefixes) do
+    case habit_for(bundle, prefixes) do
+      nil ->
+        prefixes
+
+      habit ->
+        case for({prefix, e} <- Enum.zip(prefixes, habit), e > 0.0, do: prefix) do
+          [] -> prefixes
+          kept -> kept
+        end
+    end
   end
 
   defp score_all(prefixes, bundle) do

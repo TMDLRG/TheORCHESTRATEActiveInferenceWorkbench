@@ -82,4 +82,30 @@ defmodule AgentPlane.Regressions.Issue316Test do
       assert_in_delta p, Map.fetch!(want, policy), 1.0e-9
     end
   end
+
+  # A policy with E = 0 is impossible: the beam must not keep only forbidden
+  # prefixes, however much better their G is.
+  for {label, opts, gamma, e} <- [
+        {"high gamma_g", [preference_strength: 4.0], 30.0, [0.0, 0.0, 1.0, 1.0]},
+        {"strong preference", [preference_strength: 40.0], 4.0, [0.0, 1.0, 0.0, 0.0]}
+      ],
+      width <- [1, 2] do
+    test "a forbidden habit is never chosen (#{label}, width #{width})" do
+      bundle =
+        AgentPlane.BundleBuilder.CueTask.build([policy_depth: 1] ++ unquote(opts))
+        |> Map.merge(%{e: unquote(e), gamma_g: unquote(gamma)})
+
+      agent = ActiveInferenceAgent.fresh("i316-e0", bundle, Blanket.maze_default())
+      st = %{agent.state | obs_history: [Math.one_hot(length(bundle.a), 0)]}
+      params = %{horizon: 1, tree_policy: "beam", beam_width: unquote(width), discount: 0.95}
+
+      {:ok, full} = Plan.run(%{}, %{state: st})
+      {:ok, pruned} = SophisticatedPlan.run(params, %{state: st})
+
+      allowed = for {policy, p} <- Enum.zip(bundle.policies, unquote(e)), p > 0, do: policy
+
+      assert Enum.all?(pruned.last_policies, &(&1 in allowed))
+      assert pruned.last_action == full.last_action
+    end
+  end
 end
