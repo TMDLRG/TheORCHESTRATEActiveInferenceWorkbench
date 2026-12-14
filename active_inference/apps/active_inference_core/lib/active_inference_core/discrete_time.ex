@@ -756,6 +756,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
   # predict_obs span for every (policy × τ) cell would drown the event stream.
   defp efe_terms(s, a, h, c_tau, include_ambiguity) do
     o_pi = M.matvec(a, s)
+
+    # Issue #322: a C longer than the observation set used to be truncated silently.
+    unless length(c_tau) == length(o_pi) do
+      raise ArgumentError,
+            "expected_free_energy: C has #{length(c_tau)} entries for #{length(o_pi)} observations"
+    end
+
     ambiguity = if include_ambiguity, do: M.dot(h, s), else: 0.0
     {ambiguity, M.dot(o_pi, M.sub(M.log_eps(o_pi), c_tau))}
   end
