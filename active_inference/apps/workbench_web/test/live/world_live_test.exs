@@ -85,7 +85,7 @@ defmodule WorkbenchWeb.WorldLiveTest do
 
       # Episode.step pushes events on WorldModels.Bus, which the LiveView
       # subscribes to; assert the step log has at least one entry.
-      html = render(view)
+      html = render_async(view, 5_000)
 
       assert html =~ "Step history"
       # history table has at least one row with t=0 and an action.

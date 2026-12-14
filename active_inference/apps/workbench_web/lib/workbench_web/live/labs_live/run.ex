@@ -20,7 +20,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
   alias SharedContracts.Blanket
   alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
   alias WorkbenchWeb.Cookbook.RecipeSpec
-  alias WorkbenchWeb.{Episode, SpecCompiler}
+  alias WorkbenchWeb.{Episode, RunControls, SpecCompiler}
   alias WorldModels.{AgentRegistry, Bus}
   alias WorldPlane.Worlds
 
@@ -81,6 +81,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
        episode_pid: nil,
        session_id: nil,
        stepping?: false,
+       reset_pending?: false,
        agent_id: nil,
        spec_id: nil,
        running?: false,
@@ -149,13 +150,21 @@ defmodule WorkbenchWeb.LabsLive.Run do
     end
   end
 
-  # The click is answered before the work starts: the browser reloads the page when an
-  # answer takes 30 s, which a deep plan in a large maze can.
+  # The step runs in a task: the browser reloads the page when an answer takes 30 s,
+  # which a deep plan in a large maze can, and Stop must work meanwhile.
   def handle_event("step", _params, %{assigns: %{episode_pid: pid, stepping?: false}} = socket)
       when not is_nil(pid) do
-    send(self(), :step)
-    {:noreply, assign(socket, stepping?: true)}
+    {:noreply, RunControls.start_step(socket, pid)}
   end
+
+  # An "off" control can still be clicked (see RunControls): it does nothing.
+  def handle_event(
+        "run_all",
+        _params,
+        %{assigns: %{auto_running?: on?, stepping?: busy?}} = socket
+      )
+      when on? or busy?,
+      do: {:noreply, socket}
 
   def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
@@ -164,6 +173,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
   end
 
   def handle_event("pause", _params, socket), do: {:noreply, assign(socket, auto_running?: false)}
+
+  # The step in progress ends first; the page must not wait for it.
+  def handle_event("reset", _params, %{assigns: %{stepping?: true}} = socket),
+    do: {:noreply, assign(socket, reset_pending?: true, auto_running?: false)}
 
   def handle_event("reset", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
@@ -184,7 +197,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   def handle_event("stop", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
-    Episode.stop(pid)
+    socket = RunControls.stop(socket, pid)
 
     if is_binary(socket.assigns[:session_id]),
       do: WorkbenchWeb.RunOwners.release(socket.assigns.session_id)
@@ -203,23 +216,38 @@ defmodule WorkbenchWeb.LabsLive.Run do
   def handle_info(:tick, %{assigns: %{auto_running?: false}} = socket), do: {:noreply, socket}
   def handle_info(:tick, %{assigns: %{episode_pid: nil}} = socket), do: {:noreply, socket}
 
-  def handle_info(:tick, socket) do
-    {socket, done?} = do_step(socket)
-    if not done? and socket.assigns.auto_running?, do: Process.send_after(self(), :tick, 150)
-    {:noreply, socket}
-  end
+  def handle_info(:tick, %{assigns: %{stepping?: true}} = socket), do: {:noreply, socket}
 
-  def handle_info(:step, %{assigns: %{episode_pid: nil}} = socket),
-    do: {:noreply, assign(socket, stepping?: false)}
-
-  def handle_info(:step, socket) do
-    {:noreply, socket |> do_step() |> elem(0) |> assign(stepping?: false)}
-  end
+  def handle_info(:tick, socket),
+    do: {:noreply, RunControls.start_step(socket, socket.assigns.episode_pid)}
 
   def handle_info({:world_event, event}, socket) do
     {:noreply,
      assign(socket, recent_events: [event | socket.assigns.recent_events] |> Enum.take(20))}
   end
+
+  # -- Step result ----------------------------------------------------------
+
+  @impl true
+  def handle_async(:step, {:ok, result}, socket) do
+    {socket, done?} = socket |> assign(stepping?: false) |> step_done(result)
+
+    cond do
+      # Reset was pressed while this step was being computed.
+      socket.assigns.reset_pending? ->
+        handle_event("reset", %{}, assign(socket, reset_pending?: false))
+
+      not done? and socket.assigns.auto_running? ->
+        Process.send_after(self(), :tick, 150)
+        {:noreply, socket}
+
+      true ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_async(:step, {:exit, _reason}, socket),
+    do: {:noreply, assign(socket, stepping?: false, auto_running?: false, reset_pending?: false)}
 
   # -- Helpers ---------------------------------------------------------------
 
@@ -294,6 +322,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
     {:noreply,
      socket
+     |> RunControls.cancel_step()
      |> assign(
        qwen_page_key: RecipeSpec.slug(spec.id) || spec.id,
        episode_pid: pid,
@@ -310,10 +339,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
      |> WorkbenchWeb.Qwen.Hook.refresh()}
   end
 
-  defp do_step(%{assigns: %{episode_pid: pid}} = socket) do
-    case Episode.step(pid) do
+  defp step_done(socket, {result, summary}) do
+    case result do
       {:ok, entry} ->
-        case fresh_summary(pid) do
+        case summary do
           %{} = summary ->
             {assign(socket, history: socket.assigns.history ++ [entry], summary: summary), false}
 
@@ -500,14 +529,12 @@ defmodule WorkbenchWeb.LabsLive.Run do
                   disabled={not match?(%{status: :ok}, @compile_preview)}>
             Create agent + world
           </button>
-          <button class="btn" phx-click="step" disabled={is_nil(@episode_pid) or @stepping?}>Step</button>
-          <button class="btn" phx-click="run_all" disabled={is_nil(@episode_pid) or @auto_running? or @stepping?}>
-            Run
-          </button>
-          <button class="btn" phx-click="pause" disabled={not @auto_running?}>Pause</button>
-          <button class="btn" phx-click="reset" disabled={is_nil(@episode_pid) or @stepping?}>Reset</button>
-          <button class="btn" phx-click="stop" disabled={is_nil(@episode_pid) or @stepping?}>Stop</button>
-          <span role="status"><%= if @stepping?, do: "Computing the step…" %></span>
+          <RunControls.control event="step" off={is_nil(@episode_pid) or @stepping? or @auto_running?}>Step</RunControls.control>
+          <RunControls.control event="run_all" off={is_nil(@episode_pid) or @auto_running? or @stepping?}>Run</RunControls.control>
+          <RunControls.control event="pause" off={not @auto_running?}>Pause</RunControls.control>
+          <RunControls.control event="reset" off={is_nil(@episode_pid)}>Reset</RunControls.control>
+          <RunControls.control event="stop" off={is_nil(@episode_pid)}>Stop</RunControls.control>
+          <RunControls.step_status stepping?={@stepping?} auto_running?={@auto_running?} />
         </div>
 
         <%= if @agent_id do %>

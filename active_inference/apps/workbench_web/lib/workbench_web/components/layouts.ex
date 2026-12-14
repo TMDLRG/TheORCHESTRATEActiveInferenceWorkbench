@@ -338,8 +338,8 @@ defmodule WorkbenchWeb.Layouts do
       background: #1a2342; color: #cbd5e1; cursor: pointer; font-family: inherit;
     }
     .btn.primary { background: #1d4ed8; border-color: #1d4ed8; color: white; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn:hover:not(:disabled) { filter: brightness(1.2); }
+    .btn:disabled, .btn[aria-disabled=true] { opacity: 0.5; cursor: not-allowed; }
+    .btn:hover:not(:disabled):not([aria-disabled=true]) { filter: brightness(1.2); }
     label { font-size: 12px; color: #9cb0d6; display: block; margin-bottom: 4px; }
     select, input[type=text], input[type=number] {
       background: #0a1226; color: #e8ecf1; border: 1px solid #263257; padding: 6px 8px;

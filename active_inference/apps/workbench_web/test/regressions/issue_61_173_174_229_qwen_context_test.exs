@@ -49,6 +49,7 @@ defmodule WorkbenchWeb.Regressions.Issue61Test do
     assert snap.last_f == nil
 
     render_click(v, "step", %{})
+    render_async(v, 5_000)
     snap = EpisodeSnap.from_session_id(sid)
     assert snap.last_action in [:move_north, :move_south, :move_east, :move_west]
     assert is_float(snap.last_f) and is_float(snap.last_g)

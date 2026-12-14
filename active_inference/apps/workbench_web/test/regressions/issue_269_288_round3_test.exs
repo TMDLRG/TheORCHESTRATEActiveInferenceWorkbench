@@ -95,6 +95,7 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
       {:ok, v, _} = live(conn(owner), "/labs?recipe=pomdp-tiny-corridor")
       render_click(v, "create_episode", %{})
       render_click(v, "step", %{})
+      render_async(v, 5_000)
       assert has_element?(v, "#labs-milestone[role=status]")
 
       refute v |> element("#labs-milestone") |> render() =~ "reached"

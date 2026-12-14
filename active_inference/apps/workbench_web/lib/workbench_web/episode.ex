@@ -385,15 +385,16 @@ defmodule WorkbenchWeb.Episode do
 
   An episode still busy after 5 seconds is killed, and what it owned is
   cleaned up from its registry entry (issue #184: the old cleanup asked the busy
-  process for its state, gave up after 5 s and leaked the world).
+  process for its state, gave up after 5 s and leaked the world). `grace_ms` is for a
+  caller that knows better how long to wait.
   """
-  @spec stop(pid() | String.t()) :: :ok
-  def stop(ref) do
+  @spec stop(pid() | String.t(), non_neg_integer() | nil) :: :ok
+  def stop(ref, grace_ms \\ nil) do
     with pid when is_pid(pid) <- whereis(ref) do
       owned = owned_by(pid)
 
       try do
-        GenServer.stop(pid, :normal, stop_grace_ms())
+        GenServer.stop(pid, :normal, grace_ms || stop_grace_ms())
       catch
         :exit, {:timeout, _} -> kill(pid)
         :exit, _ -> :ok
