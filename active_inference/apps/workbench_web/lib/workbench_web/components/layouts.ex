@@ -101,8 +101,11 @@ defmodule WorkbenchWeb.Layouts do
   end
 
   def app(assigns) do
-    # Flash messages were set all over the app but no layout drew them.
+    # Flash messages were set all over the app but no layout drew them. The wrapper is
+    # always there, so that a message does not make the browser rebuild the page below it
+    # and take the focus from the pressed control (issue #334).
     ~H"""
+    <div id="flashes">
     <div :if={msg = Phoenix.Flash.get(@flash, :info)} id="flash-info" role="status" class="flash">
       <span><%= msg %></span>
       <button type="button" phx-click="lv:clear-flash" phx-value-key="info" aria-label="Dismiss message">✕</button>
@@ -110,6 +113,7 @@ defmodule WorkbenchWeb.Layouts do
     <div :if={msg = Phoenix.Flash.get(@flash, :error)} id="flash-error" role="alert" class="flash error">
       <span><%= msg %></span>
       <button type="button" phx-click="lv:clear-flash" phx-value-key="error" aria-label="Dismiss error">✕</button>
+    </div>
     </div>
     <%= @inner_content %>
     """

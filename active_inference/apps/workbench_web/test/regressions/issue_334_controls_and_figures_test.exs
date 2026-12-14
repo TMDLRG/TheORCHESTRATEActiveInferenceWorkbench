@@ -49,6 +49,25 @@ defmodule WorkbenchWeb.Regressions.Issue334Test do
     {v, "stop_episode", pid}
   end
 
+  # The episode is in the middle of something and reads no message, as during a step
+  # that takes forever.
+  defp keep_busy(episode) do
+    test = self()
+
+    spawn(fn ->
+      :sys.replace_state(
+        episode,
+        fn _ ->
+          send(test, :busy)
+          receive do: (:never -> :ok)
+        end,
+        :infinity
+      )
+    end)
+
+    assert_receive :busy, 2_000
+  end
+
   defp off?(v, event), do: has_element?(v, "button[phx-click=#{event}][aria-disabled=true]")
 
   for page <- [:labs, :world, :studio] do
@@ -80,8 +99,7 @@ defmodule WorkbenchWeb.Regressions.Issue334Test do
 
       test "during a long step the page answers, and Stop stops" do
         {v, stop, episode} = page(@page)
-        # The episode cannot answer: for the page that is a step that takes forever.
-        :ok = :sys.suspend(episode)
+        keep_busy(episode)
         ref = Process.monitor(episode)
 
         assert render_click(v, "step", %{}) =~ "Computing the step"
@@ -124,6 +142,23 @@ defmodule WorkbenchWeb.Regressions.Issue334Test do
         assert off?(v, "pause")
         refute off?(v, "reset")
       end
+    end
+  end
+
+  # In the browser a block that appears above the controls has them rebuilt, which takes
+  # the focus too; the messages therefore have a place that is always there.
+  test "a message does not change the elements around the controls" do
+    for {page, place} <- [labs: "#labs-error", studio: "#studio-run-error", world: "#flashes"] do
+      {v, _, episode} = page(page)
+      assert has_element?(v, place)
+
+      assert v |> element(place) |> render() |> LazyHTML.from_fragment() |> LazyHTML.text() =~
+               ~r/^\s*$/
+
+      :ok = WorkbenchWeb.Episode.stop(episode)
+      render_click(v, "step", %{})
+      render_async(v, 5_000)
+      assert v |> element(place) |> render() =~ ~r/ended|no longer|Create a new/
     end
   end
 

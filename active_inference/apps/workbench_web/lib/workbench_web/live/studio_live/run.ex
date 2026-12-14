@@ -313,11 +313,13 @@ defmodule WorkbenchWeb.StudioLive.Run do
       </p>
     <% end %>
 
-    <%= if @error do %>
-      <div class="card" style="border-color:#fb7185;background:#2a1619;">
-        <p style="color:#fb7185;"><%= @error %></p>
+    <%!-- Always there: a card that appears above the controls would make the browser
+         rebuild them, and the pressed one lose the focus (issue #334). --%>
+    <div id="studio-run-error" role="alert">
+      <div :if={@error} class="card" style="border-color:#fb7185;background:#2a1619;">
+        <p style="color:#fb7185;margin:0;"><%= @error %></p>
       </div>
-    <% end %>
+    </div>
 
     <div class="grid-2">
       <div>

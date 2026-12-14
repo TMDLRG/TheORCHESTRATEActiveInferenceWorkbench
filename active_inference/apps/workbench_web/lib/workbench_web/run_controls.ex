@@ -62,6 +62,8 @@ defmodule WorkbenchWeb.RunControls do
   def stop(socket, ref) do
     grace_ms = if socket.assigns.stepping?, do: 200
     socket = cancel_step(socket)
+    # `/world` is linked to its episode: one that has to be killed would take the page along.
+    with pid when is_pid(pid) <- ref, do: Process.unlink(pid)
     :ok = Episode.stop(ref, grace_ms)
     socket
   end

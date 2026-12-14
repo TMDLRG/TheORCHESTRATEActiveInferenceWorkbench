@@ -322,8 +322,8 @@ defmodule WorkbenchWeb.WorldLive.Index do
     {:ok, registered} = AgentRegistry.register_spec(spec)
 
     # One episode per page: the previous one would otherwise keep running.
-    socket = RunControls.cancel_step(socket)
-    if pid = socket.assigns.episode_pid, do: Episode.stop(pid)
+    pid = socket.assigns.episode_pid
+    socket = if pid, do: RunControls.stop(socket, pid), else: socket
     release_claim(socket)
 
     session_id = "session-world-" <> short_id()
