@@ -19,9 +19,10 @@ Design:
 Phase F (enrichment) of LIBRECHAT_EXTENSIONS_PLAN.md."""
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
+
+from guards import load_suite_content, shrunk
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent.parent
@@ -76,7 +77,11 @@ def generate() -> dict:
             file=sys.stderr,
         )
         return None
-    data = json.loads(CONTENT_JSON.read_text(encoding="utf-8"))
+    try:
+        data = load_suite_content(CONTENT_JSON)
+    except ValueError as e:
+        print(f"[prompts-gen] {e}", file=sys.stderr)
+        return None
 
     chapters = data.get("chapters", [])
     equations = data.get("equations", [])
@@ -281,6 +286,14 @@ Handoff: never reveal the answer until I have taken a swing; after my answer giv
     return {"groups": groups}
 
 
+def catalogue_size(payload: dict) -> dict[str, int]:
+    """Groups, prompts and dropdown options: a short equation or glossary list
+    only shows in the last one."""
+    groups = payload.get("groups") or []
+    prompts = [p.get("prompt", "") for g in groups for p in g.get("prompts") or []]
+    return {"groups": len(groups), "prompts": len(prompts), "dropdown options": sum(t.count("|") for t in prompts)}
+
+
 def main() -> int:
     payload = generate()
     if payload is None or not payload.get("groups"):
@@ -294,6 +307,12 @@ def main() -> int:
     except ImportError:
         print("[prompts-gen] PyYAML not installed; pip install pyyaml", file=sys.stderr)
         return 1
+    if OUTPUT_YAML.exists():
+        previous = yaml.safe_load(OUTPUT_YAML.read_text(encoding="utf-8")) or {}
+        why = shrunk(catalogue_size(previous), catalogue_size(payload))
+        if why:
+            print(f"[prompts-gen] {why}; leaving {OUTPUT_YAML} untouched", file=sys.stderr)
+            return 1
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, width=120)
     OUTPUT_YAML.write_text(text, encoding="utf-8")
     print(f"[prompts-gen] wrote {OUTPUT_YAML} ({len(payload['groups'])} groups)")

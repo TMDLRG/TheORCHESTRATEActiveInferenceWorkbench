@@ -45,3 +45,11 @@ python tools/librechat_seed/export_agent_ids.py
 
 - LibreChat reachable at `LC_BASE_URL` (default `http://localhost:3080`).
 - Python 3.11+, `requests`, `pyyaml`.
+
+## Shrink and prune guards
+
+The generators refuse a content snapshot with an empty or missing collection, and
+one that would leave fewer agents, groups, prompts or dropdown options than the
+committed YAML. The agent and prompt-group reconcile refuses to delete more than
+a quarter of what it manages. When content really was removed, run with
+`SEED_ALLOW_SHRINK=1`.

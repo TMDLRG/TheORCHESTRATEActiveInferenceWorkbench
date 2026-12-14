@@ -52,9 +52,21 @@ else
     # start_qwen.sh is cross-platform, records the real llama-server PID in
     # Qwen3.6/.qwen_pid (stop_suite.sh uses stop_qwen.sh, not this wrapper pid)
     # and exits non-zero if the server dies or never becomes healthy.
+    rm -f "$ROOT/Qwen3.6/.qwen_port"
     ( cd "$ROOT/Qwen3.6" && START_PORT="$QWEN_PORT" bash scripts/start_qwen.sh > "$LOG_DIR/qwen.log" 2>&1 ) &
     qwen_wrapper=$!
     echo "$qwen_wrapper" > "$STATE_DIR/qwen.pid"
+    # start_qwen.sh moves to another port when this one is taken. Follow it, so
+    # the probe (and the API key) goes to our server, not to whatever holds it.
+    for _ in $(seq 1 50); do
+      [[ -s "$ROOT/Qwen3.6/.qwen_port" ]] && break
+      kill -0 "$qwen_wrapper" 2>/dev/null || break
+      sleep 0.2
+    done
+    if [[ -s "$ROOT/Qwen3.6/.qwen_port" ]]; then
+      QWEN_PORT="$(tr -dc '0-9' < "$ROOT/Qwen3.6/.qwen_port")"
+      QWEN_URL="http://127.0.0.1:$QWEN_PORT/v1/models"
+    fi
     yellow "  … Qwen starting (see $LOG_DIR/qwen.log). Loading 36 GB weights may take ~2 minutes."
     wait_until_up "Qwen" "$QWEN_URL" 240 200 "$qwen_wrapper" "${QWEN_API_KEY:-}" || { red "  Qwen did not start (tail of $LOG_DIR/qwen.log):"; tail -n 5 "$LOG_DIR/qwen.log" 2>/dev/null || true; red "  Suite continues but uber-help will be offline."; }
   else
@@ -118,7 +130,13 @@ cyan ">> [4/4] Starting Phoenix Workbench…"
 if [[ "$(up_http "http://127.0.0.1:$PHOENIX_PORT/")" == "200" ]]; then
   green "  ✓ Phoenix already running on :$PHOENIX_PORT"
 else
-  ( cd "$ROOT/active_inference" && MIX_ENV=dev PORT=$PHOENIX_PORT mix phx.server > "$LOG_DIR/phoenix.log" 2>&1 & echo $! > "$STATE_DIR/phoenix.pid" )
+  # `cd` is its own statement on purpose: `cd x && mix … &` backgrounds a subshell,
+  # so $! would be that wrapper and stop_suite.sh would leave mix running (#328).
+  (
+    cd "$ROOT/active_inference" || exit 1
+    MIX_ENV=dev PORT=$PHOENIX_PORT mix phx.server > "$LOG_DIR/phoenix.log" 2>&1 &
+    echo $! > "$STATE_DIR/phoenix.pid"
+  )
   wait_until_up "Phoenix" "http://127.0.0.1:$PHOENIX_PORT/" 60 || { red "  Phoenix failed to start. Check $LOG_DIR/phoenix.log"; exit 1; }
 fi
 

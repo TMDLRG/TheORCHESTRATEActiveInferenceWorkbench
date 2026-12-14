@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from common import extract_groups, lc_curl, load_admin  # noqa: E402
+from guards import mass_removal  # noqa: E402
 
 REPO_ROOT = HERE.parent.parent
 MANAGED_STATE = REPO_ROOT / "scripts" / ".suite" / "state" / "librechat.prompts.json"
@@ -63,7 +64,12 @@ def main() -> int:
 
     removed = 0
     failed = 0
-    for g in stale_groups(groups, keep, managed):
+    stale = stale_groups(groups, keep, managed)
+    why = mass_removal(len(stale), len(managed))
+    if why:
+        print(f"[purge] {why}", file=sys.stderr)
+        return 1
+    for g in stale:
         print(f"  removing stale seed-managed group: {g['name']}")
         d = lc_curl("DELETE", f"/api/prompts/groups/{g['_id']}", token=admin.token)
         if d.status_code in (200, 204):

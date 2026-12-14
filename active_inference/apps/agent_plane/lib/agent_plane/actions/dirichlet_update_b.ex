@@ -42,6 +42,7 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
       decay: [type: :float, default: 1.0]
     ]
 
+  alias AgentPlane.DirichletCounts
   alias AgentPlane.Telemetry.Context
 
   @impl true
@@ -178,7 +179,7 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
 
   defp update_counts(counts, _b, _alpha0, q_prev, q_now, eta, decay) do
     counts
-    |> Enum.map(fn row -> Enum.map(row, &(&1 * decay)) end)
+    |> DirichletCounts.discount(decay)
     |> apply_outer(q_now, q_prev, eta)
   end
 

@@ -105,7 +105,9 @@ defmodule WorkbenchWeb.Qwen.Client do
     Application.ensure_all_started(:ssl)
     url = "http://127.0.0.1:#{port}/v1/models" |> String.to_charlist()
 
-    case :httpc.request(:get, {url, auth()}, [connect_timeout: 500, timeout: 1_500],
+    # No key: a 401 already proves a server is there, and this may be probing
+    # the default port, which any program could be holding (#327).
+    case :httpc.request(:get, {url, []}, [connect_timeout: 500, timeout: 1_500],
            body_format: :binary
          ) do
       {:ok, {{_, 200, _}, _, _}} -> true

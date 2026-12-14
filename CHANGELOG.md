@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`scripts/stop_suite.ps1` no longer stops unrelated Elixir work.** It force-stopped every `beam`, `erl`, `werl` and `epmd` process on the machine. That sweep is now opt-in with **`-SweepBeam`** (the counterpart of `stop_suite.sh --sweep-beam`); a normal run stops the recorded pid trees and whatever listens on the suite's ports.
+
 - **Windows suite scripts (`scripts/start_suite.ps1`, `scripts/stop_suite.ps1`)**  
   - UTF-8 BOM and parser-safe strings so Windows PowerShell loads the scripts correctly.  
   - `stop_suite.ps1`: stopped using `$pid` as a variable (conflicts with the read-only `$PID` automatic variable); stopped `llama-server` via `Qwen3.6/.qwen_pid`; process-tree kill via `taskkill /F /T`; port cleanup with `netstat` fallback; Docker `stop` / `down` ordering; no conflicting `Start-Process -WindowStyle` + `-NoNewWindow`.  
