@@ -38,7 +38,7 @@ defmodule WorldModels.EventLog.Writer do
   require Logger
 
   alias WorldModels.{Bus, Event}
-  alias WorldModels.EventLog.Setup
+  alias WorldModels.EventLog.{Index, Setup}
 
   @table Setup.table()
   @flush_interval_ms 50
@@ -205,7 +205,14 @@ defmodule WorldModels.EventLog.Writer do
   defp persist(events) do
     records = Enum.map(events, &to_record/1)
 
-    case :mnesia.transaction(fn -> Enum.each(records, &:mnesia.write/1) end) do
+    write = fn ->
+      Enum.each(records, fn record ->
+        :mnesia.write(record)
+        Enum.each(Index.records(record), &:mnesia.write/1)
+      end)
+    end
+
+    case :mnesia.transaction(write) do
       {:atomic, :ok} -> :ok
       {:aborted, reason} -> {:error, reason}
     end

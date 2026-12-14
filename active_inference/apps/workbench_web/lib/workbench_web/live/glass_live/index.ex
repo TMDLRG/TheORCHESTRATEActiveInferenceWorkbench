@@ -36,7 +36,8 @@ defmodule WorkbenchWeb.GlassLive.Index do
        page_title: "Glass Engine",
        flush_timer: nil,
        specs_stale?: false,
-       seen: load_seen(),
+       # Scanned once, in the connected LiveView, not also for the static render (#336).
+       seen: if(connected?(socket), do: load_seen(), else: %{}),
        historic_limit: @page,
        specs_limit: @page
      )

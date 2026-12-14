@@ -44,7 +44,9 @@ defmodule WorkbenchWeb.GlassLive.Agent do
        scrub_state: nil,
        pending: [],
        flush_timer: nil,
-       history: History.load(agent_id),
+       # The static (HTTP) render would read the whole history a second time: load it
+       # once, in the connected LiveView (issue #336).
+       history: if(connected?(socket), do: History.load(agent_id), else: %History{}),
        srv_state: fetch_state(agent_id, @first_state_ms),
        qwen_page_type: :glass_agent,
        qwen_page_key: agent_id,
