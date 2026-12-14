@@ -51,7 +51,10 @@ defmodule WorldModels.MnesiaCase do
       System.tmp_dir!()
       |> Path.join("world_models_mnesia_test")
 
-    unique = :erlang.unique_integer([:positive, :monotonic]) |> Integer.to_string()
+    # The OS pid is part of the name: `unique_integer/1` restarts at 1 in every VM, so
+    # two test runs on one machine (other worktrees, a CI job, a child VM) used to share
+    # `.../world_models_mnesia_test/1` and delete each other's schema mid-test.
+    unique = "#{System.pid()}-#{:erlang.unique_integer([:positive, :monotonic])}"
     Path.join(base, unique)
   end
 end

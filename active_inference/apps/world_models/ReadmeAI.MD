@@ -88,11 +88,13 @@ The event log makes the following declared guarantees, verified by
   made.** Cross-agent ordering should be reconstructed by callers from
   `provenance.agent_id` + `ts_usec`, not assumed.
 
-- **Append durability.** `EventLog.append/1` runs inside an
-  `:mnesia.transaction` that writes to `disc_copies`. On `:ok` return
-  the event has been written to the LATEST.LOG transaction journal
-  and survives BEAM restart. Verified by
-  [`test/event_log_test.exs:108-145`](test/event_log_test.exs).
+- **Append durability.** `EventLog.append/1` only *queues* the event (the batching
+  `EventLog.Writer` commits it in a Mnesia transaction). A commit alone can still sit in
+  disk_log buffers. `EventLog.Writer.flush/0` returning `:ok` means everything queued
+  before it is committed **and** the transaction log is synced, so it survives a hard
+  BEAM crash (verified by
+  [`test/regressions/issue_335_flush_durability_test.exs`](test/regressions/issue_335_flush_durability_test.exs)).
+  Without a `flush`, a crash can lose the last unsynced batches.
 
 - **No claim of exactly-once across crashes mid-transaction.** A BEAM
   crash inside a transaction reverts that transaction; callers must

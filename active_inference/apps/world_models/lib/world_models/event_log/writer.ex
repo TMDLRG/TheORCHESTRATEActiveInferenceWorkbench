@@ -72,7 +72,7 @@ defmodule WorldModels.EventLog.Writer do
 
   @doc """
   Force-flush the queue. Returns `:ok` only when every queued event has been
-  persisted, `{:error, :persistence_unavailable}` when some are still pending
+  persisted and the transaction log synced to disk (it survives a hard crash), `{:error, :persistence_unavailable}` when some are still pending
   (they stay queued and are retried).
   """
   @spec flush() :: :ok | {:error, :persistence_unavailable}
@@ -121,7 +121,10 @@ defmodule WorldModels.EventLog.Writer do
   @impl true
   def handle_call(:flush, _from, state) do
     case flush_state(state) do
-      {:ok, state} -> {:reply, :ok, state}
+      # Issue #335: a committed transaction can still sit in disk_log buffers, so a hard
+      # crash lost acknowledged events. `:ok` means the log is synced to disk. This also
+      # covers batches the heartbeat already committed.
+      {:ok, state} -> {:reply, sync_log(), state}
       {:error, state} -> {:reply, {:error, :persistence_unavailable}, state}
     end
   end
@@ -186,6 +189,15 @@ defmodule WorldModels.EventLog.Writer do
 
         {:error, %{state | failures: state.failures + 1}}
     end
+  end
+
+  defp sync_log do
+    case :mnesia.sync_log() do
+      :ok -> :ok
+      {:error, _} -> {:error, :persistence_unavailable}
+    end
+  catch
+    :exit, _ -> {:error, :persistence_unavailable}
   end
 
   # One Mnesia transaction for the whole batch — amortises log-write
