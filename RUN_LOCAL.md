@@ -44,6 +44,8 @@ When everything is live, the launcher prints:
 ./scripts/stop_suite.ps1
 ```
 
+Stop ends only what the suite started (recorded pids and the suite's ports). If a stalled BEAM that never opened `:4000` is still holding Mnesia locks, add `--sweep-beam` (`.sh`) or `-SweepBeam` (`.ps1`). This kills **every** BEAM / `epmd` process on the machine, including unrelated Elixir work.
+
 ## What each service does
 
 ### Qwen 3.6 — `Qwen3.6/`

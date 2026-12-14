@@ -10,7 +10,8 @@ param(
   [int]$SpeakPort   = 7712,
   [int]$SpeechMcpPort = 7711,
   [int]$LibrechatPort = 3080,
-  [int]$QwenPort    = 8090
+  [int]$QwenPort    = 8090,
+  [switch]$SweepBeam
 )
 
 $ErrorActionPreference = "Continue"
@@ -143,8 +144,15 @@ if ((Test-Path (Join-Path $root "docker-compose.yml")) -and (Get-Command docker 
   }
 }
 
-Get-Process -Name 'beam','beam.smp','erl','erlsrv','werl','epmd' -ErrorAction SilentlyContinue |
-  ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
-Write-Host "  swept any lingering BEAM/erl/epmd processes" -ForegroundColor DarkGray
+# Optional nuclear option: sweep *every* BEAM / epmd process on the machine.
+# This also kills unrelated Elixir work, so it is opt-in (-SweepBeam, the
+# counterpart of stop_suite.sh --sweep-beam). The pidfile and port stops above
+# normally release Mnesia locks; use the switch only when a stalled
+# `mix phx.server` that never opened :4000 is holding them.
+if ($SweepBeam) {
+  Get-Process -Name 'beam','beam.smp','erl','erlsrv','werl','epmd' -ErrorAction SilentlyContinue |
+    ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+  Write-Host "  swept any lingering BEAM/erl/epmd processes" -ForegroundColor DarkGray
+}
 
 Write-Host "Suite stopped." -ForegroundColor Green
