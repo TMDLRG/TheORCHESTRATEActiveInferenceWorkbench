@@ -14,7 +14,7 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   discounted before each update, `α_A ← γ·α_A + η · q(s) · 𝟙[o]`, so old evidence
   fades with an effective memory of about `1/(1-γ)` updates and the learner can
   track a changing world (issue #158). The first update seeds from the prior and is
-  not discounted.
+  not discounted. Decay never empties a column (`AgentPlane.DirichletCounts`, #323).
 
   The rebuilt A is then `A[o, s] = α_A[o, s] / Σ_o' α_A[o', s]` —
   column-stochastic, interpretable as Dirichlet means.
@@ -38,6 +38,7 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
       decay: [type: :float, default: 1.0]
     ]
 
+  alias AgentPlane.DirichletCounts
   alias AgentPlane.Telemetry.Context
 
   @impl true
@@ -115,10 +116,7 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   end
 
   defp update_counts(counts, _a, _alpha0, obs, q_s, eta, decay),
-    do: counts |> discount(decay) |> apply_outer(obs, q_s, eta)
-
-  defp discount(counts, 1.0), do: counts
-  defp discount(counts, g), do: Enum.map(counts, fn row -> Enum.map(row, &(&1 * g)) end)
+    do: counts |> DirichletCounts.discount(decay) |> apply_outer(obs, q_s, eta)
 
   defp apply_outer(counts, obs, q_s, eta) do
     obs_t = List.to_tuple(obs)
