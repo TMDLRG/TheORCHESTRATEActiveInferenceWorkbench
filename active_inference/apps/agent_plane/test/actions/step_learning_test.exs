@@ -1,8 +1,8 @@
 defmodule AgentPlane.Actions.StepLearningTest do
   @moduledoc """
   W-3 — online Dirichlet A-learning is wired into the `Step` tick, gated on the
-  bundle's `:learning_enabled` flag, and inference consumes the Dirichlet
-  expected log E[ln A] (= ψ(α) − ψ(Σα)), not ln of the Dirichlet mean.
+  bundle's `:learning_enabled` flag, and inference consumes the counts as ln E[A],
+  the log of the Dirichlet mean.
 
   Proves:
 
@@ -73,7 +73,7 @@ defmodule AgentPlane.Actions.StepLearningTest do
     obs = obs_packet(blanket)
 
     # Expected log-likelihood of `obs` under the agent's *current* model, using
-    # the same E[ln A] the inference path uses (or ln(A) before any learning),
+    # the same log-likelihood the inference path uses (or ln(A) before any learning),
     # marginalised over the agent's state belief q(s).
     pred_ll = fn ag ->
       st = ag.state
