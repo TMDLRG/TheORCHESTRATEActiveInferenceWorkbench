@@ -7,18 +7,31 @@ STATE_DIR="$ROOT/scripts/.suite"
 
 FAILED=0
 
+# Running, and not merely a dead process its parent has yet to reap (a zombie
+# still answers `kill -0`).
+is_alive() {
+  local state=""
+  kill -0 "$1" 2>/dev/null || return 1
+  if [[ -r "/proc/$1/stat" ]]; then
+    state=$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null)
+  else
+    state=$(ps -o stat= -p "$1" 2>/dev/null)
+  fi
+  [[ "$state" != Z* ]]
+}
+
 # TERM, wait up to SUITE_STOP_GRACE seconds, then KILL. Succeeds only once the
 # process is really gone.
 end_process() {
   local pid="$1" i
   kill "$pid" 2>/dev/null || true
   for (( i = 0; i < ${SUITE_STOP_GRACE:-10} * 5; i++ )); do
-    kill -0 "$pid" 2>/dev/null || return 0
+    is_alive "$pid" || return 0
     sleep 0.2
   done
   kill -9 "$pid" 2>/dev/null || true
   for (( i = 0; i < 25; i++ )); do
-    kill -0 "$pid" 2>/dev/null || return 0
+    is_alive "$pid" || return 0
     sleep 0.2
   done
   return 1
@@ -31,7 +44,7 @@ stop_pid() {
   [[ -f "$file" ]] || return 0
   local pid
   pid=$(cat "$file")
-  if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+  if [[ "$pid" =~ ^[0-9]+$ ]] && is_alive "$pid"; then
     if ! end_process "$pid"; then
       echo "  FAILED to stop $name (pid=$pid); keeping $file"
       FAILED=1
