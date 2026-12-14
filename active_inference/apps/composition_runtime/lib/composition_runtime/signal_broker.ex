@@ -74,6 +74,7 @@ defmodule CompositionRuntime.SignalBroker do
   def init(opts) do
     state = %{
       composition_id: Keyword.fetch!(opts, :composition_id),
+      declared: MapSet.new(Keyword.get(opts, :agent_ids, [])),
       agents: %{},
       monitors: %{},
       wires: Keyword.get(opts, :wires, [])
@@ -120,18 +121,50 @@ defmodule CompositionRuntime.SignalBroker do
   def handle_call(:agents, _from, state), do: {:reply, state.agents, state}
 
   @impl true
-  def handle_info({:DOWN, ref, :process, _pid, _reason}, state) do
+  def handle_info({:DOWN, ref, :process, pid, reason}, state) do
     case Map.pop(state.monitors, ref) do
       {nil, _} ->
         {:noreply, state}
 
       {agent_id, monitors} ->
         Registry.delete_pid(state.composition_id, agent_id)
+
+        # A crash (not a deliberate stop) of a declared agent: its supervisor restarts
+        # it under a new pid, so look for that pid and re-register it (issue #325).
+        if crashed?(reason) and MapSet.member?(state.declared, agent_id),
+          do: schedule_recovery(agent_id, pid, 0)
+
         {:noreply, %{state | monitors: monitors, agents: Map.delete(state.agents, agent_id)}}
     end
   end
 
+  def handle_info({:recover_agent, agent_id, old_pid, attempt}, state) do
+    cond do
+      Map.has_key?(state.agents, agent_id) ->
+        {:noreply, state}
+
+      (new = AgentPlane.Runtime.whereis(agent_id)) && new != old_pid ->
+        {:noreply, put_agent(state, agent_id, new)}
+
+      attempt < 20 ->
+        schedule_recovery(agent_id, old_pid, attempt + 1)
+        {:noreply, state}
+
+      true ->
+        {:noreply, state}
+    end
+  end
+
   def handle_info(_other, state), do: {:noreply, state}
+
+  defp crashed?(reason) when reason in [:normal, :shutdown], do: false
+  defp crashed?({:shutdown, _}), do: false
+  defp crashed?(_), do: true
+
+  defp schedule_recovery(agent_id, old_pid, attempt) do
+    delay = min(10 * (attempt + 1), 250)
+    Process.send_after(self(), {:recover_agent, agent_id, old_pid, attempt}, delay)
+  end
 
   # -- Registration ---------------------------------------------------------
 

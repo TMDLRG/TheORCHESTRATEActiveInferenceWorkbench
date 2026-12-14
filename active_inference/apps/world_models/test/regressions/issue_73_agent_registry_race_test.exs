@@ -41,7 +41,8 @@ defmodule WorldModels.Regressions.Issue73AgentRegistryRaceTest do
     delete = Task.async(fn -> AgentRegistry.delete_spec("spec-73") end)
     wait_until(fn -> length(:mnesia.system_info(:transactions)) >= 2 end)
 
-    attach = Task.async(fn -> AgentRegistry.attach_live("agent-race", "spec-73", self()) end)
+    # a process that stays alive: a row with a dead pid no longer blocks a delete (#325)
+    attach = Task.async(fn -> AgentRegistry.attach_live("agent-race", "spec-73", test_pid) end)
     # Old code: attach is not transactional and completes at once while delete is blocked.
     attach_early = Task.yield(attach, 300)
 

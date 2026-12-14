@@ -52,7 +52,15 @@ defmodule WorldModels.AgentRegistry do
       :mnesia.sync_transaction(fn ->
         _ = :mnesia.read(@specs, id, :write)
 
-        case :mnesia.index_read(@live, id, :spec_id) do
+        {running, dead} =
+          @live
+          |> :mnesia.index_read(id, :spec_id)
+          |> Enum.split_with(fn {@live, _agent, _spec, pid, _started} -> alive?(pid) end)
+
+        # Rows left by dead processes must not block the delete (issue #325).
+        Enum.each(dead, &:mnesia.delete({@live, elem(&1, 1)}))
+
+        case running do
           [] ->
             :mnesia.delete({@specs, id})
 
@@ -104,18 +112,26 @@ defmodule WorldModels.AgentRegistry do
   end
 
   @doc """
-  Drop live-directory rows whose pid is no longer alive (boot reconciliation,
-  issue #41). Returns the agent ids removed.
+  Drop live-directory rows that no longer describe a running agent (boot
+  reconciliation, issue #41). With `resolve` (`agent_id -> pid | nil`, e.g.
+  `&AgentPlane.Runtime.whereis/1`) a row is kept only if it holds exactly that pid:
+  "some local process has this pid" is not enough (issue #325). Without it, rows
+  whose pid is dead are dropped. Returns the agent ids removed.
   """
-  @spec reconcile_live() :: [String.t()]
-  def reconcile_live do
+  @spec reconcile_live((String.t() -> pid() | nil) | nil) :: [String.t()]
+  def reconcile_live(resolve \\ nil) do
     for {@live, agent_id, _spec, pid, _started} <-
           :mnesia.dirty_match_object({@live, :_, :_, :_, :_}),
-        not (is_pid(pid) and node(pid) == node() and Process.alive?(pid)) do
+        stale?(resolve, agent_id, pid) do
       :mnesia.dirty_delete(@live, agent_id)
       agent_id
     end
   end
+
+  defp stale?(nil, _agent_id, pid), do: not alive?(pid)
+  defp stale?(resolve, agent_id, pid), do: resolve.(agent_id) != pid
+
+  defp alive?(pid), do: is_pid(pid) and node(pid) == node() and Process.alive?(pid)
 
   @spec detach_live(String.t()) :: :ok
   def detach_live(agent_id) when is_binary(agent_id) do

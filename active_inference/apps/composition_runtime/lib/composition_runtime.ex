@@ -99,20 +99,22 @@ defmodule CompositionRuntime do
          details: %{reason: :not_found, composition_id: id}
        )}
     else
-      agent_ids =
-        case registered do
-          {:ok, %{agents: agents}} -> Enum.map(agents, & &1.agent_id)
-          :error -> []
+      # Only agents this composition actually owns: the pid its broker holds must still
+      # be the server registered under that id. An id that was freed and reused by
+      # someone else is not ours to stop (issue #324).
+      owned =
+        case sup && SignalBroker.agents(id) do
+          %{} = m -> m
+          _ -> Registry.pids(id)
         end
-
-      owned = if sup, do: SignalBroker.agents(id), else: %{}
-
-      owned_ids = if is_map(owned), do: Map.keys(owned), else: []
 
       # Stop the broker first so it cannot route to agents being torn down.
       if sup, do: DynamicSupervisor.terminate_child(CompositionRuntime.RootSupervisor, sup)
 
-      (agent_ids ++ owned_ids) |> Enum.uniq() |> stop_agents()
+      owned
+      |> Enum.filter(fn {aid, pid} -> AgentPlane.Runtime.whereis(aid) == pid end)
+      |> Enum.map(&elem(&1, 0))
+      |> stop_agents()
 
       Registry.delete(id)
       :ok
@@ -143,8 +145,8 @@ defmodule CompositionRuntime do
 
   defp validate(agents, wires) do
     cond do
-      not Enum.all?(agents, &(is_map(&1) and is_binary(Map.get(&1, :agent_id)))) ->
-        invalid(:malformed_agent, "every agent needs a binary :agent_id")
+      not Enum.all?(agents, &valid_agent_id?/1) ->
+        invalid(:malformed_agent, "every agent needs a non-empty binary :agent_id")
 
       not is_list(wires) or not Enum.all?(wires, &is_map/1) ->
         invalid(:malformed_wires, ":wires must be a list of maps")
@@ -157,39 +159,89 @@ defmodule CompositionRuntime do
     end
   end
 
+  # "" would be replaced by a generated id that nothing tracks (issue #324).
+  defp valid_agent_id?(%{agent_id: id}), do: is_binary(id) and id != ""
+  defp valid_agent_id?(_), do: false
+
   defp duplicates(ids) do
     ids |> Enum.frequencies() |> Enum.filter(fn {_, n} -> n > 1 end) |> Enum.map(&elem(&1, 0))
   end
 
   # Agent ids share one global Jido namespace; refuse rather than silently
-  # target another composition's agent (issue #171).
+  # target another composition's agent (issue #171). Ids declared by a deployed
+  # composition stay reserved even while that agent is down (issue #324).
   defp check_conflicts(agents) do
+    reserved =
+      MapSet.new(Registry.list(), & &1.composition_id)
+      |> Enum.flat_map(fn cid ->
+        case Registry.fetch(cid) do
+          {:ok, %{agents: a}} -> Enum.map(a, & &1.agent_id)
+          :error -> []
+        end
+      end)
+      |> MapSet.new()
+
     conflicts =
-      agents |> Enum.map(& &1.agent_id) |> Enum.filter(&is_pid(AgentPlane.Runtime.whereis(&1)))
+      agents
+      |> Enum.map(& &1.agent_id)
+      |> Enum.filter(&(MapSet.member?(reserved, &1) or is_pid(AgentPlane.Runtime.whereis(&1))))
 
     if conflicts == [] do
       :ok
     else
-      invalid(:agent_id_in_use, "agent ids already running", %{conflicts: conflicts})
+      invalid(:agent_id_in_use, "agent ids already running or reserved", %{conflicts: conflicts})
     end
   end
 
-  # Redeploying the *same* composition is an idempotent no-op; a different spec
-  # under a live id is an explicit error (it used to return {:ok, id} while
-  # silently keeping the old graph -- issue #32).
+  # Redeploying the *same* composition is an idempotent no-op when its agents are all
+  # up; if some are gone it is rebuilt. A different spec under a live id is an
+  # explicit error (it used to return {:ok, id} while silently keeping the old graph
+  # -- issues #32, #324).
   defp check_existing(id, agents, wires) do
     case Registry.fetch(id) do
       :error ->
         :new
 
       {:ok, existing} ->
-        if Enum.sort(Enum.map(existing.agents, & &1.agent_id)) ==
-             Enum.sort(Enum.map(agents, & &1.agent_id)) and existing.wires == wires do
-          {:ok, id}
-        else
-          already_deployed(id)
+        cond do
+          fingerprint(existing.agents) != fingerprint(agents) or existing.wires != wires ->
+            already_deployed(id)
+
+          healthy?(id, existing.agents) ->
+            {:ok, id}
+
+          true ->
+            _ = terminate(id)
+            :new
         end
     end
+  end
+
+  # Everything that defines an agent's behaviour; `:bundle_id` is a per-build
+  # instance id (#29), so rebuilding the same spec is still "identical".
+  defp fingerprint(agents) do
+    agents
+    |> Enum.map(fn a ->
+      bundle =
+        case Map.get(a, :bundle) do
+          %{} = b -> Map.delete(b, :bundle_id)
+          other -> other
+        end
+
+      {a.agent_id, Map.get(a, :role), Map.get(a, :goal_idx), Map.get(a, :blanket),
+       Map.get(a, :spec_id), bundle}
+    end)
+    |> Enum.sort_by(&elem(&1, 0))
+  end
+
+  defp healthy?(id, agents) do
+    registered = SignalBroker.agents(id)
+
+    is_map(registered) and
+      Enum.all?(agents, fn a ->
+        pid = AgentPlane.Runtime.whereis(a.agent_id)
+        is_pid(pid) and Map.get(registered, a.agent_id) == pid
+      end)
   end
 
   defp already_deployed(id) do

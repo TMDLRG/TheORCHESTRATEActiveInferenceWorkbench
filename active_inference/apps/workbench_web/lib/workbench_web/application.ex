@@ -38,7 +38,7 @@ defmodule WorkbenchWeb.Application do
   @doc false
   def reconcile_runtime do
     _ = AgentPlane.Instances.reconcile_orphans()
-    _ = WorldModels.AgentRegistry.reconcile_live()
+    _ = WorldModels.AgentRegistry.reconcile_live(&AgentPlane.Runtime.whereis/1)
     :ok
   catch
     _, _ -> :ok
