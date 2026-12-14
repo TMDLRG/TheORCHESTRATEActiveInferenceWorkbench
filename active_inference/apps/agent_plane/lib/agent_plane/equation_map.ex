@@ -39,7 +39,7 @@ defmodule AgentPlane.EquationMap do
     {DiscreteTime, :rollout_forward, 4} => "eq_4_6_pomdp_prior_over_states",
     # Precision (gamma_a / gamma_b) reshapes the likelihood A before inference.
     {DiscreteTime, :apply_precision, 1} => "eq_4_5_pomdp_likelihood",
-    # E[ln A] from Dirichlet counts feeds the accuracy term of the VFE.
+    # ln E[A] from Dirichlet counts feeds the accuracy term of the VFE.
     {DiscreteTime, :inference_log_a, 1} => "eq_4_11_vfe_linear_algebra"
   }
 

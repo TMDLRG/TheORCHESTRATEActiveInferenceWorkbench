@@ -1,6 +1,6 @@
 defmodule ActiveInferenceCore.Regressions.Issue235Test do
   @moduledoc """
-  #235: with a learned (Dirichlet) A the sweep/VFE use E[ln A] but the EFE ambiguity used
+  #235: with a learned (Dirichlet) A the sweep/VFE use the learned counts but the EFE ambiguity used
   H(E[A]); the planner optimised a different functional than the one it reported. The
   ambiguity is now the Dirichlet-EXPECTED entropy E[H(A_.j)].
   """

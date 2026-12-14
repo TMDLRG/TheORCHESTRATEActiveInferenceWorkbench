@@ -60,10 +60,9 @@ defmodule AgentPlane.Actions.Perceive do
 
     # Plan §8.4 — stash the provenance tuple so DiscreteTime spans can be
     # turned into equation.evaluated events with full provenance.
-    # When the bundle is learning A, perception must use the Dirichlet
-    # expected log E[ln A] (not ln of the mean) so this sweep stays on the
-    # same generative model the planner's choose_action uses. `nil` for a
-    # fixed likelihood ⇒ sweep logs `bundle.a` as before.
+    # When the bundle is learning A, perception uses the log-likelihood built from
+    # the counts (`inference_log_a/1`), the same model the planner's choose_action
+    # uses. `nil` for a fixed likelihood ⇒ sweep logs `bundle.a` as before.
     #
     # Issue #10: Perceive must infer under the SAME model Plan does, so fold
     # the sensory/transition precision (gamma_a/gamma_b) into A and B here too

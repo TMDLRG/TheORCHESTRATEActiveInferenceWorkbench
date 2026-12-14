@@ -203,8 +203,8 @@ defmodule ActiveInferenceCore.DiscreteTimeTest do
     end
   end
 
-  describe "learned-likelihood inference — E[ln A] (digamma, eq. 7.x)" do
-    test "inference_log_a returns E[ln A] only when learning is live with counts" do
+  describe "learned-likelihood inference — ln E[A] from the Dirichlet counts" do
+    test "inference_log_a returns ln E[A] only when learning is live with counts" do
       counts = [[3.0, 1.0], [1.0, 3.0]]
 
       assert DiscreteTime.inference_log_a(%{}) == nil
@@ -214,7 +214,7 @@ defmodule ActiveInferenceCore.DiscreteTimeTest do
                nil
 
       assert DiscreteTime.inference_log_a(%{learning_enabled: true, dirichlet_a_counts: counts}) ==
-               Math.dirichlet_expected_log(counts)
+               Math.log_eps_mat([[0.75, 0.25], [0.25, 0.75]])
     end
 
     test "a learned-A sweep converges to the mean-log sweep as evidence concentrates" do
