@@ -9,6 +9,8 @@ defmodule WorldModels.EventLog.Setup do
 
   require Logger
 
+  alias WorldModels.EventLog.Index
+
   @table :world_models_events
   # Record layout: {table, key, agent_id, type, spec_id, world_run_id, event}
   # Primary key = {ts_usec, id} (ordered_set for monotonic scan).
@@ -109,7 +111,15 @@ defmodule WorldModels.EventLog.Setup do
       index: [:state, :spec_id]
     )
 
-    wait_for_tables!([@table, @specs_table, @live_agents_table, @instances_table])
+    # Agent/equation secondary index of the event log (issue #336).
+    create_table!(Index.table(),
+      attributes: Index.attributes(),
+      disc_copies: [node()],
+      type: :ordered_set
+    )
+
+    wait_for_tables!([@table, @specs_table, @live_agents_table, @instances_table, Index.table()])
+    Index.backfill()
   end
 
   @doc """

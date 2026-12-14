@@ -76,12 +76,12 @@ defmodule WorkbenchWeb.GlassLive.History do
     if length(hits) == @page or h.count <= length(h.recent) do
       hits
     else
+      # Bounded, indexed query: a rare equation costs its matches, not the agent's
+      # whole history (issue #336).
       isolated(fn ->
-        [agent_id: agent_id, order: :desc, type: type]
+        [agent_id: agent_id, order: :desc, type: type, equation_id: equation, limit: @page]
         |> Enum.reject(fn {_k, v} -> is_nil(v) end)
         |> EventLog.query()
-        |> Enum.filter(&matches?(&1, type, equation))
-        |> Enum.take(@page)
       end)
     end
   end

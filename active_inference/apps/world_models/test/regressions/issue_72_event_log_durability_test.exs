@@ -64,7 +64,11 @@ defmodule WorldModels.Regressions.Issue72EventLogDurabilityTest do
       assert %{queued: 5} = Writer.stats()
 
       :ok = :mnesia.start()
-      :ok = Setup.wait_for_tables!([Setup.table()], timeout_ms: 5_000)
+
+      :ok =
+        Setup.wait_for_tables!([Setup.table(), WorldModels.EventLog.Index.table()],
+          timeout_ms: 5_000
+        )
 
       assert :ok = Writer.flush()
       assert %{queued: 0} = Writer.stats()

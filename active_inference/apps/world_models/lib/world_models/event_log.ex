@@ -7,7 +7,7 @@ defmodule WorldModels.EventLog do
   """
 
   alias WorldModels.Event
-  alias WorldModels.EventLog.Setup
+  alias WorldModels.EventLog.{Index, Setup}
 
   @table Setup.table()
 
@@ -20,6 +20,7 @@ defmodule WorldModels.EventLog do
           | {:order, :asc | :desc}
           | {:spec_id, String.t()}
           | {:world_run_id, String.t()}
+          | {:equation_id, String.t()}
 
   @doc """
   Persist an event to Mnesia AND broadcast it on the bus. Returns `:ok`
@@ -66,12 +67,19 @@ defmodule WorldModels.EventLog do
 
     rows =
       cond do
+        # Issue #336: a limited agent or equation query walks the secondary index, so
+        # it costs the page, not the agent's (or the log's) whole history.
+        is_integer(limit) and limit > 0 and Map.has_key?(filters, :equation_id) ->
+          indexed_walk(:equation, filters.equation_id, filters, order, limit)
+
+        is_integer(limit) and limit > 0 and Map.has_key?(filters, :agent_id) ->
+          indexed_walk(:agent, filters.agent_id, filters, order, limit)
+
         Map.has_key?(filters, :agent_id) ->
           @table
           |> :mnesia.dirty_index_read(Map.fetch!(filters, :agent_id), :agent_id)
           |> Enum.filter(&row_matches?(&1, filters))
           |> sort_rows(order)
-          |> maybe_limit(limit)
 
         is_integer(limit) and limit > 0 ->
           walk(filters, order, limit)
@@ -79,6 +87,7 @@ defmodule WorldModels.EventLog do
         true ->
           @table
           |> :mnesia.dirty_select(select_spec(filters))
+          |> Enum.filter(&row_matches?(&1, filters))
           |> sort_rows(order)
       end
 
@@ -141,21 +150,30 @@ defmodule WorldModels.EventLog do
 
   @doc """
   Every agent that appears in the log as `{agent_id, spec_id, last_ts_usec}`,
-  most recently seen first. Reads only the key columns, never an event body.
+  most recently seen first. Skips through the agent index (issue #336): the cost is
+  the number of agents, not the number of events. The spec id is taken from the
+  agent's newest event that carries one (looking back a bounded number of events).
   """
   @spec agents_seen() :: [{String.t(), String.t() | nil, integer()}]
   def agents_seen do
-    @table
-    |> :mnesia.dirty_select([
-      {{@table, {:"$1", :_}, :"$2", :_, :"$3", :_, :_}, [{:"=/=", :"$2", nil}],
-       [{{:"$2", :"$3", :"$1"}}]}
-    ])
-    # Rows come in ascending time order, so the last write per agent wins.
-    |> Enum.reduce(%{}, fn {aid, sid, ts}, acc ->
-      Map.update(acc, aid, {aid, sid, ts}, fn {_, old_sid, _} -> {aid, sid || old_sid, ts} end)
-    end)
-    |> Map.values()
+    Index.agents()
+    |> Enum.map(fn {agent_id, {ts, _id}} -> {agent_id, spec_of(agent_id), ts} end)
     |> Enum.sort_by(&elem(&1, 2), :desc)
+  end
+
+  @spec_lookback 200
+
+  defp spec_of(agent_id) do
+    {spec, _n} =
+      Index.reduce(:agent, agent_id, :desc, {nil, nil}, {nil, 0}, fn key, {_, n} ->
+        case :mnesia.dirty_read(@table, key) do
+          [{@table, _, _, _, sid, _, _}] when is_binary(sid) -> {:halt, {sid, n}}
+          _ when n >= @spec_lookback -> {:halt, {nil, n}}
+          _ -> {:cont, {nil, n + 1}}
+        end
+      end)
+
+    spec
   end
 
   @doc """
@@ -224,8 +242,9 @@ defmodule WorldModels.EventLog do
   @spec purge(String.t()) :: :ok
   def purge(agent_id) when is_binary(agent_id) do
     :mnesia.dirty_index_read(@table, agent_id, :agent_id)
-    |> Enum.each(fn {@table, key, _aid, _t, _sid, _wid, _ev} ->
+    |> Enum.each(fn {@table, key, _aid, _t, _sid, _wid, _ev} = record ->
       :mnesia.dirty_delete(@table, key)
+      Index.delete_for(record)
     end)
 
     :ok
@@ -248,6 +267,7 @@ defmodule WorldModels.EventLog do
 
   defp purge_walk({ts, _id} = key, cutoff) when ts <= cutoff do
     next = :mnesia.dirty_next(@table, key)
+    Enum.each(:mnesia.dirty_read(@table, key), &Index.delete_for/1)
     :mnesia.dirty_delete(@table, key)
     purge_walk(next, cutoff)
   end
@@ -266,10 +286,35 @@ defmodule WorldModels.EventLog do
 
   defp from_record({@table, _key, _aid, _type, _sid, _wid, event}), do: event
 
+  # Walk one index prefix in `order`, reading each event by key, until `limit` rows
+  # satisfy the remaining filters.
+  defp indexed_walk(kind, value, filters, order, limit) do
+    range = {Map.get(filters, :from_ts), Map.get(filters, :to_ts)}
+
+    {rows, _} =
+      Index.reduce(kind, value, order, range, {[], 0}, fn key, {acc, n} ->
+        case :mnesia.dirty_read(@table, key) do
+          [row] ->
+            if row_matches?(row, filters) do
+              acc = [row | acc]
+              {if(n + 1 >= limit, do: :halt, else: :cont), {acc, n + 1}}
+            else
+              {:cont, {acc, n}}
+            end
+
+          _ ->
+            {:cont, {acc, n}}
+        end
+      end)
+
+    Enum.reverse(rows)
+  end
+
   # -- Row filters / ordering (operate on the record tuple, before decoding) ---
 
-  defp row_matches?({@table, {ts, _id}, aid, type, sid, wid, _event}, filters) do
-    eq?(filters, :agent_id, aid) and eq?(filters, :type, type) and
+  defp row_matches?({@table, {ts, _id}, aid, type, sid, wid, event}, filters) do
+    eq?(filters, :equation_id, Map.get(event.provenance || %{}, :equation_id)) and
+      eq?(filters, :agent_id, aid) and eq?(filters, :type, type) and
       eq?(filters, :spec_id, sid) and eq?(filters, :world_run_id, wid) and
       bound?(filters, :from_ts, &(ts >= &1)) and bound?(filters, :to_ts, &(ts <= &1))
   end
@@ -354,7 +399,4 @@ defmodule WorldModels.EventLog do
 
   defp sort_rows(rows, :asc), do: Enum.sort_by(rows, &elem(&1, 1))
   defp sort_rows(rows, :desc), do: Enum.sort_by(rows, &elem(&1, 1), :desc)
-
-  defp maybe_limit(rows, nil), do: rows
-  defp maybe_limit(rows, n) when is_integer(n) and n > 0, do: Enum.take(rows, n)
 end
