@@ -192,7 +192,7 @@ defmodule WorkbenchWeb.GlassLive.Signal do
 
   defp jsonable(%{} = map) do
     Map.new(map, fn {k, v} ->
-      {if(is_binary(k) or is_atom(k) or is_number(k), do: k, else: inspect(k)), jsonable(v)}
+      {json_key(k), jsonable(v)}
     end)
   end
 
@@ -207,4 +207,9 @@ defmodule WorkbenchWeb.GlassLive.Signal do
 
   defp jsonable(v) when is_number(v) or is_atom(v) or v == [], do: v
   defp jsonable(other), do: inspect(other)
+
+  # A key needs the same care as a value: invalid UTF-8 raised here too (issue #333).
+  defp json_key(k) when is_atom(k) or is_number(k), do: k
+  defp json_key(k) when is_binary(k), do: if(String.valid?(k), do: k, else: inspect(k))
+  defp json_key(k), do: inspect(k)
 end
