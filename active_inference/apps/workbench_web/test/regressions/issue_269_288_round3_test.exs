@@ -226,7 +226,7 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
   end
 
   describe "#281 the model server's key" do
-    test "is sent with health and chat, and a refusal is named" do
+    test "is sent with chat but not with the health probe, and a refusal is named" do
       {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
       {:ok, port} = :inet.port(socket)
       me = self()
@@ -254,9 +254,10 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
         Application.delete_env(:workbench_web, :qwen_port)
       end)
 
+      # 401 still counts as "running"; the probe itself carries no key (#327).
       assert Client.up?(port)
       assert_receive {:request, request}
-      assert request =~ ~r/authorization: Bearer test-key-281/i
+      refute request =~ ~r/authorization/i
 
       assert {:error, :unauthorized} = Client.chat("s", "u", timeout: 2_000)
       assert_receive {:request, request}
