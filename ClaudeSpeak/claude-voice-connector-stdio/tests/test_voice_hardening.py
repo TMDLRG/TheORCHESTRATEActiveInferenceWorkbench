@@ -27,6 +27,7 @@ except Exception:  # pragma: no cover - environment dependent
     _sd.PortAudioError = RuntimeError
     sys.modules["sounddevice"] = _sd
 
+import numpy as np
 import pytest
 
 from claude_voice_connector.transcript_store import TranscriptStore
@@ -147,7 +148,7 @@ class FakePlayer:
     def stop(self):
         self.calls.append("stop")
 
-    async def write(self, data):
+    async def write(self, data, cancelled=None):
         self.calls.append("write")
 
     async def drain(self, timeout=30.0, cancelled=None):
@@ -402,3 +403,54 @@ def test_piper_synthesis_does_not_block_the_event_loop(monkeypatch, tmp_path):
     ticks, chunks = asyncio.run(scenario())
     assert len([c for c in chunks if c.data]) == 3
     assert ticks >= 20, f"event loop starved during synthesis (only {ticks} ticks in ~0.75 s)"
+
+
+# ------------------------------------------------------------------ #326
+
+
+@pytest.mark.parametrize("how", ["supersede", "stop"])
+def test_cancelled_speak_never_writes_its_pending_chunk(monkeypatch, how):
+    """A speak held in the backpressure loop must not add its audio to the
+    buffer after it was superseded or stopped. Real player and orchestrator;
+    only the sound device is faked."""
+    from unittest.mock import MagicMock
+
+    from claude_voice_connector import audio_player
+    from claude_voice_connector.config import ConnectorConfig
+
+    monkeypatch.setattr(audio_player, "sd", MagicMock())
+    config = ConnectorConfig()
+    player = audio_player.AudioPlayer(config)
+    high = player._buffer_high_water
+    full = (np.full(high + 100, 1, dtype=np.int16)).tobytes()
+
+    class TTS:
+        async def synthesize(self, text, voice, rate):
+            chunks = [full, full] if text == "A" else [np.full(10, 2, dtype=np.int16).tobytes()]
+            for data in chunks:
+                yield SimpleNamespace(data=data, duration_ms=10)
+
+    orch = VoiceOrchestrator(config, TTS(), player)
+
+    async def consume(text):
+        return [e async for e in orch.speak(text)]
+
+    async def scenario():
+        a = asyncio.create_task(consume("A"))
+        await asyncio.sleep(0.05)  # A's second chunk is now waiting for room
+        if how == "supersede":
+            b = asyncio.create_task(consume("B"))
+        else:
+            await orch.stop()
+            player.start()  # the device is in use again
+        events = await asyncio.wait_for(a, 5)
+        buffered = player.ring_buffer.read(player.ring_buffer.capacity)
+        if how == "supersede":
+            await orch.stop()
+            await asyncio.wait_for(b, 5)
+        return events, buffered
+
+    events, buffered = asyncio.run(scenario())
+    assert events[-1]["type"] == "stopped"
+    assert 1 not in buffered, f"stale audio from the cancelled request: {len(buffered)} samples"
+    assert len(buffered) == (10 if how == "supersede" else 0)
