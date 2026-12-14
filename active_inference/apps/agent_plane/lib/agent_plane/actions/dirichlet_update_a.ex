@@ -22,8 +22,9 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
   ## Prior and gating (issue #7)
 
   The first update seeds the counts from the bundle's EXISTING likelihood,
-  `α_A = prior_concentration · max(A, 1e-6)`, so `prior_concentration` is the
-  pseudo-count weight of the hand-built A (it used to be discarded for a uniform
+  `α_A = prior_concentration · A` (no floor: an impossible outcome stays impossible;
+  `DiscreteTime.inference_log_a/1` keeps E[ln A] finite for tiny counts, issue #317),
+  so `prior_concentration` is the pseudo-count weight of the hand-built A (it used to be discarded for a uniform
   prior). The action is a no-op unless `bundle.learning_enabled` is true, which
   is also what makes inference use the expected log E[ln A].
   """
@@ -109,7 +110,7 @@ defmodule AgentPlane.Actions.DirichletUpdateA do
 
   defp update_counts(nil, a, alpha0, obs, q_s, eta, _decay) do
     # Seed from the existing A (issue #7), not a uniform alpha0 matrix.
-    seed = Enum.map(a, fn row -> Enum.map(row, &(alpha0 * max(&1, 1.0e-6))) end)
+    seed = Enum.map(a, fn row -> Enum.map(row, &(alpha0 * &1)) end)
     apply_outer(seed, obs, q_s, eta)
   end
 
