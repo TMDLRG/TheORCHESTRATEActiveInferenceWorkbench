@@ -183,6 +183,11 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
     |> apply_outer(q_now, q_prev, eta)
   end
 
+  # Inference floors a belief at about 1e-16, so no product is exactly zero. Counting that
+  # dust would fill every zero of a sparse B after one update, and planning, which skips
+  # zeros, would slow down with each action learned.
+  @negligible 1.0e-12
+
   defp apply_outer(counts, q_next, q_prev, eta) do
     counts
     |> Enum.with_index()
@@ -190,7 +195,10 @@ defmodule AgentPlane.Actions.DirichletUpdateB do
       qn = Enum.at(q_next, s_next, 0.0)
 
       row
-      |> Enum.zip_with(q_prev, fn c, qp -> c + eta * qn * qp end)
+      |> Enum.zip_with(q_prev, fn c, qp ->
+        joint = qn * qp
+        if joint < @negligible, do: c, else: c + eta * joint
+      end)
     end)
   end
 
