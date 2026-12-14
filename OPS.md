@@ -39,7 +39,7 @@ The `PORT` env var is honoured (default 4000). Used in CI and when port 4000 is 
 
 ### Docker compose (full suite)
 
-The repo's top-level `docker-compose.yml` brings up the Phoenix workbench plus optional services (LibreChat, Qwen LLM, Speech TTS, Speech MCP). See `RUN_LOCAL.md` for service-by-service detail.
+The repo's top-level `docker-compose.yml` defines one service, `workbench` (the Phoenix release, plus its Mnesia volume). It does not start LibreChat, Qwen or the voice service: `scripts/start_suite` does, using the LibreChat stack in the gitignored `Qwen3.6/librechat/` with the `Qwen3.6/compose.librechat-workshop.yml` overlay, which adds the voice service. See `RUN_LOCAL.md` for service-by-service detail.
 
 ### Production (current state)
 
@@ -55,6 +55,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 |---|---|---|---|
 | **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird (5-state) or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
+| **Beam planner** | A narrow beam can drop the policy the exhaustive planner would choose | Beam search is a heuristic. Its pruning scores policies as the exhaustive planner does only on the default exact inference path; under `:mean_field_vmp` it scores predictive rollouts instead of swept beliefs | Use the exhaustive planner or a wider beam when the choice matters |
 | **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3; increase only with explicit horizon configuration |
 | **Mnesia disc tables on rename** | If you rename app atoms, on-disk tables get orphaned | Mnesia stores by atom; rename leaves old data | See ADR-001: rename strategy keeps Mnesia atoms unchanged |
 
@@ -108,7 +109,12 @@ This is **multi-week work**, tracked as `v2.1` and not part of the v1.x remediat
 | ComplexBird depth 2, 4×4 meadow | ~26 s | 🟡 Within the 30 s Jido per-attempt timeout (little margin), exceeds 5s comfort gate |
 | ComplexBird depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
 
-The 5s acceptance gate originally written into this OPS.md targets the `v2.1` redesigned Nx path, **not** the pure-Elixir reference. Pure-Elixir clears the Jido 30 s per-attempt timeout at 4×4 meadow scale; that is the gate that matters for the workbench shipping today.
+The 5s acceptance gate originally written into this OPS.md targets the `v2.1` redesigned Nx path, **not** the pure-Elixir reference. Which limit applies depends on the runner:
+
+- **Meadow** episodes call `cmd/2` without options, so each action gets the Jido default of 30 s per attempt and one retry. A ~26 s depth-2 step fits, with little margin.
+- **Maze** episodes (Labs, Studio) give a whole step, all its actions together, a budget of 28 s (`config :workbench_web, :episode_step_budget_ms`) with no retry; signal calls to an `AgentServer` also default to 28 s. A 26 s step would leave about 2 s for everything else.
+
+Pure-Elixir therefore passes at 4×4 meadow scale, not with room to spare.
 
 ---
 
