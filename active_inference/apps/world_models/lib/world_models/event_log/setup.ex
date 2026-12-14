@@ -214,8 +214,14 @@ defmodule WorldModels.EventLog.Setup do
   # instance has nothing loading from disc, so restarting it is safe -- and it is the
   # only way to make it load the disc schema, keeping the rows stored there.
   defp load_disc_schema! do
+    check_schema_file!()
+    warn_ram_loss()
     _ = :mnesia.stop()
-    :ok = :mnesia.start()
+
+    case :mnesia.start() do
+      :ok -> :ok
+      {:error, reason} -> raise "Mnesia could not start on #{schema_path()}: #{inspect(reason)}"
+    end
 
     if disc_schema_running?() do
       :ok
@@ -243,6 +249,32 @@ defmodule WorldModels.EventLog.Setup do
   # No usable disc schema: Mnesia may have been auto-started with a RAM-only schema,
   # where `create_schema/1` is a silent no-op that later rejects `disc_copies` tables
   # with `:bad_type`. Stop it first, then create a disc-backed schema from scratch.
+  # Mnesia's answer to an unreadable schema is a fatal crash and a core dump, so
+  # check the file (a dets file) first and say what is wrong (#318 follow-up).
+  defp check_schema_file! do
+    path = schema_path()
+
+    unless :dets.is_dets_file(String.to_charlist(path)) == true do
+      raise "#{path} is not a readable Mnesia schema.DAT (empty or corrupt). Restore it " <>
+              "from a backup, or move the directory aside to start with an empty log."
+    end
+  end
+
+  # A RAM-only Mnesia may hold tables of other applications; they die with it.
+  defp warn_ram_loss do
+    if :mnesia.system_info(:is_running) == :yes do
+      tables = :mnesia.system_info(:local_tables) -- [:schema]
+
+      Logger.warning(
+        "Restarting a RAM-only Mnesia to load the disc schema; its RAM-only tables are " <>
+          "dropped: #{inspect(tables)}"
+      )
+    end
+  end
+
+  defp schema_path,
+    do: Path.join(to_string(Application.get_env(:mnesia, :dir)), "schema.DAT")
+
   defp create_disc_schema!(retries \\ 2) do
     _ = :mnesia.stop()
 
