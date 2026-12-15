@@ -271,14 +271,16 @@ defmodule WorkbenchWeb.Episode do
 
       expected =
         AgentPlane.BundleBuilder.for_maze(
-          width: maze.width,
-          height: maze.height,
-          start_idx: 0,
-          goal_idx: 0,
-          walls: walls,
-          blanket: blanket,
-          horizon: 1,
-          policy_depth: 1
+          [
+            width: maze.width,
+            height: maze.height,
+            start_idx: 0,
+            goal_idx: 0,
+            walls: walls,
+            blanket: blanket,
+            horizon: 1,
+            policy_depth: 1
+          ] ++ WorkbenchWeb.SpecCompiler.cue_task_opts(maze)
         )
 
       same_a? = wall_signatures(agent_a) == wall_signatures(expected.a)

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A lab that shows an information detour** (`epistemic-cue-before-reward`, maze `cue_t_maze`): the agent reads a sign before choosing an arm. Studio and Run Maze give their agents the same two-context model as the recipe, and a run that ends on the wrong arm says so instead of "goal reached".
+
 ### Fixed
 
 - **Agents reach the goal in the maze labs.** Two causes, both in the engine:  

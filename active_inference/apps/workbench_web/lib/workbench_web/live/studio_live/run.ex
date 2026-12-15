@@ -386,9 +386,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
             <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
-              <%= if @summary.terminal? do %>
-                &nbsp; <span class="tag verified">goal reached</span>
-              <% end %>
+              <WorkbenchWeb.Components.MazeView.end_tag summary={@summary} />
             </p>
             <p>Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
           </div>

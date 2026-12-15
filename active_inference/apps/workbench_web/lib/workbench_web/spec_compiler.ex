@@ -159,6 +159,19 @@ defmodule WorkbenchWeb.SpecCompiler do
     ]
   end
 
+  @doc """
+  The `BundleBuilder.for_maze/1` options a cue maze needs: where the cue tile and the two
+  arms are (left to right, not which pays). `[]` for every other maze. Every page that
+  builds a maze model adds them.
+  """
+  @spec cue_task_opts(Maze.t()) :: keyword()
+  def cue_task_opts(%Maze{cue_tile: nil}), do: []
+
+  def cue_task_opts(%Maze{cue_tile: {cc, cr}, goal: goal, decoys: decoys, width: width}) do
+    arms = [goal | decoys] |> Enum.sort() |> Enum.map(fn {c, r} -> r * width + c end)
+    [cue_task: %{cue_idx: cr * width + cc, arms: arms}]
+  end
+
   @doc "Flat index of the maze's goal tile (what the agent should believe is the goal)."
   @spec goal_idx(Maze.t()) :: non_neg_integer()
   def goal_idx(%Maze{goal: {c, r}, width: w}), do: r * w + c
@@ -294,7 +307,7 @@ defmodule WorkbenchWeb.SpecCompiler do
           value = saved[key],
           do: {key, value}
 
-    optional = optional ++ cue_task(maze, width)
+    optional = optional ++ cue_task_opts(maze)
 
     {:ok,
      BundleBuilder.for_maze(
@@ -316,15 +329,6 @@ defmodule WorkbenchWeb.SpecCompiler do
     # for a spec that is a compile error to show, not a crash.
     e in [ArgumentError, ArithmeticError] ->
       {:error, {:invalid_params, Exception.message(e)}}
-  end
-
-  # A cue maze: the agent is told where the cue tile and the two arms are (the arms left to
-  # right, not which pays).
-  defp cue_task(%Maze{cue_tile: nil}, _width), do: []
-
-  defp cue_task(%Maze{cue_tile: {cc, cr}, goal: goal, decoys: decoys}, width) do
-    arms = [goal | decoys] |> Enum.sort() |> Enum.map(fn {c, r} -> r * width + c end)
-    [cue_task: %{cue_idx: cr * width + cc, arms: arms}]
   end
 
   # What the user sees on the canvas wins over the stored numbers.

@@ -23,6 +23,18 @@ defmodule WorkbenchWeb.Components.MazeView do
     """
   end
 
+  @doc "How a finished run ended: on the goal, or somewhere else that ends it (a wrong arm)."
+  attr :summary, :map, required: true
+
+  def end_tag(assigns) do
+    ~H"""
+    <span :if={@summary.goal_reached?} class="tag verified">goal reached</span>
+    <span :if={@summary.terminal? and not @summary.goal_reached?} class="tag">
+      ended without the goal
+    </span>
+    """
+  end
+
   attr :tile, :atom, required: true
   attr :agent?, :boolean, required: true
   attr :mark, :string, default: nil
