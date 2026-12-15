@@ -14,7 +14,7 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth (optionally keeping only a beam of the best prefixes by expected free energy), then executes the first action of the lowest-G policy. It is a deeper flat search, not a recursive tree over imagined observations."
+    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth (optionally keeping only a beam of the best prefixes by expected free energy), then executes the first action of the lowest-G policy. It is a deeper flat search, not a recursive tree over imagined observations. deceptive_dead_end puts the goal 8 steps from the start, beyond this horizon of 6, and the preference rewards only the goal observation itself, so a beam prefix that has not reached the goal earns nothing for heading that way: in measured runs the beam agent did not reach the goal."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-tree-search",
