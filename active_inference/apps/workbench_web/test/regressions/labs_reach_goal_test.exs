@@ -144,8 +144,11 @@ defmodule WorkbenchWeb.Regressions.LabsReachGoalTest do
       defdelegate stop(pid), to: Engine
 
       def reset(pid) do
-        if Application.get_env(:workbench_web, :stuck_world), do: raise("a bug in the world")
-        Engine.reset(pid)
+        case Application.get_env(:workbench_web, :stuck_world) do
+          nil -> Engine.reset(pid)
+          :raise -> raise "a bug in the world"
+          refusal -> refusal
+        end
       end
     end
 
@@ -181,10 +184,13 @@ defmodule WorkbenchWeb.Regressions.LabsReachGoalTest do
     end
 
     test "for a broken world stops the run, frees the agent, and can be tried again", ctx do
-      Application.put_env(:workbench_web, :stuck_world, true)
-      assert {:error, {:world_failed, _}} = Episode.reset(ctx.pid)
-      assert {:error, {:world_failed, _}} = Episode.step(ctx.pid)
-      assert Registry.lookup(WorkbenchWeb.Episode.Leases, ctx.id) == []
+      for how <- [:raise, {:error, :busy}] do
+        Application.put_env(:workbench_web, :stuck_world, how)
+        assert {:error, {:world_failed, why} = reason} = Episode.reset(ctx.pid)
+        refute match?({:world_failed, _}, why)
+        assert {:error, ^reason} = Episode.step(ctx.pid)
+        assert Registry.lookup(WorkbenchWeb.Episode.Leases, ctx.id) == []
+      end
 
       Application.delete_env(:workbench_web, :stuck_world)
       assert {:ok, :learning_kept} = Episode.reset(ctx.pid)
@@ -195,8 +201,8 @@ defmodule WorkbenchWeb.Regressions.LabsReachGoalTest do
     test "for a busy agent does not let the run go on from different places", ctx do
       Application.put_env(:workbench_web, :episode_step_budget_ms, 200)
       :sys.suspend(ctx.agent)
-      assert {:error, {:agent_unavailable, _}} = Episode.reset_world(ctx.pid)
-      assert {:error, {:world_failed, _}} = Episode.step(ctx.pid)
+      assert {:error, {:agent_unavailable, _} = reason} = Episode.reset_world(ctx.pid)
+      assert {:error, ^reason} = Episode.step(ctx.pid)
 
       :sys.resume(ctx.agent)
       Application.delete_env(:workbench_web, :episode_step_budget_ms)

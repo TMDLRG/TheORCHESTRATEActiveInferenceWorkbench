@@ -14,7 +14,8 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
      the best it can still achieve in the steps left
      (`ActiveInferenceCore.DiscreteTime.cost_to_go/5`). Scoring only the steps it has
      dropped the route to any goal more than a few steps off, at every width. A beam is
-     still a heuristic: the steps left are valued as if the state were known and without the
+     still a heuristic: preferences that change over time are read at their last value for
+     the steps left, and the steps left are valued as if the state were known and without the
      habit prior, so a narrow one can drop the policy the exhaustive planner would pick.
      Pruning scores match the exhaustive planner on the default exact inference
      path only: under `:mean_field_vmp` it scores predictive rollouts, not swept

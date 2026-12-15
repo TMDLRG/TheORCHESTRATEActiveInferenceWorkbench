@@ -642,6 +642,10 @@ defmodule WorkbenchWeb.Episode do
   # already perceived and chosen, so going on would count that step twice; only a reset
   # puts agent and world together again.
   @impl true
+  def handle_call(:step, _from, %{world_failed: {:agent_unavailable, _} = reason} = state) do
+    {:reply, {:error, reason}, state}
+  end
+
   def handle_call(:step, _from, %{world_failed: reason} = state) when not is_nil(reason) do
     {:reply, {:error, {:world_failed, reason}}, state}
   end
@@ -806,7 +810,11 @@ defmodule WorkbenchWeb.Episode do
       with :ok <- reset_world_process(state), {:ok, state} <- begin_episode(state) do
         {:ok, %{resumed(state) | steps: 0, history: []}}
       else
-        {:error, reason} -> {:error, reason, finished(%{state | world_failed: reason})}
+        {:error, {:world_failed, why} = reason} ->
+          {:error, reason, finished(%{state | world_failed: why})}
+
+        {:error, reason} ->
+          {:error, reason, finished(%{state | world_failed: reason})}
       end
     end
   end
@@ -837,7 +845,11 @@ defmodule WorkbenchWeb.Episode do
 
   defp begin_episode(state) do
     runtime!(fn -> Runtime.begin_episode(state.agent_id, step_budget_ms()) end)
-    {:ok, %{state | agent: agent_struct!(state.agent_id)}}
+    # The server answers with the agent also when its action failed.
+    case agent_struct!(state.agent_id) do
+      %{state: %{t: -1}} = agent -> {:ok, %{state | agent: agent}}
+      _ -> {:error, {:agent_unavailable, :episode_not_begun}}
+    end
   catch
     {:agent_unavailable, _} = reason -> {:error, reason}
   end

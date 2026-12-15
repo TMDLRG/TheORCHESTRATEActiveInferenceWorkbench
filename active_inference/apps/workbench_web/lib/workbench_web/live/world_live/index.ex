@@ -544,15 +544,19 @@ defmodule WorkbenchWeb.WorldLive.Index do
          ), true}
 
       true ->
-        :ok = Episode.reset_world(pid)
+        case Episode.reset_world(pid) do
+          :ok ->
+            {assign(socket,
+               summary: Episode.inspect_state(pid),
+               episodes_completed: episodes_completed,
+               episodes_solved: episodes_solved,
+               episode_history: history_tail,
+               history: []
+             ), false}
 
-        {assign(socket,
-           summary: Episode.inspect_state(pid),
-           episodes_completed: episodes_completed,
-           episodes_solved: episodes_solved,
-           episode_history: history_tail,
-           history: []
-         ), false}
+          {:error, reason} ->
+            {episode_lost(socket, reason), true}
+        end
     end
   end
 

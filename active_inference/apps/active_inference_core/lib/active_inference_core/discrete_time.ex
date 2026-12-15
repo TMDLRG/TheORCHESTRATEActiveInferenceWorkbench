@@ -815,7 +815,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
   A plan of depth T that cannot reach a preferred observation is scored only by what it meets
   on the way, so all such plans look alike and the agent wanders. `q(s_T) · V_k` values the
   belief the plan ends in. It is the same G, not an added reward: with a flat C, `V` is the
-  same for every state.
+  same for every state (unless `:ambiguity` is switched off).
 
   ## What it leaves out
 
