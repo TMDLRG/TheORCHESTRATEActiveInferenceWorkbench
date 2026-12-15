@@ -108,7 +108,10 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   defp recipe_hint(_), do: nil
 
-  defp milestone(%{terminal?: true, steps: n}), do: "Goal reached after #{n} steps."
+  defp milestone(%{goal_reached?: true, steps: n}), do: "Goal reached after #{n} steps."
+
+  defp milestone(%{terminal?: true, steps: n}),
+    do: "The run ended without the goal after #{n} steps."
 
   defp milestone(%{steps: n, max_steps: max}) when n >= max,
     do: "Stopped after #{n} steps without reaching the goal."
@@ -558,9 +561,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
             <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
-              <%= if @summary.terminal? do %>
-                &nbsp; <span class="tag verified">goal reached</span>
-              <% end %>
+              <WorkbenchWeb.Components.MazeView.end_tag summary={@summary} />
             </p>
             <p>Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
             <%!-- Only what matters is announced; the counter changes every 150 ms (#269). --%>

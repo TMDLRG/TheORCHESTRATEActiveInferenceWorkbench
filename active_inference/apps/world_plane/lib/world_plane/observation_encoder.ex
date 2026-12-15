@@ -45,6 +45,16 @@ defmodule WorldPlane.ObservationEncoder do
     })
   end
 
+  # A cue maze shows nothing about the goal except on its cue tile.
+  defp channel_value(:goal_cue, %{cue_tile: tile} = maze, pos, _blocked?, _seed)
+       when tile != nil do
+    cond do
+      Maze.goal?(maze, pos) -> :here
+      cue = Maze.cue_at(maze, pos) -> cue
+      true -> :unknown
+    end
+  end
+
   defp channel_value(:goal_cue, maze, pos, _blocked?, seed),
     do: Maze.noisy_goal_bearing(maze, pos, seed)
 

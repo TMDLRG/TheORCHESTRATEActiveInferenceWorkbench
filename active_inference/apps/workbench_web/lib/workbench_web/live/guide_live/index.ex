@@ -53,7 +53,7 @@ defmodule WorkbenchWeb.GuideLive.Index do
     </div>
 
     <div class="card" style="border-color:#b3863a;background:#1a1612;">
-      <h2 style="color:#d8b56c;">Cookbook · 50 Active Inference recipes</h2>
+      <h2 style="color:#d8b56c;">Cookbook · 51 Active Inference recipes</h2>
       <p style="max-width:900px;">
         Most run on native Jido agents: open one in the Builder to change it, or in Labs or Studio to run it.
         The predictive-coding and continuous-time cards are worked examples.  Each recipe ships pure math, four audience tiers (kid / real / equation / derivation),

@@ -84,13 +84,18 @@ defmodule WorldPlane.WorldRegistry do
   @doc """
   Dimensional summary used by `Episode.check_compatibility/2`.
   Mazes share a common observation layout via `AgentPlane.ObsAdapter`
-  (640-way combined modality); `n_states` is width × height.
+  (640-way combined modality); `n_states` is width × height (twice that for a cue maze).
   """
   @spec dims(world_id()) :: %{n_obs: pos_integer(), n_states: pos_integer() | :any} | nil
   def dims(world_id) do
     case Worlds.fetch(world_id) do
-      %Maze{} = maze -> %{n_obs: 640, n_states: maze.width * maze.height}
-      _ -> with mod when not is_nil(mod) <- behaviour_module(world_id), do: mod.dims()
+      %Maze{} = maze ->
+        # A cue maze's model has the tiles once per context (which arm pays).
+        contexts = if maze.cue_tile, do: 2, else: 1
+        %{n_obs: 640, n_states: maze.width * maze.height * contexts}
+
+      _ ->
+        with mod when not is_nil(mod) <- behaviour_module(world_id), do: mod.dims()
     end
   end
 

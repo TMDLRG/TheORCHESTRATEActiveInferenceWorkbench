@@ -72,10 +72,10 @@ defmodule WorkbenchWeb.GuideLive.Cookbook do
     </div>
 
     <div class="card">
-      <h2>50 recipes in three waves</h2>
+      <h2>51 recipes in three waves</h2>
       <ul>
         <li><strong>Wave 1 (10 MVP):</strong> Bayes fundamentals + POMDP full trajectories + VFE / EFE decompositions + planning knobs.  All run on the stock discrete-time runtime.</li>
-        <li><strong>Wave 2 (20):</strong> Perception robustness, epistemic planning, preference engineering, multi-modal fusion.  Uses the G6 bundle options and the G2 <code class="inline">frog_pond</code> world.</li>
+        <li><strong>Wave 2 (21):</strong> Perception robustness, epistemic planning, preference engineering, multi-modal fusion.  Uses the G6 bundle options and the G2 <code class="inline">frog_pond</code> world and the <code class="inline">cue_t_maze</code>.</li>
         <li><strong>Wave 3 (20):</strong> Dirichlet learning (5), sophisticated planning (5), predictive-coding hierarchy (5), continuous-time (3), hierarchical composition (2).  The predictive-coding and continuous-time recipes are worked examples: their maths has no maze episode.</li>
       </ul>
     </div>

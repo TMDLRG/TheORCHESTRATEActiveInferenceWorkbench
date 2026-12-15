@@ -10,7 +10,20 @@ defmodule WorldPlane.Maze do
   """
 
   @enforce_keys [:id, :name, :width, :height, :grid, :start, :goal, :description]
-  defstruct [:id, :name, :width, :height, :grid, :start, :goal, :description, cue_noise: 0.0]
+  defstruct [
+    :id,
+    :name,
+    :width,
+    :height,
+    :grid,
+    :start,
+    :goal,
+    :description,
+    cue_noise: 0.0,
+    cue_tile: nil,
+    cue_shown: true,
+    decoys: []
+  ]
 
   @type tile :: :empty | :wall | :start | :goal
   @type coord :: {non_neg_integer(), non_neg_integer()}
@@ -25,7 +38,10 @@ defmodule WorldPlane.Maze do
           start: coord(),
           goal: coord(),
           description: String.t(),
-          cue_noise: float()
+          cue_noise: float(),
+          cue_tile: coord() | nil,
+          cue_shown: boolean(),
+          decoys: [coord()]
         }
 
   @doc "Build a maze from a list of strings. `#` = wall, `S` = start, `G` = goal, `.` = empty."
@@ -155,6 +171,30 @@ defmodule WorldPlane.Maze do
   @doc "Return `true` iff the given coord is the goal."
   @spec goal?(t(), coord()) :: boolean()
   def goal?(%__MODULE__{goal: g}, coord), do: coord == g
+
+  @doc """
+  `true` where the episode ends: on the goal, or on a decoy (the wrong arm of a cue maze,
+  where the episode ends without the goal).
+  """
+  @spec terminal?(t(), coord()) :: boolean()
+  def terminal?(%__MODULE__{decoys: decoys} = maze, coord),
+    do: goal?(maze, coord) or coord in decoys
+
+  @doc """
+  The cue a cue maze shows on its cue tile: `:west` or `:east`, the side of the paying arm
+  (`:unknown` when `cue_shown` is false). Anywhere else, and on a maze without a cue tile, it
+  is `nil`.
+  """
+  @spec cue_at(t(), coord()) :: :west | :east | :unknown | nil
+  def cue_at(%__MODULE__{cue_tile: tile} = maze, pos) when tile != nil and pos == tile do
+    cond do
+      not maze.cue_shown -> :unknown
+      elem(maze.goal, 0) < elem(maze.start, 0) -> :west
+      true -> :east
+    end
+  end
+
+  def cue_at(_maze, _pos), do: nil
 
   @doc """
   Coarse goal-bearing from a coordinate, an atom in the cue vocabulary.

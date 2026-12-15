@@ -18,7 +18,8 @@ defmodule WorldPlane.Worlds do
       forked_paths(),
       deceptive_dead_end(),
       hierarchical_maze(),
-      frog_pond()
+      frog_pond(),
+      cue_t_maze()
     ]
 
   @doc "Fetch by id."
@@ -176,5 +177,53 @@ defmodule WorldPlane.Worlds do
       )
 
     %{pond | cue_noise: 0.25}
+  end
+
+  @doc """
+  A T-maze with a cue: the agent does not know which arm pays.
+
+  The start leads north to a junction with an arm on each side; one arm holds the goal, the
+  other is a decoy that ends the episode with nothing. Next to the start is a cue alcove:
+  standing on it the agent sees which side pays (`:west` or `:east`); nowhere else does the
+  goal cue say anything. Going straight to an arm takes 2 steps and is right half the time;
+  reading the cue first takes 4 and is right every time.
+
+  `side` is the arm that pays, `:left` (default) or `:right`; `opts` may set
+  `cue_shown: false` for a cue tile that shows nothing.
+  """
+  @spec cue_t_maze(:left | :right, keyword()) :: Maze.t()
+  def cue_t_maze(side \\ :left, opts \\ []) when side in [:left, :right] do
+    rows =
+      case side do
+        :left -> ["#####", "#G.D#", "##S##", "##C##", "#####"]
+        :right -> ["#####", "#D.G#", "##S##", "##C##", "#####"]
+      end
+
+    {decoy, rows} = pull_glyph(rows, "D")
+    {cue, rows} = pull_glyph(rows, "C")
+
+    maze =
+      Maze.from_rows(
+        :cue_t_maze,
+        "Cue T-Maze (5x5)",
+        rows,
+        "A T-maze with a cue and a trap. One arm of the T holds the goal; the other ends the episode " <>
+          "with nothing, and the agent does not know which is which. A cue alcove next to the start " <>
+          "shows the paying side. Straight to an arm: 2 steps, right half the time. Via the cue: 4 " <>
+          "steps, right every time."
+      )
+
+    %{maze | cue_tile: cue, decoys: [decoy], cue_shown: Keyword.get(opts, :cue_shown, true)}
+  end
+
+  # `D` and `C` are glyphs of this module only: Maze.from_rows/4 knows `.` for them.
+  defp pull_glyph(rows, glyph) do
+    for {row, r} <- Enum.with_index(rows),
+        {g, c} <- Enum.with_index(String.graphemes(row)),
+        g == glyph,
+        reduce: {nil, rows} do
+      {_, acc} ->
+        {{c, r}, List.update_at(acc, r, &String.replace(&1, glyph, ".", global: false))}
+    end
   end
 end

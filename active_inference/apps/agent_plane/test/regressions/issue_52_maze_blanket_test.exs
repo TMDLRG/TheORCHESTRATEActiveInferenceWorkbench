@@ -19,9 +19,28 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
       blanket: blanket,
       horizon: 2,
       policy_depth: 1,
-      action_selection: :argmax
+      action_selection: :argmax,
+      cue_task: cue_task(maze)
     )
   end
+
+  # A cue maze's model has the tiles once per context, the arms ordered left to right.
+  defp cue_task(%Maze{cue_tile: nil}), do: nil
+
+  defp cue_task(maze) do
+    arms = [maze.goal | maze.decoys] |> Enum.sort() |> Enum.map(&idx(maze, &1))
+    %{cue_idx: idx(maze, maze.cue_tile), arms: arms}
+  end
+
+  # The state that is true on `pos`: in a cue maze, in the context whose arm holds the goal.
+  defp true_state(maze, pos) do
+    context =
+      if maze.cue_tile && maze.goal == Enum.max([maze.goal | maze.decoys]), do: 1, else: 0
+
+    context * maze.width * maze.height + idx(maze, pos)
+  end
+
+  defp states(maze), do: 0..(maze.width * maze.height * if(maze.cue_tile, do: 2, else: 1) - 1)
 
   defp packet(maze, blanket, pos, blocked?) do
     ObservationEncoder.encode(
@@ -86,8 +105,8 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
       b = bundle_for(maze, blanket)
       obs = ObsAdapter.to_obs_vector(packet(maze, blanket, maze.start, false))
       o = Enum.find_index(obs, &(&1 == 1.0))
-      true_s = idx(maze, maze.start)
-      best = 0..(maze.width * maze.height - 1) |> Enum.map(&col(b.a, o, &1)) |> Enum.max()
+      true_s = true_state(maze, maze.start)
+      best = states(maze) |> Enum.map(&col(b.a, o, &1)) |> Enum.max()
 
       assert col(b.a, o, true_s) >= 0.99 * best,
              "#{maze.id}: true start A=#{col(b.a, o, true_s)} vs best #{best}"
@@ -109,7 +128,6 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
 
     for maze <- Worlds.all(), blanket <- blankets do
       b = bundle_for(maze, blanket)
-      ns = maze.width * maze.height
 
       for pos <- open_tiles(maze), blocked? <- [false, true] do
         # A move can only be blocked on a tile that has a wall beside it.
@@ -119,8 +137,8 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
         blocked? = blocked? and beside_wall? and :wall_hit in blanket.observation_channels
         obs = ObsAdapter.to_obs_vector(packet(maze, blanket, pos, blocked?))
         o = Enum.find_index(obs, &(&1 == 1.0))
-        lik = col(b.a, o, idx(maze, pos))
-        best = 0..(ns - 1) |> Enum.map(&col(b.a, o, &1)) |> Enum.max()
+        lik = col(b.a, o, true_state(maze, pos))
+        best = states(maze) |> Enum.map(&col(b.a, o, &1)) |> Enum.max()
 
         assert lik > 0.0 and lik >= 0.25 * best,
                "#{maze.id} #{inspect(blanket.observation_channels)} pos=#{inspect(pos)} A=#{lik} best=#{best}"
@@ -174,9 +192,8 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
     end
 
     test "no two states the world distinguishes by wall layout + cue + tile share an A column (shipped mazes)" do
-      for maze <- Worlds.all(), blanket <- [no_hit_blanket()] do
+      for maze <- Worlds.all(), maze.cue_tile == nil, blanket <- [no_hit_blanket()] do
         b = bundle_for(maze, blanket)
-        ns = maze.width * maze.height
 
         sig = fn pos ->
           o =
@@ -209,13 +226,12 @@ defmodule AgentPlane.Regressions.Issue52MazeBlanketTest do
         for {p1, c1} <- cols, {p2, c2} <- cols, p1 < p2, sig.(p1) != sig.(p2) do
           refute c1 == c2
         end
-
-        _ = ns
       end
     end
 
     test "the builder's cue model is the world's goal_bearing (pinned)" do
-      for maze <- Worlds.all() do
+      # (A cue maze shows no bearing: its cue is pinned by cue_t_maze_test.exs.)
+      for maze <- Worlds.all(), maze.cue_tile == nil do
         blanket = no_hit_blanket()
         b = bundle_for(maze, blanket)
 

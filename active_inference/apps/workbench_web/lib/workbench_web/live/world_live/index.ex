@@ -308,18 +308,20 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
     bundle =
       BundleBuilder.for_maze(
-        width: world.width,
-        height: world.height,
-        start_idx: start_idx,
-        goal_idx: goal_idx,
-        walls: walls,
-        blanket: blanket,
-        horizon: socket.assigns.horizon,
-        policy_depth: socket.assigns.policy_depth,
-        lookahead: socket.assigns.lookahead,
-        preference_strength: socket.assigns.preference_strength,
-        wall_hit_penalty: effective_wall_hit_penalty,
-        spec_id: spec.id
+        [
+          width: world.width,
+          height: world.height,
+          start_idx: start_idx,
+          goal_idx: goal_idx,
+          walls: walls,
+          blanket: blanket,
+          horizon: socket.assigns.horizon,
+          policy_depth: socket.assigns.policy_depth,
+          lookahead: socket.assigns.lookahead,
+          preference_strength: socket.assigns.preference_strength,
+          wall_hit_penalty: effective_wall_hit_penalty,
+          spec_id: spec.id
+        ] ++ WorkbenchWeb.SpecCompiler.cue_task_opts(world)
       )
 
     # Only now that the model could be built: a failed Create used to leave an
@@ -704,9 +706,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
             <MazeView.maze_view maze={@summary.world.maze} pos={@summary.world.pos} />
             <p>
               Position: <code class="inline"><%= inspect(@summary.world.pos) %></code>
-              <%= if @summary.terminal? do %>
-                &nbsp; <span class="tag verified">goal reached</span>
-              <% end %>
+              <WorkbenchWeb.Components.MazeView.end_tag summary={@summary} />
             </p>
             <p>Steps: <%= @summary.steps %> / <%= @summary.max_steps %></p>
           </div>
