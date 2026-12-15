@@ -59,7 +59,7 @@ defmodule WorkbenchWeb.Regressions.Issue37Test do
   describe "#37 a recipe runs as printed on its card" do
     test "every runnable recipe compiles to its own settings" do
       runnable = Enum.filter(Loader.list(), &(RecipeSpec.runnable(&1) == :ok))
-      assert length(runnable) == 42
+      assert length(runnable) == 43
 
       for r <- runnable do
         rt = r["runtime"]

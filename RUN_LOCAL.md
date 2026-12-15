@@ -143,7 +143,7 @@ The launcher is tolerant — if a service isn't available, the UI still works:
 | `/guide/jido/docs` | Upstream `jido/guides/*.md` rendered in-place |
 | `/guide/credits` | Consolidated credits and attributions |
 | `/guide/cookbook` | How to read a recipe card |
-| `/cookbook` | 50 runnable Active Inference recipes |
+| `/cookbook` | 51 Active Inference recipes |
 | `/cookbook/:slug` | Recipe detail + Run in Builder + Run in Labs + Run in Studio |
 | `/studio` | **Studio dashboard** -- live/stopped/archived agents + trash count |
 | `/studio/new` | New run picker: Attach existing / Instantiate from spec / Build from recipe |

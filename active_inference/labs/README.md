@@ -41,7 +41,7 @@ runs miss sibling apps.
 
    The `/labs` page boots a supervised Jido agent in the chosen world and streams
    the equation traces to `/glass`. Recipes are validated by
-   `mix cookbook.validate` (50 recipes, 0 errors).
+   `mix cookbook.validate` (51 recipes, 0 errors).
 
 ## The arc
 

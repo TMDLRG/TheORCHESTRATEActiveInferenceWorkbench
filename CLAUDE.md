@@ -50,7 +50,7 @@ Keep the knowledgebase in sync when upstream Jido changes:
 This suite is *The ORCHESTRATE Active Inference Learning Workbench* (see [BRANDING.md](BRANDING.md)). Prompts and cookbook recipes follow strict conventions:
 
 - **Prompt design** (every LibreChat agent + saved prompt): [tools/librechat_seed/PROMPT_DESIGN.md](tools/librechat_seed/PROMPT_DESIGN.md). O-R-C on system prompts; per-prompt sub-letters only where needed.
-- **Cookbook schema** (50 runnable recipes): [active_inference/apps/workbench_web/priv/cookbook/_schema.yaml](active_inference/apps/workbench_web/priv/cookbook/_schema.yaml). Validate with `mix cookbook.validate` — a recipe that references a missing Jido action or skill cannot ship.
+- **Cookbook schema** (51 recipes): [active_inference/apps/workbench_web/priv/cookbook/_schema.yaml](active_inference/apps/workbench_web/priv/cookbook/_schema.yaml). Validate with `mix cookbook.validate` — a recipe that references a missing Jido action or skill cannot ship.
 - **Copyright-safe rule** (non-negotiable): apply the frameworks, never reproduce book prose. Polzin books are gitignored per [BOOK_SOURCES.md](BOOK_SOURCES.md).
 - **Runtime gaps**: [RUNTIME_GAPS.md](RUNTIME_GAPS.md) tracks which actions/skills/worlds exist vs. which a pending recipe needs.
 - **Screenshots**: [scripts/capture_screenshots.md](scripts/capture_screenshots.md) is the authoritative capture checklist for the guide.

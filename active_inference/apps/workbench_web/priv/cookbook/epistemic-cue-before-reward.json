@@ -1,0 +1,52 @@
+{
+  "slug": "epistemic-cue-before-reward",
+  "title": "Read the Sign First: the Cue T-Maze",
+  "level": 3,
+  "tier_label": "Team Lead",
+  "minutes": 8,
+  "tags": ["epistemic", "planning", "cue", "wave-2"],
+  "runtime": {
+    "agent_module": "AgentPlane.ActiveInferenceAgent",
+    "bundle": "BundleBuilder.for_maze(cue_t_maze)",
+    "world": "cue_t_maze",
+    "actions_used": ["perceive", "plan", "act"],
+    "skills_used": ["expected_free_energy", "kl_divergence"],
+    "horizon": 4,
+    "policy_depth": 4,
+    "preference_strength": 4.0,
+    "softmax_beta": 8.0,
+    "expected_outcome": "The agent does not know which arm pays. It steps away from the junction onto the cue tile, reads the sign, then walks to the paying arm: 4 steps instead of 2. Over 12 seeds, with the paying side alternating, it read the cue 12 times and reached the goal 12 times. With preference_strength 16 it read the cue 0 times, went straight to an arm in 2 steps and reached the goal 5 times. With cue_reliability 0.21 (the agent takes the sign to be worthless) it also read it 0 times, took 2 steps and reached the goal 9 times. Labs pays the left arm every time; the agent is not told."
+  },
+  "runnable": {
+    "builder_url": "/builder/new?recipe=epistemic-cue-before-reward",
+    "labs_url": "/labs?recipe=epistemic-cue-before-reward&world=cue_t_maze"
+  },
+  "math": {
+    "latex": "G(\\pi) = \\sum_\\tau D_{\\mathrm{KL}}[q(o_\\tau|\\pi)\\,\\|\\,C] + \\mathbb{E}_{q(s_\\tau|\\pi)}\\,H[P(o|s_\\tau)]",
+    "symbols": {
+      "G(\\pi)": "expected free energy of plan pi; lower is better",
+      "C": "preferred observations: the goal is liked, a wrong arm disliked",
+      "q(o_\\tau|\\pi)": "what the agent expects to see at step tau",
+      "H[P(o|s_\\tau)]": "ambiguity: how noisy the observations of a state are"
+    }
+  },
+  "audiences": {
+    "kid": "One door hides a treat and the agent does not know which. It goes to read the sign first. If it wants the treat very badly, or the sign is scribble, it just guesses.",
+    "real": "Buying information before committing: worth two extra steps when a wrong choice hurts and the source can be trusted, not worth it under strong pressure to arrive or when the source says nothing.",
+    "equation": "On the cue tile, with both contexts still possible, the predicted observation is spread over two signs while each state's observation is nearly certain. That gap is information gain, and it lowers G.",
+    "derivation": "KL[q(o)||C] + E[H[P(o|s)]] = -E[ln C(o)] - (H[q(o)] - E[H[P(o|s)]]): preference minus expected information gain (Friston et al., 2015). This planner predicts beliefs without imagining the observations to come, so it values the sign for what it tells now, not for the route it opens later; after reading, the next plan has a known context."
+  },
+  "equation_refs": ["eq-4-10", "eq-b-9"],
+  "figure_refs": [],
+  "session_refs": ["high-road/s2", "high-road/s3"],
+  "labs": ["pomdp"],
+  "orchestrate": {
+    "objective": "Show an agent taking a measurable detour to gather information, and dropping it when the preference is strong or the cue is worthless.",
+    "role": "Experiment designer comparing three settings of one agent.",
+    "context": "cue_t_maze: start under a junction with two arms, a cue tile behind the start; the hidden context is which arm pays."
+  },
+  "credits": [
+    "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4 and 7.",
+    "Friston, Rigoli, Ognibene, Mathys, Fitzgerald & Pezzulo (2015), Active inference and epistemic value."
+  ]
+}

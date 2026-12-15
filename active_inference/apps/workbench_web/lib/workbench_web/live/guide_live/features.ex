@@ -76,7 +76,7 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "World / mazes",
       path: "/world",
       state: :ok,
-      note: "6 mazes including frog_pond (G2).  Live telemetry."
+      note: "7 mazes including frog_pond (G2) and cue_t_maze.  Live telemetry."
     },
     %{
       group: "Workbench",
@@ -110,7 +110,7 @@ defmodule WorkbenchWeb.GuideLive.Features do
     },
     %{
       group: "Workbench",
-      name: "Cookbook (50 recipes)",
+      name: "Cookbook (51 recipes)",
       path: "/cookbook",
       state: :ok,
       note:

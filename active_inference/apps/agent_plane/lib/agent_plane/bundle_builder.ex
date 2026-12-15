@@ -97,7 +97,8 @@ defmodule AgentPlane.BundleBuilder do
     # A hit channel the blanket does not expose cannot be penalised (#52).
     wall_hit_penalty =
       if :wall_hit in Map.get(blanket, :observation_channels, @default_maze_channels),
-        do: Keyword.get(opts, :wall_hit_penalty, pref_strength),
+        do:
+          Keyword.get(opts, :wall_hit_penalty, if(opts[:cue_task], do: 0.0, else: pref_strength)),
         else: 0.0
 
     action_selection = Keyword.get(opts, :action_selection, :sample)
@@ -108,6 +109,7 @@ defmodule AgentPlane.BundleBuilder do
     end
 
     n_states = width * height
+    cue_task = cue_task_opt(Keyword.get(opts, :cue_task), n_states)
 
     # Issues #90/#91: bound the whole model BEFORE any A/B allocation (B alone is
     # n_states^2 per action, and a vocabulary that grows with UI toggles used to
@@ -117,7 +119,7 @@ defmodule AgentPlane.BundleBuilder do
         blanket.action_vocabulary,
         Keyword.get(opts, :policy_depth, horizon),
         horizon,
-        n_states
+        n_states * if(cue_task, do: 2, else: 1)
       )
 
     # Issue #28 §6: reject inputs that used to produce a silently wrong model
@@ -189,7 +191,7 @@ defmodule AgentPlane.BundleBuilder do
             "cue_reliability must be in (0.2, 1.0), got #{inspect(cue_reliability)}"
     end
 
-    a =
+    build_a = fn goal_idx, cue_fn, cue_rel_fn ->
       for o <- 0..(n_obs - 1) do
         base_o = div(o, 10)
         cue_o = Enum.at(cue_slots, div(rem(o, 10), 2))
@@ -242,8 +244,8 @@ defmodule AgentPlane.BundleBuilder do
           p_cue_factor =
             cond do
               not cue_observed? -> if cue_o == :unknown, do: 1.0, else: 0.0
-              cue_o == cue_fn.(s) -> cue_reliability
-              true -> (1.0 - cue_reliability) / (length(cue_slots) - 1)
+              cue_o == cue_fn.(s) -> cue_rel_fn.(s)
+              true -> (1.0 - cue_rel_fn.(s)) / (length(cue_slots) - 1)
             end
 
           p_start_factor =
@@ -257,16 +259,38 @@ defmodule AgentPlane.BundleBuilder do
         end
       end
       |> renormalise_columns()
+    end
+
+    a =
+      case cue_task do
+        nil ->
+          build_a.(goal_idx, cue_fn, fn _ -> cue_reliability end)
+
+        %{cue_idx: cue_idx, arms: [left, right]} ->
+          # One copy of the tiles per context; the cue tile is the only tile whose
+          # observation depends on the context. Elsewhere the cue says "unknown".
+          rel_fn = fn s -> if s == cue_idx, do: cue_reliability, else: 0.95 end
+          fn_for = fn side -> fn s -> if s == cue_idx, do: side, else: :unknown end end
+
+          Enum.zip_with(
+            build_a.(left, fn_for.(:west), rel_fn),
+            build_a.(right, fn_for.(:east), rel_fn),
+            &(&1 ++ &2)
+          )
+      end
 
     actions = blanket.action_vocabulary
 
     b =
       Enum.into(actions, %{}, fn action ->
-        {action, transition_matrix(n_states, width, height, walls, action)}
+        base = transition_matrix(n_states, width, height, walls, action)
+        {action, if(cue_task, do: lift_to_contexts(base, cue_task.arms), else: base)}
       end)
 
     d =
-      case normalise_d_prior(Keyword.get(opts, :d_prior, :start_tile)) do
+      case normalise_d_prior(
+             if(cue_task, do: :start_tile, else: Keyword.get(opts, :d_prior, :start_tile))
+           ) do
         :start_tile ->
           0..(n_states - 1)
           |> Enum.map(fn s -> if s == start_idx, do: 1.0, else: 0.0 end)
@@ -288,7 +312,15 @@ defmodule AgentPlane.BundleBuilder do
     #   not_goal_hit   → −wall_hit_penalty  (wall-hit penalty)
     #   goal_clear     → +pref_strength     (goal reward)
     #   goal_hit       → +pref_strength − wall_hit_penalty / 2
+    # A cue maze also dislikes the wrong arm: an arm's walls with no goal there.
+    {arm_walls, decoy_penalty} =
+      case cue_task do
+        nil -> {[], 0.0}
+        %{arms: arms} -> {Enum.map(arms, wall_sig_fn), Keyword.get(opts, :decoy_penalty, 8.0)}
+      end
+
     base_logit = fn o ->
+      wall_sig = div(o, 40)
       rem_ = rem(div(o, 10), 4)
       goal? = Bitwise.band(rem_, 2) == 2
       hit? = Bitwise.band(rem_, 1) == 1
@@ -296,6 +328,7 @@ defmodule AgentPlane.BundleBuilder do
       cond do
         goal? and hit? -> pref_strength - wall_hit_penalty / 2.0
         goal? -> pref_strength
+        wall_sig in arm_walls -> -decoy_penalty - if(hit?, do: wall_hit_penalty, else: 0.0)
         hit? -> -wall_hit_penalty
         true -> 0.0
       end
@@ -315,6 +348,9 @@ defmodule AgentPlane.BundleBuilder do
           raise ArgumentError,
                 "c_preference_override must be a list of length #{n_obs}, got #{inspect(bad)}"
       end
+
+    # Which arm pays is not known at the start: each context is equally likely.
+    d = if cue_task, do: Enum.map(d, &(&1 / 2)) ++ Enum.map(d, &(&1 / 2)), else: d
 
     c_vec = M.softmax(c_logits)
     c_log = Enum.map(c_vec, &:math.log(max(&1, 1.0e-16)))
@@ -354,7 +390,12 @@ defmodule AgentPlane.BundleBuilder do
       actions: actions,
       policies: policies,
       horizon: horizon,
-      dims: %{n_states: n_states, n_obs: n_obs, width: width, height: height},
+      dims: %{
+        n_states: n_states * if(cue_task, do: 2, else: 1),
+        n_obs: n_obs,
+        width: width,
+        height: height
+      },
 
       # G6 cookbook options -- read by the skills and the Dirichlet actions.
       precision_vector: precision_vector,
@@ -374,6 +415,43 @@ defmodule AgentPlane.BundleBuilder do
       primary_equation_ids: pomdp.source_basis,
       verification_status: :verified_against_source
     }
+  end
+
+  # A cue maze (`cue_task: %{cue_idx: i, arms: [a, b]}`, arms ordered left to right) adds a
+  # hidden context, which arm pays: the states are the tiles once per context, state
+  # `context * n_tiles + tile`.
+  defp cue_task_opt(nil, _n), do: nil
+
+  defp cue_task_opt(%{cue_idx: cue, arms: [left, right]} = task, n)
+       when left != right do
+    for {name, idx} <- [cue_idx: cue, left_arm: left, right_arm: right] do
+      unless is_integer(idx) and idx in 0..(n - 1) do
+        raise ArgumentError, "cue_task #{name} must be in 0..#{n - 1}, got #{inspect(idx)}"
+      end
+    end
+
+    task
+  end
+
+  defp cue_task_opt(bad, _n) do
+    raise ArgumentError,
+          "cue_task must be %{cue_idx: tile, arms: [left_tile, right_tile]}, got #{inspect(bad)}"
+  end
+
+  # B of the tiles, once per context and never across; the arms end the episode, so the
+  # agent believes it stays on one.
+  defp lift_to_contexts(base, arms) do
+    n = length(base)
+
+    rows =
+      for {row, i} <- Enum.with_index(base) do
+        for {p, j} <- Enum.with_index(row) do
+          if j in arms, do: if(i == j, do: 1.0, else: 0.0), else: p
+        end
+      end
+
+    zero = List.duplicate(0.0, n)
+    Enum.map(rows, &(&1 ++ zero)) ++ Enum.map(rows, &(zero ++ &1))
   end
 
   defp generate_bundle_id do

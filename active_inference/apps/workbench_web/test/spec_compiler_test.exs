@@ -35,7 +35,10 @@ defmodule WorkbenchWeb.SpecCompilerTest do
           assert {:ok, bundle, agent_opts} =
                    SpecCompiler.compile(spec, maze, blanket: Blanket.maze_default())
 
-          assert bundle.dims.n_states == maze.width * maze.height,
+          # A cue maze's states are the tiles once per context (which arm pays).
+          contexts = if maze.cue_tile, do: 2, else: 1
+
+          assert bundle.dims.n_states == maze.width * maze.height * contexts,
                  "bundle n_states must match maze geometry (#{maze.id})"
 
           assert bundle.spec_id == spec.id

@@ -1208,6 +1208,12 @@ defmodule WorkbenchWeb.Episode do
 
   # -- Helpers ----------------------------------------------------------------
 
+  # A cue maze's wrong arm ends the episode too, without the goal.
+  defp goal_reached?(%{maze: %WorldPlane.Maze{} = maze, pos: pos}),
+    do: WorldPlane.Maze.goal?(maze, pos)
+
+  defp goal_reached?(peek), do: peek.terminal?
+
   defp summary(state) do
     world_peek = WorldPlane.WorldRegistry.peek(state.world_pid)
 
@@ -1215,7 +1221,7 @@ defmodule WorkbenchWeb.Episode do
       steps: state.steps,
       max_steps: state.max_steps,
       terminal?: world_peek.terminal?,
-      goal_reached?: world_peek.terminal?,
+      goal_reached?: goal_reached?(world_peek),
       world: %{
         maze: world_peek.maze,
         pos: world_peek.pos,

@@ -112,7 +112,7 @@ defmodule WorldPlane.Engine do
       t: 0,
       blanket: blanket,
       run_id: run_id,
-      terminal?: Maze.goal?(maze, maze.start),
+      terminal?: Maze.terminal?(maze, maze.start),
       last_action_blocked?: false,
       history: []
     }
@@ -145,7 +145,7 @@ defmodule WorldPlane.Engine do
       state
       | pos: state.maze.start,
         t: 0,
-        terminal?: Maze.goal?(state.maze, state.maze.start),
+        terminal?: Maze.terminal?(state.maze, state.maze.start),
         last_action_blocked?: false,
         history: []
     }
@@ -156,7 +156,7 @@ defmodule WorldPlane.Engine do
   defp do_apply_action(action, state) do
     pos_before = state.pos
     pos_after = Maze.step(state.maze, pos_before, action)
-    terminal? = Maze.goal?(state.maze, pos_after)
+    terminal? = Maze.terminal?(state.maze, pos_after)
 
     # Wall-hit detection — the step function returns the same coord when
     # the move target is a wall or out of bounds; any movement action

@@ -20,7 +20,7 @@ ships:
    ships 12 action modules in total.
 5. A **Phoenix LiveView UI** for equation browsing, model taxonomy, and
    an interactive maze episode with live telemetry.
-6. An **MVP** with 6 prebuilt worlds; the agent reliably reaches the goal on
+6. An **MVP** with 7 prebuilt worlds; the agent reliably reaches the goal on
    the solvable-two-step maze (`tiny_open_goal`) in the automated test.
 7. A test suite across all umbrella apps (run `mix test` at the umbrella root; this record no longer pins a count).
 
@@ -278,7 +278,7 @@ issue tracker, and equation-level status lives in the registry
 - Model taxonomy (8 families).
 - Two-plane architecture with mix.exs-enforced separation.
 - Native JIDO agent + 12 action modules (Perceive, Plan, Act, Step, ...). By default (`mode: :pure`) the UI paths apply these actions to a pure agent struct via `cmd/2`; `:supervised` / `:attached` run a real `Jido.AgentServer`.
-- Maze world engine with 6 prebuilt worlds.
+- Maze world engine with 7 prebuilt worlds.
 - Blanket-configurable observation and action channels.
 - Phoenix LiveView workbench with equation browser, model browser, and
   interactive maze run page.

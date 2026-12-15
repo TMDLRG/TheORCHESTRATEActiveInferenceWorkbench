@@ -294,6 +294,8 @@ defmodule WorkbenchWeb.SpecCompiler do
           value = saved[key],
           do: {key, value}
 
+    optional = optional ++ cue_task(maze, width)
+
     {:ok,
      BundleBuilder.for_maze(
        [
@@ -316,7 +318,17 @@ defmodule WorkbenchWeb.SpecCompiler do
       {:error, {:invalid_params, Exception.message(e)}}
   end
 
+  # A cue maze: the agent is told where the cue tile and the two arms are (the arms left to
+  # right, not which pays).
+  defp cue_task(%Maze{cue_tile: nil}, _width), do: []
+
+  defp cue_task(%Maze{cue_tile: {cc, cr}, goal: goal, decoys: decoys}, width) do
+    arms = [goal | decoys] |> Enum.sort() |> Enum.map(fn {c, r} -> r * width + c end)
+    [cue_task: %{cue_idx: cr * width + cc, arms: arms}]
+  end
+
   # What the user sees on the canvas wins over the stored numbers.
+
   defp visible_params(stored, nodes) do
     bundle = node_params(nodes, "bundle")
     preference = node_params(nodes, "preference_vector")
