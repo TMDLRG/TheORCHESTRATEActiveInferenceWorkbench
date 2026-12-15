@@ -29,7 +29,7 @@
     }
   },
   "audiences": {
-    "kid": "A short-sighted agent walks into a dead end because it can't see around the corner. A farther-sighted one backs out and finds the goal.",
+    "kid": "A short-sighted agent can walk into a dead end because it can't see around the corner. Looking a few moves further ahead does not by itself get it out: the goal is 8 steps away, and in a measured run an agent that looked 4 moves ahead did not reach it in 60 steps.",
     "real": "The maze has a pocket on the straight line to the goal: every step east reduces the distance, then the corridor ends. Policy depth controls how far ahead the agent scores whole policies before executing the first action, so a deeper agent can price the pocket in; the recipe asks you to measure whether it does.",
     "equation": "G(pi) sums per-step EFE over the policy's D actions. Longer D scores longer routes; whether it changes the first action depends on the preference and the belief.",
     "derivation": "Under a factorised policy q(a_1, ..., a_D) = prod q(a_t), depth-D planning enumerates sequences of length D. Policy posterior pi* = softmax(-G) over the enumerated set."

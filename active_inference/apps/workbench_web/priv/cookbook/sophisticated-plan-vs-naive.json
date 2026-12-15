@@ -14,7 +14,7 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "On open mazes (forked_paths) the two planners tend to pick the same actions. SophisticatedPlan can look deeper than the bundle's own policy depth, so it can differ where useful plans are longer. No ordering of their quality is guaranteed."
+    "expected_outcome": "On open mazes (forked_paths) the two planners tend to pick the same actions. SophisticatedPlan can look deeper than the bundle's own policy depth, so it can differ where useful plans are longer. No ordering of their quality is guaranteed. The forked_paths goal is 7 steps from the start, deeper than either planner looks here, so neither is promised to reach it."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-vs-naive",

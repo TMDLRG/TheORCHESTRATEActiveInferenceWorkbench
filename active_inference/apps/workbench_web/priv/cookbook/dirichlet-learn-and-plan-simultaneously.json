@@ -14,7 +14,7 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Episode-over-episode A + B both concentrate while the agent still reaches the goal. Joint perception + learning + planning loop is stable."
+    "expected_outcome": "Episode-over-episode the A and B pseudo-counts accumulate while the agent perceives, learns and plans in one loop. Nothing here guarantees that the goal is reached or that runs get shorter: forked_paths puts the goal 7 steps away and the plan is 3 steps deep, so the preference gives no gradient until the goal is in reach and the walk is close to random. In a measured 8-episode run 2 episodes missed the goal within the step budget; the same agent without learning missed 3."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=dirichlet-learn-and-plan-simultaneously",
@@ -29,7 +29,7 @@
     }
   },
   "audiences": {
-    "kid": "The agent learns from every try and plans better the next time.",
+    "kid": "The agent keeps a tally of what it saw and what happened after each move. The tallies change what it believes, but this maze is hard for a short-sighted agent, so it does not always find the goal, with or without tallies.",
     "real": "Enable both learning hooks. Each episode updates A and B; the next episode plans against the updated model. This is the full Active Inference learning loop.",
     "equation": "For each episode: sweep beliefs -> Dirichlet updates -> replan with updated A, B. Three coupled loops.",
     "derivation": "Under mean-field factorisation over states, parameters, and policies, the three sub-loops can be alternated while monotonically decreasing total F (Parr et al. 2022, Ch 7 eq 7.10-7.14)."

@@ -12,6 +12,12 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
      by discounted expected free energy (less the log habit prior), which
      avoids the combinatorial blow-up. A beam is a heuristic: a narrow one can
      drop the policy the exhaustive planner would pick.
+     The maze preference rewards only the goal observation, so a prefix that has not
+     reached the goal is ranked by ambiguity differences of a few hundredths of a nat.
+     On a maze whose goal lies beyond the horizon (`forked_paths`, `deceptive_dead_end`)
+     the route is dropped at depth 2-3 even by a wide beam (it ranks 190th of 4096
+     prefixes at depth 6 on `forked_paths`) and the agent wanders. That is a property of
+     the score, not of the pruning: the exhaustive planner scores policies the same way.
      Pruning scores match the exhaustive planner on the default exact inference
      path only: under `:mean_field_vmp` it scores predictive rollouts, not swept
      beliefs, so it can prune differently (the kept policies are still swept).
