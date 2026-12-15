@@ -1,6 +1,6 @@
 {
   "slug": "pomdp-forked-epistemic-win",
-  "title": "Forked Paths: When Information Gain Wins",
+  "title": "Forked Paths: Choosing the Branch That Leads Somewhere",
   "level": 3,
   "tier_label": "Team Lead",
   "minutes": 10,
@@ -14,7 +14,8 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Agent takes the longer but more informative fork when the pragmatic term is weak; picks the shortcut once preferences dominate. Visible in EFE decomposition."
+    "lookahead": 30,
+    "expected_outcome": "At the fork the right branch leads to the goal and the left one is a dead end. The agent takes the right branch, though the goal is further off than its 5-step horizon: look-ahead (lookahead = 30) values what can still follow each plan. In measured runs (12 each) the median walk took 16.5 steps at strength 1, 13.5 at 2 and 9.5 at 4; the shortest route is 7."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=pomdp-forked-epistemic-win",
@@ -31,8 +32,8 @@
     }
   },
   "audiences": {
-    "kid": "Two ways to get to the goal: one is faster but you don't learn much; the other takes longer but you see a lot. The agent picks based on how hungry it is.",
-    "real": "On the forked-paths maze, epistemic and pragmatic terms compete. Low preference makes the agent take the information-rich long path; high preference collapses it to the shortcut.",
+    "kid": "There are two ways to go, and only one leads to the goal. The agent thinks past the end of its own plan to pick the right one.",
+    "real": "On the forked-paths maze every plan of depth 3 ends well short of the goal. Scored on their own steps they look alike; valued by what can still follow, the ones into the right branch win. A stronger preference makes the choice more decisive.",
     "equation": "Minimising G trades off -D_KL (epistemic value) vs. pragmatic loss -ln p(o). Same G, different weights produce different policies.",
     "derivation": "Under q(o,s|pi) = q(s|o,pi) q(o|pi), the expected log ratio simplifies to the negative KL between posterior and prior predictive beliefs. This is the information-gain component of G (Friston 2015)."
   },
@@ -41,9 +42,9 @@
   "session_refs": ["high-road/s1", "high-road/s2"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Show a preference-vs-information tradeoff in policy selection, observable in the EFE decomposition graph.",
-    "role": "Epistemic-value tutor using the forked-paths maze as the canonical fixture.",
-    "context": "forked_paths 7x5 maze; change preference_strength between 0.5 (epistemic wins) and 6.0 (pragmatic wins)."
+    "objective": "Show an agent choosing the branch that leads to a goal beyond its planning horizon.",
+    "role": "Look-ahead tutor using the forked-paths maze as the canonical fixture.",
+    "context": "forked_paths 7x6 maze; compare lookahead 30 with 0 in the Plan block, and preference_strength 0.5 with 6.0."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4.",

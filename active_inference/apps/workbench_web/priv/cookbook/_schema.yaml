@@ -28,6 +28,15 @@
 #                        or "uniform" (D uniform over tiles: the first observation reweights them)
 #   softmax_beta:        optional positive number; the policy softmax's inverse temperature beta
 #                        (the Plan block's temperature is 1/beta). Omitted: the engine default.
+#   lookahead:           optional integer 0..200 (default 0); steps beyond the plan that the planner
+#                        values by the best expected free energy still to come. Needed for a goal
+#                        further off than the horizon, or the agent wanders.
+#   preferences:         optional list of {logit, walls?, goal?, wall_hit?}; each adds its logit to
+#                        the observations that fit. REPLACES the default goal and wall-hit C.
+#   dirichlet_prior_concentration: optional 0.01..100 (default 1); pseudo-count weight of the model
+#                        the learners start from.
+#   dirichlet_decay:     optional (0, 1]; forgetting factor of the learners (1 = none)
+#   cue_reliability:     optional (0.2, 1); how far the model trusts the goal cue
 #   expected_outcome:    string
 # }
 #

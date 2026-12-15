@@ -14,7 +14,8 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 0.0,
-    "expected_outcome": "With preference_strength=0.0 and flat C, the agent picks the action with the highest expected info gain. Trajectory visits the richest branch before any goal bias kicks in."
+    "d_prior": "uniform",
+    "expected_outcome": "With preference_strength=0.0 and flat C, all that is left of G is (minus) the expected information gain. The agent starts with a uniform prior over the tiles, so its first observations are worth a lot and settle where it is. After that this maze has little left to teach an agent that already knows its map: the plans score nearly alike and it roams. It is not drawn to the goal and often does not reach it."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=epistemic-curiosity-driver",
@@ -28,7 +29,7 @@
     }
   },
   "audiences": {
-    "kid": "No snacks anywhere; the agent just wanders toward whichever path teaches it the most.",
+    "kid": "No snacks anywhere. The agent first finds out where it is; then nothing is left to learn, and it just wanders.",
     "real": "Setting preference_strength=0 makes the pragmatic term flat. All remaining signal comes from info-gain; the agent becomes pure curious.",
     "equation": "min G reduces to max expected info gain. The policy posterior concentrates on the most informative action sequence.",
     "derivation": "Under flat C, -ln p(o) is constant, so the pragmatic term is policy-invariant. Minimising G reduces to maximising expected KL (Schmidhuber 1991; Schwartenbeck et al. 2019)."
@@ -40,7 +41,7 @@
   "orchestrate": {
     "objective": "Demonstrate curiosity-only policy selection under flat preferences.",
     "role": "Intrinsic-motivation tutor.",
-    "context": "forked_paths with C-preference-override set to a zero vector (flat C)."
+    "context": "forked_paths with preference_strength 0 (flat C) and a uniform D, so the agent has something to find out: where it is."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4.",

@@ -7,8 +7,8 @@
   "tags": ["free-energy", "expected", "decomposition", "wave-1"],
   "runtime": {
     "agent_module": "AgentPlane.ActiveInferenceAgent",
-    "bundle": "BundleBuilder.for_maze(forked_paths)",
-    "world": "forked_paths",
+    "bundle": "BundleBuilder.for_maze(corridor_turns)",
+    "world": "corridor_turns",
     "actions_used": ["perceive", "plan"],
     "skills_used": ["expected_free_energy", "kl_divergence"],
     "horizon": 4,
@@ -18,7 +18,7 @@
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=efe-decompose-epistemic-pragmatic",
-    "labs_url": "/labs?recipe=efe-decompose-epistemic-pragmatic&world=forked_paths"
+    "labs_url": "/labs?recipe=efe-decompose-epistemic-pragmatic&world=corridor_turns"
   },
   "math": {
     "latex": "G(\\pi) = \\underbrace{D_{KL}[q(o|\\pi)\\,\\|\\,p(o)]}_{\\text{risk}} + \\underbrace{\\mathbb{E}_{q(s|\\pi)}\\,H[P(o|s)]}_{\\text{ambiguity}}",
@@ -41,7 +41,7 @@
   "orchestrate": {
     "objective": "Print the per-policy EFE decomposition so the reader can see which term drove the choice.",
     "role": "Decomposition tutor tied to Ch 4's epistemic/pragmatic breakdown.",
-    "context": "forked_paths 7x5 with preference_strength=2.0; a medium pragmatic weight that lets both terms matter."
+    "context": "corridor_turns 5x5 with preference_strength=2.0; a medium pragmatic weight that lets both terms matter, and a goal within reach of the plans."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4.",

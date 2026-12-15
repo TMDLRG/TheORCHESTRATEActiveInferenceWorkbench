@@ -23,7 +23,7 @@ defmodule WorkbenchWeb.Episode do
   use GenServer
 
   alias AgentPlane.ActiveInferenceAgent
-  alias AgentPlane.Actions.{Act, Perceive, Plan, SophisticatedPlan}
+  alias AgentPlane.Actions.{Act, BeginEpisode, Perceive, Plan, SophisticatedPlan}
   alias AgentPlane.Runtime
   alias SharedContracts.ActionPacket
   alias WorldModels.{Bus, Event, EventLog}
@@ -89,8 +89,9 @@ defmodule WorkbenchWeb.Episode do
   the target world, then boots a `WorkbenchWeb.Episode` in `:attached`
   mode that drives the existing agent through the world.
 
-  On successful attach, the agent process is untouched except that
-  Episode.step sends it signals via Runtime.  Detaching (`stop_attached/1`)
+  The new world is at its start, so the agent begins a new episode: its belief about where
+  it is returns to D, what it has learned stays. Otherwise its process is untouched except
+  that Episode.step sends it signals via Runtime.  Detaching (`stop_attached/1`)
   leaves the agent `:live` and only stops the Episode + the world.
 
   Required opts:
@@ -362,17 +363,32 @@ defmodule WorkbenchWeb.Episode do
   @spec inspect_state(pid() | String.t()) :: map() | call_error()
   def inspect_state(ref), do: call(ref, :inspect_state)
 
+  @doc """
+  Start over. A run in this process (Labs, `/world`) builds its agent anew around the model
+  it has, including what was learned. An attached or supervised agent lives in its own
+  process: it begins a new episode (`AgentPlane.Actions.BeginEpisode`) but
+  keeps what it has learned, which the answer says: `{:ok, :learning_kept}`.
+  """
   @spec reset(pid() | String.t()) ::
-          :ok | {:error, :agent_beliefs_kept | :already_attached} | call_error()
+          :ok
+          | {:ok, :learning_kept}
+          | {:error, :already_attached | {:agent_unavailable | :world_failed, term()}}
+          | call_error()
   def reset(ref), do: call(ref, :reset)
 
   @doc """
-  Reset the world to its starting state but **keep the agent's
-  bundle, beliefs, obs_history, and Dirichlet counts intact**. Used by
-  the multi-episode run loop: the agent re-enters the same maze and
+  Start the next episode: the world returns to its starting state and the agent's belief
+  about where it is returns to its prior D, while its **model and Dirichlet counts are
+  kept**. Used by the multi-episode run loop: the agent re-enters the same maze and
   should benefit from everything it has already learned.
+
+  (The belief used to be kept too. The agent then started each episode sure that it still
+  stood on the goal, walked from the wrong tile and learned the wrong tiles' observations.)
   """
-  @spec reset_world(pid() | String.t()) :: :ok | {:error, :already_attached} | call_error()
+  @spec reset_world(pid() | String.t()) ::
+          :ok
+          | {:error, :already_attached | {:agent_unavailable | :world_failed, term()}}
+          | call_error()
   def reset_world(ref), do: call(ref, :reset_world)
 
   # How long an Episode may finish the step it is in before it is killed.
@@ -520,7 +536,18 @@ defmodule WorkbenchWeb.Episode do
       :ok ->
         monitor_all(world_pid, agent_pid)
         publish_owned(world_pid, if(mode == :supervised, do: agent_pid), agent_id)
-        {:ok, init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid)}
+        state = init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid)
+
+        # An attached agent may come from an earlier run; this world is at its start. Asked
+        # only now that the lease is ours, so no other run is driving the agent.
+        if mode == :attached do
+          with {:error, _} = err <- begin_episode(state) do
+            WorldPlane.WorldRegistry.stop(world_pid)
+            err
+          end
+        else
+          {:ok, state}
+        end
     end
   end
 
@@ -615,6 +642,10 @@ defmodule WorkbenchWeb.Episode do
   # already perceived and chosen, so going on would count that step twice; only a reset
   # puts agent and world together again.
   @impl true
+  def handle_call(:step, _from, %{world_failed: {:agent_unavailable, _} = reason} = state) do
+    {:reply, {:error, reason}, state}
+  end
+
   def handle_call(:step, _from, %{world_failed: reason} = state) when not is_nil(reason) do
     {:reply, {:error, {:world_failed, reason}}, state}
   end
@@ -666,17 +697,14 @@ defmodule WorkbenchWeb.Episode do
 
   # Issue #23: an attached/supervised agent lives in its AgentServer (shared
   # with Glass, other tabs); rebuilding the local struct would NOT reset it
-  # (the next step re-reads the live agent). Reset the world and the episode
-  # counters and say honestly that the agent's beliefs were kept.
+  # (the next step re-reads the live agent). It begins a new episode there, and
+  # the answer says that what it learned was kept.
   def handle_call(:reset, _from, %{mode: mode} = state) when mode in [:supervised, :attached] do
     # A finished run gave its agent back; it can only resume if it is still free.
-    case take_lease(mode, state.agent_id) do
-      :ok ->
-        _ = WorldPlane.WorldRegistry.reset(state.world_pid)
-        {:reply, {:error, :agent_beliefs_kept}, %{resumed(state) | steps: 0, history: []}}
-
-      {:error, _} = taken ->
-        {:reply, taken, state}
+    case next_episode(state) do
+      {:ok, state} -> {:reply, {:ok, :learning_kept}, state}
+      {:error, reason, state} -> {:reply, {:error, reason}, state}
+      {:error, _} = err -> {:reply, err, state}
     end
   end
 
@@ -694,26 +722,14 @@ defmodule WorkbenchWeb.Episode do
     {:reply, :ok, %{resumed(state) | agent: new_agent, steps: 0, history: []}}
   end
 
-  # Multi-episode loop: reset world geometry to the start tile but keep
-  # every agent-side learning — bundle (incl. any Dirichlet-updated A
-  # or B), beliefs chain, obs_history, t counter. This is the hinge
-  # that makes the "Run again" feature show cross-episode learning.
+  # Multi-episode loop: the next episode in the same maze. The bundle (incl. any
+  # Dirichlet-updated A or B) is kept; this is the hinge that makes the "Run again"
+  # feature show cross-episode learning.
   def handle_call(:reset_world, _from, state) do
-    with :ok <- take_lease(state.mode, state.agent_id) do
-      _ = WorldPlane.WorldRegistry.reset(state.world_pid)
-
-      # Issue #236: the agent is back at the start tile, so the B learner's memory of the
-      # last transition (marginal + action from the previous episode's final tick) must not
-      # be credited as a transition into it. Everything else the agent learned is kept.
-      state =
-        update_in(
-          state.agent.state.bundle,
-          &Map.drop(&1, [:prev_marginal_state_belief, :prev_action])
-        )
-
-      {:reply, :ok, %{resumed(state) | steps: 0, history: []}}
-    else
-      taken -> {:reply, taken, state}
+    case next_episode(state) do
+      {:ok, state} -> {:reply, :ok, state}
+      {:error, reason, state} -> {:reply, {:error, reason}, state}
+      {:error, _} = err -> {:reply, err, state}
     end
   end
 
@@ -785,6 +801,58 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)
+
+  # World and agent start over together. If one of them does not, they no longer agree on
+  # where the agent is (one that answered too late may still begin its episode), so the run
+  # is over until a reset succeeds, as after a failed world (issue #320).
+  defp next_episode(state) do
+    with :ok <- take_lease(state.mode, state.agent_id) do
+      with :ok <- reset_world_process(state), {:ok, state} <- begin_episode(state) do
+        {:ok, %{resumed(state) | steps: 0, history: []}}
+      else
+        {:error, {:world_failed, why} = reason} ->
+          {:error, reason, finished(%{state | world_failed: why})}
+
+        {:error, reason} ->
+          {:error, reason, finished(%{state | world_failed: reason})}
+      end
+    end
+  end
+
+  # A world is somebody's module; see `world!/1`.
+  defp reset_world_process(state) do
+    with {:error, reason} <- WorldPlane.WorldRegistry.reset(state.world_pid),
+         do: {:error, {:world_failed, reason}}
+  rescue
+    e -> {:error, {:world_failed, {:raised, Exception.message(e)}}}
+  catch
+    kind, reason -> {:error, {:world_failed, {kind, reason}}}
+  end
+
+  defp begin_episode(%{mode: :pure} = state) do
+    {agent, _} =
+      pure!(
+        Map.put(state, :deadline, now_ms() + step_budget_ms()),
+        state.agent,
+        BeginEpisode,
+        %{}
+      )
+
+    {:ok, %{state | agent: agent}}
+  catch
+    {:action_failed, why} -> {:error, {:agent_unavailable, why}}
+  end
+
+  defp begin_episode(state) do
+    runtime!(fn -> Runtime.begin_episode(state.agent_id, step_budget_ms()) end)
+    # The server answers with the agent also when its action failed.
+    case agent_struct!(state.agent_id) do
+      %{state: %{t: -1}} = agent -> {:ok, %{state | agent: agent}}
+      _ -> {:error, {:agent_unavailable, :episode_not_begun}}
+    end
+  catch
+    {:agent_unavailable, _} = reason -> {:error, reason}
+  end
 
   # Issue #183: what is left of this step's budget.
   defp time_left(state), do: max(state.deadline - now_ms(), 1)

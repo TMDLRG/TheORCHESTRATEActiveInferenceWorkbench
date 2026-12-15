@@ -14,7 +14,8 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Over episodes, per-action B-matrix columns concentrate on the observed (s_{t-1}, a_t -> s_t) transitions, even when the initial B was diffuse."
+    "lookahead": 30,
+    "expected_outcome": "Over episodes, per-action B-matrix columns concentrate on the observed (s_{t-1}, a_t -> s_t) transitions. The learner starts from the builder's B, which is already nearly right (0.97 on the true move), so watch the columns it visits climb toward 1 rather than a map appear from nothing."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=dirichlet-learn-b-matrix",
@@ -28,7 +29,7 @@
     }
   },
   "audiences": {
-    "kid": "After enough walks, you learn which door leads where. The agent builds its own map.",
+    "kid": "After enough walks, you are surer which door leads where. The agent firms up its own map.",
     "real": "DirichletUpdateB updates per-action transition counts from the agent's belief chain. Over episodes B converges to the real transition dynamics.",
     "equation": "b^(a)_{j,k} += q(s_t=j) q(s_{t-1}=k) q(a_{t-1}=a). Normalise columns to recover B^(a).",
     "derivation": "Per-action Dirichlet-categorical update under mean-field factorisation. Converges at rate 1/n under standard mixing assumptions (Friston et al. 2016, App B)."

@@ -57,7 +57,7 @@ defmodule WorkbenchWeb.Regressions.Issue23AttachedTest do
   test "reset on an attached episode is honest about the agent" do
     {_aid, pid, sid, _opts, _} = attach("example-l1-hello-pomdp")
     assert {:ok, _} = Episode.step(sid)
-    assert {:error, :agent_beliefs_kept} = Episode.reset(sid)
+    assert {:ok, :learning_kept} = Episode.reset(sid)
     assert Episode.inspect_state(sid).steps == 0
     Episode.stop_attached(pid)
   end

@@ -1,50 +1,51 @@
 defmodule WorkbenchWeb.Regressions.LearningAndBeamClaimsTest do
   @moduledoc """
-  Two behaviours the recipes did not describe (measured, see the audit notes):
-
-    * Learning A from the builder's own (already correct, but stochastic) likelihood with the
-      default weak prior (pseudo-count 1) moves A by sampling noise, and corridor_turns runs
-      got longer (5-9 steps without learning, 7-40 with). `dirichlet-learn-and-plan-simultaneously`
-      missed the goal in 2 of 8 episodes, but so does the same agent with learning off (3 of 8):
-      the flat goal-only preference leaves a depth-3 planner blind 7 steps from the goal.
-    * The beam ranks plan prefixes by the expected free energy they have so far. A prefix that
-      has not reached the goal observation earns no preference, so on forked_paths (goal 7 steps
-      away) and deceptive_dead_end (8 steps) it drops the route long before it could score it.
+  What the planning and learning recipes promise rests on two settings: a goal further off
+  than the horizon needs `lookahead` (or a horizon past it), and a belief that is said to
+  sharpen has to start broad. The runs themselves are tested in `labs_reach_goal_test.exs`.
   """
   use ExUnit.Case, async: true
 
-  alias WorkbenchWeb.Cookbook.Loader
+  alias WorkbenchWeb.Cookbook.{Loader, RecipeSpec}
 
-  defp text(slug) do
-    r = Loader.get(slug)
-    [r["runtime"]["expected_outcome"] | Map.values(r["audiences"])] |> Enum.join("\n")
-  end
+  defp runtime(slug), do: Loader.get(slug)["runtime"]
 
-  test "learning recipes do not promise a goal, stability or a better plan" do
-    plan = text("dirichlet-learn-and-plan-simultaneously")
-    refute plan =~ ~r/still reaches the goal|is stable|plans better/
-    assert plan =~ "Nothing here guarantees"
-    assert plan =~ "without learning"
+  # Recipes about something else than arriving: no pull to the goal, or another target.
+  @not_about_the_goal ~w(epistemic-curiosity-driver preference-homeostatic-setpoint
+                         preference-sculpt-trajectory)
 
-    a = text("dirichlet-learn-a-matrix")
-    assert a =~ "more steps"
-    assert a =~ "pseudo-count"
-  end
-
-  test "the deceptive-depth recipe does not promise that a deeper agent finds the goal" do
-    kid = Loader.get("pomdp-deceptive-plan-depth")["audiences"]["kid"]
-    refute kid =~ "finds the goal"
-  end
-
-  test "beam recipes on far-goal mazes say the goal is beyond the horizon" do
-    for slug <- ["sophisticated-plan-tree-search", "sophisticated-plan-partial-observability"] do
-      outcome = Loader.get(slug)["runtime"]["expected_outcome"]
-      assert outcome =~ "8 steps from the start", slug
-      assert outcome =~ "beyond", slug
+  test "every recipe that plans can see its goal" do
+    for %{"slug" => slug, "runtime" => rt} = r <- Loader.list(),
+        RecipeSpec.runnable(r) == :ok,
+        Enum.any?(["plan", "sophisticated_plan"], &(&1 in rt["actions_used"])),
+        slug not in @not_about_the_goal do
+      maze = WorldPlane.Worlds.all() |> Enum.find(&(to_string(&1.id) == rt["world"]))
+      deep = if "sophisticated_plan" in rt["actions_used"], do: "horizon", else: "policy_depth"
+      sees = rt[deep] + (rt["lookahead"] || 0)
+      # perception-belief-over-history and bayes-sequential-urns plan 2 of 4 steps; they are
+      # about the belief, and arrive.
+      assert sees >= shortest(maze) or rt["world"] == "corridor_turns", "#{slug} sees #{sees}"
     end
+  end
 
-    assert Loader.get("sophisticated-plan-vs-naive")["runtime"]["expected_outcome"] =~
-             "7 steps from the start"
+  test "recipes about a belief that sharpens start from a broad one" do
+    for slug <- ~w(bayes-sequential-urns multimodal-sequential-fusion
+                   epistemic-disambiguate-before-exploit epistemic-curiosity-driver
+                   epistemic-uniform-prior-blind-spot) do
+      assert runtime(slug)["d_prior"] == "uniform", slug
+    end
+  end
+
+  test "no recipe promises a second route on a maze that has one" do
+    for slug <- ~w(pomdp-forked-epistemic-win epistemic-info-gain-vs-reward) do
+      text = Loader.get(slug) |> Map.drop(["math"]) |> inspect(limit: :infinity)
+      refute text =~ ~r/shortcut|longer but more informative|info-rich/i, slug
+    end
+  end
+
+  test "the waypoint and setpoint recipes set the preferences they talk about" do
+    for slug <- ~w(preference-sculpt-trajectory preference-homeostatic-setpoint),
+        do: assert([_ | _] = runtime(slug)["preferences"])
   end
 
   test "the stated distances are the mazes' shortest routes" do

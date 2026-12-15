@@ -10,14 +10,13 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   2. **Beam-width pruning.** Instead of enumerating all `|A|^horizon`
      policies, at each depth we keep only the top-`beam_width` prefixes
      by discounted expected free energy (less the log habit prior), which
-     avoids the combinatorial blow-up. A beam is a heuristic: a narrow one can
-     drop the policy the exhaustive planner would pick.
-     The maze preference rewards only the goal observation, so a prefix that has not
-     reached the goal is ranked by ambiguity differences of a few hundredths of a nat.
-     On a maze whose goal lies beyond the horizon (`forked_paths`, `deceptive_dead_end`)
-     the route is dropped at depth 2-3 even by a wide beam (it ranks 190th of 4096
-     prefixes at depth 6 on `forked_paths`) and the agent wanders. That is a property of
-     the score, not of the pruning: the exhaustive planner scores policies the same way.
+     avoids the combinatorial blow-up. A prefix is scored by the steps it has plus
+     the best it can still achieve in the steps left
+     (`ActiveInferenceCore.DiscreteTime.cost_to_go/5`). Scoring only the steps it has
+     dropped the route to any goal more than a few steps off, at every width. A beam is
+     still a heuristic: preferences that change over time are read at their last value for
+     the steps left, and the steps left are valued as if the state were known and without the
+     habit prior, so a narrow one can drop the policy the exhaustive planner would pick.
      Pruning scores match the exhaustive planner on the default exact inference
      path only: under `:mean_field_vmp` it scores predictive rollouts, not swept
      beliefs, so it can prune differently (the kept policies are still swept).
@@ -211,10 +210,22 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
         _ -> Math.ambiguity_vector(model.a)
       end
 
+    to_go =
+      DiscreteTime.cost_to_go(
+        model.a,
+        model.b,
+        model.c,
+        params.horizon + Map.get(model, :lookahead, 0),
+        ambiguity: Map.get(model, :efe_ambiguity, true),
+        discount: params.discount
+      )
+
     Map.merge(model, %{
       current: current_state(model, state, ln_a),
       ambiguity_h: ambiguity_h,
-      planner_discount: params.discount
+      planner_discount: params.discount,
+      # Indexed by the number of steps still to come after a prefix.
+      to_go: List.to_tuple(to_go)
     })
   end
 
@@ -269,7 +280,10 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   @spec score_prefixes(map(), map(), [[atom()]]) :: [float()]
   def score_prefixes(state, params, prefixes) do
     bundle = scoring_model(state, params)
-    score_all(prefixes, bundle)
+
+    prefixes
+    |> Enum.map(fn prefix -> Enum.reduce(prefix, root(bundle), &extend(bundle, &2, &1)) end)
+    |> score_all(bundle)
   end
 
   defp plan_policies(bundle, %{horizon: horizon, tree_policy: tree_policy, beam_width: beam_width}) do
@@ -286,28 +300,28 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   end
 
   # Beam search — at each depth, score every prefix and keep the best
-  # `beam_width`. The score is what decides the policy posterior: γ times the
-  # discounted per-step EFE of the rolled-out belief, less ln E. Lower is better.
+  # `beam_width`. The score is what decides the policy posterior: γ times the discounted
+  # EFE of the rolled-out belief and of its best continuation, less ln E. Lower is better.
   defp beam_search_policies(bundle, actions, horizon, beam_width) do
-    initial = Enum.map(actions, &[&1])
-    initial_beam = prune(bundle, initial, beam_width)
-
-    # `//1`: horizon <= 1 is an empty range (the default 2..1 would run twice).
-    Enum.reduce(2..horizon//1, initial_beam, fn _depth, beam ->
-      expanded = for prefix <- beam, a <- actions, do: prefix ++ [a]
-      prune(bundle, expanded, beam_width)
+    Enum.reduce(1..horizon, [root(bundle)], fn _depth, beam ->
+      prune(bundle, for(node <- beam, a <- actions, do: {node, a}), beam_width)
     end)
+    |> Enum.map(& &1.prefix)
   end
 
-  defp prune(bundle, prefixes, beam_width) do
-    prefixes = allowed(bundle, prefixes)
+  defp prune(bundle, candidates, beam_width) do
+    nodes =
+      bundle
+      |> allowed(Enum.map(candidates, fn {node, a} -> node.prefix ++ [a] end))
+      |> Enum.zip(candidates)
+      |> Enum.flat_map(fn {ok?, {node, a}} -> if ok?, do: [extend(bundle, node, a)], else: [] end)
 
-    prefixes
+    nodes
     |> score_all(bundle)
-    |> Enum.zip(prefixes)
-    |> Enum.sort_by(fn {s, _} -> s end)
+    |> Enum.zip(nodes)
+    |> Enum.sort_by(&elem(&1, 0))
     |> Enum.take(beam_width)
-    |> Enum.map(fn {_, p} -> p end)
+    |> Enum.map(&elem(&1, 1))
   end
 
   # E = 0 makes a policy impossible (`policy_posterior` excludes it). A score alone
@@ -318,42 +332,57 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
   defp allowed(bundle, prefixes) do
     case habit_for(bundle, prefixes) do
       nil ->
-        prefixes
+        Enum.map(prefixes, fn _ -> true end)
 
       habit ->
-        case for({prefix, e} <- Enum.zip(prefixes, habit), e > 0.0, do: prefix) do
-          [] -> prefixes
-          kept -> kept
-        end
+        kept = Enum.map(habit, &(&1 > 0.0))
+        if Enum.any?(kept), do: kept, else: Enum.map(kept, fn _ -> true end)
     end
   end
 
-  defp score_all(prefixes, bundle) do
+  defp score_all(nodes, bundle) do
     gamma = Map.get(bundle, :gamma_g, 1.0)
 
     habit =
-      case habit_for(bundle, prefixes) do
-        nil -> List.duplicate(0.0, length(prefixes))
+      case habit_for(bundle, Enum.map(nodes, & &1.prefix)) do
+        nil -> Enum.map(nodes, fn _ -> 0.0 end)
         e -> Math.log_eps(e)
       end
 
-    Enum.zip_with(prefixes, habit, fn prefix, ln_e -> gamma * efe(bundle, prefix) - ln_e end)
+    Enum.zip_with(nodes, habit, fn node, ln_e -> gamma * efe(bundle, node) - ln_e end)
   end
 
-  # Discounted EFE of a prefix, through the same functions the exhaustive planner uses.
-  defp efe(bundle, prefix) do
-    chain = DiscreteTime.rollout_forward(bundle.current, prefix, bundle.b, length(prefix))
+  # A prefix with the belief it ends in, its discounted EFE so far and the weight of its
+  # next step. Extending one costs one step, however long it is.
+  defp root(bundle), do: %{prefix: [], belief: bundle.current, so_far: 0.0, weight: 1.0}
 
-    %{per_tau: per_tau} =
-      DiscreteTime.expected_free_energy(chain, bundle.a, bundle.c, 0,
+  # One step through the same functions the exhaustive planner uses.
+  defp extend(bundle, node, action) do
+    chain = DiscreteTime.rollout_forward(node.belief, [action], bundle.b, 1)
+
+    %{total: g} =
+      DiscreteTime.expected_free_energy(chain, bundle.a, c_at(bundle.c, node), 0,
         ambiguity: Map.get(bundle, :efe_ambiguity, true),
         ambiguity_h: bundle.ambiguity_h
       )
 
-    discount = bundle.planner_discount
+    %{
+      prefix: node.prefix ++ [action],
+      belief: List.last(chain),
+      so_far: node.so_far + node.weight * g,
+      weight: node.weight * bundle.planner_discount
+    }
+  end
 
-    per_tau
-    |> Enum.reduce({0.0, 1.0}, fn g, {acc, w} -> {acc + w * g, w * discount} end)
-    |> elem(0)
+  # The preferences that apply to the step after `node` (one C, or one per time step).
+  defp c_at([first | _] = per_tau, node) when is_list(first),
+    do: Enum.at(per_tau, min(length(node.prefix) + 1, length(per_tau) - 1))
+
+  defp c_at(c, _node), do: c
+
+  # Discounted EFE of a prefix plus that of its best continuation.
+  defp efe(bundle, node) do
+    left = max(tuple_size(bundle.to_go) - 1 - length(node.prefix), 0)
+    node.so_far + node.weight * Math.dot(node.belief, elem(bundle.to_go, left))
   end
 end

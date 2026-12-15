@@ -163,7 +163,7 @@ defmodule WorkbenchWeb.Regressions.Issue320Test do
         :ok = Episode.stop(other)
 
         Application.put_env(:workbench_web, :moody_world, :ok)
-        assert {:error, :agent_beliefs_kept} = Episode.reset(pid)
+        assert {:ok, :learning_kept} = Episode.reset(pid)
         assert {:ok, _} = Episode.step(pid)
         :ok = Episode.stop(pid)
       end

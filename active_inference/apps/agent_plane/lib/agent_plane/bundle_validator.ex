@@ -206,7 +206,14 @@ defmodule AgentPlane.BundleValidator do
         {:ok, d} -> ["policy_depth must be an integer >= 1, got #{inspect(d)}"]
       end
 
-    horizon ++ depth
+    lookahead =
+      case Map.fetch(b, :lookahead) do
+        :error -> []
+        {:ok, n} when is_integer(n) and n in 0..200 -> []
+        {:ok, n} -> ["lookahead must be an integer in 0..200, got #{inspect(n)}"]
+      end
+
+    horizon ++ depth ++ lookahead
   end
 
   defp b_reasons(b, a_info) do

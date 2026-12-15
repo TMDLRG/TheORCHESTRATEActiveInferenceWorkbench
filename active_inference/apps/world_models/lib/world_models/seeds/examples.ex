@@ -112,7 +112,9 @@ defmodule WorldModels.Seeds.Examples do
         "eq_4_13_state_belief_update",
         "eq_4_14_policy_posterior"
       ],
-      bundle_params: %{horizon: 5, policy_depth: 5, preference_strength: 4.0, weak_priors?: true},
+      # Look-ahead (on the plan block) sees further than deep plans would, at 1/16 of the cost
+      # of the 1,024 plans of depth 5.
+      bundle_params: %{horizon: 3, policy_depth: 3, preference_strength: 4.0, weak_priors?: true},
       blanket: blanket_defaults(),
       topology: l4_topology(),
       created_by: "seed/examples"
@@ -128,7 +130,8 @@ defmodule WorldModels.Seeds.Examples do
         "eq_4_13_state_belief_update",
         "eq_4_14_policy_posterior"
       ],
-      bundle_params: %{horizon: 3, policy_depth: 3, preference_strength: 4.0},
+      # The canvas has no planner block, so the look-ahead is set here.
+      bundle_params: %{horizon: 3, policy_depth: 3, preference_strength: 4.0, lookahead: 30},
       blanket: blanket_defaults(),
       topology: l5_topology(),
       created_by: "seed/examples"
@@ -192,7 +195,8 @@ defmodule WorldModels.Seeds.Examples do
         %{
           id: "n_plan",
           type: "plan",
-          params: %{"temperature" => 0.5},
+          # The goal may lie beyond a three-step plan in the bigger mazes.
+          params: %{"temperature" => 0.5, "lookahead" => 30},
           position: %{x: 700, y: 120}
         },
         %{id: "n_act", type: "act", params: %{}, position: %{x: 920, y: 120}}
@@ -221,8 +225,16 @@ defmodule WorldModels.Seeds.Examples do
       position: %{x: 260, y: 320}
     }
 
+    # It does not know where it starts: an agent certain of its place in a maze it knows
+    # has nothing left to find out.
+    nodes =
+      Enum.map(base.nodes, fn
+        %{id: "n_d"} = n -> %{n | params: %{"init" => "uniform"}}
+        n -> n
+      end)
+
     # Insert epistemic_preference between the assembler and the plan node.
-    nodes = base.nodes ++ [epistemic]
+    nodes = nodes ++ [epistemic]
 
     # Rewire: asm.bundle → epistemic; epistemic.bundle → plan
     edges =
@@ -249,7 +261,9 @@ defmodule WorldModels.Seeds.Examples do
             n
             | type: "sophisticated_planner",
               params: %{
-                "horizon" => 5,
+                # Deep enough to see past the goal of `deceptive_dead_end`, 8 steps off.
+                "horizon" => 10,
+                "lookahead" => 30,
                 "tree_policy" => "beam",
                 "beam_width" => 8,
                 "discount" => 0.95

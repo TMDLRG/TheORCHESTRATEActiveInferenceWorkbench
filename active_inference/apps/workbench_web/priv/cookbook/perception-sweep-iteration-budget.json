@@ -15,7 +15,7 @@
     "policy_depth": 1,
     "preference_strength": 0.0,
     "d_prior": "uniform",
-    "expected_outcome": "Free-energy F drops sharply over the first 2-3 sweeps then plateaus. Most convergence is bought by the first pass."
+    "expected_outcome": "The engine's default inference path is exact for this model: one sweep reaches the fixed point, so free energy F drops once and the extra sweeps change nothing. That is why n_iters is only a cap. The gradual descent over several sweeps belongs to the mean-field path (bundle option inference_path: :mean_field_vmp)."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=perception-sweep-iteration-budget",
@@ -29,9 +29,9 @@
     }
   },
   "audiences": {
-    "kid": "When you think it over, the first couple of tries help the most. After that you're just polishing.",
-    "real": "The perceive action sweeps until F converges. Diagnostic: F drops fast then plateaus; 2-3 sweeps captures most of the gain.",
-    "equation": "Delta F_k decays geometrically for well-conditioned problems. Budget n_iters=2..4 to balance speed and accuracy.",
+    "kid": "Sometimes you can work the answer out in one go. Thinking it over again doesn't change it.",
+    "real": "The perceive action sweeps until the beliefs stop changing, at most n_iters times. On the default exact path that is after the first sweep; a mean-field sweep would need a few.",
+    "equation": "Exact path: q(s_0) = softmax(ln D + ln A[o]) in one pass, so Delta F_k = 0 for k > 1. Mean-field: Delta F_k shrinks from sweep to sweep.",
     "derivation": "Mean-field coordinate ascent on F monotonically decreases F. Standard VB convergence arguments (Bishop 2006, Ch 10) bound per-iteration improvement by a constant factor."
   },
   "equation_refs": ["eq-4-11", "eq-b-5"],

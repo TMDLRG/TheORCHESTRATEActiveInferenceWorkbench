@@ -99,8 +99,10 @@ Then open <http://localhost:4000>. Key sections:
    - The policy-posterior table — top-5 policies with their F and G values.
    - The step history — actions the agent emitted.
 
-For the deceptive-dead-end maze, raise `policy_depth` to 6+ so the agent's
-planning horizon is long enough to see past the cul-de-sac.
+The larger mazes put the goal further off than the plan is deep. **Look-ahead beyond
+the plan** (default 30) values where each plan ends by the best expected free energy
+that can still follow, so the agent heads for the goal anyway. Set it to 0 to see an
+agent that knows only its own plans wander.
 
 ## Project layout
 

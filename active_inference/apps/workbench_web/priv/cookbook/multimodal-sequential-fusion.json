@@ -14,7 +14,8 @@
     "horizon": 3,
     "policy_depth": 2,
     "preference_strength": 2.0,
-    "expected_outcome": "Across a 3-step trajectory, the agent integrates multi-channel evidence step by step. Posterior entropy curve shows compounding information gain."
+    "d_prior": "uniform",
+    "expected_outcome": "The agent starts with no idea where it is (a uniform prior over the 15 tiles, 2.7 nats). Its first multi-channel observation settles most of that, because the start tile has a channel of its own, and the next steps remove the rest: the posterior entropy curve falls to about 0 and stays there, also when a noisy cue points the wrong way."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=multimodal-sequential-fusion",

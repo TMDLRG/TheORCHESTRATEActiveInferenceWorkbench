@@ -14,7 +14,8 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 3.0,
-    "expected_outcome": "A C with positive logits on 'goal' and negative logits on 'wall-hit' produces a clean, wall-avoidant path. Remove the penalty and the agent bumps into walls."
+    "lookahead": 30,
+    "expected_outcome": "A C with positive logits on 'goal' and negative logits on 'wall-hit' gives a short path with few bumps. Without the penalty the agent still arrives but bumps more: 1.9 bumps per run against 1.1 in measured runs (14 each), and up to 16 steps against 8."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=preference-goal-vs-avoid",
@@ -29,7 +30,7 @@
   },
   "audiences": {
     "kid": "Give the agent a reward at the goal and a sting when it bumps a wall; it learns both lessons at once.",
-    "real": "Positive C entries attract; negative C entries repel. The agent's plan optimises for both simultaneously without any extra reward machinery.",
+    "real": "Positive C entries attract; negative C entries repel. The agent's plan optimises for both simultaneously without any extra reward machinery. Its model gives each tile a bump rate, not each move, so the penalty works by making time spent between walls costly.",
     "equation": "Pragmatic(pi) = -E_q[ln p(o)]. Negative logits blow up -ln p(o) on avoided observations, driving the agent away.",
     "derivation": "Avoidance emerges without a separate reward function because the C vector is already log-space. Penalties are negative log-probabilities, just another constraint on the generative model."
   },

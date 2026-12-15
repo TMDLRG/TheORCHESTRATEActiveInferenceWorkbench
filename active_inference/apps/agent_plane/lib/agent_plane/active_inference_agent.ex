@@ -177,7 +177,8 @@ defmodule AgentPlane.ActiveInferenceAgent do
       {"active_inference.act", AgentPlane.Actions.Act},
       {"active_inference.dirichlet_update_a", AgentPlane.Actions.DirichletUpdateA},
       {"active_inference.dirichlet_update_b", AgentPlane.Actions.DirichletUpdateB},
-      {"active_inference.step", AgentPlane.Actions.Step}
+      {"active_inference.step", AgentPlane.Actions.Step},
+      {"active_inference.begin_episode", AgentPlane.Actions.BeginEpisode}
     ]
   end
 end

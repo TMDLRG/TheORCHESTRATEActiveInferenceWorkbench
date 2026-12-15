@@ -11,10 +11,10 @@
     "world": "deceptive_dead_end",
     "actions_used": ["perceive", "sophisticated_plan", "act"],
     "skills_used": ["expected_free_energy", "softmax"],
-    "horizon": 6,
+    "horizon": 10,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth (optionally keeping only a beam of the best prefixes by expected free energy), then executes the first action of the lowest-G policy. It is a deeper flat search, not a recursive tree over imagined observations. deceptive_dead_end puts the goal 8 steps from the start, beyond this horizon of 6, and the preference rewards only the goal observation itself, so a beam prefix that has not reached the goal earns nothing for heading that way: in measured runs the beam agent did not reach the goal."
+    "expected_outcome": "SophisticatedPlan re-enumerates policies at the requested depth, keeping only a beam of the best prefixes, then executes the first action of the policy it selects. It is a deeper flat search, not a recursive tree over imagined observations. deceptive_dead_end puts the goal 8 steps from the start: with this horizon of 10 the agent takes the shortest route. At a horizon of 6 and no look-ahead no plan reaches the goal, and it gets stuck near the start."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-tree-search",
@@ -29,7 +29,7 @@
   },
   "audiences": {
     "kid": "Instead of looking one move ahead, the agent lines up whole plans several moves long and picks the one that looks best from start to finish. A beam keeps only the most promising plan starts, so it does not have to look at every single plan.",
-    "real": "SophisticatedPlan scores complete multi-step policies at a deeper horizon than the bundle's own policies. In beam mode it keeps only the best few prefixes by expected free energy at each depth. It does not branch on imagined observations and does not take a minimum over future policies.",
+    "real": "SophisticatedPlan scores complete multi-step policies at a deeper horizon than the bundle's own policies. In beam mode it keeps only the best few prefixes at each depth, by the expected free energy so far plus the best that can still follow within the horizon. It does not branch on imagined observations.",
     "equation": "G(pi) = sum over tau of G_tau(pi); choose argmin over the (beamed) policy set; execute only the first action, then re-plan on the next tick.",
     "derivation": "The policy posterior is a softmax of -G over the enumerated policies. Pruning to a beam changes which policies are scored, not how they are scored. The recursive form (G_t plus an expectation over observations of the minimum over later policies) is the textbook sophisticated-inference scheme; this runtime does not implement it, so what runs here is deep policy enumeration."
   },
@@ -38,7 +38,7 @@
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Run SophisticatedPlan with a beam on deceptive_dead_end and compare its chosen actions with the default planner at the same depth.",
+    "objective": "Run SophisticatedPlan with a beam on deceptive_dead_end at horizon 10 and at 6, and see what a horizon past the goal changes.",
     "role": "Sophisticated-planning tutor.",
     "context": "deceptive_dead_end; compare Plan and SophisticatedPlan (beam) at the same policy_depth. The planner re-plans every tick."
   },

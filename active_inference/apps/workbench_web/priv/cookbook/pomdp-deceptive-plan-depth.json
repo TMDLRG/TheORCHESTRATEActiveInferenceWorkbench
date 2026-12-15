@@ -1,6 +1,6 @@
 {
   "slug": "pomdp-deceptive-plan-depth",
-  "title": "Deceptive Dead End: Plan Depth Matters",
+  "title": "Deceptive Dead End: Seeing Past the Plan",
   "level": 3,
   "tier_label": "Team Lead",
   "minutes": 12,
@@ -14,7 +14,8 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "The maze is a real greedy trap: following the goal bearing east walks into a pocket (a Manhattan local minimum), while the route to the goal first moves away from it. The agent's preferences only reward the goal observation itself, so whether it enters the pocket depends on its policy depth; compare depth 1 with depth 4 (the outcome is measured, not guaranteed)."
+    "lookahead": 30,
+    "expected_outcome": "The maze is a real greedy trap: following the goal bearing east walks into a pocket (a Manhattan local minimum), while the route to the goal first moves away from it. The goal is 8 steps off and the plans are 4 deep, so seeing past the end of the plan is what matters: with look-ahead the agent goes around the trap and arrives (8 to 22 steps in measured runs). Set lookahead to 0 in the Plan block and it wanders, and in many runs never arrives."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=pomdp-deceptive-plan-depth",
@@ -29,19 +30,19 @@
     }
   },
   "audiences": {
-    "kid": "A short-sighted agent can walk into a dead end because it can't see around the corner. Looking a few moves further ahead does not by itself get it out: the goal is 8 steps away, and in a measured run an agent that looked 4 moves ahead did not reach it in 60 steps.",
-    "real": "The maze has a pocket on the straight line to the goal: every step east reduces the distance, then the corridor ends. Policy depth controls how far ahead the agent scores whole policies before executing the first action, so a deeper agent can price the pocket in; the recipe asks you to measure whether it does.",
-    "equation": "G(pi) sums per-step EFE over the policy's D actions. Longer D scores longer routes; whether it changes the first action depends on the preference and the belief.",
-    "derivation": "Under a factorised policy q(a_1, ..., a_D) = prod q(a_t), depth-D planning enumerates sequences of length D. Policy posterior pi* = softmax(-G) over the enumerated set."
+    "kid": "A short-sighted agent wanders near a dead end because it can't see around the corner. One that also asks 'and where could I go from there?' finds the way around.",
+    "real": "The maze has a pocket on the straight line to the goal: every step east reduces the distance, then the corridor ends. Every 4-step plan ends short of the goal. Look-ahead adds the best expected free energy still to come from where a plan ends, so plans that set out on the long way round score best.",
+    "equation": "G(pi) = sum over the plan's steps + q(s_T) . V, with V_k(s) = min_a E[ g(s') + V_{k-1}(s') ] and g(s) the one-step expected free energy of a known tile.",
+    "derivation": "V is computed backwards from 0 with the agent's own A, B and C. It treats the state after the plan as known, so it leaves out what the agent could still learn there; it adds no new preference."
   },
   "equation_refs": ["eq-4-14", "eq-b-9", "eq-b-22"],
   "figure_refs": ["fig_4.5"],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Demonstrate that plan depth determines whether the agent escapes a deceptive dead end.",
+    "objective": "Demonstrate that looking past the end of the plan is what gets the agent around a deceptive dead end.",
     "role": "Plan-depth tutor anchored in the deceptive_dead_end maze.",
-    "context": "deceptive_dead_end 7x6 maze; run policy_depth 1 and 4 and compare steps-to-goal, the chosen actions and whether the agent enters the pocket at {3,3}."
+    "context": "deceptive_dead_end 7x6 maze; run lookahead 0 and 30 and compare steps-to-goal, the chosen actions and whether the agent enters the pocket at {3,3}."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4 & App B."

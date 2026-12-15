@@ -254,8 +254,7 @@ defmodule WorldPlane.WorldRegistry do
         {:error, :not_running}
 
       mod = module_of(pid) ->
-        _ = mod.reset(pid)
-        :ok
+        with {:error, _} = refused <- mod.reset(pid), do: refused, else: (_ -> :ok)
 
       true ->
         _ = Engine.reset(pid)

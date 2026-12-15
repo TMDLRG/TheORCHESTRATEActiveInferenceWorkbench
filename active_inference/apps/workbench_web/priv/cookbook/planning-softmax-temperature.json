@@ -15,6 +15,7 @@
     "policy_depth": 2,
     "preference_strength": 3.0,
     "softmax_beta": 2.0,
+    "lookahead": 30,
     "expected_outcome": "Policy posterior concentrates as temperature falls toward 0 (pi* -> argmin G); flattens toward uniform at high temperature."
   },
   "runnable": {
@@ -31,7 +32,7 @@
   },
   "audiences": {
     "kid": "Turn the dial up: the agent almost always picks the best plan. Turn it down: it starts trying other plans too.",
-    "real": "Softmax temperature is the knob between greedy and stochastic planning. The engine's softmax_temperature is the inverse temperature beta; this recipe starts at beta = 2 (runtime softmax_beta). In the Builder the Plan block's temperature field is 1/beta: change it and re-run to sweep beta.",
+    "real": "Softmax temperature is the knob between greedy and stochastic planning. beta is the inverse of the engine's softmax_temperature; this recipe starts at beta = 2 (runtime softmax_beta). In the Builder the Plan block's temperature field is 1/beta: change it and re-run to sweep beta.",
     "equation": "q(pi) = exp(-beta G) / Z. Beta -> infinity collapses on argmin G; beta -> 0 gives the uniform.",
     "derivation": "Softmax is the max-entropy distribution given a constraint on E[-G]. Beta is the Lagrange multiplier on that constraint (Ortega & Braun 2013)."
   },

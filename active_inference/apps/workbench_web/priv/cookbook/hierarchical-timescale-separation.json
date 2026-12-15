@@ -14,6 +14,7 @@
     "horizon": 6,
     "policy_depth": 3,
     "preference_strength": 2.5,
+    "lookahead": 30,
     "expected_outcome": "Labs and Studio run only the base level: the fast, tactical steps of one flat agent in the hierarchical maze. The slow level is a loop of your own around AgentPlane.Hierarchical, which counts the steps in a context and switches it."
   },
   "runnable": {

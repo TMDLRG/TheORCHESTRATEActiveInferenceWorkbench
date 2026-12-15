@@ -30,6 +30,17 @@ defmodule WorldModels.Spec.BlockSchema do
           optional(:col_labels) => [String.t()]
         }
 
+  # Shared by both planner blocks.
+  @lookahead %{
+    name: :lookahead,
+    type: :integer,
+    default: 0,
+    min: 0,
+    max: 200,
+    description:
+      "Steps beyond the plan to value by the best expected free energy still to come. 0 = score only the plan itself; raise it when the goal may be further off than the horizon. It assumes the state will be known by then, so an agent that must first gather information needs a plan long enough to do so."
+  }
+
   @type schema :: %{required(:fields) => [field()], required(:description) => String.t()}
 
   # -- Per-node schemas -------------------------------------------------------
@@ -104,7 +115,8 @@ defmodule WorldModels.Spec.BlockSchema do
           min: 0.01,
           max: 10.0,
           description: "Softmax temperature for the policy posterior (lower = more decisive)."
-        }
+        },
+        @lookahead
       ]
     },
     "act" => %{
@@ -227,7 +239,8 @@ defmodule WorldModels.Spec.BlockSchema do
           max: 64,
           description: "Beam width when tree_policy = beam."
         },
-        %{name: :discount, type: :float, default: 0.95, min: 0.0, max: 1.0}
+        %{name: :discount, type: :float, default: 0.95, min: 0.0, max: 1.0},
+        @lookahead
       ]
     },
     "dirichlet_a_learner" => %{

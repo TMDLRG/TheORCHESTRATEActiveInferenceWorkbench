@@ -15,6 +15,7 @@
     "policy_depth": 3,
     "preference_strength": 2.0,
     "dirichlet_decay": 0.9,
+    "lookahead": 30,
     "expected_outcome": "With dirichlet_decay gamma < 1 the existing counts are multiplied by gamma before each update, so old evidence fades (memory of about 1/(1-gamma) updates) and the learned A and B track a world that changes between episodes."
   },
   "runnable": {

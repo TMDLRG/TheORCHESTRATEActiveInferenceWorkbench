@@ -238,6 +238,14 @@ defmodule AgentPlane.Runtime do
 
   def learn(_ref, mod, _params, _timeout), do: {:error, {:unsupported_learner, mod}}
 
+  @doc """
+  Tell the live agent that its world is back at the start (`BeginEpisode`): its state
+  belief returns to D, what it has learned is kept.
+  """
+  @spec begin_episode(String.t() | pid(), timeout()) :: {:ok, struct()} | {:error, term()}
+  def begin_episode(ref, timeout \\ @signal_timeout_ms),
+    do: call_signal(ref, "active_inference.begin_episode", %{}, timeout)
+
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid(), timeout()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref, timeout \\ @signal_timeout_ms) do

@@ -14,6 +14,7 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
+    "lookahead": 30,
     "expected_outcome": "The runner re-plans on every tick and executes only the first action of the best policy (commitment k = 1). Committing to k > 1 actions before looking again is not implemented, so this recipe shows the re-planning baseline only."
   },
   "runnable": {

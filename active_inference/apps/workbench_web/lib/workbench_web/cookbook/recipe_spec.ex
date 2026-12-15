@@ -8,8 +8,8 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
   what the recipe declares:
 
     * `horizon`, `policy_depth`, `preference_strength` (and the optional
-      `c_preference_override`, `precision_vector`, `learning_enabled`) become
-      `bundle_params`;
+      `preferences`, `c_preference_override`, `precision_vector`, `learning_enabled`) become
+      `bundle_params`; `lookahead` goes to the planner block;
     * `actions_used` becomes the topology: the planner block, and only the
       learner blocks the recipe names. A recipe without a planner is
       perception-only.
@@ -70,7 +70,10 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
           # mass no observation can move, so a recipe about belief updating from
           # a uniform prior says so. `softmax_beta` becomes the Plan block's
           # temperature in `topology/3` (and is not a bundle parameter).
-          bundle_params: opts |> Keyword.drop([:softmax_beta, :dirichlet_decay]) |> Map.new(),
+          bundle_params:
+            opts
+            |> Keyword.drop([:softmax_beta, :dirichlet_decay, :dirichlet_prior_concentration])
+            |> Map.new(),
           blanket: blanket(),
           topology: topology(archetype, actions, opts),
           created_by: "/cookbook/#{slug}"
@@ -148,7 +151,16 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
     seed = Archetypes.seed_topology(archetype)
     keep = ["bundle", "perceive", "plan", "act"] ++ learners(actions)
     beta = opts[:softmax_beta]
-    decay = opts[:dirichlet_decay]
+    lookahead = opts[:lookahead] || 0
+
+    learning =
+      for {key, param} <- [
+            dirichlet_decay: "decay",
+            dirichlet_prior_concentration: "prior_concentration"
+          ],
+          value = opts[key],
+          into: %{},
+          do: {param, value}
 
     nodes =
       for n <- seed.nodes, n.type in keep do
@@ -161,19 +173,20 @@ defmodule WorkbenchWeb.Cookbook.RecipeSpec do
             %{
               n
               | type: "sophisticated_planner",
-                params: Map.put(@beam, "horizon", opts[:horizon])
+                params: Map.merge(@beam, %{"horizon" => opts[:horizon], "lookahead" => lookahead})
             }
 
           # beta is the inverse of the Plan block's `temperature`, by which the
           # engine divides.
-          {"plan", _} when is_number(beta) ->
-            %{n | params: Map.put(BlockSchema.defaults("plan"), "temperature", 1.0 / beta)}
+          {"plan", _} ->
+            params = Map.merge(BlockSchema.defaults("plan"), stringify(n.params))
+            params = if beta, do: Map.put(params, "temperature", 1.0 / beta), else: params
+            %{n | params: Map.put(params, "lookahead", lookahead)}
 
-          # A recipe's forgetting factor (issue #158) goes to the learner blocks.
-          {type, _}
-          when type in ["dirichlet_a_learner", "dirichlet_b_learner"] and is_number(decay) ->
+          # A recipe's forgetting factor (issue #158) and prior weight go to the learner blocks.
+          {type, _} when type in ["dirichlet_a_learner", "dirichlet_b_learner"] ->
             params = Map.merge(BlockSchema.defaults(type), stringify(n.params))
-            %{n | params: Map.put(params, "decay", decay)}
+            %{n | params: Map.merge(params, learning)}
 
           {type, _} ->
             %{n | params: Map.merge(BlockSchema.defaults(type), stringify(n.params))}
