@@ -70,7 +70,10 @@ defmodule WorkbenchWeb.Cookbook.Loader do
              {:ok, horizon} <- pos_int(rt["horizon"], 4, "horizon"),
              {:ok, policy_depth} <- pos_int(rt["policy_depth"], horizon, "policy_depth"),
              {:ok, pref} <- number(rt["preference_strength"], 4.0, "preference_strength"),
-             :ok <- obs_vector(rt["c_preference_override"], "c_preference_override"),
+             {:ok, c_override} <- preferences(rt["preferences"], rt["c_preference_override"]),
+             :ok <- obs_vector(c_override, "c_preference_override"),
+             {:ok, lookahead} <- lookahead(rt["lookahead"]),
+             {:ok, concentration} <- concentration(rt["dirichlet_prior_concentration"]),
              :ok <- obs_vector(rt["precision_vector"], "precision_vector"),
              {:ok, d_prior} <- d_prior(rt["d_prior"]),
              {:ok, beta} <- positive_number(rt["softmax_beta"], "softmax_beta"),
@@ -86,9 +89,16 @@ defmodule WorkbenchWeb.Cookbook.Loader do
           opts = if decay, do: Keyword.put(opts, :dirichlet_decay, decay), else: opts
           opts = if cue_rel, do: Keyword.put(opts, :cue_reliability, cue_rel), else: opts
 
+          opts = if lookahead, do: Keyword.put(opts, :lookahead, lookahead), else: opts
+
+          opts =
+            if concentration,
+              do: Keyword.put(opts, :dirichlet_prior_concentration, concentration),
+              else: opts
+
           # Optional bundle-builder knobs (G6).
           opts =
-            case rt["c_preference_override"] do
+            case c_override do
               list when is_list(list) -> Keyword.put(opts, :c_preference_override, list)
               _ -> opts
             end
@@ -131,6 +141,79 @@ defmodule WorkbenchWeb.Cookbook.Loader do
 
   defp cue_reliability(bad),
     do: {:error, "cue_reliability must be in (0.2, 1), got #{inspect(bad)}"}
+
+  # Steps beyond the plan that the planner values (`BundleBuilder`'s `:lookahead`).
+  defp lookahead(nil), do: {:ok, nil}
+  defp lookahead(n) when is_integer(n) and n in 0..200, do: {:ok, n}
+  defp lookahead(bad), do: {:error, "lookahead must be an integer in 0..200, got #{inspect(bad)}"}
+
+  # Pseudo-count weight of the model the learners start from (the learner block's range).
+  defp concentration(nil), do: {:ok, nil}
+  defp concentration(c) when is_number(c) and c >= 0.01 and c <= 100, do: {:ok, c * 1.0}
+
+  defp concentration(bad),
+    do: {:error, "dirichlet_prior_concentration must be in 0.01..100, got #{inspect(bad)}"}
+
+  # A readable way to write a whole C: a list of `{"logit": x, ...}` entries, each adding its
+  # logit to every observation that fits its conditions (`walls`: exactly these sides are
+  # walls; `goal`, `wall_hit`: true or false). It replaces the default goal and wall-hit
+  # preferences, like `c_preference_override`, which lists one number per observation code.
+  @sides [{"north", 1}, {"east", 2}, {"south", 4}, {"west", 8}]
+
+  defp preferences(nil, override), do: {:ok, override}
+
+  defp preferences(_, override) when override != nil,
+    do: {:error, "give preferences or c_preference_override, not both"}
+
+  defp preferences([_ | _] = entries, nil) do
+    case Enum.find_value(entries, &preference_error/1) do
+      nil ->
+        {:ok,
+         for o <- 0..(AgentPlane.ObsAdapter.n_obs() - 1) do
+           entries |> Enum.filter(&fits?(&1, div(o, 10))) |> Enum.map(& &1["logit"]) |> sum()
+         end}
+
+      why ->
+        {:error, "preferences: #{why}"}
+    end
+  end
+
+  defp preferences(bad, nil),
+    do: {:error, "preferences must be a non-empty list, got #{inspect(bad)}"}
+
+  defp sum(logits), do: Enum.reduce(logits, 0.0, &(&1 + &2))
+
+  defp preference_error(%{"logit" => l} = e) when is_number(l) do
+    sides = Enum.map(@sides, &elem(&1, 0))
+
+    cond do
+      extra = Enum.find(Map.keys(e), &(&1 not in ["logit", "walls", "goal", "wall_hit"])) ->
+        "unknown key #{inspect(extra)}"
+
+      not (is_list(Map.get(e, "walls", [])) and Map.get(e, "walls", []) -- sides == []) ->
+        "walls must list sides out of #{Enum.join(sides, ", ")}"
+
+      bad = Enum.find(["goal", "wall_hit"], &(not is_boolean(Map.get(e, &1, true)))) ->
+        "#{bad} must be true or false"
+
+      true ->
+        nil
+    end
+  end
+
+  defp preference_error(bad), do: "each entry needs a numeric logit, got #{inspect(bad)}"
+
+  # `base` is `wall_sig * 4 + goal * 2 + hit` (`AgentPlane.ObsAdapter`).
+  defp fits?(entry, base) do
+    walls? =
+      case entry["walls"] do
+        nil -> true
+        walls -> Enum.sum(for({side, bit} <- @sides, side in walls, do: bit)) == div(base, 4)
+      end
+
+    walls? and entry["goal"] in [nil, rem(div(base, 2), 2) == 1] and
+      entry["wall_hit"] in [nil, rem(base, 2) == 1]
+  end
 
   # Dirichlet forgetting factor gamma in (0, 1] (issue #158).
   defp decay(nil), do: {:ok, nil}

@@ -14,6 +14,7 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.5,
+    "lookahead": 30,
     "expected_outcome": "Labs and Studio run only the base level: one flat agent with one fixed C in the hierarchical maze. The context switch itself is a library call, AgentPlane.Hierarchical.switch_context/2, which your own code makes between two steps."
   },
   "runnable": {

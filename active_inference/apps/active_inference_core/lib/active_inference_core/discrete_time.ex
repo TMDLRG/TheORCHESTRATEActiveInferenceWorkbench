@@ -48,6 +48,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
   ## Precision controls (optional)
 
+  `:lookahead` (default 0) is how many steps beyond the plan are valued, see `cost_to_go/5`.
+
   Three optional bundle fields tune precision, each defaulting to the
   identity so an un-annotated bundle behaves exactly as before:
 
@@ -794,6 +796,82 @@ defmodule ActiveInferenceCore.DiscreteTime do
   end
 
   # ---------------------------------------------------------------------------
+  # Beyond the plan — the expected free energy still to come
+  # ---------------------------------------------------------------------------
+
+  @doc """
+  The expected free energy still to come from each hidden state, for 0..`n` more steps.
+
+  Returns `[V_0, V_1, ..., V_n]`, vectors over states, by the backward recursion
+
+      V_0(s) = 0
+      V_k(s) = min_a Σ_s' B_a[s', s] · ( g(s') + γ · V_{k-1}(s') )
+      g(s)   = −Σ_o A[o, s] · ln C[o]  = H[P(o|s)] + KL[P(o|s) || C]
+
+  where `g(s)` is the one-step EFE of being in `s` for certain.
+
+  ## Why
+
+  A plan of depth T that cannot reach a preferred observation is scored only by what it meets
+  on the way, so all such plans look alike and the agent wanders. `q(s_T) · V_k` values the
+  belief the plan ends in. It is the same G, not an added reward: with a flat C, `V` is the
+  same for every state.
+
+  ## What it leaves out
+
+  Only preferences are counted beyond the plan, not information. For a belief `q` the exact
+  one-step G is `q · g − I(s; o)`, and `V` drops the information gain `I`; for a learned A it
+  also drops the novelty in the Dirichlet-expected entropy, which frozen counts would credit
+  again at every step. `V` picks the best action per state, as if the state became known for
+  free at the end of the plan, so it is not the sophisticated-inference recursion over
+  imagined observations.
+
+  **This can stall an agent that must find something out first.** When the plan is too short
+  to both fetch a cue and use it, ending uninformed looks as good as ending informed, and
+  the agent may stay put where it would have gone to look without look-ahead. Plans long
+  enough to use what they learn are not affected. The mazes here do not need this: their
+  walls and goal are known and the agent's place shows as it walks.
+
+  Options: `:ambiguity` (default true; false drops H, as `:efe_ambiguity` does for the plan)
+  and `:discount` γ (default 1.0). A list of C vectors is read at its last entry, the one
+  that applies beyond the plan.
+  """
+  @spec cost_to_go(M.mat(), map(), M.vec() | [M.vec()], non_neg_integer(), keyword()) ::
+          [M.vec()]
+  def cost_to_go(a, b_per_action, c_log, n, opts \\ []) do
+    with_span(:cost_to_go, 5, fn -> do_cost_to_go(a, b_per_action, c_log, n, opts) end)
+  end
+
+  defp do_cost_to_go(a, b_per_action, c_log, n, opts) do
+    discount = Keyword.get(opts, :discount, 1.0)
+    c = if is_list(hd(c_log)), do: List.last(c_log), else: c_log
+    zero = List.duplicate(0.0, length(hd(a)))
+
+    g = state_efe(a, c, zero, Keyword.get(opts, :ambiguity, true))
+    b_t = for {_action, m} <- b_per_action, do: sparse_rows(M.transpose(m))
+
+    if(n > 0, do: 1..n, else: [])
+    |> Enum.scan(zero, fn _, v ->
+      ahead = Enum.zip_with(g, v, &(&1 + discount * &2))
+      b_t |> Enum.map(&rows_mv(&1, ahead)) |> Enum.zip_with(&Enum.min/1)
+    end)
+    |> then(&[zero | &1])
+  end
+
+  # One-step EFE of each state known for certain: −A_s · ln C, or only its KL part.
+  defp state_efe(a, c, zero, ambiguity?) do
+    a
+    |> Enum.zip(c)
+    |> Enum.reduce(zero, fn {row, c_o}, acc ->
+      Enum.zip_with(row, acc, fn
+        p, g when ambiguity? -> g - p * c_o
+        p, g when p > 0.0 -> g + p * (:math.log(max(p, 1.0e-16)) - c_o)
+        _, g -> g
+      end)
+    end)
+  end
+
+  # ---------------------------------------------------------------------------
   # Policy posterior — eq. 4.14 / B.9
   # ---------------------------------------------------------------------------
 
@@ -1139,6 +1217,19 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
     terms = shared_efe_terms(beliefs, a, ambiguity_h, c_log, t_now_eff, efe_ambiguity)
 
+    # Optional `:lookahead` (default 0, the textbook G): the EFE still to come after the
+    # plan's last step, see `cost_to_go/5`.
+    to_go =
+      case Map.get(bundle, :lookahead, 0) do
+        0 ->
+          nil
+
+        n ->
+          a
+          |> cost_to_go(b_per_action, c_log, n, ambiguity: efe_ambiguity)
+          |> List.last()
+      end
+
     efe_per_policy =
       policies
       |> Enum.with_index()
@@ -1149,6 +1240,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
           ambiguity_h: ambiguity_h,
           terms: terms
         )
+        |> beyond_plan(to_go, beliefs[pi])
       end)
 
     g_vec = Enum.map(efe_per_policy, & &1.total)
@@ -1253,6 +1345,13 @@ defmodule ActiveInferenceCore.DiscreteTime do
         best_policy_chain: best_chain
       }
     }
+  end
+
+  defp beyond_plan(efe, nil, _chain), do: efe
+
+  defp beyond_plan(efe, to_go, chain) do
+    rest = M.dot(List.last(chain), to_go)
+    efe |> Map.put(:beyond_plan, rest) |> Map.update!(:total, &(&1 + rest))
   end
 
   # Issue #28 §3: an empty C made the risk term 0 and a short E made a posterior with

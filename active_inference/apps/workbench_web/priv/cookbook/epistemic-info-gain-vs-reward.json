@@ -1,6 +1,6 @@
 {
   "slug": "epistemic-info-gain-vs-reward",
-  "title": "Info Gain vs. Reward: Tuning the Knob",
+  "title": "Weak vs. Strong Preference: Tuning the Knob",
   "level": 3,
   "tier_label": "Team Lead",
   "minutes": 9,
@@ -14,7 +14,8 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 1.0,
-    "expected_outcome": "Low preference_strength drives the agent to the longer info-rich path; high strength collapses it to the shortcut. Crossover is visible."
+    "lookahead": 30,
+    "expected_outcome": "preference_strength sets how strongly the goal outweighs everything else in G. Weak: the plans score nearly alike, so the agent tries many and dawdles. Strong: it heads straight for the goal. In measured runs (12 each) the median walk took 16.5 steps at strength 1, 13.5 at 2 and 9.5 at 4; the shortest route is 7. forked_paths has only one route to the goal, so what changes is how directly it is walked, not which route."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=epistemic-info-gain-vs-reward",
@@ -28,8 +29,8 @@
     }
   },
   "audiences": {
-    "kid": "If you're really hungry, you take the shortcut. If you're curious, you take the tour.",
-    "real": "EFE's two terms compete. preference_strength is the main knob controlling the crossover between explore-and-exploit.",
+    "kid": "If you're really hungry, you go straight to the snack. If you're not, you wander about before you get there.",
+    "real": "G weighs what the agent expects to learn against what it prefers to see. preference_strength is the main knob: the weaker it is, the less the plans differ and the more the softmax explores.",
     "equation": "G = epistemic + pragmatic; raise preference_strength to raise the pragmatic term's absolute scale.",
     "derivation": "Under softmax over -G at fixed precision, increasing the range of the pragmatic term reshapes the policy posterior toward preference-aligned options (Friston 2015)."
   },
@@ -38,9 +39,9 @@
   "session_refs": ["high-road/s2"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Find the preference_strength crossover between exploration and exploitation.",
+    "objective": "Measure how preference_strength turns wandering into a direct walk.",
     "role": "Exploration-exploitation knob tutor.",
-    "context": "forked_paths with preference_strength swept through {0.5, 1.0, 2.0, 4.0, 8.0}."
+    "context": "forked_paths with preference_strength swept through {0.5, 1.0, 2.0, 4.0, 8.0}; compare steps to the goal and tiles visited."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4."

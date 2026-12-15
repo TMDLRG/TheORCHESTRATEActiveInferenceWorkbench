@@ -14,7 +14,13 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 3.0,
-    "expected_outcome": "By preferring specific mid-path observations, you can push the agent through a chosen branch even when the goal is reachable by a shorter path."
+    "lookahead": 30,
+    "preferences": [
+      {"goal": true, "logit": 3.0},
+      {"walls": ["north", "east", "west"], "logit": 6.0},
+      {"wall_hit": true, "logit": -3.0}
+    ],
+    "expected_outcome": "A logit of 6 on the view from the end of the left branch (walls north, east and west) outweighs the goal's 3, so the agent walks into the left branch, away from the goal, and stays at the waypoint. C does not change over time: a waypoint does not wear off once it is reached."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=preference-sculpt-trajectory",
@@ -28,9 +34,9 @@
     }
   },
   "audiences": {
-    "kid": "Tell the agent it would enjoy a particular stop on the way. It'll go that way even if the shortest route skips it.",
-    "real": "A mid-path logit in the C override creates a waypoint attractor. Note that c_preference_override REPLACES the default C: whatever goal and wall-hit logits you want to keep must be part of the list you pass.",
-    "equation": "C = log softmax(logits), where logits is the full list you supply (one number per observation code). Waypoint and goal logits must both be in it; tune lambda against the goal logit for detour strength.",
+    "kid": "Tell the agent it would enjoy a particular spot more than the goal. It goes there instead, and stays.",
+    "real": "A logit on a mid-maze view creates a waypoint attractor. The runtime preferences REPLACE the default C: whatever goal and wall-hit logits you want to keep must be part of the list.",
+    "equation": "C = log softmax(logits), where logits adds up the preferences that fit each observation. Waypoint and goal logits must both be in it; tune the waypoint's against the goal's to move the attractor.",
     "derivation": "Waypoint preferences are a form of shaping: the pragmatic term becomes a sum of log-preferences each of which pulls the trajectory through its favoured observation. Standard constrained-optimisation intuition."
   },
   "equation_refs": ["eq-4-10"],
@@ -38,9 +44,9 @@
   "session_refs": ["high-road/s3"],
   "labs": ["forge"],
   "orchestrate": {
-    "objective": "Make the agent take a detour by adding a mid-path preference to C.",
+    "objective": "Make the agent choose the other branch by adding a preference for what it sees there.",
     "role": "Advanced C-engineering tutor.",
-    "context": "forked_paths; supply a c_preference_override list (64 logits) containing a high logit on a mid-path observation and the goal logit you want to keep. The default goal and hit logits are not kept automatically."
+    "context": "forked_paths; the runtime preferences give logit 6 to the end of the left branch and 3 to the goal. Lower the 6 to 1 and the agent goes to the goal again. The default goal and hit logits are not kept automatically."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4."

@@ -43,6 +43,8 @@ defmodule WorkbenchWeb.SpecCompiler do
       `pragmatic_weight / epistemic_weight` (0 gives a uniform C) and the whole
       of G by `epistemic_weight`.
     * `plan.temperature` — softmax temperature of the policy posterior.
+    * `plan.lookahead` / `sophisticated_planner.lookahead` — steps beyond the plan that are
+      valued by the expected free energy still to come (the bundle's `:lookahead`).
     * `perceive.n_iters`, `sophisticated_planner.*`, `dirichlet_*_learner.*` —
       returned in `agent_opts` for the Episode to pass to the actions.
 
@@ -286,7 +288,8 @@ defmodule WorkbenchWeb.SpecCompiler do
             :precision_vector,
             :learning_enabled,
             :d_prior,
-            :cue_reliability
+            :cue_reliability,
+            :lookahead
           ],
           value = saved[key],
           do: {key, value}
@@ -405,7 +408,8 @@ defmodule WorkbenchWeb.SpecCompiler do
        bundle
        |> apply_epistemic_only(params_of(nodes, "preference_vector"))
        |> apply_efe_weights(params_of(nodes, "epistemic_preference"))
-       |> apply_temperature(params_of(nodes, "plan"))}
+       |> apply_temperature(params_of(nodes, "plan"))
+       |> apply_lookahead(Enum.find(nodes, &(&1.type in ["plan", "sophisticated_planner"])))}
     end
   end
 
@@ -533,6 +537,15 @@ defmodule WorkbenchWeb.SpecCompiler do
     do: Map.put(bundle, :softmax_temperature, t * 1.0)
 
   defp apply_temperature(bundle, _), do: bundle
+
+  # Only a block that really carries the value overrides the stored one.
+  defp apply_lookahead(bundle, %{params: params} = node) when is_map(params) do
+    if Map.has_key?(params, "lookahead") or Map.has_key?(params, :lookahead),
+      do: Map.put(bundle, :lookahead, typed_params(node)["lookahead"]),
+      else: bundle
+  end
+
+  defp apply_lookahead(bundle, _), do: bundle
 
   defp expected_shape(bundle, :a), do: {bundle.dims.n_obs, bundle.dims.n_states}
   defp expected_shape(bundle, :b), do: {bundle.dims.n_states, bundle.dims.n_states}

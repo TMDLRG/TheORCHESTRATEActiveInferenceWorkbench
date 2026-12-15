@@ -14,7 +14,8 @@
     "horizon": 4,
     "policy_depth": 2,
     "preference_strength": 2.0,
-    "expected_outcome": "Across 4+ steps the belief collapses from broad to near-point-mass as each new obs multiplicatively refines the posterior."
+    "d_prior": "uniform",
+    "expected_outcome": "The agent starts with no idea where it is (a uniform prior over the tiles, 3.2 nats). The first observation already narrows it to a few tiles, and within about three steps the belief collapses to near-point-mass as each new observation multiplicatively refines the posterior."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=bayes-sequential-urns",

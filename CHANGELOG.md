@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Agents reach the goal in the maze labs.** Two causes, both in the engine:  
+  - A new episode put the world back to its start but the agent still believed it stood on the goal. It walked, and learned, from the wrong tile, so learning agents got slower with every episode. `AgentPlane.Actions.BeginEpisode` now returns the state belief to D and keeps what was learned; it runs on "Run again", on Reset and when Studio attaches an agent. Resetting an attached run answers `{:ok, :learning_kept}` instead of `{:error, :agent_beliefs_kept}`.  
+  - Plans that end short of the goal were scored only by what they meet on the way, so an agent whose goal is further off than its horizon wandered. The new **look-ahead** setting (planner blocks, recipes, `/world`; default 0 in the engine) values where a plan ends by the best expected free energy still to come. The beam planner always ranks the starts of plans that way and no longer drops the route; it also scores each step only once.  
+  - Limit: look-ahead assumes the state becomes known, so an agent that must first find something out needs plans long enough to do so and use it (`DiscreteTime.cost_to_go/5`).
+
+- **Recipes run what they describe.** Beliefs that are said to sharpen start broad, the waypoint and set-point recipes set the preferences they talk about (new `preferences` runtime key), and claims that the mazes cannot show were replaced by measured ones.
+
 - **`scripts/stop_suite.ps1` no longer stops unrelated Elixir work.** It force-stopped every `beam`, `erl`, `werl` and `epmd` process on the machine. That sweep is now opt-in with **`-SweepBeam`** (the counterpart of `stop_suite.sh --sweep-beam`); a normal run stops the recorded pid trees and whatever listens on the suite's ports.
 
 - **Windows suite scripts (`scripts/start_suite.ps1`, `scripts/stop_suite.ps1`)**  

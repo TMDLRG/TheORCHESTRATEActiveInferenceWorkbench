@@ -45,7 +45,7 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       tagline: "Zero pragmatic preference — the agent seeks information for its own sake.",
       world: "forked_paths",
       world_note:
-        "7×6 maze with two branches. With C ≈ 0, only the epistemic term of G is non-zero; the agent prefers states that resolve uncertainty about the layout.",
+        "7×6 maze with two branches. The agent knows the maze but not where in it it starts (D is uniform), and C = 0, so only the epistemic term of G is left. Its first observations settle where it is; after that little is left to find out, nothing draws it to the goal, and it roams.",
       blocks: [
         "likelihood_matrix (A)",
         "transition_matrix (B)",
@@ -73,7 +73,7 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       tagline: "Deep-horizon policy search with a beam, tried on the deceptive dead-end.",
       world: "deceptive_dead_end",
       world_note:
-        "7×6 maze engineered to trap a greedy planner: the way to the goal starts by moving away from it, and the goal is eight steps off. The shipped horizon and beam do not see that far, so the agent usually runs out of steps here. Raise them in the Builder and compare.",
+        "7×6 maze engineered to trap a greedy planner: the way to the goal starts by moving away from it, and the goal is eight steps off. The shipped planner looks ten steps ahead and values what can still follow, and takes the shortest route. In the Builder, set the horizon to 5 and the look-ahead to 0 to watch it get stuck.",
       blocks: [
         "likelihood_matrix (A)",
         "transition_matrix (B)",
@@ -85,7 +85,7 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
         "act"
       ],
       teaches:
-        "Deep policy search: at each step, roll beliefs forward under the candidate policies that the beam keeps, score each whole policy by G, and execute the first action of the best one. It does not branch on imagined observations.",
+        "Deep policy search: at each step, roll beliefs forward under the candidate policies that the beam keeps, score each whole policy by G plus the best expected free energy still to come after it, and execute the first action of the policy it selects. It does not branch on imagined observations.",
       equations: [
         "eq_4_13_state_belief_update",
         "eq_4_14_policy_posterior",

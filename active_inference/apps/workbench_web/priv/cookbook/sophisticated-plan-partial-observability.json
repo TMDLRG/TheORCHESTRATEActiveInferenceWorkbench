@@ -14,7 +14,9 @@
     "horizon": 6,
     "policy_depth": 4,
     "preference_strength": 2.5,
-    "expected_outcome": "With an imprecise likelihood the agent still scores whole policies from its belief, but ambiguity is higher for every policy, so G separates them less sharply. Imagined observations are averaged inside G; they are not branched on. The goal is 8 steps from the start, beyond this recipe's horizon of 6, so the run is about how the policies are scored, not a promise that the agent reaches the goal."
+    "lookahead": 30,
+    "cue_reliability": 0.5,
+    "expected_outcome": "With an imprecise likelihood (wall signatures 0.55 reliable, the goal cue 0.5) the agent still scores whole policies from its belief, but ambiguity is higher for every policy, so G separates them less sharply. Imagined observations are averaged inside G; they are not branched on. The goal is 8 steps from the start, beyond this recipe's horizon of 6; with look-ahead the beam still takes the shortest route."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-partial-observability",

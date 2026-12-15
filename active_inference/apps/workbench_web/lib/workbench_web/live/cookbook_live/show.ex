@@ -123,6 +123,9 @@ defmodule WorkbenchWeb.CookbookLive.Show do
           <li><strong>World:</strong> <code class="inline"><%= runtime_field(@recipe, "world") %></code></li>
           <li><strong>Horizon:</strong> <%= runtime_field(@recipe, "horizon") %></li>
           <li><strong>Policy depth:</strong> <%= runtime_field(@recipe, "policy_depth") %></li>
+          <li :if={get_in(@recipe, ["runtime", "lookahead"])}>
+            <strong>Look-ahead beyond the plan:</strong> <%= runtime_field(@recipe, "lookahead") %>
+          </li>
           <li><strong>Preference strength:</strong> <%= runtime_field(@recipe, "preference_strength") %></li>
           <li><strong>Actions used:</strong> <%= comma(runtime_field(@recipe, "actions_used")) %></li>
           <li><strong>Maths skills it illustrates:</strong> <%= comma(runtime_field(@recipe, "skills_used")) %></li>

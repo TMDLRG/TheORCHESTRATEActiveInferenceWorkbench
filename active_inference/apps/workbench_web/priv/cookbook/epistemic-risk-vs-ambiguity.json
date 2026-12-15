@@ -14,7 +14,8 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "EFE decomposes into risk (expected KL from preferences) and ambiguity (expected conditional entropy). Plotting both shows the agent prioritising disambiguation early."
+    "lookahead": 30,
+    "expected_outcome": "EFE decomposes into risk (expected KL from preferences) and ambiguity (expected conditional entropy of the observations). The agent knows this maze and its start, so there is nothing to disambiguate first: ambiguity differs little between plans, and the route is decided by risk, including the risk still to come beyond the plan. It walks away from the goal first, around the trap, and arrives."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=epistemic-risk-vs-ambiguity",
@@ -40,7 +41,7 @@
   "orchestrate": {
     "objective": "Decompose EFE into risk and ambiguity and show when each dominates.",
     "role": "Uncertainty-decomposition tutor.",
-    "context": "deceptive_dead_end where initial ambiguity is high; watch the agent disambiguate before committing."
+    "context": "deceptive_dead_end with a known start; compare the two terms between plans that enter the pocket and plans that go around it."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4.",

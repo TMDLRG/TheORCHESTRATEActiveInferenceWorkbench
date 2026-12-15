@@ -17,7 +17,7 @@ ships:
 4. A **native JIDO agent** (`AgentPlane.ActiveInferenceAgent`) implementing
    discrete-time POMDP active inference. The core loop is three JIDO actions
    (`Perceive`, `Plan`, `Act`; eq. 4.13 / 4.14 / B.9); the agent plane now
-   ships 11 action modules in total.
+   ships 12 action modules in total.
 5. A **Phoenix LiveView UI** for equation browsing, model taxonomy, and
    an interactive maze episode with live telemetry.
 6. An **MVP** with 6 prebuilt worlds; the agent reliably reaches the goal on
@@ -277,7 +277,7 @@ issue tracker, and equation-level status lives in the registry
   verification metadata.
 - Model taxonomy (8 families).
 - Two-plane architecture with mix.exs-enforced separation.
-- Native JIDO agent + 11 action modules (Perceive, Plan, Act, Step, ...). By default (`mode: :pure`) the UI paths apply these actions to a pure agent struct via `cmd/2`; `:supervised` / `:attached` run a real `Jido.AgentServer`.
+- Native JIDO agent + 12 action modules (Perceive, Plan, Act, Step, ...). By default (`mode: :pure`) the UI paths apply these actions to a pure agent struct via `cmd/2`; `:supervised` / `:attached` run a real `Jido.AgentServer`.
 - Maze world engine with 6 prebuilt worlds.
 - Blanket-configurable observation and action channels.
 - Phoenix LiveView workbench with equation browser, model browser, and

@@ -25,7 +25,7 @@ defmodule WorkbenchWeb.Regressions.Issue9PlumbingTest do
     assert opts[:planner] == :sophisticated
 
     assert opts[:planner_params] == %{
-             horizon: 5,
+             horizon: 10,
              tree_policy: "beam",
              beam_width: 8,
              discount: 0.95

@@ -45,6 +45,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         # user can bump these for deeper planning.
         horizon: 3,
         policy_depth: 3,
+        lookahead: 30,
         preference_strength: 4.0,
         wall_hit_penalty: 4.0,
         episode_target: 1,
@@ -120,6 +121,8 @@ defmodule WorkbenchWeb.WorldLive.Index do
        horizon: params |> Map.get("horizon", "3") |> WorkbenchWeb.Params.clamp_int(3, 1, 10),
        policy_depth:
          params |> Map.get("policy_depth", "3") |> WorkbenchWeb.Params.clamp_int(3, 1, 7),
+       lookahead:
+         params |> Map.get("lookahead", "30") |> WorkbenchWeb.Params.clamp_int(30, 0, 200),
        # Log-odds: beyond +-50 a softmax is already 0 or 1 to machine precision,
        # and 1.7e308 overflowed the bundle builder (issue #189).
        preference_strength:
@@ -162,13 +165,13 @@ defmodule WorkbenchWeb.WorldLive.Index do
   def handle_event("run_all", _params, %{assigns: %{episode_pid: pid}} = socket)
       when not is_nil(pid) do
     # Each click on Run starts a **fresh batch** of `@episode_target`
-    # episodes while **keeping the agent's bundle / beliefs / Dirichlet
-    # counts intact**. If the agent has already completed a batch, we
+    # episodes while **keeping the agent's bundle / Dirichlet counts
+    # intact**. If the agent has already completed a batch, we
     # zero the counters so a new batch of the current target size can
     # begin; the prior history list is preserved for comparison.
     # If the world is already at a terminal tile (last batch ended on
     # the goal), `reset_world/1` moves the agent back to the start
-    # without touching the agent's state.
+    # without touching what it has learned.
     # The same goes for one that ran out of steps.
     with :ok <- if(socket.assigns.finished?, do: Episode.reset_world(pid), else: :ok),
          %{steps: _} = summary <- Episode.inspect_state(pid) do
@@ -290,6 +293,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
           world_id: world.id,
           horizon: socket.assigns.horizon,
           policy_depth: socket.assigns.policy_depth,
+          lookahead: socket.assigns.lookahead,
           preference_strength: socket.assigns.preference_strength,
           wall_hit_penalty: effective_wall_hit_penalty
         },
@@ -312,6 +316,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
         blanket: blanket,
         horizon: socket.assigns.horizon,
         policy_depth: socket.assigns.policy_depth,
+        lookahead: socket.assigns.lookahead,
         preference_strength: socket.assigns.preference_strength,
         wall_hit_penalty: effective_wall_hit_penalty,
         spec_id: spec.id
@@ -506,7 +511,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   # Multi-episode handler. When the agent finishes an episode we record
   # the outcome, and if the user requested more runs we reset the world
-  # to the start (keeping agent bundle + beliefs intact) so the next
+  # to the start (keeping what the agent has learned) so the next
   # episode starts with everything learned so far. Stops when the
   # requested count is hit.
   defp handle_episode_done(socket, summary) do
@@ -606,6 +611,12 @@ defmodule WorkbenchWeb.WorldLive.Index do
             <input type="number" name="horizon" value={@horizon} min="1" max="10" />
             <label style="margin-top: 8px;">Policy depth</label>
             <input type="number" name="policy_depth" value={@policy_depth} min="1" max="7" />
+            <label style="margin-top: 8px;">Look-ahead beyond the plan (steps)</label>
+            <input type="number" name="lookahead" value={@lookahead} min="0" max="200" />
+            <p style="color:#7a8cb3; font-size: 11px; margin: 4px 0 0;">
+              Values where a plan ends by the best that can still follow. Set to 0 to see an
+              agent that only knows its own plans: it wanders when the goal is further off.
+            </p>
             <label style="margin-top: 8px;">Preference strength (log odds on goal)</label>
             <input type="text" name="preference_strength" value={@preference_strength} />
             <label style="margin-top: 8px;">

@@ -234,7 +234,7 @@ defmodule WorkbenchWeb.Regressions.Issue183And184Test do
       # ... but may once it is free again.
       Episode.stop_attached(next)
       await_lease_free(e.aid)
-      assert {:error, :agent_beliefs_kept} = Episode.reset(e.sid)
+      assert {:ok, :learning_kept} = Episode.reset(e.sid)
       assert {:ok, _} = Episode.step(e.sid)
 
       assert {:error, :already_attached} =
@@ -245,7 +245,7 @@ defmodule WorkbenchWeb.Regressions.Issue183And184Test do
       put_env(:episode_finished_ttl_ms, 300)
       e = attached()
       Enum.each(1..7, fn _ -> Episode.step(e.sid) end)
-      {:error, :agent_beliefs_kept} = Episode.reset(e.sid)
+      {:ok, :learning_kept} = Episode.reset(e.sid)
       ref = Process.monitor(e.pid)
       refute_receive {:DOWN, ^ref, _, _, _}, 600
 

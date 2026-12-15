@@ -69,6 +69,11 @@ defmodule AgentPlane.BundleBuilder do
       tiles, so the first observation reweights them; issue #155).
     * `:action_selection` — `:sample` (default) or `:argmax`. Forwarded onto the
       bundle (issue #148); `:argmax` makes the agent deterministic.
+    * `:lookahead` — how many steps beyond the plan (0..200, default 0) the planner values
+      by the best expected free energy still to come
+      (`ActiveInferenceCore.DiscreteTime.cost_to_go/5`, which also says when it can hold an agent back). With 0, plans that cannot reach the
+      goal are told apart only by what they meet on the way. Needed when the goal may be
+      further off than `:horizon`.
     * `:rng_seed` — integer seed for `:sample` mode; the draw is a pure function of this
       seed and the call inputs (issue #6). Every builder carries it (issue #224).
       Default 0 (deterministic); pass distinct seeds for independent runs.
@@ -357,6 +362,7 @@ defmodule AgentPlane.BundleBuilder do
       # Issue #148 / #6: forwarded (was silently dropped, so :argmax never applied).
       action_selection: action_selection,
       rng_seed: rng_seed(opts),
+      lookahead: lookahead(opts),
       inference_path: inference_path(opts),
 
       # Plan §7.1 provenance tuple — foreign keys into the taxonomy + registry.
@@ -383,6 +389,18 @@ defmodule AgentPlane.BundleBuilder do
     case Keyword.get(opts, :rng_seed, 0) do
       seed when is_integer(seed) -> seed
       other -> raise ArgumentError, "rng_seed must be an integer, got #{inspect(other)}"
+    end
+  end
+
+  @max_lookahead 200
+
+  defp lookahead(opts) do
+    case Keyword.get(opts, :lookahead, 0) do
+      n when is_integer(n) and n in 0..@max_lookahead ->
+        n
+
+      other ->
+        raise ArgumentError, "lookahead must be in 0..#{@max_lookahead}, got #{inspect(other)}"
     end
   end
 

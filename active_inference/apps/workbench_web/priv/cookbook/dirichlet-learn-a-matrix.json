@@ -14,7 +14,8 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "Over repeated episodes with learning_enabled=true, the A-matrix concentration parameters accumulate and A moves toward the observations the agent has actually had. The builder's A already describes this maze, and the learner starts from it with a prior pseudo-count of 1, so a single observation outweighs it: the early updates add sampling noise, and later episodes can take more steps (measured over 8 episodes: 7 to 33 with learning, 5 to 9 without). A larger prior_concentration on the learner block keeps A closer to the builder's."
+    "lookahead": 30,
+    "expected_outcome": "Over repeated episodes with learning_enabled=true, the A-matrix concentration parameters accumulate and A moves toward the observations the agent has actually had. Each episode starts with the agent knowing it is back at the start, so what it sees is credited to the right tiles. The learner starts from the builder's A with a prior pseudo-count of 1, so one observation weighs as much as a whole prior column and A moves fast; the walks stay short (4 to 10 steps in 30 measured episodes, half of them at most 6; the shortest route is 4)."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=dirichlet-learn-a-matrix",
@@ -29,7 +30,7 @@
   },
   "audiences": {
     "kid": "Every time you see a clue at a spot, you add a tally. The spot's clue-count tells you what clue to expect next time.",
-    "real": "DirichletUpdateA bumps per-column concentration parameters. Over many episodes, the A matrix approaches the observation statistics the agent has actually seen. With the default prior pseudo-count of 1 and only a few episodes, it is dominated by the few samples drawn so far, which can make walks longer than with the builder's A.",
+    "real": "DirichletUpdateA bumps per-column concentration parameters. Over many episodes, the A matrix approaches the observation statistics the agent has actually seen. With the default prior pseudo-count of 1 it follows the few samples drawn so far; a larger prior_concentration on the learner block keeps it closer to the builder's A.",
     "equation": "a' = a + sum_t q(s_t) o_t^T (outer product). Normalise columns to get A. Prior concentration controls learning rate.",
     "derivation": "Dirichlet-categorical conjugacy: observations are counts over categories, prior is Dirichlet(a), posterior is Dirichlet(a + counts). In active inference this is the structure-learning step (Friston et al. 2016)."
   },

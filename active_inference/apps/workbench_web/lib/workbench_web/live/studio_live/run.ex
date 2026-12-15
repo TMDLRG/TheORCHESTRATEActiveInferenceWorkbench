@@ -123,8 +123,11 @@ defmodule WorkbenchWeb.StudioLive.Run do
         {:error, :already_attached} ->
           "This run has finished and its agent is now used by another run, so it cannot be reset."
 
-        {:error, :agent_beliefs_kept} ->
-          "World and step counter reset; the attached agent keeps its beliefs (Stop and start a new run for a fresh agent)."
+        {:ok, :learning_kept} ->
+          "World, step counter and the agent's belief about where it is are back at the start; the attached agent keeps what it has learned (Stop and start a new run for a fresh agent)."
+
+        {:error, {why, _}} when why in [:agent_unavailable, :world_failed] ->
+          "The reset did not complete, so this run is stopped. Try Reset again."
 
         _ ->
           nil

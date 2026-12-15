@@ -1,6 +1,6 @@
 {
   "slug": "epistemic-uniform-prior-blind-spot",
-  "title": "Uniform Prior: No Free Lunch in Exploration",
+  "title": "Uniform Prior: What Not Knowing the Start Costs",
   "level": 3,
   "tier_label": "Team Lead",
   "minutes": 7,
@@ -15,7 +15,8 @@
     "policy_depth": 3,
     "preference_strength": 2.0,
     "d_prior": "uniform",
-    "expected_outcome": "With a uniform D prior over the 11x11 maze, early exploration is necessary; a peaked D cuts this cost dramatically."
+    "lookahead": 30,
+    "expected_outcome": "With a uniform D over the 11x11 maze the agent must first find out where it is: its belief has 4.8 nats of entropy to lose, and several look-alike tiles survive the first observation (about 1.3 nats). With the peaked default it has none. It needs no separate exploration phase: the evidence arrives while it walks, and the walks to the goal were about as long in measured runs."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=epistemic-uniform-prior-blind-spot",
@@ -29,8 +30,8 @@
     }
   },
   "audiences": {
-    "kid": "If you start with no idea where you are, you have to look around a lot. If you already have a guess, you can go faster.",
-    "real": "The D vector encodes prior belief about the start state. A uniform D forces wide exploration; a peaked D concentrates policy near the informed start.",
+    "kid": "If you start with no idea where you are, you have to look around. Luckily you can do that while you walk.",
+    "real": "The D vector encodes prior belief about the start state. A uniform D leaves the first steps to evidence; a peaked D starts the planning from the informed tile.",
     "equation": "BundleBuilder default: D_i = 1 at start_idx, 0 elsewhere. This recipe sets runtime d_prior = uniform, so D_i = 1/N.",
     "derivation": "Initial entropy H[q(s_0)] bounds the total info gain required. Under uniform D, the agent must work log N nats of entropy down; under peaked D, zero."
   },
@@ -39,7 +40,7 @@
   "session_refs": ["generative-models/s1"],
   "labs": ["pomdp"],
   "orchestrate": {
-    "objective": "Quantify how prior entropy (D) maps to exploration cost.",
+    "objective": "See how the entropy of D shows up in the first beliefs, and what it does to the walk.",
     "role": "Prior-engineering tutor.",
     "context": "hierarchical_maze 11x11; this recipe runs with a uniform D (a prior_vector block). Delete that block in the Builder, or run any other recipe on this maze, for the peaked default."
   },

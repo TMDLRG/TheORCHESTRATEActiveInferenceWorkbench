@@ -14,7 +14,8 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 3.0,
-    "expected_outcome": "A beam of width w keeps only the w best policy prefixes by discounted expected free energy at each depth, so far fewer policies are scored. The result is a heuristic: it is not guaranteed to match exhaustive search."
+    "lookahead": 30,
+    "expected_outcome": "A beam of width w keeps only the w best policy prefixes at each depth, by the discounted expected free energy of their steps plus the best that can still follow, so far fewer policies are scored. The agent crosses the 11x11 maze in 16 to 19 steps in measured runs; the shortest route is 16. The result is a heuristic: it is not guaranteed to match exhaustive search."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-prune",
@@ -32,9 +33,9 @@
   },
   "audiences": {
     "kid": "You do not have to think through every possible plan: keep the few plan starts that look most promising and drop the rest.",
-    "real": "Beam pruning scores a handful of policies instead of every action sequence. It ranks the starts of plans by the expected free energy they have so far, so a plan with a poor start and a good end can be lost: a heuristic.",
-    "equation": "At each depth keep the w prefixes with the lowest discounted expected free energy (less the log habit prior); score only the policies built from them.",
-    "derivation": "Exhaustive enumeration costs |A|^T policies; a beam bounds the work by w times |A| per depth. Ranking a prefix says nothing about the steps after it, so it is a heuristic and carries no error bound relative to exhaustive search."
+    "real": "Beam pruning scores a handful of policies instead of every action sequence. It ranks the starts of plans by the expected free energy they have so far plus the best that can still follow. Ranking by the steps so far alone loses every plan with a poor start and a good end.",
+    "equation": "At each depth keep the w prefixes with the lowest discounted expected free energy, steps so far plus cost-to-go (less the log habit prior); score only the policies built from them.",
+    "derivation": "Exhaustive enumeration costs |A|^T policies; a beam bounds the work by w times |A| per depth. The cost-to-go treats the state after the prefix as known and ignores the habit prior, so the ranking is a heuristic and carries no error bound relative to exhaustive search."
   },
   "equation_refs": ["eq-b-22"],
   "figure_refs": [],

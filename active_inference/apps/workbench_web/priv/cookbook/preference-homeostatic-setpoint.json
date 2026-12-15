@@ -14,7 +14,13 @@
     "horizon": 4,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "C with a band of high-value observations (e.g. any goal-adjacent tile) lets the agent settle in the band without requiring a specific goal tile."
+    "lookahead": 30,
+    "preferences": [
+      {"walls": ["north", "south"], "logit": 4.0},
+      {"walls": ["north", "east"], "logit": 4.0},
+      {"wall_hit": true, "logit": -2.0}
+    ],
+    "expected_outcome": "C prefers two kinds of view, the straight corridor tile and the corner after it, and nothing at the goal. The agent walks into that band and stays there, moving between the two tiles, until the run ends; it rarely strays to the goal."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=preference-homeostatic-setpoint",
@@ -40,7 +46,7 @@
   "orchestrate": {
     "objective": "Show that a multi-peaked C produces homeostatic behaviour without extra machinery.",
     "role": "Homeostasis tutor.",
-    "context": "corridor_turns; c_preference_override assigns high logits to all tiles within 2 steps of the goal."
+    "context": "corridor_turns; the runtime preferences give logit 4 to tiles with walls north and south, or north and east, and none to the goal. They replace the default C."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4.",

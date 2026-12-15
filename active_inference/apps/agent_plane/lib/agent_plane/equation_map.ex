@@ -30,6 +30,9 @@ defmodule AgentPlane.EquationMap do
     {DiscreteTime, :expected_free_energy, 3} => "eq_4_10_efe_linear_algebra",
     {DiscreteTime, :expected_free_energy, 4} => "eq_4_10_efe_linear_algebra",
     {DiscreteTime, :expected_free_energy, 5} => "eq_4_10_efe_linear_algebra",
+    # The same per-state G, summed over the best continuation of a plan.
+    {DiscreteTime, :cost_to_go, 4} => "eq_4_10_efe_linear_algebra",
+    {DiscreteTime, :cost_to_go, 5} => "eq_4_10_efe_linear_algebra",
     {DiscreteTime, :policy_posterior, 2} => "eq_4_14_policy_posterior",
     {DiscreteTime, :policy_posterior, 3} => "eq_4_14_policy_posterior",
     {DiscreteTime, :policy_posterior, 4} => "eq_4_14_policy_posterior",

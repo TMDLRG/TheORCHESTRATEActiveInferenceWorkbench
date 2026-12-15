@@ -14,7 +14,8 @@
     "horizon": 5,
     "policy_depth": 3,
     "preference_strength": 2.0,
-    "expected_outcome": "On open mazes (forked_paths) the two planners tend to pick the same actions. SophisticatedPlan can look deeper than the bundle's own policy depth, so it can differ where useful plans are longer. No ordering of their quality is guaranteed. The forked_paths goal is 7 steps from the start, deeper than either planner looks here, so neither is promised to reach it."
+    "lookahead": 30,
+    "expected_outcome": "Both planners score policies with the same expected free energy, and with look-ahead both reach the forked_paths goal, 7 steps off. This recipe runs the beam planner, which plans 5 steps deep instead of 3 and walks almost the shortest route (7 to 8 steps in measured runs). The default planner at depth 3 (recipe pomdp-forked-epistemic-win) draws from more, shorter plans and takes longer. No ordering of their quality is guaranteed in general."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=sophisticated-plan-vs-naive",
@@ -28,7 +29,7 @@
     }
   },
   "audiences": {
-    "kid": "One planner thinks a few moves ahead; the other can think further ahead, but only about the most promising plans. In easy places they agree.",
+    "kid": "One planner thinks a few moves ahead; the other can think further ahead, but only about the most promising plans. Both find the way here; the second dawdles less.",
     "real": "Both planners score whole policies with the same expected free energy. The difference is depth and pruning: SophisticatedPlan re-enumerates policies at the requested horizon (optionally beamed). It uses no minimum over future policies, so it is not guaranteed to be at least as good.",
     "equation": "Same G(pi); different policy sets: Plan uses the bundle's policies, SophisticatedPlan re-enumerates at horizon T.",
     "derivation": "More depth sees longer routes but costs |A|^T policies unless beamed, and a beam can miss the best policy. Neither planner dominates the other in general."
