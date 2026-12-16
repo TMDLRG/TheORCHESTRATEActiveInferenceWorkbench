@@ -60,3 +60,7 @@ erl_crash.dump
 *.DCD
 *.DCL
 *.LOG
+
+# Local-only folders. Keep them out of this public repository.
+curriculum_private/
+curriculum_app/
