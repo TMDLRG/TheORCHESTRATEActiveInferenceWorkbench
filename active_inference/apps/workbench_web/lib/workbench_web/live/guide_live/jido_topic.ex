@@ -51,7 +51,7 @@ defmodule WorkbenchWeb.GuideLive.JidoTopic do
       </p>
       <h1><%= @slug %></h1>
       <div class="card">
-        <%= WorkbenchWeb.MarkdownHelper.render(@body) %>
+        <%= @body |> WorkbenchWeb.KbPaths.link_topics() |> WorkbenchWeb.MarkdownHelper.render() %>
       </div>
     <% else %>
       <p><.link navigate={~p"/guide/jido"}>&larr; Jido guide</.link></p>

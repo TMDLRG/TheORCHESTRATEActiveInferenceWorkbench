@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -276,6 +277,17 @@ def test_agents_are_not_marked_collaborative():
 
 
 # ------------------------------------------------------------ verify_suite (#98 #120)
+
+
+@pytest.mark.parametrize("catalogue", ["agents.yaml", "agents.generated.yaml"])
+def test_lab_coaches_send_learners_to_labs_that_exist(catalogue):
+    root = Path(seed.__file__).resolve().parent
+    static = root.parents[1] / "active_inference/apps/workbench_web/priv/static"
+    agents = yaml.safe_load((root / catalogue).read_text(encoding="utf-8"))["agents"]
+    coaches = {a["slug"]: a["instructions"] for a in agents if a["slug"].startswith("aif-lab-")}
+    labs = {slug: re.search(r"Learners run `/([^`]+)`", text)[1] for slug, text in coaches.items()}
+    assert len(labs) == 7 and len(set(labs.values())) == 7
+    assert [slug for slug, path in labs.items() if not (static / path).is_file()] == []
 
 
 def test_verify_uses_the_generated_catalogues():

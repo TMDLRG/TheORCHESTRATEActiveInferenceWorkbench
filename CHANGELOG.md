@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Course progress keeps all 39 sessions.** The `suite_progress` cookie passed the browser's 4,096-byte limit at the last session, and the save was dropped without an error. It now lists only the finished sessions; progress stored in the old form is still read.
+
+- **Dead links in the guide.** The seven simulator links on `/guide/labs` open the simulators, and the knowledgebase's topic links on `/guide/jido` and its topic pages open the topic pages. The LibreChat lab coaches name the same simulator addresses; run `tools/librechat_seed/seed.py` again to update agents that are already seeded.
+
+- **`ClaudeSpeak/claude-voice-connector-http/start.ps1` runs in Windows PowerShell 5.1.** It did not parse (`??`) and declared a parameter named `$Host`, which PowerShell refuses; that parameter is now `-BindHost`.
+
 - **Agents reach the goal in the maze labs.** Two causes, both in the engine:  
   - A new episode put the world back to its start but the agent still believed it stood on the goal. It walked, and learned, from the wrong tile, so learning agents got slower with every episode. `AgentPlane.Actions.BeginEpisode` now returns the state belief to D and keeps what was learned; it runs on "Run again", on Reset and when Studio attaches an agent. Resetting an attached run answers `{:ok, :learning_kept}` instead of `{:error, :agent_beliefs_kept}`.  
   - Plans that end short of the goal were scored only by what they meet on the way, so an agent whose goal is further off than its horizon wandered. The new **look-ahead** setting (planner blocks, recipes, `/world`; default 0 in the engine) values where a plan ends by the best expected free energy still to come. The beam planner always ranks the starts of plans that way and no longer drops the route; it also scores each step only once.  

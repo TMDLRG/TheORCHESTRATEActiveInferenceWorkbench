@@ -64,7 +64,7 @@ defmodule WorkbenchWeb.GuideLive.Learning do
       <h2>Learning labs (7)</h2>
       <p>See <.link navigate={~p"/guide/labs"}>the labs guide</.link> for subsystem details.</p>
       <ul>
-        <li><strong>BayesChips</strong> (<code class="inline">/learn/lab/bayes</code>) -- single-step Bayes.</li>
+        <li><strong>BayesChips</strong> (<code class="inline">/learninglabs/BayesChips.html</code>) -- single-step Bayes.</li>
         <li><strong>POMDP Machine</strong> -- belief + policy visualisation.</li>
         <li><strong>Free Energy Forge</strong> -- Eq 4.19 decomposition.</li>
         <li><strong>Laplace Tower</strong> -- multi-level predictive coding.</li>

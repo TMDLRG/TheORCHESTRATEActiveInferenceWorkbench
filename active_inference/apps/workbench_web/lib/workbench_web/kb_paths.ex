@@ -97,6 +97,23 @@ defmodule WorkbenchWeb.KbPaths do
   end
 
   @doc """
+  Point the knowledgebase's links to its own files (`06-runtime.md`) at the
+  in-app pages. A browser resolves a bare file name against the page URL, which
+  gives a path that no route serves. Other links are left as they are.
+  """
+  @spec link_topics(String.t()) :: String.t()
+  def link_topics(markdown) do
+    Regex.replace(
+      ~r/\]\((?:\.\/)?([A-Za-z0-9][A-Za-z0-9_-]*)\.md(#[^)\s]*)?\)/,
+      markdown,
+      fn
+        _, "MASTER-INDEX", anchor -> "](/guide/jido#{anchor})"
+        _, topic, anchor -> "](/guide/jido/#{topic}#{anchor})"
+      end
+    )
+  end
+
+  @doc """
   Resolve a user-supplied knowledgebase topic to a `.md` file path that is
   guaranteed to sit inside `knowledgebase_dir/0` (issue #20).
 

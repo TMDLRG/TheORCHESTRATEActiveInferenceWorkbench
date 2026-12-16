@@ -8,6 +8,7 @@ defmodule WorkbenchWeb.Regressions.WebRobustnessTest do
   """
   use WorldModels.MnesiaCase, async: false
   import Phoenix.ConnTest
+  import Plug.Conn, only: [put_req_header: 3]
   import Phoenix.LiveViewTest
 
   alias WorkbenchWeb.ActiveRuns
@@ -76,6 +77,74 @@ defmodule WorkbenchWeb.Regressions.WebRobustnessTest do
       {:ok, _view, html} = live(c, "/learn/progress")
       total = Sessions.count()
       assert html =~ "#{total} of #{total} sessions complete"
+    end
+
+    # The test above sends a cookie header, which has no size limit. The browser
+    # drops a cookie over 4,096 bytes without an error, so these run the real
+    # `app.js` writer against a cookie jar with that limit.
+    @node System.find_executable("node")
+    @browser_limit 4_096
+
+    defp marks do
+      for ch <- Chapters.all(), s <- Sessions.for_chapter(ch.num) do
+        %{chapter: ch.num, session: s.slug, done: true}
+      end
+    end
+
+    defp browser(cookie, marks) do
+      harness = Path.expand("../js/progress_cookie_harness.mjs", __DIR__)
+      input = Jason.encode!(%{cookie: cookie, marks: marks})
+
+      {out, 0} = System.cmd(@node, [harness], env: [{"PROGRESS_INPUT", input}])
+      Jason.decode!(out)
+    end
+
+    defp progress_page(cookie) do
+      conn()
+      |> put_req_header("cookie", "suite_progress=" <> cookie)
+      |> live("/learn/progress")
+    end
+
+    defp assert_all_done(%{"cookie" => cookie, "synced" => synced}) do
+      total = Sessions.count()
+      all_done = "#{total} of #{total} sessions complete"
+      assert byte_size("suite_progress") + byte_size(cookie) <= @browser_limit
+
+      # A full page load reads the cookie on the server ...
+      {:ok, view, html} = progress_page(cookie)
+      assert html =~ all_done
+
+      # ... and after live navigation the ProgressSync hook sends it.
+      _ = render_hook(view, "clear_progress", %{})
+      assert render_hook(view, "progress_sync", %{"progress" => synced}) =~ all_done
+    end
+
+    @tag skip: !@node && "node is not installed"
+    test "the browser keeps every mark, up to 39 of 39" do
+      assert_all_done(browser("", marks()))
+    end
+
+    @tag skip: !@node && "node is not installed"
+    test "progress stored in the old format is kept and can be completed" do
+      {earlier, [last]} = Enum.split(marks(), -1)
+
+      # What an existing learner's browser holds: one session short, because
+      # the old writer could not fit the last one.
+      old =
+        earlier
+        |> Enum.group_by(&to_string(&1.chapter), & &1.session)
+        |> Map.new(fn {ch, slugs} ->
+          {ch, Map.new(slugs, &{&1, %{"done" => true, "at" => "2025-01-01T00:00:00.000Z"}})}
+        end)
+        |> Jason.encode!()
+        |> URI.encode_www_form()
+
+      assert byte_size("suite_progress") + byte_size(old) <= @browser_limit
+
+      {:ok, _view, html} = progress_page(old)
+      assert html =~ "#{length(earlier)} of #{Sessions.count()} sessions complete"
+
+      assert_all_done(browser(old, [last]))
     end
   end
 

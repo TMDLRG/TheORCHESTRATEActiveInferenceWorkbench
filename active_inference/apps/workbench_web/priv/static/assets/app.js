@@ -193,11 +193,22 @@
 
   // -------- ProgressTracker: mark-complete events → cookie --------
   // Listens for {chapter, session, done} and merges into the suite_progress
-  // cookie (URL-safe base64 JSON).
+  // cookie: URL-encoded JSON {"<chapter>": ["<done session slug>"]}.
+  // A browser silently drops a cookie over 4,096 bytes, so it holds nothing
+  // else. Older cookies held {"<chapter>": {"<slug>": {"done": true, "at": …}}};
+  // they are still read, and are rewritten in the new form on the next mark.
   function readProgressCookie() {
     const m = document.cookie.match(/(?:^|;\s*)suite_progress=([^;]+)/);
     if (!m) return {};
-    try { return JSON.parse(decodeURIComponent(m[1])); } catch (_) { return {}; }
+    let raw;
+    try { raw = JSON.parse(decodeURIComponent(m[1])); } catch (_) { return {}; }
+    const progress = {};
+    for (const [chapter, sessions] of Object.entries(raw || {})) {
+      if (Array.isArray(sessions)) progress[chapter] = sessions;
+      else if (sessions && typeof sessions === "object")
+        progress[chapter] = Object.keys(sessions).filter((slug) => sessions[slug]?.done === true);
+    }
+    return progress;
   }
   function writeProgressCookie(p) {
     const v = encodeURIComponent(JSON.stringify(p));
@@ -207,8 +218,8 @@
     if (!e?.detail) return;
     const { chapter, session, done } = e.detail;
     const p = readProgressCookie();
-    p[chapter] = p[chapter] || {};
-    p[chapter][session] = { done: !!done, at: new Date().toISOString() };
+    const others = (p[chapter] || []).filter((slug) => slug !== session);
+    p[chapter] = done ? [...others, session] : others;
     writeProgressCookie(p);
   });
 
