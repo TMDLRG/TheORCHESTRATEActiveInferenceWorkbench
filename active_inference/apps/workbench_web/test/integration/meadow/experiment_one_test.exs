@@ -3,14 +3,26 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
   EXPERIMENT 1 — Similar-prior spatial convergence.
 
   Hypothesis: two ConvergentBirds with the same `preferred_token`,
-  placed at opposite corners of an 8×8 meadow, reduce their mutual
-  Manhattan distance over time — driven by EFE acting on a bundle
-  whose A matrix ties hearing observations to a `partner_bearing`
-  hidden factor and whose B matrix encodes that movements aligned
-  with the inferred bearing preserve the source while movements
-  away from it lose the source. The control (different
-  preferred_token) does not converge because each bird's C-vector
-  ignores the partner's emitted token.
+  placed at opposite corners of an 8×8 meadow, end closer together than two
+  with different preferred tokens.
+
+  ## Result: not supported
+
+  December 2026, full scale (30 seeds × 120 ticks), after ConvergentBird's
+  likelihood was made to depend on the preferred song: mean final distance 5.27
+  tiles with the same song and 5.2 with different songs. Before that change the
+  preference could not affect any action, so the two arms were identical.
+
+  Two limits on what this test can show:
+
+    * The birds start 14 tiles apart and hear each other only within 4, so at
+      smoke scale (30 ticks) they usually never hear a song and both arms are
+      identical.
+    * The model holds a direction but no distance, so hearing its song does not
+      make a bird more likely to approach than to stay.
+
+  The assertions below are sanity bounds on the harness. They pass on a tie and
+  are **not** evidence for the hypothesis.
 
   ## Why ConvergentBird (not SimpleBird) drives this experiment
 
@@ -61,15 +73,19 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
   test "ConvergentBirds with matching priors close mutual distance over time" do
     %{seeds: n_seeds, ticks: n_ticks} = scale()
 
-    matching =
-      for seed <- 1..n_seeds do
-        run_one_seed(seed, preferred_a: :t1, preferred_b: :t1, ticks: n_ticks)
-      end
+    # Seeds are independent (own meadow, own planner seed), so run them in
+    # parallel: one at a time, full scale does not fit in the test timeout.
+    run_all = fn pref_b ->
+      1..n_seeds
+      |> Task.async_stream(
+        &run_one_seed(&1, preferred_a: :t1, preferred_b: pref_b, ticks: n_ticks),
+        timeout: :infinity
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+    end
 
-    orthogonal =
-      for seed <- 1..n_seeds do
-        run_one_seed(seed, preferred_a: :t1, preferred_b: :t3, ticks: n_ticks)
-      end
+    matching = run_all.(:t1)
+    orthogonal = run_all.(:t3)
 
     matching_finals = Enum.map(matching, & &1.final_distance)
     orth_finals = Enum.map(orthogonal, & &1.final_distance)

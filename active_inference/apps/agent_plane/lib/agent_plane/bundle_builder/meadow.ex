@@ -275,15 +275,11 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   `partner_bearing` (5-way: none, N, E, S, W). Drops the position
   factor entirely.
 
-  This is the **minimal POMDP that produces genuine spatial
-  convergence** under the audit-verified VFE/EFE math. Where
-  SimpleBird's hearing factors are uniform conditional on state (so
-  EFE has no movement gradient), ConvergentBird's hearing factors are
-  conditional on `partner_bearing`, and its B matrix encodes how the
-  bird's own movement should change `partner_bearing`. The result:
-  EFE-driven action selection prefers movements that maintain or
-  increase predicted hearing of the preferred token — i.e. movement
-  toward the audible source.
+  Built to test whether a bird that models where its partner is will approach
+  it. **It has not been shown to.** The state holds a direction but no distance,
+  so moving closer does not raise the predicted chance of the preferred song,
+  while `:stay` and singing keep the bearing better than moving does. See
+  `experiment_one_test.exs` for the measured result.
 
   ## Hidden state
     * `partner_bearing ∈ {:none, :north, :east, :south, :west}` — the
@@ -291,20 +287,13 @@ defmodule AgentPlane.BundleBuilder.Meadow do
       audible matching partner.
 
   ## A matrix
-    * `P(hearing_bearing | partner_bearing)` — sharp (delta-like with
-      noise floor): observed bearing matches the inferred bearing
-      most of the time.
-    * `P(hearing_amp | partner_bearing)` — when bearing != :none, amp
-      distributes across `:soft / :medium / :loud` (the partner
-      sometimes sings, sometimes silent); when bearing == :none, amp
-      sharply on `:silence`.
-    * `P(hearing_token | partner_bearing)` — when bearing != :none,
-      uniform over the song alphabet (open-minded about partner's
-      identity; preference is encoded in C, not in A); when bearing
-      == :none, sharp on `:none`.
-    * `P(wall_sig | partner_bearing)` — uniform (no factor coupling).
-    * `P(self_sang_token | partner_bearing)` — uniform (action-driven,
-      not state-driven).
+  Depends on `:preferred_token`, because the hidden state is about a matching
+  partner:
+    * the preferred song: amplitude and observed bearing are evidence about
+      `partner_bearing` (the bearing agrees 85% of the time).
+    * any other song: the same likelihood in every state, so it is no evidence.
+    * silence: probability 0.85 with no partner in range, 0.30 with one.
+    * `P(wall_sig)` and `P(self_sang_token)` are uniform (no factor coupling).
 
   ## B matrix (per action)
     * Movement actions update `partner_bearing` per the geometric
@@ -319,12 +308,11 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
   ## C
     Same as Simple/Complex — peaks on `(hearing_amp = :loud,
-    hearing_token = preferred_token)`. The same C produces convergent
-    behaviour because A now ties hearing to bearing.
+    hearing_token = preferred_token)`. C and A together make the preferred
+    song matter; they do not by themselves produce approach (see above).
 
   Defaults: `policy_depth: 1`, `horizon: 1`. (n_states = 5 means even
-  depth 2 = 81 policies is fast; depth 1 is sufficient for the EFE
-  pragmatic gradient to point toward the partner.)
+  depth 2 = 81 policies is fast.)
   """
   @spec convergent(keyword()) :: map()
   def convergent(opts) do
@@ -344,7 +332,7 @@ defmodule AgentPlane.BundleBuilder.Meadow do
     n_states = length(bearings)
     actions = meadow_actions()
 
-    a = build_a_convergent()
+    a = build_a_convergent(preferred)
     b = build_b_convergent(actions)
     c_log = build_c(preferred, pref_strength)
     d = M.uniform(n_states)
@@ -390,56 +378,78 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
   # -- Convergent A matrix ----------------------------------------------------
 
-  defp build_a_convergent do
+  # The hidden state is the direction of the loudest audible MATCHING partner, so
+  # what a sound says about that state depends on whose song it is. Each heard
+  # observation falls in one of three classes, relative to the preferred token:
+  #
+  #   * :match  -- the preferred song. Its amplitude and bearing are evidence: the
+  #                observed bearing agrees with the partner's direction most of
+  #                the time.
+  #   * :other  -- a different song. It has the same likelihood in every state, so
+  #                it says nothing about where a matching partner is.
+  #   * :silent -- likely with no partner in range, less likely with one (the
+  #                partner sometimes does not sing).
+  #
+  # Before this, every token had the same probability under every state, so the
+  # preferred token (which only entered C) could not change a single action.
+  @p_class_present %{match: 0.60, other: 0.10, silent: 0.30}
+  @p_class_absent %{match: 0.05, other: 0.10, silent: 0.85}
+
+  # P(amp | a matching song is heard and a partner is in range).
+  @p_match_amp %{soft: 0.25 / 0.70, medium: 0.25 / 0.70, loud: 0.20 / 0.70}
+
+  # P(observed bearing | a matching song is heard), partner in direction d.
+  @p_bearing_right 0.85
+
+  defp build_a_convergent(preferred) do
     n_obs = MeadowObsAdapter.n_obs()
     bearings = bearing_states()
-    n_states = length(bearings)
 
     p_wall = 0.5
-
-    # Amp distribution conditional on partner_bearing.
-    p_amp_present = %{silence: 0.30, soft: 0.25, medium: 0.25, loud: 0.20}
-    p_amp_absent = %{silence: 0.85, soft: 0.05, medium: 0.05, loud: 0.05}
-
     p_self = 1.0 / length(MeadowObsAdapter.self_sang_values())
 
     rows =
       for o <- 0..(n_obs - 1) do
         {_ws_o, amp_o, tok_o, brg_o, _self_o} = MeadowObsAdapter.decode_index(o)
 
-        for s_idx <- 0..(n_states - 1) do
-          bearing_s = Enum.at(bearings, s_idx)
-
-          p_amp =
-            case bearing_s do
-              :none -> Map.fetch!(p_amp_absent, amp_o)
-              _ -> Map.fetch!(p_amp_present, amp_o)
-            end
-
-          p_tok =
-            case bearing_s do
-              :none ->
-                if tok_o == :none, do: 0.85, else: 0.15 / 4
-
-              _ ->
-                # Open across all tokens including :none (partner sometimes silent).
-                1.0 / length(MeadowObsAdapter.token_values())
-            end
-
-          p_brg =
-            cond do
-              bearing_s == :none and brg_o == :none -> 0.85
-              bearing_s == :none -> 0.15 / 4
-              brg_o == bearing_s -> 0.85
-              brg_o == :none -> 0.05
-              true -> 0.10 / 3
-            end
-
-          p_wall * p_amp * p_tok * p_brg * p_self
+        for bearing_s <- bearings do
+          p_wall * p_heard(bearing_s, preferred, amp_o, tok_o, brg_o) * p_self
         end
       end
 
     renormalise_columns(rows)
+  end
+
+  # P(amp, token, bearing | partner_bearing).
+  defp p_heard(bearing_s, preferred, amp_o, tok_o, brg_o) do
+    present? = bearing_s != :none
+    classes = if present?, do: @p_class_present, else: @p_class_absent
+    n_other = length(Blanket.meadow_song_tokens()) - 1
+    n_amp = length(MeadowObsAdapter.amp_values()) - 1
+    n_bearing = length(MeadowObsAdapter.bearing_values()) - 1
+
+    cond do
+      # silence <=> token :none <=> bearing :none (the blanket's channel rule)
+      not hearing_support(amp_o, tok_o, brg_o) ->
+        1.0e-6
+
+      tok_o == :none ->
+        classes.silent
+
+      tok_o != preferred ->
+        classes.other / n_other / n_amp / n_bearing
+
+      not present? ->
+        classes.match / n_amp / n_bearing
+
+      true ->
+        p_bearing =
+          if brg_o == bearing_s,
+            do: @p_bearing_right,
+            else: (1.0 - @p_bearing_right) / (n_bearing - 1)
+
+        classes.match * Map.fetch!(@p_match_amp, amp_o) * p_bearing
+    end
   end
 
   # -- Convergent B matrix ----------------------------------------------------
