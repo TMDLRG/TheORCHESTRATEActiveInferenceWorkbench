@@ -28,7 +28,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "bayes",
       name: "BayesChips",
-      route: "/learn/lab/bayes",
+      route: "/learninglabs/BayesChips.html",
       tier: 1,
       blurb: "Single-step Bayes on a chip world.  Prior * likelihood -> posterior, visualised.",
       book: "Ch 2",
@@ -37,7 +37,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "pomdp",
       name: "POMDP Machine",
-      route: "/learn/lab/pomdp",
+      route: "/learninglabs/active_inference_pomdp_machine.html",
       tier: 3,
       blurb: "Belief updating under partial observability; A and B matrices on sliders.",
       book: "Ch 4 / Ch 7",
@@ -46,7 +46,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "forge",
       name: "Free Energy Forge",
-      route: "/learn/lab/forge",
+      route: "/learninglabs/free_energy_forge_eq419.html",
       tier: 3,
       blurb: "Eq 4.19 live: set prior, likelihood, q(s) and watch each term of F move.",
       book: "Ch 4 / Ch 8",
@@ -55,7 +55,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "tower",
       name: "Laplace Tower",
-      route: "/learn/lab/tower",
+      route: "/learninglabs/laplace_tower_predictive_coding_builder.html",
       tier: 4,
       blurb: "Multi-level predictive coding.  Top-down predictions meet bottom-up errors.",
       book: "Ch 5 / Ch 8",
@@ -64,7 +64,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "anatomy",
       name: "Anatomy Studio",
-      route: "/learn/lab/anatomy",
+      route: "/learninglabs/anatomy_of_inference_studio.html",
       tier: 3,
       blurb: "Figure 5.5 live: state, prediction, error, precision -- labelled microcircuit.",
       book: "Ch 5 / Ch 9",
@@ -73,7 +73,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "atlas",
       name: "Cortical Atlas",
-      route: "/learn/lab/atlas",
+      route: "/learninglabs/active_inference_atlas_educational_sim.html",
       tier: 4,
       blurb: "Neuromodulator sliders -> precision -> behavioural consequence.",
       book: "Ch 5 / Ch 10",
@@ -82,7 +82,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     %{
       slug: "frog",
       name: "Jumping Frog",
-      route: "/learn/lab/frog",
+      route: "/learninglabs/jumping_frog_generative_model_lab.html",
       tier: 3,
       blurb: "Multi-modal inference: two observation channels, one posterior.",
       book: "Ch 2 / Ch 3",

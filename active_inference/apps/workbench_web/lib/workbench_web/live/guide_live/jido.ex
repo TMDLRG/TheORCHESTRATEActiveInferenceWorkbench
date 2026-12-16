@@ -66,7 +66,7 @@ defmodule WorkbenchWeb.GuideLive.Jido do
         Read the MASTER-INDEX below, then drill into any topic.
       </p>
       <div style="margin-top:12px;">
-        <%= WorkbenchWeb.MarkdownHelper.render(@index) %>
+        <%= @index |> WorkbenchWeb.KbPaths.link_topics() |> WorkbenchWeb.MarkdownHelper.render() %>
       </div>
     </div>
 

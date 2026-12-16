@@ -51,11 +51,11 @@ defmodule WorkbenchWeb.Plugs.LearningPath do
       compact =
         for ch <- WorkbenchWeb.Book.Chapters.all(),
             sessions = Map.get(map, to_string(ch.num)),
-            is_map(sessions),
+            is_map(sessions) or is_list(sessions),
             done =
               for(
                 s <- WorkbenchWeb.Book.Sessions.for_chapter(ch.num),
-                match?(%{"done" => true}, Map.get(sessions, s.slug)),
+                done?(sessions, s.slug),
                 do: s.ordinal
               ),
             done != [],
@@ -72,4 +72,9 @@ defmodule WorkbenchWeb.Plugs.LearningPath do
   end
 
   defp compact_progress(_), do: ""
+
+  # The cookie lists the done slugs of a chapter; cookies written before that
+  # hold `{"<slug>": {"done": true}}`.
+  defp done?(slugs, slug) when is_list(slugs), do: slug in slugs
+  defp done?(sessions, slug), do: match?(%{"done" => true}, Map.get(sessions, slug))
 end

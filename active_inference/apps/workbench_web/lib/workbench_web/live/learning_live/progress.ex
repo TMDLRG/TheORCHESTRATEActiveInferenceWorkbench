@@ -2,8 +2,8 @@ defmodule WorkbenchWeb.LearningLive.Progress do
   @moduledoc """
   `/learn/progress` — a grid of completion across chapters × sessions.
 
-  Reads the `suite_progress` cookie (URL-encoded JSON) and renders a
-  compact heatmap.  Clicking a cell navigates to that session.
+  Reads the `suite_progress` cookie (URL-encoded JSON, written by `app.js`)
+  and renders a compact heatmap.  Clicking a cell navigates to that session.
   """
   use WorkbenchWeb, :live_view
 
@@ -122,7 +122,8 @@ defmodule WorkbenchWeb.LearningLive.Progress do
   defp parse_progress(_), do: %{}
 
   # Accepts the compact session form `{"<chapter>": [ordinals]}` written by
-  # `Plugs.LearningPath` (issue #109) and the raw cookie form
+  # `Plugs.LearningPath` (issue #109), the cookie form
+  # `{"<chapter>": ["<slug>"]}`, and the older cookie form
   # `{"<chapter>": {"<slug>": {"done": true}}}`.
   defp sanitize(raw) do
     for ch <- Chapters.all(),
@@ -136,7 +137,9 @@ defmodule WorkbenchWeb.LearningLive.Progress do
     end
   end
 
-  defp done?(sessions, s) when is_list(sessions), do: s.ordinal in sessions
+  defp done?(sessions, s) when is_list(sessions),
+    do: s.ordinal in sessions or s.slug in sessions
+
   defp done?(sessions, s), do: match?(%{"done" => true}, Map.get(sessions, s.slug))
 
   defp count_done(progress) do
