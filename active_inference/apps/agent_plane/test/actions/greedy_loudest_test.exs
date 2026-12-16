@@ -27,7 +27,8 @@ defmodule AgentPlane.Actions.GreedyLoudestTest do
     assert out.last_action == :move
     assert out.last_policy_best_idx == 1
     assert out.policy_posterior == [0.0, 1.0]
-    assert out.marginal_state_belief == [0.0, 1.0]
+    # The belief stays about now; the move is applied by the next tick's prior.
+    assert out.marginal_state_belief == [1.0, 0.0]
 
     # Already in the preferred state: staying wins.
     assert {:ok, out2} = GreedyLoudest.run(%{}, %{state: state([0.0, 1.0])})

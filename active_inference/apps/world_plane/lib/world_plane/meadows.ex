@@ -43,7 +43,7 @@ defmodule WorldPlane.Meadows do
       },
       %{
         id: :bird_meadow_8x8,
-        name: "Bird Meadow 8×8 (similar-prior convergence)",
+        name: "Bird Meadow 8×8 (similar-prior experiment)",
         description:
           "Open 8×8 meadow used for the prior-convergence experiment. Birds at opposite " <>
             "corners (Manhattan distance 14) are out of hearing range with d_max = 5 and " <>

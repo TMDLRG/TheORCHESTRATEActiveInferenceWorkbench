@@ -402,8 +402,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
       <header class="meadow-header">
         <h1>Bird Meadow</h1>
         <p class="meadow-tagline">
-          Multi-agent active inference world — birds hear and sing using
-          the audit-verified VFE/EFE math.
+          Multi-agent active inference world — birds hear and sing, each choosing
+          its own actions by expected free energy.
         </p>
       </header>
 
@@ -432,7 +432,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
         <fieldset>
           <legend>Bird tier</legend>
-          <%= for {atom, label} <- [{:convergent, "Convergent (recommended — drives spatial convergence)"}, {:simple, "Simple"}, {:complex, "Complex"}, {:resonant, "Resonant"}] do %>
+          <%= for {atom, label} <- [{:convergent, "Convergent (default — models a partner's direction)"}, {:simple, "Simple"}, {:complex, "Complex"}, {:resonant, "Resonant"}] do %>
             <label>
               <input type="radio" name="tier" value={atom}
                 checked={@tier == atom}
@@ -443,13 +443,15 @@ defmodule WorkbenchWeb.MeadowLive.Index do
             </label>
           <% end %>
           <p class="meadow-tier-note">
-            Only <strong>Convergent</strong> birds move toward each other —
-            their hidden state factor includes <em>partner_bearing</em>, so
-            EFE has a spatial gradient. Simple/Complex/Resonant birds
-            <strong>do not move spatially</strong> by design (their hearing
-            factors are uniform conditional on position) — they exhibit
-            singing / listening / duet behaviour. This is the
-            audit-verified falsifiable claim the meadow tests.
+            Only <strong>Convergent</strong> birds model where a partner singing their
+            preferred song is (<em>partner_bearing</em>).
+            <strong>This has not been shown to bring birds together.</strong> Over 30 runs of
+            120 ticks, two birds preferring the same song ended about as far apart as two
+            preferring different songs (5.3 and 5.2 tiles on average), and not clearly closer
+            than birds moving at random. The model has no notion of distance, so a bird that
+            hears its song is no more likely to move toward it than to stay and sing.
+            Simple, Complex and Resonant birds also move, but not because they have located
+            a partner.
           </p>
         </fieldset>
 
@@ -473,9 +475,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
         <p class="meadow-hint">
           <%= cond do %>
             <% @status == :idle and @placed == [] -> %>
-              Click a cell to place your first bird. For the convergence test,
-              place two birds at <strong>opposite corners</strong> with the
-              <strong>same preferred token</strong>.
+              Click a cell to place your first bird. On the 8×8 meadow birds hear each
+              other only within four tiles, so place two close together to watch them respond.
             <% @status == :idle -> %>
               <%= length(@placed) %> bird(s) placed. Click another cell to add more,
               or press <strong>Start episode</strong>.

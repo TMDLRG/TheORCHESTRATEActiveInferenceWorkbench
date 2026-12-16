@@ -86,6 +86,9 @@ defmodule AgentPlane.Actions.GreedyLoudest do
 
     # Score each action: predicted next-state = B[a] · q_curr;
     # predicted obs = A · predicted next-state; score = predicted_obs · log_C.
+    # The predicted state is only used for scoring: what this action publishes as
+    # `marginal_state_belief` must stay the CURRENT belief, because the next tick's
+    # prior is B[last_action] · marginal_state_belief (`AgentPlane.Prior`).
     scores =
       Context.with_agent_context(state, fn ->
         Enum.map(bundle.actions, fn action ->
@@ -100,12 +103,11 @@ defmodule AgentPlane.Actions.GreedyLoudest do
             Enum.zip(predicted_obs, log_c)
             |> Enum.reduce(0.0, fn {p, lc}, acc -> acc + p * lc end)
 
-          {action, score, predicted_state}
+          {action, score}
         end)
       end)
 
-    {best_action, _best_score, best_predicted_state} =
-      Enum.max_by(scores, fn {_a, score, _p} -> score end)
+    {best_action, _best_score} = Enum.max_by(scores, fn {_a, score} -> score end)
 
     # One-hot policy posterior at the chosen action's index.
     n_actions = length(bundle.actions)
@@ -123,7 +125,7 @@ defmodule AgentPlane.Actions.GreedyLoudest do
        # telemetry can distinguish a Plan tick from a GreedyLoudest tick.
        last_f: [],
        last_g: [],
-       marginal_state_belief: best_predicted_state,
+       marginal_state_belief: q_curr,
        # Greedy doesn't compute a per-policy chain — leave empty.
        best_policy_chain: []
      }}
