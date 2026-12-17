@@ -94,8 +94,14 @@ else
   if command -v docker >/dev/null 2>&1 && [[ -f "$ROOT/Qwen3.6/librechat/docker-compose.yml" ]]; then
     # The overlay publishes the voice ports from these variables (#227).
     export SPEAK_PORT SPEECH_MCP_PORT
-    ( cd "$ROOT/Qwen3.6/librechat" && docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml up -d > "$LOG_DIR/librechat.log" 2>&1 )
-    wait_until_up "LibreChat" "http://127.0.0.1:$LIBRECHAT_PORT/" 120 || red "  LibreChat startup timed out; full chat tab will show offline page."
+    LC_DIR="$ROOT/Qwen3.6/librechat"
+    librechat_files "$LC_DIR"
+    if ! { prepare_librechat "$LC_DIR" "$QWEN_PORT" && ( cd "$LC_DIR" && docker compose "${LIBRECHAT_FILES[@]}" up -d ); } > "$LOG_DIR/librechat.log" 2>&1; then
+      red "  ✗ docker compose up failed. The chat and voice stack did not start (tail of $LOG_DIR/librechat.log):"
+      tail -n 10 "$LOG_DIR/librechat.log"
+      exit 1
+    fi
+    wait_until_up "LibreChat" "http://127.0.0.1:$LIBRECHAT_PORT/" 120 || red "  LibreChat startup timed out; full chat tab will show offline page. Its own log: docker logs LibreChat"
     wait_until_up "Speech HTTP (voice container)" "http://127.0.0.1:$SPEAK_PORT/healthz" 30 200 "" "${VOICE_API_TOKEN:-}" || yellow "  voice HTTP slow to start — Phoenix Narrator falls back to Web Speech."
     wait_until_up "Speech MCP  (voice container)" "http://127.0.0.1:$SPEECH_MCP_PORT/sse" 30 200 "" "${VOICE_API_TOKEN:-}" || yellow "  voice MCP slow to start — LibreChat speak~voice tool will attach late."
   else

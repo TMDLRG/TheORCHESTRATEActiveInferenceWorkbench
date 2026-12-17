@@ -21,14 +21,12 @@ $qwenRoot = Join-Path $root "Qwen3.6"
 
 Write-Host "Stopping Active Inference suite..." -ForegroundColor Cyan
 
-# docker-compose.yml uses user: "${UID}:${GID}"; unset vars make Compose warn on Windows.
-function Ensure-ComposeUidGid {
-  if ([string]::IsNullOrWhiteSpace($env:UID)) { $env:UID = '1000' }
-  if ([string]::IsNullOrWhiteSpace($env:GID)) { $env:GID = '1000' }
-}
+. (Join-Path $PSScriptRoot "lib\suite_common.ps1")
+$script:failed = $false
 
+# $true once the process is really gone.
 function Stop-ProcessTree([int]$processId) {
-  if ($processId -le 0) { return }
+  if ($processId -le 0) { return $true }
   # /T = kill children (mix -> beam, cmd -> mix, etc.)
   # Cannot combine -WindowStyle with -NoNewWindow on Start-Process (Windows PowerShell 5.1).
   $p = Start-Process -FilePath "$env:SystemRoot\System32\taskkill.exe" `
@@ -37,19 +35,25 @@ function Stop-ProcessTree([int]$processId) {
   if ($p.ExitCode -ne 0 -and (Get-Process -Id $processId -ErrorAction SilentlyContinue)) {
     Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
   }
+  Wait-Process -Id $processId -Timeout 10 -ErrorAction SilentlyContinue
+  return -not (Get-Process -Id $processId -ErrorAction SilentlyContinue)
 }
 
+# The pid file stays while the process does, so that a failed stop can be retried.
 function Stop-Pidfile([string]$label, [string]$file) {
   if (-not (Test-Path $file)) { return }
   $raw = (Get-Content $file -Raw -ErrorAction SilentlyContinue).Trim()
   $targetId = 0
   [void][int]::TryParse($raw, [ref]$targetId)
-  Remove-Item $file -Force -ErrorAction SilentlyContinue
-  if ($targetId -le 0) { return }
-  if (Get-Process -Id $targetId -ErrorAction SilentlyContinue) {
-    Stop-ProcessTree $targetId
+  if ($targetId -gt 0 -and (Get-Process -Id $targetId -ErrorAction SilentlyContinue)) {
+    if (-not (Stop-ProcessTree $targetId)) {
+      Write-Host "  FAILED to stop $label (pid=$targetId); keeping $file" -ForegroundColor Red
+      $script:failed = $true
+      return
+    }
     Write-Host "  stopped $label (pid=$targetId)" -ForegroundColor Green
   }
+  Remove-Item $file -Force -ErrorAction SilentlyContinue
 }
 
 function Get-PidsListeningOnPort([int]$port) {
@@ -73,26 +77,28 @@ function Get-PidsListeningOnPort([int]$port) {
 }
 
 function Stop-Port([int]$port, [string]$name) {
+  $holders = @()
   foreach ($procId in (Get-PidsListeningOnPort $port)) {
-    if ($procId -le 4) { continue }
-    Stop-ProcessTree $procId
+    if ($procId -le 4) { $holders += "the system"; continue }
+    $holder = (Get-Process -Id $procId -ErrorAction SilentlyContinue).ProcessName
+    # A published container port is held by the engine's proxy; leave that to
+    # `compose stop`, killing it would break the engine and every other container.
+    if ($holder -match 'docker|wslrelay|podman|gvproxy|vpnkit') {
+      $holders += "$holder pid=$procId"
+    } elseif (-not (Stop-ProcessTree $procId)) {
+      $holders += "$holder pid=$procId"
+      $script:failed = $true
+    }
   }
-  Write-Host "  freed :$port ($name)" -ForegroundColor DarkGray
+  if ($holders) {
+    Write-Host "  :$port ($name) is NOT free: held by $($holders -join ', ')" -ForegroundColor Yellow
+  } else {
+    Write-Host "  :$port is free ($name)" -ForegroundColor DarkGray
+  }
 }
 
 # llama-server PID lives in Qwen3.6 (written by start_qwen.ps1), not scripts/.suite/qwen.pid
-$qwenPidFile = Join-Path $qwenRoot ".qwen_pid"
-if (Test-Path $qwenPidFile) {
-  $raw = (Get-Content $qwenPidFile -Raw -ErrorAction SilentlyContinue).Trim()
-  $llamaId = 0
-  [void][int]::TryParse($raw, [ref]$llamaId)
-  if ($llamaId -gt 0 -and (Get-Process -Id $llamaId -ErrorAction SilentlyContinue)) {
-    Stop-ProcessTree $llamaId
-    Write-Host "  stopped Qwen llama-server (pid=$llamaId)" -ForegroundColor Green
-  }
-  Remove-Item $qwenPidFile -Force -ErrorAction SilentlyContinue
-}
-
+Stop-Pidfile "Qwen llama-server" (Join-Path $qwenRoot ".qwen_pid")
 Stop-Pidfile "Phoenix helper"     (Join-Path $state "phoenix.pid")
 Stop-Pidfile "Qwen helper shell" (Join-Path $state "qwen.pid")
 Stop-Pidfile "Speech HTTP"       (Join-Path $state "speech_http.pid")
@@ -101,48 +107,24 @@ Stop-Pidfile "ClaudeSpeak"       (Join-Path $state "claudespeak.pid")
 
 # Stop Docker-published services first; killing :3080 on the host can hit Docker's proxy before containers stop.
 $libreDir = Join-Path $root "Qwen3.6\librechat"
-$workshopPath = Join-Path $root "Qwen3.6\compose.librechat-workshop.yml"
-if ((Test-Path (Join-Path $libreDir "docker-compose.yml")) -and (Get-Command docker -ErrorAction SilentlyContinue)) {
-  Push-Location $libreDir
-  try {
-    Ensure-ComposeUidGid
-    $composeMain = (Resolve-Path (Join-Path $libreDir "docker-compose.yml")).Path
-    if (Test-Path $workshopPath) {
-      $workshopCompose = (Resolve-Path $workshopPath).Path
-      & docker compose -f $composeMain -f $workshopCompose stop
-      if ($LASTEXITCODE -ne 0) {
-        Write-Host "  docker compose stop returned $LASTEXITCODE (trying down...)" -ForegroundColor Yellow
-        & docker compose -f $composeMain -f $workshopCompose down
-      }
-    } else {
-      & docker compose stop
-      if ($LASTEXITCODE -ne 0) {
-        Write-Host "  docker compose stop returned $LASTEXITCODE (trying down...)" -ForegroundColor Yellow
-        & docker compose down
-      }
-    }
-    Write-Host "  stopped LibreChat Docker stack" -ForegroundColor Green
-  } catch {
-    Write-Host "  docker error: $($_.Exception.Message)" -ForegroundColor Red
-  } finally {
-    Pop-Location
-  }
+$composeMain = Join-Path $libreDir "docker-compose.yml"
+$haveDocker = [bool](Get-Command docker -ErrorAction SilentlyContinue)
+if ((Test-Path $composeMain) -and $haveDocker) {
+  $files = @("-f", $composeMain)
+  $workshopCompose = Join-Path $root "Qwen3.6\compose.librechat-workshop.yml"
+  if (Test-Path $workshopCompose) { $files += @("-f", $workshopCompose) }
+  if (-not (Stop-ComposeStack "LibreChat Docker stack" $libreDir $files)) { $script:failed = $true }
+}
+
+# The workbench container of the root compose file (production release).
+if ((Test-Path (Join-Path $root "docker-compose.yml")) -and $haveDocker) {
+  if (-not (Stop-ComposeStack "Workbench container" "$root")) { $script:failed = $true }
 }
 
 Stop-Port $PhoenixPort    "Phoenix"
 Stop-Port $SpeakPort     "Speech HTTP"
 Stop-Port $SpeechMcpPort "Speech MCP"
 Stop-Port $QwenPort      "Qwen API"
-
-if ((Test-Path (Join-Path $root "docker-compose.yml")) -and (Get-Command docker -ErrorAction SilentlyContinue)) {
-  Push-Location $root
-  try {
-    Ensure-ComposeUidGid
-    & docker compose stop 2>&1 | Out-Null
-  } finally {
-    Pop-Location
-  }
-}
 
 # Optional nuclear option: sweep *every* BEAM / epmd process on the machine.
 # This also kills unrelated Elixir work, so it is opt-in (-SweepBeam, the
@@ -155,4 +137,9 @@ if ($SweepBeam) {
   Write-Host "  swept any lingering BEAM/erl/epmd processes" -ForegroundColor DarkGray
 }
 
+if ($script:failed) {
+  Write-Host "Suite stop INCOMPLETE: see the FAILED lines above." -ForegroundColor Red
+  exit 1
+}
 Write-Host "Suite stopped." -ForegroundColor Green
+exit 0

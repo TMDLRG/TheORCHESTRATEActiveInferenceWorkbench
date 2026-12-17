@@ -8,22 +8,39 @@ Use this after merging to `master` or tagging a release. Aligns with [LIBRECHAT_
 
 ## 2. Sync configuration
 
-- **LibreChat**: Copy or merge [`Qwen3.6/librechat/.env`](../Qwen3.6/librechat/.env) from `.env.example` on the target host. See plan §10.1 (`ENDPOINTS=agents,custom`, agents capabilities), §10.2 (full RAG image + HuggingFace embeddings), §10.3 (seeder-friendly UA / ban settings for local workshop).
+- **LibreChat** is not part of this repository. On a new host, from the repo root (Docker with Compose v2 is required):
+
+  ```bash
+  git clone --depth 1 --branch v0.8.5-rc1 https://github.com/danny-avila/LibreChat Qwen3.6/librechat
+  cp Qwen3.6/librechat/.env.example Qwen3.6/librechat/.env
+  # Own secrets: LibreChat does not start with the published ones from the example.
+  for s in CREDS_KEY:32 CREDS_IV:16 JWT_SECRET:32 JWT_REFRESH_SECRET:32 MEILI_MASTER_KEY:32; do
+    sed -i.bak "s/^${s%:*}=.*/${s%:*}=$(openssl rand -hex "${s#*:}")/" Qwen3.6/librechat/.env
+  done
+  rm Qwen3.6/librechat/.env.bak
+  ```
+
+  Do this once. New secrets on an existing installation sign everybody out and make stored keys unreadable. See plan §10.1 (`ENDPOINTS=agents,custom`, agents capabilities), §10.2 (full RAG image + HuggingFace embeddings), §10.3 (seeder-friendly UA / ban settings for local workshop).
 - **Phoenix** (required behind a TLS proxy or tunnel): Set `PHX_PUBLIC_ORIGIN` to the public base URL (no trailing slash). Without it cookies are not `Secure`, HSTS is off, and any address other than `https://PHX_HOST` is refused by `/live`, `/api/uber-help` and `/speech/*`. Also consider `PHX_FORCE_SSL` and `PHX_CLIENT_IP_HEADER` (see `.env.example`). It also makes sure the voice-autoplay bookmarklet on `/learn/voice-autoplay` loads the correct `/assets/voice-autoplay.js`.
 
 ## 3. Build and start Docker
 
-From the repo root:
+`./scripts/start_suite.sh` (`start_suite.ps1` on Windows) does all of sections 3 to 5. The first start builds the voice image, which downloads about 5 GB.
+
+By hand, from the repo root. The voice service is defined in the overlay `Qwen3.6/compose.librechat-workshop.yml`, so every command names both files:
 
 ```bash
+source scripts/lib/suite_common.sh
+ensure_voice_token scripts/.suite            # creates it once, then exports VOICE_API_TOKEN
+prepare_librechat Qwen3.6/librechat 8090     # librechat.yaml and data-node/, if missing; 8090 = Qwen's port
 cd Qwen3.6/librechat
-docker compose build voice
-docker compose up -d
+docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml build voice
+docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml up -d
 ```
 
 Wait for LibreChat on `:3080`, voice HTTP on `:7712`, MCP SSE on `:7711`.
 
-**Voice token (required, secure by default).** The voice service refuses to start without `VOICE_API_TOKEN` (and answers 503 if it is somehow run without one); `/speak`, `/voice/submit` and the MCP SSE need `Authorization: Bearer <token>`. `scripts/start_suite.sh|ps1` creates a random token once in `scripts/.suite/state/voice.token` (owner-only, gitignored), exports it to `docker compose` (voice + LibreChat containers) and to Phoenix, whose `/speech/*` proxy sends it. With plain `docker compose`, export `VOICE_API_TOKEN` yourself and add to `librechat.yaml`:
+**Voice token (required, secure by default).** The voice service refuses to start without `VOICE_API_TOKEN` (and answers 503 if it is somehow run without one); `/speak`, `/voice/submit` and the MCP SSE need `Authorization: Bearer <token>`. `scripts/start_suite.sh|ps1` creates a random token once in `scripts/.suite/voice.token` (owner-only, gitignored), exports it to `docker compose` (voice + LibreChat containers) and to Phoenix, whose `/speech/*` proxy sends it. Compose refuses every command on these files while `VOICE_API_TOKEN` is unset. A `librechat.yaml` made from [`librechat.yaml.template`](../Qwen3.6/librechat.yaml.template) already sends it; an older one needs:
 
 ```yaml
 mcpServers:
@@ -35,6 +52,8 @@ mcpServers:
 ```
 
 `VOICE_ALLOW_INSECURE=1` disables the check for local development only.
+
+Stop with `./scripts/stop_suite.sh` (or `stop_suite.ps1`). It ends with `Suite stopped.` only if nothing of the suite still runs; otherwise it says what does and exits 1.
 
 ## 4. Bootstrap and seed LibreChat (Mongo)
 

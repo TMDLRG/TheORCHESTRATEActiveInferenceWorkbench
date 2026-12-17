@@ -1,0 +1,9 @@
+# Optional third file, after compose.librechat-workshop.yml. The launchers add it when
+# Qwen3.6/librechat/overrides/index.html exists: LibreChat's own start page with a script
+# that plays the voice tool's audio by itself. It has to match the LibreChat image, so it is
+# made on each machine and is not in this repository. The bookmarklet on
+# /learn/voice-autoplay does the same without it.
+services:
+  api:
+    volumes:
+      - ./overrides/index.html:/app/client/dist/index.html:ro

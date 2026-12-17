@@ -5,6 +5,9 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE_DIR="$ROOT/scripts/.suite"
 
+# shellcheck source=lib/suite_common.sh
+source "$ROOT/scripts/lib/suite_common.sh"
+
 FAILED=0
 
 # Running, and not merely a dead process its parent has yet to reap (a zombie
@@ -55,38 +58,61 @@ stop_pid() {
   rm -f "$file"
 }
 
-# PIDs listening on TCP port $1 (POSIX).
+# PIDs listening on TCP port $1 (POSIX). BusyBox's lsof ignores its options and lists every
+# process; its lines have more than a pid in them, and must never get as far as `kill`.
 port_pids() {
-  if command -v lsof >/dev/null 2>&1; then
-    lsof -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null
-  elif command -v ss >/dev/null 2>&1; then
+  if command -v ss >/dev/null 2>&1; then
     ss -Hltnp "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | grep -xE '[0-9]+'
   elif command -v fuser >/dev/null 2>&1; then
     fuser "$1/tcp" 2>/dev/null | tr -s ' ' '\n'
   fi
 }
 
+# A published container port is held by the engine's proxy; leave that to
+# `compose stop`, killing it would break the engine and every other container.
+ENGINE_PROXIES='docker|podman|rootlessport|slirp4netns|pasta|conmon|wslrelay|gvproxy|vpnkit'
+
+# End the Windows listeners on port $1, and print who holds it afterwards.
+free_windows_port() {
+  powershell -NoProfile -Command "
+    \$listeners = { Get-NetTCPConnection -LocalPort $1 -State Listen -ErrorAction SilentlyContinue |
+      Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Get-Process -Id \$_ -ErrorAction SilentlyContinue } }
+    \$ours = @(& \$listeners | Where-Object { \$_.ProcessName -notmatch '$ENGINE_PROXIES' })
+    \$ours | Stop-Process -Force -ErrorAction SilentlyContinue
+    if (\$ours) { \$ours | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }
+    & \$listeners | ForEach-Object { \$_.ProcessName + ' pid=' + \$_.Id }" 2>/dev/null | tr -d '\r'
+}
+
 # Also end anything still bound to our ports.
 kill_port() {
-  local port="$1" name="$2" pid
+  local port="$1" name="$2" pid holder=""
   if command -v powershell >/dev/null 2>&1; then
-    powershell -Command "Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id \$_ -Force -ErrorAction SilentlyContinue }" 2>/dev/null || true
+    holder="$(free_windows_port "$port")"
+    if [[ -n "$holder" ]] && ! grep -qiE "$ENGINE_PROXIES" <<<"$holder"; then FAILED=1; fi
   else
     for pid in $(port_pids "$port" | sort -u); do
-      # A published container port is held by the engine's proxy; leave that to
-      # `compose stop`, killing it would break the engine.
-      case "$(ps -o comm= -p "$pid" 2>/dev/null)" in
-        *docker*|*podman*|*rootlessport*|*slirp4netns*|*pasta*|*conmon*) continue ;;
-      esac
-      if end_process "$pid"; then
+      if ps -o comm= -p "$pid" 2>/dev/null | grep -qiE "$ENGINE_PROXIES"; then
+        holder="a container engine pid=$pid"
+      elif end_process "$pid"; then
         echo "  stopped process on :$port for $name (pid=$pid)"
       else
-        echo "  FAILED to stop pid=$pid on :$port ($name)"
+        holder="pid=$pid"
         FAILED=1
       fi
     done
+    # Without the right to see it, the holder is missing from the list above.
+    if [[ -z "$holder" ]] && (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+      holder="a process of another user"
+      FAILED=1
+    fi
   fi
-  echo "  ensured :$port free for $name"
+  if [[ -n "$holder" ]]; then
+    echo "  :$port ($name) is NOT free: held by ${holder//$'\n'/, }"
+  else
+    echo "  :$port is free ($name)"
+  fi
 }
 
 stop_pid "Phoenix"     "$STATE_DIR/phoenix.pid"
@@ -97,17 +123,17 @@ stop_pid "ClaudeSpeak" "$STATE_DIR/claudespeak.pid"   # legacy
 # pid lives in Qwen3.6/.qwen_pid and is stopped by stop_qwen.sh.
 rm -f "$STATE_DIR/qwen.pid"
 if [[ -f "$ROOT/Qwen3.6/scripts/stop_qwen.sh" ]]; then
-  bash "$ROOT/Qwen3.6/scripts/stop_qwen.sh" || true
+  bash "$ROOT/Qwen3.6/scripts/stop_qwen.sh" || FAILED=1
 fi
 
 if [[ -f "$ROOT/Qwen3.6/librechat/docker-compose.yml" ]] && command -v docker >/dev/null 2>&1; then
-  ( cd "$ROOT/Qwen3.6/librechat" && docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml stop 2>/dev/null || true )
-  echo "  stopped LibreChat Docker stack"
+  stop_compose "LibreChat Docker stack" "$ROOT/Qwen3.6/librechat" \
+    -f docker-compose.yml -f ../compose.librechat-workshop.yml || FAILED=1
 fi
 
 # Also kill any orcworkbench Docker container from the root compose (prod release).
 if command -v docker >/dev/null 2>&1 && [[ -f "$ROOT/docker-compose.yml" ]]; then
-  ( cd "$ROOT" && docker compose stop 2>/dev/null || true )
+  stop_compose "Workbench container" "$ROOT" || FAILED=1
 fi
 
 kill_port "${PHOENIX_PORT:-4000}" "Phoenix"

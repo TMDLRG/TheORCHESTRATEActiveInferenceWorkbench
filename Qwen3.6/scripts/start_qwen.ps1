@@ -134,7 +134,13 @@ try {
                 Write-Host ($r.Content)
                 exit 0
             }
-        } catch { Start-Sleep -Seconds 5 }
+        } catch {
+            if ($proc.HasExited) {
+                Remove-Item ".qwen_pid" -Force -ErrorAction SilentlyContinue
+                throw "llama-server exited before becoming healthy. See logs/llama-server.stderr.log"
+            }
+            Start-Sleep -Seconds 5
+        }
     }
     throw "llama-server did not become healthy within 10 minutes. Check logs/llama-server.stderr.log"
 } finally {
