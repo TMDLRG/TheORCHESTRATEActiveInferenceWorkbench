@@ -30,6 +30,9 @@ defmodule AgentPlane.MixProject do
       # Native JIDO — from the local worktree in this workspace so the
       # workbench is pinned to the exact JIDO code in `../../jido`.
       {:jido, path: "../../../jido"},
+      # jido_action pins req ~> 0.5 (HIGH advisory, #104); the umbrella root forces 0.7.
+      # Repeated here so `mix` run from inside this app resolves too (#74).
+      {:req, "~> 0.7.5", override: true},
       # NOTE: lib/ has NO dependency on :world_plane -- the agent plane never
       # imports world-plane types or modules (plane_separation_test enforces it).
       # Its *tests* build worlds (WorldPlane.Worlds / BirdMeadow), so the

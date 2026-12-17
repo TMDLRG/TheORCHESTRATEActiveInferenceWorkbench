@@ -28,7 +28,9 @@ defmodule WorldModels.MixProject do
 
   defp deps do
     [
-      {:phoenix_pubsub, "~> 2.1"}
+      {:phoenix_pubsub, "~> 2.1"},
+      # Tests only (#74): the archetype tests resolve their equation ids in the registry.
+      {:active_inference_core, in_umbrella: true, only: :test}
     ]
   end
 end

@@ -32,7 +32,10 @@ defmodule CompositionRuntime.MixProject do
       {:shared_contracts, in_umbrella: true},
       {:world_models, in_umbrella: true},
       # Routing uses Jido.Signal directly; no raw send/2 between agents.
-      {:jido, path: "../../../jido"}
+      {:jido, path: "../../../jido"},
+      # jido_action pins req ~> 0.5 (HIGH advisory, #104); the umbrella root forces 0.7.
+      # Repeated here so `mix` run from inside this app resolves too (#74).
+      {:req, "~> 0.7.5", override: true}
     ]
   end
 end
