@@ -18,7 +18,11 @@ Use this after merging to `master` or tagging a release. Aligns with [LIBRECHAT_
     sed -i.bak "s/^${s%:*}=.*/${s%:*}=$(openssl rand -hex "${s#*:}")/" Qwen3.6/librechat/.env
   done
   rm Qwen3.6/librechat/.env.bak
+  # Chapter search: a small embedding model that runs on this computer's CPU.
+  printf '%s\n' EMBEDDINGS_PROVIDER=huggingface EMBEDDINGS_MODEL=sentence-transformers/all-MiniLM-L6-v2 >> Qwen3.6/librechat/.env
   ```
+
+  Without the last line the RAG service sends every chapter to OpenAI, which refuses it: the example has no key. To use OpenAI on purpose, set `EMBEDDINGS_PROVIDER=openai` and `RAG_OPENAI_API_KEY` instead. Choose before the first start: vectors of two different models do not mix in one database.
 
   Do this once. New secrets on an existing installation sign everybody out and make stored keys unreadable. See plan §10.1 (`ENDPOINTS=agents,custom`, agents capabilities), §10.2 (full RAG image + HuggingFace embeddings), §10.3 (seeder-friendly UA / ban settings for local workshop).
 - **Phoenix** (required behind a TLS proxy or tunnel): Set `PHX_PUBLIC_ORIGIN` to the public base URL (no trailing slash). Without it cookies are not `Secure`, HSTS is off, and any address other than `https://PHX_HOST` is refused by `/live`, `/api/uber-help` and `/speech/*`. Also consider `PHX_FORCE_SSL` and `PHX_CLIENT_IP_HEADER` (see `.env.example`). It also makes sure the voice-autoplay bookmarklet on `/learn/voice-autoplay` loads the correct `/assets/voice-autoplay.js`.
@@ -67,6 +71,8 @@ python tools/librechat_seed/seed.py
 
 Or run `./scripts/start_suite.sh` (or `start_suite.ps1` on Windows), which includes the same steps.
 
+The chapters go to LibreChat's RAG service, which starts later than LibreChat: on a new host it first downloads the embedding model. `seed.py` waits for it, at most 300 seconds (`LC_RAG_WAIT_SECONDS`). If chapter upload still fails, it sets up agents, prompts and access anyway, says `CHAPTER SEARCH IS MISSING` with the cause, and exits 1; the launcher repeats those lines. The tutors then answer, but cannot look up the text. Fix the cause and run `seed.py` again: it uploads what is missing and gives it to the tutors.
+
 Seeding is idempotent: agents and prompts are updated by name; `export_agent_ids.py` writes `active_inference/apps/workbench_web/priv/librechat/agents.json` (gitignored; generated per environment).
 
 ## 5. Start Phoenix (and Qwen if used)
@@ -99,6 +105,7 @@ Manual (see plan §9):
 | Symptom | Check |
 |--------|--------|
 | No agents/prompts | `scripts/.suite/logs/librechat_seed.log`; re-run `seed.py` |
+| `CHAPTER SEARCH IS MISSING` | The cause is in the same message. `docker logs rag_api`; the `EMBEDDINGS_` lines of `Qwen3.6/librechat/.env` (section 2). After a change there: `docker compose … up -d rag_api` as in section 3, then `seed.py` |
 | Bootstrap fails | `librechat_bootstrap.log`; Mongo `chat-mongodb` running; `docker exec chat-mongodb …` per bootstrap error |
 | Bridge has no `agent_id` | `priv/librechat/agents.json` exists and matches slugs; re-run seed |
 | Voice MCP errors | `mcpSettings.allowedDomains` in `librechat.yaml`; `docker logs workshop-voice` |

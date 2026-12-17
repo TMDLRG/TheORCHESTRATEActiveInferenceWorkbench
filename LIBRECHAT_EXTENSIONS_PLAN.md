@@ -385,7 +385,8 @@ to the full `ghcr.io/danny-avila/librechat-rag-api-dev:latest` and configured:
 - `EMBEDDINGS_PROVIDER=huggingface`
 - `EMBEDDINGS_MODEL=sentence-transformers/all-MiniLM-L6-v2`
 
-(Image overridden in `Qwen3.6/librechat/docker-compose.override.yml`.)
+(The image is set in `Qwen3.6/compose.librechat-workshop.yml`; the two settings belong in
+`Qwen3.6/librechat/.env`, see `scripts/RELEASE_RUNBOOK.md` §2.)
 Adds a one-time ~150 MB download of MiniLM and ~1.5 GB image swap; runs
 fully on CPU.
 

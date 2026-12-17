@@ -132,6 +132,15 @@ def test_documented_commands_that_start_voice_name_the_overlay():
     assert checked, "the release runbook builds the voice image"
 
 
+def test_the_runbook_sets_an_embedding_model_that_the_rag_image_can_run():
+    """LibreChat's example sets none, so every chapter went to OpenAI, without a valid key."""
+    text = (REPO / "scripts" / "RELEASE_RUNBOOK.md").read_text(encoding="utf-8")
+    section = text[text.index("## 2. "):text.index("## 3. ")]
+    commands = re.search(r"```bash\n(.*?)```", section, re.S)[1]
+    assert "EMBEDDINGS_PROVIDER=huggingface EMBEDDINGS_MODEL=sentence-transformers/" in commands
+    assert "lite" not in SERVICES["rag_api"]["image"], "the lite image has no local models"
+
+
 def test_the_runbook_names_the_token_file_the_launchers_write():
     text = (REPO / "scripts" / "RELEASE_RUNBOOK.md").read_text(encoding="utf-8")
     assert "scripts/.suite/voice.token" in text and "state/voice.token" not in text

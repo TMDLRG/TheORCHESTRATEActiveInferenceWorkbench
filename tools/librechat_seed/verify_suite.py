@@ -151,6 +151,21 @@ def main() -> int:
         else:
             _ok("memories (starter keys)")
 
+    import files
+
+    try:
+        have = files._existing_files(admin.token)
+    except (RuntimeError, OSError) as e:
+        _fail(f"/api/files: {e}")
+        fails += 1
+    else:
+        missing = [slug for slug, name in files.CHAPTERS.items() if name not in have]
+        if missing:
+            _fail(f"chapter search: missing {missing}; see tools/librechat_seed/README.md")
+            fails += 1
+        else:
+            _ok(f"chapter search ({len(files.CHAPTERS)} chapters)")
+
     agents_json = (
         REPO_ROOT / "active_inference" / "apps" / "workbench_web" / "priv" / "librechat" / "agents.json"
     )
