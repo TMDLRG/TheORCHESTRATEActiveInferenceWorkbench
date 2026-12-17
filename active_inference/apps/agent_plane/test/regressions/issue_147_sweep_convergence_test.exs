@@ -127,7 +127,9 @@ defmodule AgentPlane.Regressions.Issue147Test do
     assert max_diff(pl.beliefs, ref) <= max_diff(p.beliefs, ref)
   end
 
-  test "Perceive then Plan stay within 1e-2 at production defaults on a well-conditioned model" do
+  # #146 (registered gate): on the mean-field path Perceive's converged sweep is stamped
+  # and Plan scores those very chains, so the gap is exactly 0 (it was "within 1e-2").
+  test "Perceive then Plan leave exactly the same chains at production defaults (mean-field)" do
     b = %{
       a: [[0.7, 0.3], [0.3, 0.7]],
       b: %{stay: [[0.9, 0.1], [0.1, 0.9]]},
@@ -137,7 +139,8 @@ defmodule AgentPlane.Regressions.Issue147Test do
       policies: [[:stay]],
       horizon: 1,
       obs_adapter: AgentPlane.Regressions.Issue147Test.TwoObsAdapter,
-      action_selection: :argmax
+      action_selection: :argmax,
+      inference_path: :mean_field_vmp
     }
 
     state = %{
@@ -150,15 +153,14 @@ defmodule AgentPlane.Regressions.Issue147Test do
 
     {:ok, params} = Perceive.validate_params(%{observation: %{obs: [1.0, 0.0]}})
     {:ok, p} = Perceive.run(params, %{state: state})
-    {:ok, pl} = Plan.run(%{}, %{state: Map.merge(state, p)})
-    # Plan CONTINUES the same descent for <= 3 passes (it does not jump to another
-    # cycle phase as the Jacobi sweep did: the old gap here was 0.0023 and not
-    # shrinking with the cap); the remaining gap is the unconverged tail.
-    assert max_diff(p.beliefs, pl.beliefs) < 1.0e-2
+    state2 = Map.merge(state, p) |> Map.put_new(:prior_for_t, p.t)
+    {:ok, pl} = Plan.run(%{}, %{state: state2})
+    assert p.inference_stamp.converged?
+    assert max_diff(p.beliefs, pl.beliefs) == 0.0
   end
 
   test "Perceive's schema default iteration cap is the shared one" do
-    assert DT.inference_max_iters() == 4
+    assert DT.inference_max_iters() == 64
     {:ok, schema_default} = Perceive.validate_params(%{observation: %{}})
     assert schema_default.n_iters == DT.inference_max_iters()
   end

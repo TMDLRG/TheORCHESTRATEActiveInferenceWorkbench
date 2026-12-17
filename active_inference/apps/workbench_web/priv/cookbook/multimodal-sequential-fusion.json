@@ -14,6 +14,7 @@
     "horizon": 3,
     "policy_depth": 2,
     "preference_strength": 2.0,
+    "cue_reliability": 0.75,
     "d_prior": "uniform",
     "expected_outcome": "The agent starts with no idea where it is (a uniform prior over the 15 tiles, 2.7 nats). Its first multi-channel observation settles most of that, because the start tile has a channel of its own, and the next steps remove the rest: the posterior entropy curve falls to about 0 and stays there, also when a noisy cue points the wrong way."
   },

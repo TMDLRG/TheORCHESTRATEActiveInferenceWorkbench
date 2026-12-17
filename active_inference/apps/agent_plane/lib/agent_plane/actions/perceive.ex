@@ -4,6 +4,14 @@ defmodule AgentPlane.Actions.Perceive do
 
   Takes the newly-arrived observation packet, appends its obs-vector to the
   agent's history, and sweeps `ActiveInferenceCore.DiscreteTime.sweep_state_beliefs/7`.
+
+  `n_iters` is an upper limit on eq-4.13 passes; the sweep stops once no belief
+  changes by more than 1e-6 (the default exact path stops after one or two passes).
+  The default is the library cap `DiscreteTime.inference_max_iters/0` (64, issue #146).
+  On the optional mean-field path the result is stamped (`:inference_stamp`: passes,
+  whether it converged, and a fingerprint of the model it swept) so `Plan` can score
+  these very chains instead of sweeping again. A sweep that reached the limit first
+  is marked "stopped at the pass limit; not converged" (`converged?: false`).
   """
 
   use Jido.Action,
@@ -11,7 +19,8 @@ defmodule AgentPlane.Actions.Perceive do
     description: "Update state beliefs via variational message passing (eq. 4.13 / B.5).",
     schema: [
       observation: [type: :any, required: true],
-      n_iters: [type: :integer, default: 4]
+      # Must equal DiscreteTime.inference_max_iters/0 (a test checks it, issue #146).
+      n_iters: [type: :integer, default: 64]
     ]
 
   alias ActiveInferenceCore.DiscreteTime
@@ -76,9 +85,11 @@ defmodule AgentPlane.Actions.Perceive do
     run_id =
       (is_map(obs_packet) && Map.get(obs_packet, :world_run_id)) || Map.get(state, :world_run_id)
 
-    updated_beliefs =
+    path = Map.get(state.bundle, :inference_path, DiscreteTime.inference_path())
+
+    {updated_beliefs, sweep} =
       Context.with_agent_context(Map.put(state, :world_run_id, run_id), fn ->
-        DiscreteTime.sweep_state_beliefs(
+        DiscreteTime.sweep_state_beliefs_with_stats(
           ensure_beliefs_initialised(state),
           model.policies,
           model.b,
@@ -89,10 +100,23 @@ defmodule AgentPlane.Actions.Perceive do
           n_iters,
           ln_a: ln_a,
           precision_vector: Map.get(state.bundle, :precision_vector),
-          inference_path: Map.get(state.bundle, :inference_path, DiscreteTime.inference_path()),
+          inference_path: path,
           tol: DiscreteTime.inference_tol()
         )
       end)
+
+    # Issue #146: on the mean-field path, stamp the sweep so Plan can score these chains
+    # as they are when nothing it would sweep with has changed. The default exact path
+    # is left exactly as it was (Plan's continuation there ends after one pass).
+    stamp =
+      if path == :mean_field_vmp do
+        %{
+          t: new_t,
+          passes: sweep.passes,
+          converged?: sweep.converged?,
+          fingerprint: DiscreteTime.inference_fingerprint(model, ln_a, prior, new_history)
+        }
+      end
 
     {:ok,
      %{
@@ -110,7 +134,8 @@ defmodule AgentPlane.Actions.Perceive do
        # `AgentPlane.Prior.for_planning/1`) so they do not propagate the
        # just-advanced marginal a second time (which would count the evidence twice).
        prior_state_belief: prior,
-       prior_for_t: new_t
+       prior_for_t: new_t,
+       inference_stamp: stamp
      }}
   end
 

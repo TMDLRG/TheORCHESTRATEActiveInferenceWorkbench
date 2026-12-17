@@ -167,21 +167,38 @@ defmodule WorldModels.Spec.Topology do
 
     # -- Phase E — composition / hierarchical agents ------------------------
 
+    # Issue #65: no page runs the meta level; the spec compiles to one flat agent (the
+    # sub-agent). The `preference` port is kept so the two-level design can be drawn, and
+    # is labelled as drawn, not executed.
     "meta_agent" => %{
-      description: "Hierarchical meta-agent whose policy becomes the sub-agent's preference",
-      ports: %{in: %{"obs" => :obs}, out: %{"preference" => :vector_c}}
+      description:
+        "Design-only: the upper level of a two-level hierarchy. Labs and Studio do not run it; the spec compiles to one flat agent.",
+      ports: %{in: %{"obs" => :obs}, out: %{"preference" => :vector_c}},
+      port_labels: %{out: %{"preference" => "preference (drawn, not executed)"}}
     },
     "sub_agent" => %{
-      description: "Hierarchical sub-agent receiving preferences from a meta",
+      description:
+        "Design-only: the lower level. Labs and Studio run it as the one flat agent; it receives nothing from the meta block.",
       ports: %{
         in: %{"bundle" => :bundle, "preference" => :vector_c, "obs" => :obs},
         out: %{"action" => :action}
-      }
+      },
+      port_labels: %{in: %{"preference" => "preference (drawn, not executed)"}}
     }
   }
 
   @spec node_types() :: %{String.t() => map()}
   def node_types, do: @node_types
+
+  @doc """
+  The label of a port: its name, or what the node type says about it (`:port_labels`).
+  The meta -> sub `preference` wire of the hierarchical blocks is drawn, not executed
+  (issue #65).
+  """
+  @spec port_label(String.t(), :in | :out, String.t()) :: String.t()
+  def port_label(type, dir, port) do
+    get_in(@node_types, [type, :port_labels, dir, port]) || port
+  end
 
   # Inputs a node cannot work without. Ports fed by the world (`obs`) or with a
   # compiler default (`C` on the assembler, `preference` on a sub-agent) are

@@ -83,6 +83,9 @@ defmodule AgentPlane.BundleBuilder.Birdsong do
             "Birdsong :preferred_mode was removed (the mode factor was not identifiable, issue #53)"
     end
 
+    # Issue #91: bound the whole planning workload before building A and B.
+    :ok = BundleBuilder.check_model_budget!(@actions, policy_depth, horizon, @n_states)
+
     a = build_a()
     b = build_b()
     songbook_counts = Keyword.get(opts, :songbook_counts, nil)

@@ -52,6 +52,8 @@ defmodule AgentPlane.BundleBuilder.CueTask do
     depth = Keyword.get(opts, :policy_depth, 2)
     horizon = Keyword.get(opts, :horizon, depth)
     noise = Keyword.get(opts, :noise, 0.02)
+    # Issue #91: bound the whole planning workload, not only the policy count.
+    :ok = AgentPlane.BundleBuilder.check_model_budget!(@actions, depth, horizon, @n_states)
 
     %{
       a: likelihood(informative?, noise),

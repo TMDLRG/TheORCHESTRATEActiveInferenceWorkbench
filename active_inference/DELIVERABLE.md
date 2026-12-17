@@ -8,7 +8,8 @@ ships:
 
 1. A **source-traced equation registry** of 33 records spanning Chapters 2,
    3, 4, 7, 8 and Appendix B, each with verbatim source form, normalized
-   LaTeX, symbol glossary, model-family tag, and verification status.
+   LaTeX, model-family tag and verification status; 25 of the 33 also carry a
+   symbol glossary (the other 8 have an empty `symbols` list).
 2. A **model taxonomy** with 8 model-family records, each grounded in the
    equation ids above and annotated for MVP suitability.
 3. A **two-plane architecture** separating `world_plane` (generative

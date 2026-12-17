@@ -75,23 +75,51 @@ defmodule WorldModels.Regressions.Issue72EventLogDurabilityTest do
       assert length(EventLog.query(agent_id: "a-72")) == 5
     end
 
-    test "the mailbox is bounded and shed events are counted, not silent" do
-      Application.put_env(:world_models, :writer_max_mailbox, 50)
-      on_exit(fn -> Application.delete_env(:world_models, :writer_max_mailbox) end)
+    # #72 leftover: when the writer was killed, everything waiting in it vanished and
+    # the restarted writer answered :ok with dropped 0.
+    test "a killed writer loses no waiting events, and flush only says :ok once they are stored" do
+      %{dropped: dropped_before} = Writer.stats()
+      pid = Process.whereis(Writer)
+      {:dictionary, dict} = Process.info(pid, :dictionary)
+      [sup | _] = Keyword.fetch!(dict, :"$ancestors")
+      :sys.suspend(pid)
 
+      for i <- 1..5_000, do: EventLog.append(event("a-72k", i))
+
+      ref = Process.monitor(pid)
+      Process.exit(pid, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+      # The supervisor handles the exit before this call, so the writer is back.
+      _ = Supervisor.which_children(sup)
+      refute Process.whereis(Writer) in [nil, pid]
+
+      assert :ok = Writer.flush()
+      assert length(EventLog.query(agent_id: "a-72k")) == 5_000
+      # The drop counter is cumulative (it survives writer restarts): nothing was added.
+      assert %{dropped: ^dropped_before} = Writer.stats()
+    end
+
+    test "the buffer is bounded; shed events are counted and flush reports them once" do
+      Application.put_env(:world_models, :writer_max_queue, 50)
+      on_exit(fn -> Application.delete_env(:world_models, :writer_max_queue) end)
+
+      %{dropped: dropped_before} = Writer.stats()
       pid = Process.whereis(Writer)
       :sys.suspend(pid)
 
       for i <- 1..500, do: EventLog.append(event("a-72b", i))
 
+      assert WorldModels.EventLog.Buffer.size() <= 50
       {:message_queue_len, len} = Process.info(pid, :message_queue_len)
-      assert len <= 50
+      assert len <= 10
 
       :sys.resume(pid)
+      assert {:error, {:dropped, 450}} = Writer.flush()
       assert :ok = Writer.flush()
 
-      %{dropped: dropped} = Writer.stats()
-      assert dropped >= 450
+      %{dropped: dropped_after} = Writer.stats()
+      dropped = dropped_after - dropped_before
+      assert dropped == 450
       assert length(EventLog.query(agent_id: "a-72b")) + dropped == 500
     end
   end

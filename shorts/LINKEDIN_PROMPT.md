@@ -6,13 +6,14 @@ Copy everything between the `====` lines below and paste it into a new chat. It 
 =============================================================================
 LinkedIn IamHITL content scheduling — self-contained executor brief
 
-You have access to the `orchestrate-linkedin` MCP. All assets are already
-produced. Your ONLY job is to compose post copy from templates and schedule
+You have access to the `orchestrate-linkedin` MCP. All assets must already
+be produced: the MP4s are not in the repository; they must be in the
+service's media folder (/app/content/media/shorts, see LINKEDIN_PLAN.md). Your ONLY job is to compose post copy from templates and schedule
 it through the MCP. No new content creation. No LLM generation beyond
 trivial templating.
 
 ==== SETUP ====
-Working directory: C:\Users\mpolz\Documents\WorldModels
+Working directory: the repository root (git rev-parse --show-toplevel)
 Read first: shorts/LINKEDIN_PLAN.md — this is the authoritative spec.
 Existing queue file: shorts/linkedin_queue.json (create if missing).
 

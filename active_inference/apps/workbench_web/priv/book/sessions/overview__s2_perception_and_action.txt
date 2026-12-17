@@ -224,8 +224,6 @@ chapter 2.
 
 •
 
-11
-
 Action is quintessentially goal directed and purposive. It starts from
 a desired outcome or goal (analogous to the concept of a set-point in
 cybernetics), which is encoded as a prior prediction. Planning proceeds

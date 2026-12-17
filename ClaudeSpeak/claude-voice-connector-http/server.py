@@ -47,7 +47,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 from claude_voice_connector.config import ConnectorConfig  # noqa: E402
 from claude_voice_connector.piper_tts import PiperTTS  # noqa: E402
 from claude_voice_connector.piper_tts import VOICE_CATALOG as PIPER_CATALOG  # noqa: E402
-from jobs import JOBS, audio_url, estimate_ms  # noqa: E402
+from jobs import JOBS, audio_url  # noqa: E402
 import security  # noqa: E402
 from voice_catalog import VOICE_CATALOG, available_catalog, canonicalize  # noqa: E402
 
@@ -216,7 +216,7 @@ async def voice_submit(req: SpeakRequest):
             "job_id": job.id,
             "status": "queued" if queued_behind > 0 else "synthesizing",
             "queued_behind": queued_behind,
-            "estimated_ms": estimate_ms(req.text, job.engine),
+            "estimated_ms": job.estimated_ms,
             # URL is valid even before synthesis completes — the playback
             # endpoint returns HTTP 425 until `done`, which the shim
             # interprets as "retry".

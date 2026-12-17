@@ -46,7 +46,7 @@ and save to the specified path.
 |---|---|
 | `/learn` | `screenshots/learning/hub.png` |
 | `/learn/chapter/4` | `screenshots/learning/chapter-4.png` |
-| `/learn/session/4/generative-models__s1_setup` | `screenshots/learning/session.png` |
+| `/learn/session/4/s1_setup` | `screenshots/learning/session.png` |
 | `/learn/progress` | `screenshots/learning/progress.png` |
 | `/guide/learning` | `screenshots/guide/learning.png` |
 

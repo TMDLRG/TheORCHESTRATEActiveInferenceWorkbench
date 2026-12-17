@@ -233,7 +233,8 @@ defmodule WorldPlane.Regressions.WorldCatalogTest do
         spawn_monitor(fn ->
           {:ok, pid} = WorldRegistry.boot(:mini_world)
           send(parent, {:world, pid})
-          Process.sleep(:infinity)
+          # Hold on until killed (no Process.sleep in tests, #26).
+          receive do: (:never_sent -> :ok)
         end)
 
       assert_receive {:world, pid}

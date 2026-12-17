@@ -5,9 +5,11 @@ the mathematics of *Active Inference: The Free Energy Principle in Mind, Brain,
 and Behavior* (Parr, Pezzulo, Friston, MIT Press 2022), then operationalises
 it as a **Lego-style drag-and-drop builder** for generative models, reasoning
 primitives, and active-inference agents — all on pure Elixir / BEAM with native
-JIDO agents. **No LLMs, no external AI.** Reasoning is done by Active
-Inference itself: sophisticated policy search, epistemic-value planning,
-Dirichlet learning, hierarchical composition.
+JIDO agents. **The agents use no LLM:** their reasoning is Active Inference
+itself (policy search, epistemic-value planning, Dirichlet learning). The
+optional "Ask Qwen" tutor drawer is separate: it sends questions to a local
+LLM server (`WorkbenchWeb.Qwen.Client`, llama-server on `127.0.0.1:8090` by
+default) and never drives an agent.
 
 Five prebuilt examples form a capability gradient in the maze:
 
@@ -49,13 +51,12 @@ mix deps.get
 mix test
 ```
 
-Current status (as of 2026-04-17): **38 tests passing across 5 apps**. No skips.
-
-- `active_inference_core` — 20 tests (equation registry, math primitives, POMDP).
-- `shared_contracts` — 4 tests (blanket enforcement).
-- `world_plane` — 8 tests (mazes solvable via BFS, engine contract, plane separation).
-- `agent_plane` — 5 tests (native JIDO integration, plane separation, corridor convergence).
-- `workbench_web` — 1 test (end-to-end MVP: agent reaches goal).
+The umbrella has seven apps (`active_inference_core`, `shared_contracts`,
+`world_plane`, `agent_plane`, `world_models`, `composition_runtime`,
+`workbench_web`); `mix test` runs all of them. Tests tagged `:slow_experiment`,
+`:qwen_live` and `:flaky` are excluded by default (`mix test --include flaky`
+for the full suite). The count changes with every fix, so it is not quoted
+here: CI prints it on every run.
 
 ## Start the workbench
 

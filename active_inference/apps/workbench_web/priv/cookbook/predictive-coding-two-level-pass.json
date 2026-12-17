@@ -14,6 +14,7 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
+    "pc_prior": false,
     "expected_outcome": "Sweep of PredictiveCodingPass converges mu1 toward the observation and mu2 toward mu1; free energy drops smoothly."
   },
   "runnable": {

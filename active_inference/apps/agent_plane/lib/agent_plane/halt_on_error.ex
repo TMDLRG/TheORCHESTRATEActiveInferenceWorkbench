@@ -14,12 +14,24 @@ defmodule AgentPlane.HaltOnError do
   back (`Jido.AgentServer.call/3` answers `{:ok, agent}` either way) can ask for it with
   `strategy_snapshot/1`: `status: :failure`, with the error in `result`. The next
   successful `cmd/2` clears it.
+
+  ## Actions run in the calling process (issue #141)
+
+  `Jido.Exec` runs an action with a timeout in a separate task, and the action's
+  context holds the whole agent state twice (`:state` and `:agent`). For a Complex or
+  Resonant Meadow bird on the 8x8 meadow that state is about 138 MB of floats, so each
+  action spent seconds copying it to the task and copying the result back. Instructions
+  without their own `:timeout` therefore get `timeout: 0`, which `Jido.Exec` runs in
+  the calling process. The actions are pure computations; a caller that needs a bound
+  on the wait sets it on the call (`AgentPlane.Runtime` does, 28 s per signal), or
+  gives the instruction an explicit `:timeout`.
   """
 
   use Jido.Agent.Strategy
 
   alias Jido.Agent.Directive
   alias Jido.Agent.Strategy.Direct
+  alias Jido.Instruction
   alias Jido.Agent.Strategy.State, as: StrategyState
 
   @doc "Run `instructions` in order until one fails."
@@ -27,7 +39,7 @@ defmodule AgentPlane.HaltOnError do
   def cmd(agent, instructions, ctx) when is_list(instructions) do
     {agent, directives, error} =
       Enum.reduce_while(instructions, {agent, [], nil}, fn instruction, {acc, directives, nil} ->
-        {next, new} = Direct.cmd(acc, [instruction], ctx)
+        {next, new} = Direct.cmd(acc, [in_process(instruction)], ctx)
 
         case Enum.find(new, &match?(%Directive.Error{}, &1)) do
           nil -> {:cont, {next, directives ++ new, nil}}
@@ -53,6 +65,11 @@ defmodule AgentPlane.HaltOnError do
   @spec explain(Exception.t()) :: String.t()
   def explain(%{details: %{reason: %{__exception__: true} = cause}}), do: explain(cause)
   def explain(error), do: Exception.message(error)
+
+  defp in_process(%Instruction{opts: opts} = instruction),
+    do: %{instruction | opts: Keyword.put_new(opts || [], :timeout, 0)}
+
+  defp in_process(other), do: other
 
   defp record(agent, nil) do
     if StrategyState.status(agent) == :failure, do: StrategyState.clear(agent), else: agent

@@ -52,17 +52,17 @@ jobs:
           mix local.rebar --force
           mix deps.get
 
-      - name: Check formatting
+      # The same gate as `mix q` (#78): format check, compile with warnings as errors, and
+      # the suite with warnings as errors, so a warning in a test file fails CI as it fails
+      # `mix q`. test_helper.exs excludes :slow_experiment, :qwen_live and :flaky.
+      - name: Quality gate (mix q)
         working-directory: ./active_inference
-        run: mix format --check-formatted
+        run: mix q
 
-      - name: Compile (warnings as errors)
+      # A recipe that names a missing action, skill or world must fail the build (#26).
+      - name: Cookbook validator
         working-directory: ./active_inference
-        run: mix compile --warnings-as-errors
-
-      - name: Run fast test suite
-        working-directory: ./active_inference
-        run: mix test --exclude slow_experiment --exclude qwen_live --exclude flaky
+        run: mix cookbook.validate
 
       # `mix test <missing path>` only warns and exits 0, so a moved/renamed
       # anchor would silently drop out of CI (#102). Fail loudly instead.
@@ -225,9 +225,9 @@ jobs:
     name: Hex dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Advisory until the known advisories (#104) are upgraded away. Step-level
-    # continue-on-error keeps the *job* green (job-level continue-on-error still
-    # shows a failed check on the PR); remove it once the audit is clean.
+    # A gate (#104): either step fails the job when a locked package is retired or has a
+    # published advisory. Upgrade the package (and any vendored client that must match it,
+    # see live_client_assets_test.exs) rather than silencing the step.
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -246,13 +246,11 @@ jobs:
           mix local.rebar --force
           mix deps.get
 
-      - name: Retired packages
-        continue-on-error: true
+      - name: Retired packages and security advisories (mix hex.audit)
         working-directory: ./active_inference
         run: mix hex.audit
 
       - name: Known advisories (mix_audit)
-        continue-on-error: true
         working-directory: ./active_inference
         run: |
           mix escript.install hex mix_audit 2.1.5 --force

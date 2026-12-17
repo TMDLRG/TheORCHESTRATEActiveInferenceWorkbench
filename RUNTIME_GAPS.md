@@ -2,6 +2,8 @@
 
 **Ticket G1.** Source-of-truth inventory of the current Active Inference runtime against the 50-recipe cookbook planned in D7/D8/D9. Every recipe must be **runnable end-to-end on real native Jido** (no scaffold banners, no disabled buttons). This document pins what exists, what each wave needs, and which G-ticket closes each gap before the recipe ships.
 
+> **Status, December 2026.** The plan below is kept as written; the tickets it schedules have shipped: G2 (`:frog_pond`, `:sinusoid_tracker`), G3 (`PredictiveCodingPass`), G4 (`GeneralizedFilter` + `ContinuousStep`), G6 (the `BundleBuilder` options), G7 (palette blocks) and G8 (`/labs?recipe=`). G5 shipped as a library, `AgentPlane.Hierarchical` with `AgentPlane.SectorModel` (see the L5 note in `OPS.md`). The inventory below lists what exists today.
+
 ---
 
 ## Current runtime inventory (authoritative)
@@ -100,7 +102,7 @@ All runnable on the current runtime. No G dependencies.
 | **G7** | Topology-registry entries for every new block so `/builder` palette surfaces them. |
 | **G8** | `/labs` accepts `?recipe=<slug>` — hydrates spec + world from `Cookbook.Loader` and boots an episode without the builder detour. |
 
-Every recipe in `priv/cookbook/*.yaml` must declare `runtime.actions_used` and `runtime.skills_used` that resolve against the live modules. `mix cookbook.validate` (ticket D1) fails the build if any referenced module does not exist yet. This is the tripwire that guarantees "everything runs on real native Jido."
+Every recipe in `priv/cookbook/*.json` (schema: `priv/cookbook/_schema.yaml`) must declare `runtime.actions_used` and `runtime.skills_used` that resolve against the live modules. `mix cookbook.validate` (ticket D1) exits non-zero if any referenced module does not exist, and CI runs it (job "Compile + fast suite"). This is the tripwire that guarantees "everything runs on real native Jido."
 
 ---
 

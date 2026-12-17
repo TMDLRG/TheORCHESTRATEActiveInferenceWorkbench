@@ -2,7 +2,7 @@
 
 **Page:** IamHITL (Michael Polzin's LinkedIn business page)
 **Cadence:** 4 daily posts (2 text, 2 video) + 1 bonus video/day for 11 days
-**Source assets:** All already produced and sitting in the repo. Nothing to generate.
+**Source assets:** the 111 MP4s are NOT in this repository (`*.mp4` is gitignored; none is tracked). `shorts/build.sh NN` renders each one into `blog-assets/shorts/NN/` and, with `MEDIA_ROOT` set, copies it to the publishing service's media folder, which that service sees as `/app/content/media/shorts/NN/short-NN.mp4`. Build them, or get them from that media folder, before scheduling.
 
 ---
 

@@ -20,7 +20,7 @@ The launcher boots four services in order, with a readiness check between each:
 | 3/4 | **LibreChat Docker stack** (+ MongoDB, pgvector, Meilisearch, rag_api) | 3080 | `http://127.0.0.1:3080/` |
 | 4/4 | **Phoenix Workbench** | 4000 | `http://127.0.0.1:4000/` |
 
-When everything is live, the launcher prints:
+When everything is live, the launcher prints the list below. A part that does not start (Qwen, the LibreChat stack, the voice service) is reported with the reason and the log to read; the launcher still starts Phoenix and lists that part under "NOT running" instead (#180). If LibreChat is already up but the voice service is not, it brings the voice service up again.
 
 ```
 =================================================
@@ -96,11 +96,13 @@ The launcher is tolerant — if a service isn't available, the UI still works:
 
 1. Clone the repo and the sub-repos at `Qwen3.6/` and `ClaudeSpeak/`.
 2. Install the Qwen model weights per `Qwen3.6/README.md`.
-3. Install ClaudeSpeak's venv:
+3. Optional, only to run the voice service without Docker (the suite runs it in the `voice` container) or to use the stdio connector from a local MCP client:
    ```bash
    cd ClaudeSpeak/claude-voice-connector-stdio
-   python -m venv venv && venv/Scripts/python.exe -m pip install -e .
-   venv/Scripts/python.exe -m pip install fastapi "uvicorn[standard]" pydantic "mcp>=1.9"
+   python -m venv .venv
+   # macOS/Linux: .venv/bin/python      Windows: .venv\Scripts\python.exe
+   .venv/bin/python -m pip install -e .
+   .venv/bin/python -m pip install -r ../claude-voice-connector-http/requirements.txt   # mcp>=1.9,<2
    ```
 4. Build the Phoenix deps:
    ```bash

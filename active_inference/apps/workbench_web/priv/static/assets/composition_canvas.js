@@ -136,12 +136,19 @@ window.CompositionCanvas = {
     Object.keys(NODE_TYPES).forEach((type) => {
       const spec = NODE_TYPES[type];
 
+      // A port's label, shown in place of its name (issue #65: the meta -> sub
+      // `preference` wire is drawn, not executed). Wires still use the name.
+      const slotLabel = (dir, name) => {
+        const label = spec.labels && spec.labels[dir] && spec.labels[dir][name];
+        return label ? { label: label } : undefined;
+      };
+
       function Ctor() {
         if (spec.in) {
-          Object.entries(spec.in).forEach(([name, portType]) => this.addInput(name, portType));
+          Object.entries(spec.in).forEach(([name, portType]) => this.addInput(name, portType, slotLabel("in", name)));
         }
         if (spec.out) {
-          Object.entries(spec.out).forEach(([name, portType]) => this.addOutput(name, portType));
+          Object.entries(spec.out).forEach(([name, portType]) => this.addOutput(name, portType, slotLabel("out", name)));
         }
         this.properties = { params: {} };
       }

@@ -66,6 +66,10 @@ defmodule AgentPlane.ActiveInferenceAgent do
       # when SophisticatedPlan re-enumerated it (nil: use `bundle.policies`).
       last_policies: [type: :any, default: nil],
       last_f: [type: {:list, :float}, default: []],
+      # Issue #50: F with exact logs, report-only (>= -ln p(o)); `last_f` scores policies.
+      last_f_exact: [type: {:list, :float}, default: []],
+      # Issue #146: Perceive's mean-field sweep stamp (%{t, passes, converged?, fingerprint}).
+      inference_stamp: [type: :any, default: nil],
       last_g: [type: {:list, :float}, default: []],
       marginal_state_belief: [type: {:list, :float}, default: []],
       # Issue #150: tau = 0 prior Perceive used this tick (and the t it is for).
@@ -135,6 +139,8 @@ defmodule AgentPlane.ActiveInferenceAgent do
         last_action: nil,
         last_policy_best_idx: 0,
         last_f: [],
+        last_f_exact: [],
+        inference_stamp: nil,
         last_g: [],
         marginal_state_belief: bundle.d,
         best_policy_chain: [],

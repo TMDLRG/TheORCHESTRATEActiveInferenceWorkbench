@@ -1,3 +1,10 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 *.py text eol=lf
+# Elixir sources are LF everywhere: `mix format --check-formatted` (the first step of
+# `mix q`) reads a CRLF working copy as unformatted, so on Windows with core.autocrlf
+# `mix q` failed on every file before it reached the compile and test steps (#78).
+*.ex text eol=lf
+*.exs text eol=lf
+*.heex text eol=lf
+*.eex text eol=lf

@@ -8,6 +8,14 @@ element: the MCP server streams the WAV bytes and the browser plays them on
 its own audio pipeline.  This means replays NEVER touch the sounddevice
 output stream used for live MCP speech, so the two can coexist without
 colliding.
+
+Access (#129): every transcript, audio and delete endpoint needs a token, also
+from loopback, so another local user or process cannot read what was spoken.
+The token is ``VOICE_UI_TOKEN`` when set; otherwise one is generated on first
+start and kept in ``<data dir>/ui_token`` (mode 0600).  A browser signs in once
+with the link ``http://127.0.0.1:5858/?token=...`` (print or open it with
+``python -m claude_voice_connector.ui_server --url`` / ``--open``) or by pasting
+the token into the sign-in form; either sets an HttpOnly, SameSite=Strict cookie.
 """
 
 from __future__ import annotations
@@ -16,6 +24,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +35,12 @@ from .logging_setup import get_logger
 from .transcript_store import TranscriptStore
 
 logger = get_logger("ui_server")
+
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 5858
+TOKEN_ENV = "VOICE_UI_TOKEN"
+TOKEN_FILE = "ui_token"
+_TOKEN_CHARS = re.compile(r"[A-Za-z0-9_.~-]{32,256}")
 
 
 def allowed_hosts(port: int) -> set[str]:
@@ -40,9 +55,9 @@ def allowed_hosts(port: int) -> set[str]:
     return {n for n in names} | {f"{n}:{port}" for n in names}
 
 
-def request_allowed(headers, port: int) -> bool:
-    """:func:`same_site_request` plus, when ``VOICE_UI_TOKEN`` is set, the token."""
-    return same_site_request(headers, port) and token_ok(presented_token(headers))
+def request_allowed(headers, port: int, token: Optional[str]) -> bool:
+    """:func:`same_site_request` and the UI's token (there is always one)."""
+    return same_site_request(headers, port) and token_ok(presented_token(headers), token)
 
 
 def same_site_request(headers, port: int) -> bool:
@@ -63,17 +78,62 @@ _ENTRY_ID = re.compile(r"[0-9]{1,18}")  # fits SQLite's signed 64-bit rowid
 
 LOGIN_HTML = """<!DOCTYPE html>
 <meta charset="utf-8"><title>ClaudeSpeak - Sign in</title>
+<p>The spoken history is private. Open the sign-in link printed by
+<code>python -m claude_voice_connector.ui_server --url</code>, or paste the token
+from the file <code>ui_token</code> in the transcript data folder
+(by default <code>~/.claude-voice-connector/</code>), or your <code>VOICE_UI_TOKEN</code>.</p>
 <form method="post" action="/login">
-  <label>VOICE_UI_TOKEN <input type="password" name="token" autofocus></label>
+  <label>Token <input type="password" name="token" autofocus></label>
   <button>Open history</button>
 </form>
 """
 
 
-def token_ok(presented: str) -> bool:
-    """True when no ``VOICE_UI_TOKEN`` is set, or ``presented`` matches it."""
-    token = os.environ.get("VOICE_UI_TOKEN", "").strip()
-    return not token or hmac.compare_digest(presented.encode(), token.encode())
+def token_ok(presented: str, token: Optional[str]) -> bool:
+    """True only when ``presented`` matches ``token``; no token means no access."""
+    if not token or not presented:
+        return False
+    return hmac.compare_digest(presented.encode(), token.encode())
+
+
+def load_or_create_token(data_dir: Path) -> str:
+    """The UI's token: ``VOICE_UI_TOKEN`` if set, else the one kept in the data dir.
+
+    Generated on first start (``secrets.token_urlsafe``) and written 0600, so the
+    sign-in link and the browser cookie keep working across restarts. Delete the
+    file to issue a new token. Raises ``OSError`` when the file cannot be written:
+    the UI then stays off rather than running open (#129)."""
+    env = os.environ.get(TOKEN_ENV, "").strip()
+    if env:
+        return env
+    path = Path(data_dir) / TOKEN_FILE
+    try:
+        kept = path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        kept = ""
+    if _TOKEN_CHARS.fullmatch(kept):
+        _chmod_private(path)
+        return kept
+    token = secrets.token_urlsafe(32)
+    tmp = path.with_name(f"{TOKEN_FILE}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(token + "\n")
+    _chmod_private(tmp)
+    os.replace(tmp, path)
+    return token
+
+
+def _chmod_private(path: Path) -> None:
+    try:
+        os.chmod(path, 0o600)
+    except OSError:  # pragma: no cover - e.g. Windows ACLs, FAT volumes
+        pass
+
+
+def sign_in_url(token: str, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> str:
+    """The link that signs a browser in (the server swaps it for a cookie)."""
+    return f"http://{host}:{port}/?token={quote(token, safe='')}"
 
 
 def presented_token(headers) -> str:
@@ -339,17 +399,20 @@ class TranscriptUIServer:
     def __init__(
         self,
         store: TranscriptStore,
-        host: str = "127.0.0.1",
-        port: int = 5858,
+        host: str = DEFAULT_HOST,
+        port: int = DEFAULT_PORT,
     ) -> None:
         self.store = store
         self.host = host
         self.port = port
+        #: Required on every data endpoint; set by :meth:`start` (#129).
+        self.token: Optional[str] = None
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
 
     def start(self) -> None:
         store_ref = self.store
+        ui = self
         _logger = logger
 
         class Handler(BaseHTTPRequestHandler):
@@ -358,10 +421,23 @@ class TranscriptUIServer:
                 return
 
             def _guard(self) -> bool:
-                if request_allowed(self.headers, self.server.server_port):
+                if request_allowed(self.headers, self.server.server_port, ui.token):
                     return True
                 self.send_error(403, "Forbidden")
                 return False
+
+            def _sign_in(self, token: str) -> None:
+                """Swap a valid token for the cookie and drop it from the address bar."""
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.send_header(
+                    "Set-Cookie",
+                    f"{COOKIE_NAME}={quote(token, safe='')}; HttpOnly; SameSite=Strict; Path=/",
+                )
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def do_POST(self):
                 if self.path != "/login" or not same_site_request(self.headers, self.server.server_port):
@@ -373,17 +449,10 @@ class TranscriptUIServer:
                     return
                 form = parse_qs(self.rfile.read(int(length)).decode("utf-8", "replace"))
                 token = (form.get("token") or [""])[0].strip()
-                if not token_ok(token):
+                if not token_ok(token, ui.token):
                     self.send_error(403, "Forbidden")
                     return
-                self.send_response(303)
-                self.send_header("Location", "/")
-                self.send_header(
-                    "Set-Cookie",
-                    f"{COOKIE_NAME}={quote(token, safe='')}; HttpOnly; SameSite=Strict; Path=/",
-                )
-                self.send_header("Content-Length", "0")
-                self.end_headers()
+                self._sign_in(token)
 
             def do_DELETE(self):
                 if not self._guard():
@@ -400,14 +469,17 @@ class TranscriptUIServer:
 
             # --- routes ---
             def do_GET(self):
-                # A browser without the token gets a sign-in form, never data.
-                if (
-                    self.path.split("?", 1)[0] in ("/", "/index.html")
-                    and same_site_request(self.headers, self.server.server_port)
-                    and not token_ok(presented_token(self.headers))
-                ):
-                    self._send_html(LOGIN_HTML)
-                    return
+                route, _, query = self.path.partition("?")
+                if route in ("/", "/index.html") and same_site_request(self.headers, self.server.server_port):
+                    # The sign-in link: /?token=... sets the cookie, then redirects to /.
+                    link_token = (parse_qs(query).get("token") or [""])[0].strip()
+                    if link_token and token_ok(link_token, ui.token):
+                        self._sign_in(link_token)
+                        return
+                    # A browser without the token gets a sign-in form, never data.
+                    if not token_ok(presented_token(self.headers), ui.token):
+                        self._send_html(LOGIN_HTML, status=403 if link_token else 200)
+                        return
                 if not self._guard():
                     return
                 try:
@@ -518,9 +590,9 @@ class TranscriptUIServer:
                     # Browser closed the connection (normal during seek) - ignore
                     pass
 
-            def _send_html(self, body: str) -> None:
+            def _send_html(self, body: str, status: int = 200) -> None:
                 data = body.encode("utf-8")
-                self.send_response(200)
+                self.send_response(status)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
@@ -545,13 +617,27 @@ class TranscriptUIServer:
             self._httpd = None
             return
 
+        # Only the process that holds the port reads or creates the token, so two
+        # connector processes never race to write different ones.
+        try:
+            self.token = load_or_create_token(self.store.data_dir)
+        except OSError as e:
+            logger.warning(f"Transcript UI disabled: no access token ({e})")
+            self._httpd.server_close()
+            self._httpd = None
+            return
+
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
             name="transcript-ui",
             daemon=True,
         )
         self._thread.start()
-        logger.info(f"Transcript UI serving on http://{self.host}:{self.port}")
+        source = TOKEN_ENV if os.environ.get(TOKEN_ENV, "").strip() else str(Path(self.store.data_dir) / TOKEN_FILE)
+        logger.info(
+            f"Transcript UI serving on http://{self.host}:{self._httpd.server_port} "
+            f"(token required: {source}; sign-in link: python -m claude_voice_connector.ui_server --url)"
+        )
 
     def stop(self) -> None:
         if self._httpd is not None:
@@ -562,3 +648,55 @@ class TranscriptUIServer:
                 logger.warning(f"UI server shutdown error: {e}")
             self._httpd = None
             self._thread = None
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    """``python -m claude_voice_connector.ui_server [--open]``: the way into the UI.
+
+    Prints the sign-in link (``VOICE_UI_TOKEN`` if set, else the token the running
+    connector keeps in its data dir). ``--open`` also opens it in the default browser
+    through a private (0600) redirect file, so the token is not on a command line."""
+    import argparse
+    import html
+    import sys
+    import webbrowser
+
+    from .transcript_store import DEFAULT_DATA_DIR
+
+    ap = argparse.ArgumentParser(
+        prog="python -m claude_voice_connector.ui_server",
+        description="Print (or open) the sign-in link of the ClaudeSpeak transcript UI.",
+    )
+    ap.add_argument("--url", action="store_true", help="print the sign-in link (the default)")
+    ap.add_argument("--open", action="store_true", help="also open it in the default browser")
+    ap.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR, help="transcript data folder")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="transcript UI port")
+    args = ap.parse_args(argv)
+
+    token = os.environ.get(TOKEN_ENV, "").strip()
+    if not token:
+        try:
+            token = (args.data_dir / TOKEN_FILE).read_text(encoding="ascii").strip()
+        except (OSError, UnicodeDecodeError):
+            token = ""
+    if not token:
+        print(
+            f"No token yet: the connector writes {args.data_dir / TOKEN_FILE} when its transcript UI "
+            "first starts (or set VOICE_UI_TOKEN).",
+            file=sys.stderr,
+        )
+        return 1
+    url = sign_in_url(token, port=args.port)
+    print(url)
+    if args.open:
+        page = args.data_dir / "ui_sign_in.html"
+        fd = os.open(page, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(f'<!DOCTYPE html><meta http-equiv="refresh" content="0;url={html.escape(url)}">\n')
+        _chmod_private(page)
+        webbrowser.open(page.resolve().as_uri())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

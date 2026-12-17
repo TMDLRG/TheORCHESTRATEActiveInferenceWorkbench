@@ -142,17 +142,23 @@ defmodule WorkbenchWeb.Regressions.IntegrationQaTest do
 
   test "stopping a Meadow in the middle of a step does not take the page down", %{conn: conn} do
     {:ok, v, _} = live(conn, "/labs/meadow")
-    render_click(v, "select_tier", %{"tier" => "complex"})
     for c <- 0..3, do: render_click(v, "place_bird", %{"col" => "#{c}", "row" => "0"})
     render_click(v, "start", %{})
     %{episode_pid: episode, meadow_pid: meadow} = assigns(v)
+    # Hold the episode so the step cannot finish: it is in flight when Stop is pressed,
+    # whatever tier the page offers and however fast a step is (the page used to rely
+    # on a slow Complex tier, which it no longer offers, issue #14).
+    :ok = :sys.suspend(episode)
     render_click(v, "step", %{})
+    assert %Task{pid: step} = assigns(v).step_task
+    assert Process.alive?(step)
 
     page = Process.monitor(v.pid)
     episode_ref = Process.monitor(episode)
     render_click(v, "stop", %{})
     assert_receive {:DOWN, ^episode_ref, :process, ^episode, _}, 2_000
     refute Process.alive?(meadow)
+    refute Process.alive?(step)
     refute_receive {:DOWN, ^page, :process, _, _}, 200
     assert render(v) =~ "Meadow"
   end

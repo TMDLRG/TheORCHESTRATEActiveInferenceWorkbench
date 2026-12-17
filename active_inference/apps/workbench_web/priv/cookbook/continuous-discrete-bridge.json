@@ -30,8 +30,8 @@
   "audiences": {
     "kid": "Same story told two ways: tiny steps make the discrete story look just like the continuous one.",
     "real": "Take dt -> 0 in the discrete filter; you get the continuous filter. The two paradigms are unified in the limit.",
-    "equation": "Discrete update x_{t+1} = x_t + dt * (v_t - ...) approaches the continuous ODE as dt shrinks.",
-    "derivation": "Euler discretisation of the continuous-time gradient flow. Error O(dt) per step; total error O(dt*T). Match in the dt->0 limit (Jazwinski 1970)."
+    "equation": "Discrete update x_{t+1} = x_t + dt * (v_t - ...) approaches the continuous ODE as dt shrinks. The velocity estimate settles at (pi_s1*ydot + pi_f*f)/(pi_s1+pi_f). Before this fix it settled at half the measured rate, whatever pi_f was.",
+    "derivation": "Euler discretisation of the continuous-time gradient flow. Error O(dt) per step; total error O(dt*T). Match in the dt->0 limit (Jazwinski 1970). The default pi_s1 = pi_s*dt^2/2 (0.0125 at pi_s = 10, dt = 0.05) treats ydot as y differenced over one step, whose noise grows as dt shrinks, so the default changes with dt; to compare step sizes on one model, set pi_s1 yourself (pi_s1 = pi_s is the \"assume smooth noise\" option). Every number this recipe shows changed with this fix (issue #58)."
   },
   "equation_refs": ["eq-4-13", "eq-8-1"],
   "figure_refs": [],
@@ -40,7 +40,7 @@
   "orchestrate": {
     "objective": "Show discrete and continuous filters converge in the small-dt limit.",
     "role": "Unification tutor; bridges Ch 4 and Ch 8 frameworks.",
-    "context": "Run both filters on the same sinusoid sampler, sweep dt in {0.5, 0.05, 0.005}."
+    "context": "Run both filters on the same sinusoid sampler, sweep dt in {0.5, 0.05, 0.005}, with pi_s1 set explicitly so every dt runs the same model."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4 & Ch 8."

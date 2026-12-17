@@ -30,8 +30,30 @@ defmodule WorkbenchWeb.Regressions.GuideLinksTest do
   test "the links on /guide/labs lead to pages" do
     paths = links("/guide/labs")
 
-    assert Enum.count(paths, &String.starts_with?(&1, "/learninglabs/")) == 7
+    assert Enum.count(paths, &String.starts_with?(&1, "/learninglabs/")) == 15
     assert Enum.filter(paths, &broken?/1) == []
+  end
+
+  # #47: the eight CBT modules were served but linked from no page of the app.
+  test "every lab in learninglabs/ is linked from /guide/labs" do
+    paths = links("/guide/labs")
+
+    labs =
+      Mix.Tasks.WorkbenchWeb.SyncLabs.source_dir()
+      |> Path.join("*.html")
+      |> Path.wildcard()
+      |> Enum.map(&("/learninglabs/" <> Path.basename(&1)))
+
+    assert length(labs) == 15
+    assert labs -- paths == []
+
+    # Their own "All labs" link must lead back to that page (it led to the /labs runner).
+    for "/learninglabs/cbt_module_" <> _ = lab <- labs do
+      html =
+        File.read!(Path.join(Mix.Tasks.WorkbenchWeb.SyncLabs.source_dir(), Path.basename(lab)))
+
+      assert html =~ ~s(href="/guide/labs"), "#{lab}: back link does not lead to /guide/labs"
+    end
   end
 
   test "the links on /guide/jido and on its topic pages lead to pages" do

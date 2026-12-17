@@ -92,7 +92,7 @@ Reusable block:
 
 - ✅ Names the framework elements (the 11 ORCHESTRATE letters, the 6 AI-UMM levels) and applies their structure.
 - ✅ Cites the books with title, author, ISBN, and purchase link when referenced.
-- ✅ For Active Inference content, uses the attributed verbatim excerpts in `priv/book/` (see `NOTICE`; legal review recommended for anything beyond non-commercial use).
+- ✅ For Active Inference content, uses the attributed excerpts in `priv/book/`: the authors' sentences as written, page layout modified (see `NOTICE`; legal review recommended for anything beyond non-commercial use).
 - ❌ Does not paste paragraphs, chapter text, tables, worksheets, or multi-sentence examples from the Polzin books.
 - ❌ Does not add any of the three book source files (`THE ORCHESTRATE METHOD.txt`, `LEVEL_UP_KDP_Interior.pdf`, `book_9780262369978.pdf`) to git.
 - ✅ If a reviewer can paste a sentence from one of the books and find it verbatim in the suite, the sentence must be rewritten in the author's own words.

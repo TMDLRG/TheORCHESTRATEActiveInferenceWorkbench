@@ -126,14 +126,15 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
       slug: "l5-hierarchical-composition",
       level: "L5",
       name: "Hierarchical composition",
-      tagline: "The design of a meta-agent that sets the preference of a sub-agent.",
+      tagline:
+        "A two-level design drawn on the canvas; Labs and Studio run only its lower level, as one flat agent.",
       world: "hierarchical_maze",
       world_note:
-        "11×11 maze logically partitioned into sectors. Labs and Studio run one flat agent of this spec, not the two levels. The second level exists as a library: `AgentPlane.Hierarchical` with a sector model, driven by your own loop.",
+        "11×11 maze logically partitioned into sectors. Labs and Studio run one flat agent of this spec, its lower level (planning horizon 3), not the two levels. The second level exists as a library, `AgentPlane.Hierarchical` with a sector model (`AgentPlane.SectorModel`), driven by your own loop. In the library, `switch_context/2` swaps the lower agent's preference C; choosing a sector (`select_sector/2`) rebuilds the lower agent's model with a new goal tile (its likelihood A), and its preference C stays the current context's.",
       blocks: [
-        "meta_agent (archetype)",
-        "sub_agent (archetype)",
-        "wire: meta.preference → sub.preference (the topology seeded in seeds/examples.ex)"
+        "meta_agent (design-only)",
+        "sub_agent (design-only; what Labs and Studio run)",
+        "wire: meta.preference → sub.preference, drawn, not executed (the topology seeded in seeds/examples.ex)"
       ],
       teaches:
         "The shape of hierarchical active inference: an upper level over sectors, a lower one over tiles. Agents that are deployed together with `CompositionRuntime` talk through `Jido.Signal` routed by its broker, never through raw `send/2`.",

@@ -25,4 +25,13 @@ defmodule WorkbenchWeb.Regressions.LabsServedCopiesTest do
       assert norm.(copy) == norm.(source), "#{Path.basename(copy)} is stale"
     end
   end
+
+  # #47: a fresh checkout served 7 of the 15 labs until `sync_labs` was run.
+  test "every lab in learninglabs/ has a committed served copy" do
+    sources = @src |> Path.join("*.html") |> Path.wildcard() |> Enum.map(&Path.basename/1)
+    copies = @dest |> Path.join("*.html") |> Path.wildcard() |> Enum.map(&Path.basename/1)
+
+    assert length(sources) == 15
+    assert sources -- copies == []
+  end
 end

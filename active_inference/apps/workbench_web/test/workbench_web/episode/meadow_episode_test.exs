@@ -45,9 +45,8 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
         assert length(entries) == 2
 
         Enum.each(entries, fn e ->
-          assert e.action in ([:stay] ++
-                                [:move_north, :move_south, :move_east, :move_west] ++
-                                [:sing_t1, :sing_t2, :sing_t3, :sing_t4])
+          # #14: both birds prefer t1, and a bird's one song is its own.
+          assert e.action in [:stay, :move_north, :move_south, :move_east, :move_west, :sing_t1]
 
           assert is_list(e.policy_posterior)
           assert_in_delta Enum.sum(e.policy_posterior), 1.0, 1.0e-6

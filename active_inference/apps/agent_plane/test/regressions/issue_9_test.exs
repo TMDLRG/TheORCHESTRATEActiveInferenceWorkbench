@@ -41,7 +41,7 @@ defmodule AgentPlane.Regressions.Issue9Test do
     }
   end
 
-  defp params(over \\ %{}),
+  defp params(over),
     do: Map.merge(%{horizon: 2, tree_policy: "exhaustive", beam_width: 8, discount: 0.95}, over)
 
   test "a deeper request really plans at the requested depth (chain = horizon + 1)" do

@@ -1,8 +1,19 @@
 """Test MCP server startup like Claude Desktop does."""
 
+import os
+import sys
 import subprocess
 import json
 import time
+
+# Paths come from this file, not from one user's folder (#77).
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "src")
+_VENV = [os.path.join(HERE, d, "Scripts", "python.exe") for d in ("venv", ".venv")] + [
+    os.path.join(HERE, d, "bin", "python") for d in ("venv", ".venv")
+]
+PYTHON = next((p for p in _VENV if os.path.exists(p)), sys.executable)
+
 
 def test_mcp():
     print("=" * 60)
@@ -10,19 +21,19 @@ def test_mcp():
     print("=" * 60)
 
     cmd = [
-        r"C:\Users\mpolz\Documents\ClaudeSpeak\claude-voice-connector-stdio\venv\Scripts\python.exe",
+        PYTHON,
         "-u", "-m", "claude_voice_connector.mcp_server"
     ]
     
     env = {
-        "PYTHONPATH": r"C:\Users\mpolz\Documents\ClaudeSpeak\claude-voice-connector-stdio\src",
+        "PYTHONPATH": SRC,
         "PATH": subprocess.os.environ.get("PATH", ""),
         "SYSTEMROOT": subprocess.os.environ.get("SYSTEMROOT", ""),
     }
     
     proc = subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        cwd=r"C:\Users\mpolz\Documents\ClaudeSpeak\claude-voice-connector-stdio",
+        cwd=HERE,
         env=env, text=True,
     )
     

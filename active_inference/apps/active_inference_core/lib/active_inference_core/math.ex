@@ -45,6 +45,30 @@ defmodule ActiveInferenceCore.Math do
   @spec log_eps_mat(mat()) :: mat()
   def log_eps_mat(m), do: Enum.map(m, &log_eps/1)
 
+  # The smallest positive double. ln of it, -744.44, is the finite stand-in for ln 0.
+  @tiny 5.0e-324
+
+  @doc """
+  Element-wise natural log that is exact for every positive double (issue #50).
+
+  Unlike `log_eps/1` (floor 1e-16, used for the inference messages), only an exact
+  zero is floored: ln 0 is reported as ln(5.0e-324) = -744.44, the finite stand-in for
+  -infinity (BEAM floats have none). Used where a score or a bound is reported, such as
+  `ActiveInferenceCore.DiscreteTime.variational_free_energy_exact/7` and the habit prior.
+  Same guard against negative entries as `log_eps/1`.
+  """
+  @spec log_exact(vec()) :: vec()
+  def log_exact(v) when is_list(v) do
+    Enum.map(v, fn x ->
+      if x < -1.0e-9, do: raise(ArgumentError, "log_exact: negative probability #{x}")
+      :math.log(max(x, @tiny))
+    end)
+  end
+
+  @doc "Element-wise `log_exact/1` of a matrix."
+  @spec log_exact_mat(mat()) :: mat()
+  def log_exact_mat(m), do: Enum.map(m, &log_exact/1)
+
   @doc "Element-wise product of two equal-length vectors."
   @spec hadamard(vec(), vec()) :: vec()
   def hadamard(a, b) do

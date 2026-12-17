@@ -21,19 +21,23 @@
     "labs_url": "/labs?recipe=continuous-sinusoid-tracker&world=sinusoid_tracker"
   },
   "math": {
-    "latex": "x \\leftarrow x + dt \\, (v - \\kappa \\pi_s (x - y)),\\quad v \\leftarrow v + dt \\, (-\\kappa \\pi_f v)",
+    "latex": "x \\leftarrow x + dt \\, (v - \\kappa \\pi_s (x - y)),\\quad v \\leftarrow v - dt \\, \\kappa \\left[\\pi_f (v - f) + \\pi_{s1} (v - \\dot{y})\\right],\\quad F = \\tfrac{1}{2}\\left[\\pi_s (x - y)^2 + \\pi_{s1} (v - \\dot{y})^2 + \\pi_f (v - f)^2\\right]",
     "symbols": {
       "x": "position belief (order 0)",
       "v": "velocity belief (order 1)",
-      "pi_s, pi_f": "sensor and dynamics precisions",
-      "kappa": "learning rate"
+      "y, ydot": "observation, and the measured rate: y differenced over one step, (y now - y one step earlier) / dt",
+      "pi_s": "precision of the observation y",
+      "pi_s1": "precision of the measured rate ydot (y differenced over one step)",
+      "pi_f": "precision of the prior that v stays at f (f = 0, a free particle)",
+      "kappa": "gradient-step gain",
+      "F": "free energy of the two orders (Gaussian, constants dropped)"
     }
   },
   "audiences": {
     "kid": "Imagine tracking a bouncing ball. Your eyes follow it; the ball moves smoothly; your guess is always close.",
-    "real": "Generalised-coordinate Bayes filter: the state carries position AND velocity. Smoothing emerges from the dynamics prior.",
-    "equation": "x, v updates are gradient steps on Gaussian free energy with precision weights on sensor and dynamics errors.",
-    "derivation": "Eq 8.1 regime: state in generalised coords (x, x'). Free energy F = 0.5 (pi_s (x-y)^2 + pi_f v^2). Gradient flow recovers a Kalman-like filter (Friston 2008)."
+    "real": "Generalised-coordinate Bayes filter: the state carries position AND velocity. x moves toward each reading at the finite rate kappa*pi_s, so single noisy readings are averaged out; the velocity estimate weighs the noisy measured rate (pi_s1) against the prior that it stays at 0 (pi_f).",
+    "equation": "x, v updates are gradient steps on Gaussian free energy with precision weights on the sensor error (pi_s), the rate error (pi_s1) and the dynamics error (pi_f). The velocity estimate settles at (pi_s1*ydot + pi_f*f)/(pi_s1+pi_f). Before this fix it settled at half the measured rate, whatever pi_f was.",
+    "derivation": "Eq 8.1 regime: state in generalised coords (x, x'), data (y, ydot). Free energy F = 0.5 [pi_s (x-y)^2 + pi_s1 (v-ydot)^2 + pi_f (v-f)^2]; gradient flow on F gives the updates above, a Kalman-like filter (Friston 2008). pi_s1 defaults to pi_s*dt^2/2: 0.0125 at pi_s = 10 and dt = 0.05, 0.025 at this recipe's pi_s = 20. ydot is y differenced over one step, and two readings with independent noise make that difference noisy (variance 2 sigma^2/dt^2); rougher noise means lower precision for the higher orders (Buckley et al. 2017). If your sensor noise is smooth from one reading to the next, set pi_s1 = pi_s (\"assume smooth noise\"). Every number this recipe shows changed with this fix (issue #58)."
   },
   "equation_refs": ["eq-8-1"],
   "figure_refs": [],
@@ -42,10 +46,11 @@
   "orchestrate": {
     "objective": "Run the generalized filter against a sin(t) sinusoid (1 rad/s) and verify tracking.",
     "role": "Continuous-time tutor.",
-    "context": "sinusoid_tracker fixture; 400 steps at dt=0.05s; pi_s=20, pi_f=1."
+    "context": "sinusoid_tracker fixture (y = sin t + sensor noise sd 0.1); 400 steps at dt=0.05s; pi_s=20, pi_f=1, pi_s1 at its default pi_s*dt^2/2 = 0.025."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 8.",
-    "Friston (2008), Hierarchical models in the brain."
+    "Friston (2008), Hierarchical models in the brain.",
+    "Buckley, Kim, McGregor & Seth (2017), The free energy principle for action and perception: a mathematical review, J. Math. Psychol."
   ]
 }

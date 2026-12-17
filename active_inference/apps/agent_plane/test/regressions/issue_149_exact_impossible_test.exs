@@ -33,7 +33,7 @@ defmodule AgentPlane.Regressions.Issue149Test do
 
   test "a possible sequence is unchanged" do
     obs = [[1.0, 0.0], [1.0, 0.0]]
-    assert [[1.0, 0.0], [1.0, 0.0]] = EI.posterior_exact(bundle(), obs, [:stay])
+    assert [[1.0, +0.0], [1.0, +0.0]] = EI.posterior_exact(bundle(), obs, [:stay])
     assert is_float(EI.free_energy(bundle(), [[1.0, 0.0], [1.0, 0.0]], obs, [:stay]))
   end
 

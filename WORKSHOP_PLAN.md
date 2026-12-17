@@ -167,7 +167,7 @@ ClaudeSpeak speaks to the host's audio device, not the browser's. For the Phoeni
       command: python
       args: ["-m", "claude_voice_connector.stdio_main"]
       env:
-        PYTHONPATH: "C:/Users/mpolz/Documents/WorldModels/ClaudeSpeak/claude-voice-connector-stdio/src"
+        PYTHONPATH: "<repository root>/ClaudeSpeak/claude-voice-connector-stdio/src"
       timeout: 15000
   ```
 - LibreChat MCP client discovers `speak` / `stop_speaking` / `list_voices`; Qwen (via LibreChat's function-calling) can now speak as an agent action.

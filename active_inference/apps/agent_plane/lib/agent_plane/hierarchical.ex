@@ -12,23 +12,29 @@ defmodule AgentPlane.Hierarchical do
          v
       base_agent (lower)      <-- observations, faster -->
 
-  The meta-agent selects a *context* (one of K contexts).  Each context
-  maps to a C-preference vector for the base agent.  When the meta
+  The caller selects a *context* (one of K contexts).  Each context
+  maps to a C-preference vector for the base agent.  When the caller
   changes context, the base's C is swapped on the next step.  This is
   the minimal pattern that satisfies Ch 10's "context gates goals"
-  interpretation without requiring a full Jido.Pod deployment.
+  interpretation without requiring a full Jido.Pod deployment. No page
+  runs this module: Labs and Studio run the L5 example as one flat agent
+  (issue #65).
 
   ## What the "meta" level is
 
   Two couplings, both explicit:
 
-    * **context -> base C** (`switch_context/2`): the meta level selects which
-      preference vector the base agent plans with.
+    * **context -> base C** (`switch_context/2`): the caller selects which
+      preference vector the base agent plans with. No inference over a meta state
+      is involved.
     * **sector -> base goal** (`new/1` with `:sectors`, then `select_sector/2`): the
       meta bundle is a real sector-level POMDP (`AgentPlane.SectorModel`, states =
-      sectors, actions `:goto_k`, its own A/B/C/D) and a chosen sector retargets the
-      base agent to that sector's subgoal tile. Without `:sectors` the `:meta_bundle`
-      is just the base maze model at a shorter horizon (the pre-#65 behaviour).
+      sectors, actions `:goto_k`, its own A/B/C/D) and a chosen sector rebuilds the
+      base agent's model with that sector's subgoal tile as its goal. That rewrites
+      the base likelihood A (a belief about the world), not its preference C, which
+      stays the current context's. A two-level runner built on this coupling was
+      reviewed and rejected (#65). Without `:sectors` the `:meta_bundle` is just the
+      base maze model at a shorter horizon (the pre-#65 behaviour).
 
   The caller owns the loop: perceive on the base level, aggregate the tile belief with
   `SectorModel.sector_belief/2` as the meta observation, plan at the meta level, and
@@ -205,10 +211,9 @@ defmodule AgentPlane.Hierarchical do
 
   @doc """
   Switch context.  Returns a new hierarchy with the base bundle's C
-  swapped to the target context's preference vector.  The meta-agent
-  (caller) decides when to call this; the canonical trigger is a
-  detected mismatch between meta-level prediction and base-level
-  observation sequence.
+  swapped to the target context's preference vector.  The caller decides
+  when to call this: nothing here detects that a switch is due (no
+  prediction-mismatch or threshold trigger is implemented; issue #65).
   """
   @spec switch_context(t(), context_id()) :: t()
   def switch_context(%__MODULE__{contexts: ctxs} = h, target) do

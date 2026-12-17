@@ -29,7 +29,7 @@ defmodule WorkbenchWeb.Regressions.Issue338CatalogContentKeyTest do
     {key_before, _, _} = :persistent_term.get({ApiCatalog, :all})
 
     size = byte_size(original) - 1
-    <<head::binary-size(size), last>> = original
+    <<head::binary-size(^size), last>> = original
     File.write!(beam, <<head::binary, Bitwise.bxor(last, 1)>>)
     File.touch!(beam, mtime)
 

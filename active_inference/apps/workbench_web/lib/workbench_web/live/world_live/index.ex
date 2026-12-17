@@ -858,7 +858,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
     ~H"""
     <table>
-      <thead><tr><th>policy #</th><th>π</th><th>F</th><th>G</th></tr></thead>
+      <thead><tr><th>policy #</th><th>π</th><th title="F scores policies; probabilities below 1e-16 are floored. F_exact (always at least -ln p(o)) is kept in the agent state as last_f_exact.">F <small>(floored)</small></th><th>G</th></tr></thead>
       <tbody>
         <%= for {p, i} <- @top do %>
           <tr>

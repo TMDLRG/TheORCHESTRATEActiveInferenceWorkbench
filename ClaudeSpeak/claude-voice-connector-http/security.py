@@ -6,9 +6,13 @@ Policy
   ``SPEECH_MCP_HOST``).  The Docker image opts in (a container port can only be
   published from ``0.0.0.0``) and compose publishes the ports on
   ``127.0.0.1`` only.
-* SECURE BY DEFAULT (#22): ``VOICE_API_TOKEN`` is required. Every endpoint except
-  ``/healthz`` needs ``Authorization: Bearer <token>`` (or ``X-Voice-Token``);
-  comparison is constant-time. With no token configured the service FAILS CLOSED:
+* SECURE BY DEFAULT (#22): ``VOICE_API_TOKEN`` is required to make speech
+  (``/speak``, ``/voice/submit``) and for every request to the MCP-SSE service:
+  ``Authorization: Bearer <token>`` (or ``X-Voice-Token``); comparison is
+  constant-time. Open without a token: ``/healthz``, ``/voices``, the autoplay
+  script, and ``/voice/queue`` (job ids and text only for a caller with the
+  token). ``/voice/play/<id>.wav`` and ``/voice/status/<id>`` answer anyone who
+  holds the job's random id, because the browser player cannot send a header. With no token configured the service FAILS CLOSED:
   ``run.py`` refuses to start and, if the app is imported anyway, every protected
   request gets 503. ``start_suite`` generates a random token and hands it to the
   voice container, LibreChat and Phoenix.
