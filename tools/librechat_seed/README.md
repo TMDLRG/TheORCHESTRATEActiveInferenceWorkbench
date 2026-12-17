@@ -41,6 +41,21 @@ python tools/librechat_seed/agents.py
 python tools/librechat_seed/export_agent_ids.py
 ```
 
+## What learners may do
+
+`globalize.py` gives every user the **viewer** role on the shared agents and prompt groups:
+they can use them, not edit or delete them. It runs with `seed.py`, and again every minute
+while Phoenix runs, for users who registered since.
+
+Until commit a592550 (11 December 2026) it gave everybody the **editor** role. The next run corrects those
+entries. The old script recorded each user as the one who granted the role; LibreChat records
+the admin. So roles that an admin assigned in LibreChat are kept, and so is an admin's own
+editor role. If you change a role directly in MongoDB, set `grantedBy` to your own user id,
+or the entry looks like one of the script's.
+
+`SEED_TEST_MONGO=1 python -m pytest tools/librechat_seed/tests/test_acl_in_mongodb.py` checks
+this in a disposable MongoDB container (`LC_CONTAINER_CLI=podman` if you do not use Docker).
+
 ## Requirements
 
 - LibreChat reachable at `LC_BASE_URL` (default `http://localhost:3080`).

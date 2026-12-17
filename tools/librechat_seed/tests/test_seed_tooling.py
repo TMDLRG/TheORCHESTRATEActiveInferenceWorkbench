@@ -217,10 +217,11 @@ def test_seed_stops_at_first_failing_step(monkeypatch):
 def test_acl_js_grants_view_only_and_is_idempotent():
     js = globalize.build_acl_js(["a" * 24], ["b" * 24])
     assert 'accessRoleId: "agent_viewer"' in js and 'accessRoleId: "promptGroup_viewer"' in js
-    assert "agent_editor" not in js and "promptGroup_editor" not in js
-    assert "permBits: 1" in js and "permBits: 3" not in js
+    grants = js.replace(globalize.CORRECT_OLD_GRANTS_JS, "")  # see test_acl_in_mongodb.py
+    assert grants != js
+    assert "permBits: 1" in grants and "permBits: 3" not in grants and "editor" not in grants
     # nothing is $set on existing documents: re-runs must not rewrite timestamps
-    assert "$set:" not in js and "$setOnInsert" in js
+    assert "$set:" not in grants and "$setOnInsert" in grants
 
 
 def test_globalize_survives_an_empty_prompt_group_list(monkeypatch):

@@ -9,6 +9,8 @@ bootstrap/seed scripts against it and asserts what they promise:
   * agents/prompts/memories/globalize seed 27 agents, 16 groups / 66 prompts, reruns are no-ops
   * learners get VIEW-only ACLs on seeded agents/groups; a learner-created group is
     neither published nor globalized and survives purge
+  * an installation whose learners got EDITOR rights from the old globalize.py (#126) is
+    corrected; a role that an admin assigned through LibreChat is not
   * an edited prompt replaces (not duplicates) its old text; an agent removed from
     the catalogue is pruned; verify_suite agrees
 
@@ -43,6 +45,57 @@ def sh(cli, *args, check=True, **kw):
 
 def mongo(cli, js):
     return sh(cli, "exec", MONGO, "mongosh", "--quiet", "LibreChat", "--eval", js).stdout.strip()
+
+
+def old_editor_grants(cli, check, run, common, headers, learner_token):
+    """What the grant script did before #126, then what LibreChat lets each user do."""
+    admin = common.load_admin()
+    api = lambda tok, method, path, **kw: requests.request(  # noqa: E731
+        method, f"{common.LC_BASE_URL}{path}", headers={**headers, "Authorization": f"Bearer {tok}"}, timeout=30, **kw)
+    for path in ("register", "login"):
+        body = {"email": "promoted@local.test", "password": "Promoted-pass-123!"}
+        if path == "register":
+            body |= {"name": "Promoted", "username": "promoted1", "confirm_password": body["password"]}
+        promoted = requests.post(f"{common.LC_BASE_URL}/api/auth/{path}", headers=headers, json=body).json()
+    promoted_token, promoted_id = promoted["token"], promoted["user"]["_id"]
+
+    ids = json.loads(mongo(cli, 'print(JSON.stringify([db.agents.find({name:{$ne:"aif-file-holder"}}).toArray().map(a=>[String(a._id),a.id]),'
+                                'db.promptgroups.find({}).toArray().map(g=>String(g._id))]))'))
+    oid, agent_id = ids[0][0]
+    old_script = (SEED / "tests" / "data" / "globalize_before_126.js").read_text(encoding="utf-8")
+    mongo(cli, old_script.replace("{agent_list}", json.dumps([a[0] for a in ids[0]])).replace("{group_list}", json.dumps(ids[1])))
+
+    def may_edit(token):
+        code = api(token, "PATCH", f"/api/agents/{agent_id}", json={"description": "edited by a learner"}).status_code
+        print(f"     PATCH /api/agents/{agent_id} -> {code}")
+        return code == 200
+
+    def entry(user_id):
+        return json.loads(mongo(cli, f'const e=db.aclentries.findOne({{resourceType:"agent",resourceId:ObjectId("{oid}"),principalType:"user",principalId:ObjectId("{user_id}")}});'
+                                     'print(JSON.stringify([e.permBits, String(e.grantedBy)]))'))
+
+    check("old script: a learner can edit a shared agent (the fault)", may_edit(learner_token))
+    check("old script: the admin who made the agent is no longer its owner", entry(admin.user_id)[0] == 3)
+
+    r = api(admin.token, "PUT", f"/api/permissions/agent/{oid}", json={
+        "updated": [{"type": "user", "id": promoted_id, "idOnTheSource": promoted_id, "source": "local", "accessRoleId": "agent_editor"}],
+        "removed": [], "public": False})
+    print(f"     PUT /api/permissions/agent/{oid} -> {r.status_code}; stored entry {entry(promoted_id)}, admin {admin.user_id}")
+    check("LibreChat records the admin as the one who gave a role", entry(promoted_id) == [3, admin.user_id])
+
+    rc, out = run(SEED / "globalize.py")
+    print("     " + "\n     ".join(line for line in out.splitlines() if "editor grants" in line or "ACL" in line))
+    check("globalize corrects: the learner can no longer edit", rc == 0 and not may_edit(learner_token))
+    check("  ... but can still open the agent", api(learner_token, "GET", f"/api/agents/{agent_id}").status_code == 200)
+    check("  ... and the admin who made it owns it again", entry(admin.user_id) == [15, admin.user_id])
+    check("the learner whom an admin made editor still is", may_edit(promoted_token))
+    left = mongo(cli, 'const a=db.users.find({role:"ADMIN"}).toArray().map(u=>String(u._id));'
+                      'print(db.aclentries.find({permBits:3}).toArray().filter(e=>String(e.grantedBy)===String(e.principalId)&&!a.includes(String(e.principalId))).length)')
+    check("no learner has an editor entry of the old script any more", left == "0")
+    everything = "print(EJSON.stringify(db.aclentries.find().sort({_id:1}).toArray()))"
+    before = mongo(cli, everything)
+    rc, out = run(SEED / "globalize.py")
+    check("a further run writes nothing", rc == 0 and mongo(cli, everything) == before)
 
 
 def main() -> int:
@@ -141,6 +194,8 @@ def main() -> int:
                        'print(JSON.stringify([db.aclentries.countDocuments({resourceId:g._id}), '
                        'db.projects.findOne({name:"instance"}).promptGroupIds.includes(String(g._id))]))')
         check("learner's private group is not published or globalized", json.loads(g) == [1, False])
+
+        old_editor_grants(cli, check, run, common, H, lt)
 
         tok = common.load_admin().token
         cfg = yaml.safe_load((SEED / "prompts.generated.yaml").read_text(encoding="utf-8"))

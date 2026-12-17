@@ -103,6 +103,45 @@ def _workshop_prompt_group_oids(token: str) -> list[str]:
     return seeded_group_ids(extract_groups(r.json()), managed, _catalogue_group_names())
 
 
+# Corrects what this script granted before #126, when every user got the editor role on
+# every shared agent and prompt group. Those entries are found by `grantedBy`: the script
+# wrote the user's own id there, while LibreChat records who made the change. A role that an
+# admin gave somebody is therefore left alone, and so is an admin's own editor role, which
+# an admin may have chosen.
+#
+#   * the author had been the owner before the script overwrote that entry: owner again;
+#   * every other user who is not an admin: viewer.
+#
+# It looks at all agents and prompt groups, since the old script also covered ones that are
+# no longer in the catalogue. Nothing matches once corrected, so re-runs change nothing.
+CORRECT_OLD_GRANTS_JS = """
+    const roleOf = (type, name) => db.accessroles.findOne({ accessRoleId: type + "_" + name });
+    const admins = new Set(db.users.find({ role: "ADMIN" }, { _id: 1 }).toArray().map(u => String(u._id)));
+    const corrected = { viewer: 0, owner: 0 };
+    for (const [type, resources] of [["agent", db.agents], ["promptGroup", db.promptgroups]]) {
+      const editor = roleOf(type, "editor");
+      if (!editor) continue;
+      const old = db.aclentries.find({
+        principalType: "user", resourceType: type, roleId: editor._id, permBits: 3,
+        $expr: { $eq: ["$grantedBy", "$principalId"] }
+      }).toArray();
+      for (const entry of old) {
+        const user = String(entry.principalId);
+        const resource = resources.findOne({ _id: entry.resourceId }, { author: 1 });
+        const isAuthor = resource && String(resource.author) === user;
+        if (!isAuthor && admins.has(user)) continue;
+        const name = isAuthor ? "owner" : "viewer";
+        const role = roleOf(type, name);
+        db.aclentries.updateOne(
+          { _id: entry._id, permBits: 3 },
+          { $set: { roleId: role._id, permBits: role.permBits, updatedAt: new Date() } }
+        );
+        corrected[name]++;
+      }
+    }
+    print("old editor grants corrected: " + corrected.viewer + " to viewer, " + corrected.owner + " back to owner");
+"""
+
 LEARNER_AGENT_ROLE = "agent_viewer"
 LEARNER_GROUP_ROLE = "promptGroup_viewer"
 VIEW_BITS = 1  # LibreChat: view=1, edit=3. Learners may USE, never edit/delete.
@@ -115,7 +154,8 @@ def build_acl_js(agent_oids: list[str], group_oids: list[str]) -> str:
       agents and prompt groups but cannot modify or delete them;
     * everything lives in ``$setOnInsert`` so re-runs (the watcher ticks every
       minute) are no-ops instead of rewriting ``grantedAt/updatedAt`` on every
-      document (#125), and an admin's manual role change is not overwritten."""
+      document (#125), and an admin's manual role change is not overwritten;
+    * what an old version of this script granted is corrected first."""
     agent_list = json.dumps(agent_oids)
     group_list = json.dumps(group_oids)
     return f"""
@@ -125,6 +165,7 @@ def build_acl_js(agent_oids: list[str], group_oids: list[str]) -> str:
       print("[grant] ERROR accessroles missing; re-seed LibreChat roles first");
       quit(2);
     }}
+    {CORRECT_OLD_GRANTS_JS}
     const agentOids = {agent_list}.map(s => ObjectId(s));
     const groupOids = {group_list}.map(s => ObjectId(s));
     const users = db.users.find({{}}, {{_id: 1, email: 1}}).toArray();

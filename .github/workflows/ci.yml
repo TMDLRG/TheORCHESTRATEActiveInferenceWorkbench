@@ -153,7 +153,7 @@ jobs:
   repo-scripts:
     name: Setup scripts, Docker context, release gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -182,7 +182,10 @@ jobs:
           python -m pytest active_inference/apps/workbench_web/priv/book -q
           test "$(python -m pytest active_inference/apps/workbench_web/priv/book --collect-only -q | grep -c '::')" -ge 9
 
+      # SEED_TEST_MONGO: the grant script also runs in a disposable MongoDB container (#126).
       - name: LibreChat seed tooling tests
+        env:
+          SEED_TEST_MONGO: "1"
         run: python -m pytest tools/librechat_seed/tests -q
 
   shorts-pipeline:
