@@ -13,8 +13,8 @@ The seven Jido actions implementing Active Inference. Each is a `use Jido.Action
 | [`perceive.ex`](perceive.ex) | `AgentPlane.Actions.Perceive` | Sweep state beliefs given the observation history | eq. 4.13 / B.5 |
 | [`plan.ex`](plan.ex) | `AgentPlane.Actions.Plan` | Compute F, G, policy posterior for every policy | eq. 4.11 (F), 4.10 (G), 4.14 / B.9 (π) |
 | [`sophisticated_plan.ex`](sophisticated_plan.ex) | `AgentPlane.Actions.SophisticatedPlan` | Extended Plan with deep-horizon rollout (Ch 7) | eq. 7.2–7.4 |
-| [`act.ex`](act.ex) | `AgentPlane.Actions.Act` | Pick action from marginal over π; emit `"active_inference.action"` signal | — |
-| [`step.ex`](step.ex) | `AgentPlane.Actions.Step` | Convenience: Perceive → Plan → Act | — |
+| [`act.ex`](act.ex) | `AgentPlane.Actions.Act` | Pick action from marginal over π; emit `"active_inference.action"` signal, at most once per observation | — |
+| [`step.ex`](step.ex) | `AgentPlane.Actions.Step` | Convenience: Perceive → Plan → Act; if one fails, the step fails and emits nothing | — |
 | [`dirichlet_update_a.ex`](dirichlet_update_a.ex) | `AgentPlane.Actions.DirichletUpdateA` | Online A-matrix learning (likelihood) | eq. 7.10, B.10–B.12 |
 | [`dirichlet_update_b.ex`](dirichlet_update_b.ex) | `AgentPlane.Actions.DirichletUpdateB` | Online B-matrix learning (transition) | eq. 7.10, B.10–B.12 |
 

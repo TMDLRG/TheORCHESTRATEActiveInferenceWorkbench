@@ -32,10 +32,16 @@ defmodule AgentPlane.ActiveInferenceAgent do
       for the `SharedContracts.ActionPacket` signal.
 
   Under JIDO's `cmd/2` contract, a full tick is
-  `cmd(agent, [{Perceive, %{observation: obs}}, Plan, Act])` — `Perceive` REQUIRES
-  an observation, so the bare module list `[Perceive, Plan, Act]` fails (and `Act`
-  refuses to emit for an agent that has not perceived, issue #107). The
-  convenience `Step` action takes the observation and runs the same sequence.
+  `cmd(agent, [{Perceive, %{observation: obs}}, Plan, Act])`. `Perceive` REQUIRES
+  an observation. The convenience `Step` action takes it and runs the same sequence.
+
+  A tick that fails emits no action (issue #107):
+
+    * `cmd/2` stops at the first action that fails (`AgentPlane.HaltOnError`), so the bare
+      list `[Perceive, Plan, Act]` returns one `Error` directive and nothing else;
+    * `Step` fails as a whole;
+    * `Act` emits at most once per observation, so it also refuses when the actions are
+      sent one by one and the failure of `Perceive` was overlooked.
   """
 
   use Jido.Agent,
@@ -43,6 +49,7 @@ defmodule AgentPlane.ActiveInferenceAgent do
     description: "Discrete-time Active Inference POMDP agent (Parr, Pezzulo, Friston 2022)",
     category: "inference",
     tags: ["active-inference", "pomdp", "maze"],
+    strategy: AgentPlane.HaltOnError,
     schema: [
       agent_id: [type: :string, default: "active-inference-agent"],
       bundle: [type: :map, default: %{}],
@@ -52,6 +59,8 @@ defmodule AgentPlane.ActiveInferenceAgent do
       t: [type: :integer, default: -1],
       policy_posterior: [type: {:list, :float}, default: []],
       last_action: [type: :atom, default: nil],
+      # Issue #107: the t `Act` last emitted for; it emits once per observation.
+      last_acted_t: [type: :integer, default: -1],
       last_policy_best_idx: [type: :integer, default: 0],
       # The policy list `last_policy_best_idx` / `policy_posterior` refer to
       # when SophisticatedPlan re-enumerated it (nil: use `bundle.policies`).
@@ -144,12 +153,11 @@ defmodule AgentPlane.ActiveInferenceAgent do
   end
 
   @doc """
-  Run `actions` in order like `cmd/2` with a list, but STOP at the first one that
-  returns an `Error` directive (issue #107: `cmd/2` keeps going, so a failed
-  `Perceive` still let `Plan` and `Act` emit a world action).
+  Run `actions` in order like `cmd/2` with a list and say whether all of them succeeded.
 
   Returns `{agent, directives, :ok}` or `{agent, directives, {:halted, error_directive}}`
-  where `agent` is the state before the failing action.
+  where `agent` is the state before the failing action. `Step` and the pure-mode episode
+  runners use it, so that a failed action ends the tick (issue #107).
   """
   @spec run_chain(struct(), [module() | {module(), map()}]) ::
           {struct(), list(), :ok | {:halted, term()}}

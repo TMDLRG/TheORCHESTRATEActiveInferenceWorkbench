@@ -13,6 +13,7 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
   alias AgentPlane.ActiveInferenceAgent
   alias AgentPlane.Actions.{Act, Perceive, Plan}
   alias AgentPlane.BundleBuilder.Birdsong
+  alias AgentPlane.HaltOnError
   alias Jido.Agent.Directive
   alias SharedContracts.{ActionPacket, Blanket, ObservationPacket}
   alias WorldPlane.Worlds.BirdsongCallResponse
@@ -27,10 +28,14 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
   end
 
   @doc "Advance the episode by one inference/action/world tick."
-  @spec step(pid() | String.t(), timeout()) :: {:ok, map()} | {:done, map()}
+  @spec step(pid() | String.t(), timeout()) ::
+          {:ok, map()} | {:done, map()} | {:error, {:action_failed, String.t()}}
   def step(ref, timeout \\ 60_000), do: GenServer.call(ref_to_pid(ref), :step, timeout)
 
-  @doc "Run up to `limit` ticks or until a response action has been emitted."
+  @doc """
+  Run up to `limit` ticks or until a response action has been emitted. The snapshot
+  carries `:error` when a tick failed, which ends the run.
+  """
   @spec run_until_response(pid() | String.t(), pos_integer(), timeout()) :: map()
   def run_until_response(ref, limit \\ 4, timeout \\ 60_000) do
     pid = ref_to_pid(ref)
@@ -46,6 +51,9 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
 
         {:done, snap} ->
           {:halt, snap}
+
+        {:error, {:action_failed, why}} ->
+          {:halt, Map.put(snapshot(pid), :error, why)}
       end
     end)
   end
@@ -95,7 +103,8 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
       response_motifs: response_motifs,
       response_wav: response_wav,
       response_data_url: maybe_data_url(response_wav),
-      last_snapshot: trials |> List.last(%{}) |> Map.get(:snapshot)
+      last_snapshot: trials |> List.last(%{}) |> Map.get(:snapshot),
+      error: Enum.find_value(trials, &Map.get(&1.snapshot, :error))
     }
   end
 
@@ -148,43 +157,12 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
       {:reply, {:done, summary(state)}, state}
     else
       obs = BirdsongCallResponse.current_observation(state.world_pid)
-      {agent_after, action} = run_inference_tick(state.agent, obs)
 
-      packet =
-        ActionPacket.new(%{
-          t: state.steps,
-          action: action,
-          agent_id: state.agent_id,
-          blanket: state.blanket
-        })
-
-      {:ok, next_obs} = BirdsongCallResponse.step(state.world_pid, packet)
-      response_wav = response_wav(action)
-
-      entry = %{
-        t: state.steps,
-        observation: obs.channels,
-        next_observation: next_obs.channels,
-        action: action,
-        response_wav: response_wav,
-        response_data_url: maybe_data_url(response_wav),
-        policy_posterior: agent_after.state.policy_posterior,
-        f: agent_after.state.last_f,
-        g: agent_after.state.last_g,
-        best_policy_index: agent_after.state.last_policy_best_idx,
-        best_policy: Enum.at(state.bundle.policies, agent_after.state.last_policy_best_idx),
-        marginal_state_belief: agent_after.state.marginal_state_belief
-      }
-
-      new_state = %{
-        state
-        | agent: agent_after,
-          steps: state.steps + 1,
-          history: state.history ++ [entry],
-          response_wavs: state.response_wavs ++ List.wrap(response_wav)
-      }
-
-      {:reply, {:ok, entry}, new_state}
+      case run_inference_tick(state.agent, obs) do
+        {:ok, agent_after, action} -> apply_action(state, obs, agent_after, action)
+        # The agent and the world stay as they were before this step.
+        {:error, _} = failed -> {:reply, failed, state}
+      end
     end
   end
 
@@ -219,18 +197,57 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
     {:reply, :ok, %{state | agent: agent, steps: 0, history: [], response_wavs: []}}
   end
 
+  defp apply_action(state, obs, agent_after, action) do
+    packet =
+      ActionPacket.new(%{
+        t: state.steps,
+        action: action,
+        agent_id: state.agent_id,
+        blanket: state.blanket
+      })
+
+    {:ok, next_obs} = BirdsongCallResponse.step(state.world_pid, packet)
+    response_wav = response_wav(action)
+
+    entry = %{
+      t: state.steps,
+      observation: obs.channels,
+      next_observation: next_obs.channels,
+      action: action,
+      response_wav: response_wav,
+      response_data_url: maybe_data_url(response_wav),
+      policy_posterior: agent_after.state.policy_posterior,
+      f: agent_after.state.last_f,
+      g: agent_after.state.last_g,
+      best_policy_index: agent_after.state.last_policy_best_idx,
+      best_policy: Enum.at(state.bundle.policies, agent_after.state.last_policy_best_idx),
+      marginal_state_belief: agent_after.state.marginal_state_belief
+    }
+
+    new_state = %{
+      state
+      | agent: agent_after,
+        steps: state.steps + 1,
+        history: state.history ++ [entry],
+        response_wavs: state.response_wavs ++ List.wrap(response_wav)
+    }
+
+    {:reply, {:ok, entry}, new_state}
+  end
+
+  # Issue #107: only an action that was emitted this tick reaches the world, never the
+  # one left in the state by an earlier tick.
   defp run_inference_tick(agent, %ObservationPacket{} = obs) do
-    {a1, _d1} = ActiveInferenceAgent.cmd(agent, {Perceive, %{observation: obs}})
-    {a2, _d2} = ActiveInferenceAgent.cmd(a1, Plan)
-    {a3, dirs3} = ActiveInferenceAgent.cmd(a2, Act)
+    case ActiveInferenceAgent.run_chain(agent, [{Perceive, %{observation: obs}}, Plan, Act]) do
+      {acted, directives, :ok} ->
+        %Directive.Emit{signal: %{data: %{action: action}}} =
+          Enum.find(directives, &match?(%Directive.Emit{}, &1))
 
-    action =
-      case Enum.find(dirs3 || [], &match?(%Directive.Emit{}, &1)) do
-        %Directive.Emit{signal: %{data: %{action: emitted}}} -> emitted
-        _ -> a3.state.last_action
-      end
+        {:ok, acted, action}
 
-    {a3, action}
+      {_agent, _directives, {:halted, %{error: error}}} ->
+        {:error, {:action_failed, HaltOnError.explain(error)}}
+    end
   end
 
   defp response_wav(:sing_a), do: Synth.render_wav([:a])

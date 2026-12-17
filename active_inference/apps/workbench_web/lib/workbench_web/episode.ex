@@ -22,9 +22,11 @@ defmodule WorkbenchWeb.Episode do
 
   use GenServer
 
+  require Logger
+
   alias AgentPlane.ActiveInferenceAgent
   alias AgentPlane.Actions.{Act, BeginEpisode, Perceive, Plan, SophisticatedPlan}
-  alias AgentPlane.Runtime
+  alias AgentPlane.{HaltOnError, Runtime}
   alias SharedContracts.ActionPacket
   alias WorldModels.{Bus, Event, EventLog}
   alias WorldPlane.Engine
@@ -1044,7 +1046,7 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp do_perceive(%{mode: mode} = state, obs) when mode in [:supervised, :attached] do
-    runtime!(fn ->
+    live!(state, Perceive, fn ->
       Runtime.perceive(state.agent_id, obs, state.perceive_params, time_left(state))
     end)
 
@@ -1074,7 +1076,7 @@ defmodule WorkbenchWeb.Episode do
   # used to always send the naive `active_inference.plan` signal).
   defp do_plan(%{mode: mode, planner_mode: :sophisticated} = state, _agent1)
        when mode in [:supervised, :attached] do
-    runtime!(fn ->
+    live!(state, SophisticatedPlan, fn ->
       Runtime.sophisticated_plan(state.agent_id, state.planner_params, time_left(state))
     end)
 
@@ -1087,14 +1089,14 @@ defmodule WorkbenchWeb.Episode do
   end
 
   defp do_plan(%{mode: mode} = state, _agent1) when mode in [:supervised, :attached] do
-    runtime!(fn -> Runtime.plan(state.agent_id, time_left(state)) end)
+    live!(state, Plan, fn -> Runtime.plan(state.agent_id, time_left(state)) end)
     {agent_struct!(state.agent_id), nil}
   end
 
   defp do_act(%{mode: :pure} = state, agent2), do: pure!(state, agent2, Act, %{})
 
   defp do_act(%{mode: mode} = state, _agent2) when mode in [:supervised, :attached] do
-    runtime!(fn -> Runtime.act(state.agent_id, time_left(state)) end)
+    live!(state, Act, fn -> Runtime.act(state.agent_id, time_left(state)) end)
     # The AgentServer dispatched the Emit directive itself; we don't replay it.
     {agent_struct!(state.agent_id), []}
   end
@@ -1120,8 +1122,23 @@ defmodule WorkbenchWeb.Episode do
       "#{name} did not finish within #{div(step_budget_ms(), 1000)} s. " <>
         "Choose a smaller world, horizon or policy depth, or the beam planner."
     else
-      "#{name}: #{error |> Exception.message() |> String.slice(0, 300)}"
+      "#{name}: #{error |> HaltOnError.explain() |> String.slice(0, 300)}"
     end
+  end
+
+  # The same for an agent in its AgentServer (issue #107): the world must not move on an
+  # action left over from the last step. After a failed Perceive, agent and world are as
+  # they were. Once it has perceived, the agent is one observation ahead of the world and
+  # only a reset brings them together again (issue #320).
+  defp live!(state, action, fun) do
+    runtime!(fun)
+  catch
+    {:agent_unavailable, {:error, %{__exception__: true} = error}} ->
+      why = describe_failure(state, action, error)
+
+      if action == Perceive,
+        do: throw({:action_failed, why}),
+        else: throw({:world_failed, {:agent_is_one_step_ahead, why}})
   end
 
   # Runtime calls into the AgentServer can fail (agent stopped, call timed
@@ -1151,13 +1168,16 @@ defmodule WorkbenchWeb.Episode do
   # a run/2 returning `{:ok, %{bundle: updated_bundle}}` (see
   # `AgentPlane.Actions.DirichletUpdateA` / `...B`). We fold the
   # returned bundle into the agent's state so subsequent steps see the
-  # updated A / B. No-ops when `extra_actions == []`.
+  # updated A / B. No-ops when `extra_actions == []`. The world has moved by
+  # then, so a learner that fails does not undo the step: the model stays as
+  # it was, and the log says so.
   defp apply_extras(%{extra_actions: []}, agent), do: agent
 
   defp apply_extras(%{mode: :pure, extra_actions: modules} = state, agent) do
     Enum.reduce(modules, agent, fn mod, a ->
-      case ActiveInferenceAgent.cmd(a, {mod, Map.get(state.learner_params, mod, %{})}) do
-        {next_agent, _dirs} -> next_agent
+      case ActiveInferenceAgent.run_chain(a, [{mod, Map.get(state.learner_params, mod, %{})}]) do
+        {next_agent, _dirs, :ok} -> next_agent
+        {same_agent, _dirs, {:halted, %{error: error}}} -> learner_failed(mod, error, same_agent)
       end
     end)
   end
@@ -1167,13 +1187,22 @@ defmodule WorkbenchWeb.Episode do
   defp apply_extras(%{mode: mode, extra_actions: modules} = state, _agent)
        when mode in [:supervised, :attached] do
     Enum.each(modules, fn mod ->
+      params = Map.get(state.learner_params, mod, %{})
+
       runtime!(fn ->
-        params = Map.get(state.learner_params, mod, %{})
-        Runtime.learn(state.agent_id, mod, params, time_left(state))
+        case Runtime.learn(state.agent_id, mod, params, time_left(state)) do
+          {:error, %{__exception__: true} = error} -> learner_failed(mod, error, {:ok, nil})
+          reply -> reply
+        end
       end)
     end)
 
     agent_struct!(state.agent_id)
+  end
+
+  defp learner_failed(mod, error, result) do
+    Logger.warning("[episode] #{inspect(mod)} learned nothing: #{HaltOnError.explain(error)}")
+    result
   end
 
   # -- Event publishing -------------------------------------------------------
