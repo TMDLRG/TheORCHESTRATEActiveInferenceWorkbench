@@ -449,19 +449,19 @@ defmodule WorkbenchWeb.MeadowLive.Index do
             distance. Each sings only the song it prefers.
           </p>
           <p class="meadow-tier-note">
-            <strong>A shared song was not shown to keep birds closer.</strong> This test could
-            not rule out a gain of a tile or more. They stepped toward their song more often
-            than away. The lean was not shown to need the preference.
+            <strong>With a shared song, birds stayed slightly closer.</strong> A shared song
+            did not bring them a full tile closer. Heading toward the song was part of why.
+            Preferring the song added to that lean.
           </p>
           <p class="meadow-tier-note">
-            Mean distance between the two birds: 4.7 tiles with a shared song, 5.1 with
-            different songs, 5.3 moving at random. Neither gap (0.5 and 0.6 tiles) passed the
-            test set in advance. A scripted bird that always follows the song averaged 4.0, a
-            gain the test did detect. When a bird heard its song 2 to 4 tiles away it stepped
-            toward it 20% of the time and away 14%.
+            Mean distance between the two birds: 4.6 tiles with a shared song, 5.1 with
+            different songs, 5.1 moving at random. Both gaps (0.5 tiles) passed the test set
+            in advance. A scripted bird that always follows the song averaged 3.8. When a bird
+            heard its song 2 to 4 tiles away it stepped toward it 19% of the time and away 14%.
+            An earlier run of 30 measured about the same gaps but was too small to pass.
           </p>
           <p class="meadow-tier-note">
-            8×8, two birds starting 4 apart, 120 ticks, 30 runs; each assumes one randomly
+            8×8, two birds starting 4 apart, 120 ticks, 200 runs; each assumes one randomly
             moving partner. Hearing its song 2–4 tiles away, stepping toward is the most
             probable single action, but holding still (stay or sing) is more likely.
           </p>

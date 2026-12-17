@@ -107,8 +107,9 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
   @spec snapshot(pid() | String.t(), timeout()) :: map()
   def snapshot(ref, timeout \\ 60_000), do: GenServer.call(ref_to_pid(ref), :snapshot, timeout)
 
-  @spec reset(pid() | String.t()) :: :ok
-  def reset(ref), do: GenServer.call(ref_to_pid(ref), :reset)
+  # Waits for a step in progress, which on a busy machine can pass the default 5 s.
+  @spec reset(pid() | String.t(), timeout()) :: :ok
+  def reset(ref, timeout \\ 60_000), do: GenServer.call(ref_to_pid(ref), :reset, timeout)
 
   @spec stop(pid() | String.t()) :: :ok
   def stop(ref), do: GenServer.stop(ref_to_pid(ref))

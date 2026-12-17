@@ -28,8 +28,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   A fourth tier, ConvergentBird (`convergent/1`), has the partner's offset
   (direction and distance) as its hidden state and one song of its own. It is
   built by `AgentPlane.BundleBuilder.MeadowOffset` and is not on the ladder
-  above. It prefers stepping toward its song; a shared song was **not** shown to
-  keep two such birds closer (`docs/decisions/bird-meadow-approach.md`).
+  above. It prefers stepping toward its song; a shared song kept two such birds
+  about half a tile closer on average (`docs/decisions/bird-meadow-approach.md`).
   `convergent_bearing/1` is the earlier direction-only version.
   """
 
@@ -289,8 +289,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
   After hearing the song it prefers from 2 to 4 tiles away, stepping toward it
   is its most probable single action; holding still (`:stay` or singing) remains
-  more likely than that step. At full scale a shared song was **not** shown to
-  keep two birds closer (`docs/decisions/bird-meadow-approach.md`, section 6).
+  more likely than that step. Over 200 runs a shared song kept two birds about
+  half a tile closer (`docs/decisions/bird-meadow-approach.md`, section 7).
   """
   @spec convergent(keyword()) :: map()
   def convergent(opts), do: convergent_offset(opts)

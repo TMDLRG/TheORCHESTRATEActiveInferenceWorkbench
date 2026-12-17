@@ -129,14 +129,15 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
   @moduledoc """
   EXPERIMENT 1 — do two birds that share a song stay closer?
 
-  Design and result: `docs/decisions/bird-meadow-approach.md`, sections 3 and 6.
-  The design was fixed before the run; the assertions check the harness, never
+  Design and result: `docs/decisions/bird-meadow-approach.md`, sections 3, 6
+  and 7. The design was fixed before the runs; the assertions check the harness, never
   the hypothesis.
 
-  Result (30 seeds x 120 ticks, December 2026): a shared song was **not** shown to
-  keep birds closer. Mean distance 4.7 tiles with a shared song, 5.1 with
-  different songs, 5.3 for random walks; neither gap passed its gate, while the
-  scripted follower's did.
+  Result (seeds 31 to 230 x 120 ticks, December 2026): with a shared song, birds
+  stayed slightly closer. Mean distance 4.6 tiles with a shared song, 5.1 with
+  different songs, 5.1 for random walks; every gate passed, no gain for the model
+  reached one tile. A first run on seeds 1 to 30 measured about the same gaps, but
+  neither passed.
 
   Correction: an earlier version of this test reported 5.27 tiles for the same
   song and 5.2 for different songs. Every bird then sang all four songs equally

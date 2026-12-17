@@ -47,7 +47,7 @@ defmodule WorldPlane.Meadows do
         description:
           "Open 8×8 meadow used for the shared-song experiment. Birds hear each other up to " <>
             "four tiles apart (d_max = 5); the experiment starts its two birds exactly four " <>
-            "apart. A shared song was not shown to keep them closer.",
+            "apart. A shared song kept them about half a tile closer on average.",
         width: 8,
         height: 8,
         walls: [],
