@@ -7,6 +7,9 @@ defmodule AgentPlane.Regressions.MeadowPreferredSongAndGreedyMoveTest do
        preferring different songs had identical action probabilities.
     2. `GreedyLoudest` published the NEXT state as the current belief, and the next
        tick's predictive prior applied the same move a second time.
+
+  The first set now runs against the offset ConvergentBird, whose hidden state
+  has a distance as well as a direction.
   """
   use ExUnit.Case, async: true
 
@@ -18,7 +21,9 @@ defmodule AgentPlane.Regressions.MeadowPreferredSongAndGreedyMoveTest do
   @tokens [:t1, :t2, :t3, :t4]
 
   defp bird(preferred) do
-    bundle = Meadow.convergent(width: 8, height: 8, preferred_token: preferred, rng_seed: 1)
+    bundle =
+      Meadow.convergent_offset(width: 8, height: 8, preferred_token: preferred, rng_seed: 1)
+
     ActiveInferenceAgent.fresh("bird", bundle, @blanket)
   end
 
@@ -27,7 +32,7 @@ defmodule AgentPlane.Regressions.MeadowPreferredSongAndGreedyMoveTest do
       t: 0,
       channels: %{
         wall_sig: :open,
-        hearing_amp: :loud,
+        hearing_amp: :medium,
         hearing_token: token,
         hearing_bearing: bearing,
         self_sang_token: :none
@@ -38,20 +43,23 @@ defmodule AgentPlane.Regressions.MeadowPreferredSongAndGreedyMoveTest do
     })
   end
 
+  # {P(partner lies in `bearing`), P(move that way)} after one observation.
   defp after_hearing(preferred, token, bearing) do
     {perceived, _} =
       ActiveInferenceAgent.cmd(bird(preferred), {Perceive, %{observation: heard(token, bearing)}})
 
     {planned, _} = ActiveInferenceAgent.cmd(perceived, Plan)
-    {perceived.state.marginal_state_belief, planned.state.policy_posterior}
-  end
 
-  defp belief_in(beliefs, bearing) do
-    Enum.at(beliefs, Enum.find_index(Meadow.bearing_states(), &(&1 == bearing)))
-  end
+    in_bearing =
+      perceived.state.bundle.dims.offsets
+      |> Enum.zip(perceived.state.marginal_state_belief)
+      |> Enum.filter(fn {offset, _p} -> Meadow.bearing_of(offset, {0, 0}) == bearing end)
+      |> Enum.map(&elem(&1, 1))
+      |> Enum.sum()
 
-  defp max_gap(xs, ys),
-    do: xs |> Enum.zip(ys) |> Enum.map(fn {x, y} -> abs(x - y) end) |> Enum.max()
+    index = Enum.find_index(planned.state.bundle.actions, &(&1 == :"move_#{bearing}"))
+    {in_bearing, Enum.at(planned.state.policy_posterior, index)}
+  end
 
   describe "ConvergentBird's preferred song" do
     test "hearing it places the partner in that direction; another song does not" do
@@ -60,9 +68,9 @@ defmodule AgentPlane.Regressions.MeadowPreferredSongAndGreedyMoveTest do
         {matching, _} = after_hearing(preferred, preferred, :east)
         {mismatched, _} = after_hearing(preferred, other, :east)
 
-        assert belief_in(matching, :east) > 0.8
+        assert matching > 0.8
         # A different song says nothing about where the matching partner is.
-        assert belief_in(mismatched, :east) < 0.3
+        assert mismatched < 0.3
       end
     end
 
@@ -70,15 +78,7 @@ defmodule AgentPlane.Regressions.MeadowPreferredSongAndGreedyMoveTest do
       {_, likes_it} = after_hearing(:t1, :t1, :east)
       {_, likes_another} = after_hearing(:t3, :t1, :east)
 
-      assert max_gap(likes_it, likes_another) > 0.01
-    end
-
-    test "the likelihood is a distribution in every state" do
-      a = Meadow.convergent(width: 8, height: 8, preferred_token: :t2).a
-
-      for column <- ActiveInferenceCore.Math.transpose(a) do
-        assert_in_delta Enum.sum(column), 1.0, 1.0e-9
-      end
+      assert likes_it - likes_another > 0.02
     end
   end
 

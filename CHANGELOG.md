@@ -49,4 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Bird Meadow: ConvergentBird can prefer approach.** It now models where its partner is (direction and distance) and sings only the song it prefers; the direction-only version is `Meadow.convergent_bearing/1`. After hearing its song from 2 to 4 tiles away, stepping toward it is its most probable single action.
+- **Bird Meadow: the result, and a correction.** In a design fixed before the run (30 seeds x 120 ticks) a shared song was **not** shown to keep two birds closer. The earlier 5.27 / 5.2 tile comparison of same and different songs could not have found a difference, because every bird sang all four songs equally often. Design, review and figures: `active_inference/docs/decisions/bird-meadow-approach.md`.
+
 - **`.gitignore`**: extend media ignore patterns for shorts tooling (unchanged policy: whole **`Qwen3.6/librechat/`** directory remains ignored except what upstream nested `.gitignore` already excludes).

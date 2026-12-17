@@ -4,9 +4,13 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
 
   ## Hypothesis structure
 
+  This experiment uses the direction-only model,
+  `Meadow.convergent_bearing/1`, which was ConvergentBird until December 2026.
+  It does not test the current ConvergentBird; `experiment_one_test.exs` does.
+
   External-review GW1 (Wolpert/Gershman, v2): the v1 matching/orthogonal
   control isolated the C-vector contribution but NOT the inference
-  machinery's contribution. ConvergentBird's `partner_bearing` factor is
+  machinery's contribution. That model's `partner_bearing` factor is
   a hand-built geometric prior — Wolpert's no-free-lunch escape made
   textual. We need a baseline that uses the **same bundle** but a
   **different planner** to isolate what Active Inference is actually
@@ -15,7 +19,7 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
   ## The three arms
 
   All arms run on identical setup:
-    - 8×8 meadow, ConvergentBird × 2, both `preferred_token = :t1`
+    - 8×8 meadow, `convergent_bearing` × 2, both `preferred_token = :t1`
     - Bird at corners {0,0} and {7,7}; initial Manhattan distance 14
     - K seeds × N ticks per seed
     - Each arm is run with the SAME seed across the three arms so the
@@ -105,7 +109,7 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
     IO.puts("\n" <> String.duplicate("=", 70))
     IO.puts("EXPERIMENT 1 v2 — Three-arm falsifiability isolation (GW1)")
     IO.puts("Scale: #{n_seeds} seeds × #{n_ticks} ticks × 3 arms")
-    IO.puts("Setup: ConvergentBird × 2, both prefer t1, opposite corners of 8×8")
+    IO.puts("Setup: convergent_bearing × 2, both prefer t1, opposite corners of 8×8")
     IO.puts("Initial Manhattan distance: 14")
     IO.puts(String.duplicate("=", 70))
 
@@ -221,10 +225,11 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
     # (seed, history, t, posterior) -- #148 -- so the seed controls the AI arm
     # (`:rand.seed` above does not reach it; the draw is not process-random).
     bundle_a =
-      Meadow.convergent(width: 8, height: 8, preferred_token: :t1) |> Map.put(:rng_seed, seed)
+      Meadow.convergent_bearing(width: 8, height: 8, preferred_token: :t1)
+      |> Map.put(:rng_seed, seed)
 
     bundle_b =
-      Meadow.convergent(width: 8, height: 8, preferred_token: :t1)
+      Meadow.convergent_bearing(width: 8, height: 8, preferred_token: :t1)
       |> Map.put(:rng_seed, seed + 10_000)
 
     :ok = BirdMeadow.add_bird(meadow, "alice", {0, 0})

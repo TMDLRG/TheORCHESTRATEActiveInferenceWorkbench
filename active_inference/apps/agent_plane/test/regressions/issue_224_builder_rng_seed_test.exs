@@ -19,6 +19,8 @@ defmodule AgentPlane.Regressions.Issue224BuilderRngSeedTest do
     meadow_simple: &__MODULE__.meadow_simple/1,
     meadow_complex: &__MODULE__.meadow_complex/1,
     meadow_convergent: &__MODULE__.meadow_convergent/1,
+    meadow_convergent_bearing: &__MODULE__.meadow_convergent_bearing/1,
+    meadow_convergent_offset: &__MODULE__.meadow_convergent_offset/1,
     meadow_resonant: &__MODULE__.meadow_resonant/1
   ]
 
@@ -44,6 +46,14 @@ defmodule AgentPlane.Regressions.Issue224BuilderRngSeedTest do
   @doc false
   def meadow_convergent(o),
     do: Meadow.convergent([width: 4, height: 4, preferred_token: :t1] ++ o)
+
+  @doc false
+  def meadow_convergent_bearing(o),
+    do: Meadow.convergent_bearing([width: 4, height: 4, preferred_token: :t1] ++ o)
+
+  @doc false
+  def meadow_convergent_offset(o),
+    do: Meadow.convergent_offset([width: 4, height: 4, preferred_token: :t1] ++ o)
 
   @doc false
   def meadow_resonant(o), do: Meadow.resonant([width: 4, height: 4, preferred_token: :t1] ++ o)

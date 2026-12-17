@@ -23,8 +23,9 @@ defmodule AgentPlane.Actions.GreedyLoudest do
 
   ## Why this matters for falsifiability
 
-  Wolpert/Gershman in v2 review: ConvergentBird's `partner_bearing`
-  factor is a hand-built geometric prior. The matching/orthogonal
+  Wolpert/Gershman in v2 review: the `partner_bearing` factor of
+  `Meadow.convergent_bearing/1` (ConvergentBird until December 2026) is a
+  hand-built geometric prior. The matching/orthogonal
   control isolates C-vector contribution; **it doesn't isolate the
   contribution of the inference machinery itself.** If `GreedyLoudest`
   on the same bundle achieves similar convergence to `Plan`, then the
