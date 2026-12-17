@@ -204,7 +204,7 @@ if (Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") {
 $py = Get-Command python -ErrorAction SilentlyContinue
 if (-not $py) { $py = Get-Command python3 -ErrorAction SilentlyContinue }
 if ((Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") -and $py) {
-  Write-Cyan ">> [3/4] LibreChat bootstrap + API seeding (idempotent)..."
+  Write-Cyan ">> [3/4] LibreChat bootstrap + API seeding (idempotent; the first start can take some minutes)..."
   $env:LC_BASE_URL = "http://127.0.0.1:$LibrechatHttpPort"
   $bootLog = Join-Path $logs "librechat_bootstrap.log"
   $seedLog = Join-Path $logs "librechat_seed.log"
@@ -213,7 +213,11 @@ if ((Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") -and $py) {
   else { Write-Yellow "  ! librechat_bootstrap.py failed — see $bootLog" }
   Invoke-Logged $seedLog $py.Source (Join-Path $root "tools\librechat_seed\seed.py")
   if ($LASTEXITCODE -eq 0) { Write-Green "  + tools/librechat_seed/seed.py" }
-  else { Write-Yellow "  ! librechat_seed/seed.py failed — see $seedLog" }
+  else {
+    Write-Yellow "  ! librechat_seed/seed.py failed — see $seedLog"
+    # Its last lines say what is missing (chapter search, or everything after the failed step).
+    Get-Content $seedLog -Tail 3 -Encoding UTF8 | Where-Object { $_ -match '^\[seed\]' } | ForEach-Object { Write-Yellow "    $_" }
+  }
 }
 elseif (Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") {
   Write-Yellow "  python not found — skipping LibreChat bootstrap/seed"

@@ -21,8 +21,8 @@ Post-deploy checks: **`python tools/librechat_seed/verify_suite.py`** (see `scri
 | `prompts.py`    | Seeds LibreChat PromptGroups from the YAML files. |
 | `memories.py`   | Writes starter per-user memories (Phase G). |
 | `export_agent_ids.py` | Writes `active_inference/apps/workbench_web/priv/librechat/agents.json`; Phoenix reads it to deep-link `/c/new?agent_id=...`. |
-| `verify_suite.py` | Optional QA script — voice health, agent names, prompt groups, memories, `agents.json` slugs. |
-| `seed.py`       | Orchestrator — runs files → agents → prompts → memories → export. |
+| `verify_suite.py` | Optional QA script — voice health, agent names, prompt groups, memories, chapter search, `agents.json` slugs. |
+| `seed.py`       | Orchestrator — runs files → agents → prompts → memories → export → globalize. If only `files.py` fails, the rest still runs and the exit code is 1. |
 
 `priv/librechat/agents.json` is **gitignored** (generated per machine). `agents.json.example` is an empty `{}` placeholder; run `seed.py` to populate.
 
@@ -40,6 +40,17 @@ python tools/librechat_seed/files.py
 python tools/librechat_seed/agents.py
 python tools/librechat_seed/export_agent_ids.py
 ```
+
+## When chapter search is missing
+
+`files.py` waits until LibreChat reaches its RAG service, at most `LC_RAG_WAIT_SECONDS`
+(300). It asks inside LibreChat's container, because the service has no port on the host;
+set `LC_API_CONTAINER` if yours is not called `LibreChat`. Without such a container it
+simply tries the uploads.
+
+When they fail, the tutors, prompts and access for learners are still set up, and the last
+lines of the output name the missing chapters and the cause. Settings for the embedding
+model: `scripts/RELEASE_RUNBOOK.md` section 2. Afterwards run `seed.py` again.
 
 ## What learners may do
 

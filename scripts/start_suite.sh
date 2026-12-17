@@ -113,7 +113,7 @@ fi
 # 3b. LibreChat admin JWT + Mongo content (agents, prompts, RAG, memories, agents.json).
 # ---------------------------------------------------------------------------
 if [[ "$(up_http "http://127.0.0.1:$LIBRECHAT_PORT/")" == "200" ]] && command -v python3 >/dev/null 2>&1; then
-  cyan ">> [2b/4] LibreChat bootstrap + API seeding (idempotent)…"
+  cyan ">> [2b/4] LibreChat bootstrap + API seeding (idempotent; the first start can take some minutes)…"
   export LC_BASE_URL="http://127.0.0.1:$LIBRECHAT_PORT"
   if ( cd "$ROOT" && python3 scripts/librechat_bootstrap.py >> "$LOG_DIR/librechat_bootstrap.log" 2>&1 ); then
     green "  ✓ librechat_bootstrap.py"
@@ -124,6 +124,8 @@ if [[ "$(up_http "http://127.0.0.1:$LIBRECHAT_PORT/")" == "200" ]] && command -v
     green "  ✓ tools/librechat_seed/seed.py"
   else
     yellow "  ⚠ tools/librechat_seed/seed.py failed — see $LOG_DIR/librechat_seed.log"
+    # Its last lines say what is missing (chapter search, or everything after the failed step).
+    tail -n 3 "$LOG_DIR/librechat_seed.log" | grep '^\[seed\]' | while IFS= read -r line; do yellow "    $line"; done || true
   fi
 elif [[ "$(up_http "http://127.0.0.1:$LIBRECHAT_PORT/")" == "200" ]]; then
   yellow "  python3 not found — skipping LibreChat bootstrap/seed (install Python 3.11+)"
