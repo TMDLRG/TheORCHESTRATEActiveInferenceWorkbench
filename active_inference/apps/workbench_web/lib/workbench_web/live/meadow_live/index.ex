@@ -380,7 +380,9 @@ defmodule WorkbenchWeb.MeadowLive.Index do
       width: spec.width,
       height: spec.height,
       preferred_token: bird.preferred_token,
-      walls: spec.walls
+      walls: spec.walls,
+      # ConvergentBird's likelihood must use the meadow's own hearing radius.
+      d_max: spec.d_max
     ]
 
     case bird.tier do
@@ -432,7 +434,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
         <fieldset>
           <legend>Bird tier</legend>
-          <%= for {atom, label} <- [{:convergent, "Convergent (default — models a partner's direction)"}, {:simple, "Simple"}, {:complex, "Complex"}, {:resonant, "Resonant"}] do %>
+          <%= for {atom, label} <- [{:convergent, "Convergent (default — models where a partner is)"}, {:simple, "Simple"}, {:complex, "Complex"}, {:resonant, "Resonant"}] do %>
             <label>
               <input type="radio" name="tier" value={atom}
                 checked={@tier == atom}
@@ -443,15 +445,30 @@ defmodule WorkbenchWeb.MeadowLive.Index do
             </label>
           <% end %>
           <p class="meadow-tier-note">
-            Only <strong>Convergent</strong> birds model where a partner singing their
-            preferred song is (<em>partner_bearing</em>).
-            <strong>This has not been shown to bring birds together.</strong> Over 30 runs of
-            120 ticks, two birds preferring the same song ended about as far apart as two
-            preferring different songs (5.3 and 5.2 tiles on average), and not clearly closer
-            than birds moving at random. The model has no notion of distance, so a bird that
-            hears its song is no more likely to move toward it than to stay and sing.
-            Simple, Complex and Resonant birds also move, but not because they have located
-            a partner.
+            Only <strong>Convergent</strong> birds model where a partner is: its direction and
+            distance. Each sings only the song it prefers.
+          </p>
+          <p class="meadow-tier-note">
+            <strong>With a shared song, birds stayed slightly closer.</strong> A shared song
+            did not bring them a full tile closer. Heading toward the song was part of why.
+            Preferring the song added to that lean.
+          </p>
+          <p class="meadow-tier-note">
+            Mean distance between the two birds: 4.6 tiles with a shared song, 5.1 with
+            different songs, 5.1 moving at random. Both gaps (0.5 tiles) passed the test set
+            in advance. A scripted bird that always follows the song averaged 3.8. When a bird
+            heard its song 2 to 4 tiles away it stepped toward it 19% of the time and away 14%.
+            An earlier run of 30 measured about the same gaps but was too small to pass.
+          </p>
+          <p class="meadow-tier-note">
+            8×8, two birds starting 4 apart, 120 ticks, 200 runs; each assumes one randomly
+            moving partner. Hearing its song 2–4 tiles away, stepping toward is the most
+            probable single action, but holding still (stay or sing) is more likely.
+          </p>
+          <p class="meadow-tier-note">
+            An earlier comparison shown here could not have found a difference: every bird
+            then sang all four songs equally often. Simple, Complex and Resonant birds also
+            move, but not because they have located a partner.
           </p>
         </fieldset>
 

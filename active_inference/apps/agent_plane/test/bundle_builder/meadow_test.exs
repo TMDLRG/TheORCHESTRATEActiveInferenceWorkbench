@@ -146,9 +146,9 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
     end
   end
 
-  describe "Meadow.convergent/1 bundle shape" do
+  describe "Meadow.convergent_bearing/1 bundle shape (the direction-only model)" do
     test "5-state partner_bearing factor, normalised A/B/D/C" do
-      bundle = Meadow.convergent(width: 4, height: 4, preferred_token: :t1)
+      bundle = Meadow.convergent_bearing(width: 4, height: 4, preferred_token: :t1)
 
       assert bundle.dims.tier == :convergent
       assert bundle.dims.n_states == 5

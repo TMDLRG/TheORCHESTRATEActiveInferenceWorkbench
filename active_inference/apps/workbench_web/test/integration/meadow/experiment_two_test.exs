@@ -7,6 +7,10 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
   non-trivial rates and produce a measurable lagged dependence
   between bird A's emissions at t and bird B's emissions at t+1.
 
+  The birds here are built with `Meadow.convergent_bearing/1`, the direction-only
+  model that was ConvergentBird until December 2026. Their four songs are equally
+  likely, so nothing here measures a shared song.
+
   The original plan named "call-response" as the target, requiring
   temporal anticipation of the partner's response. True call-response
   needs a partner-token-aware bundle (Complex/Resonant) at policy
@@ -92,10 +96,17 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
     :rand.seed(:exsss, {seed, seed * 11, seed * 17})
 
     {:ok, meadow} = BirdMeadow.start_link(width: 4, height: 4)
-    bundle_a = Meadow.convergent(width: 4, height: 4, preferred_token: :t1, rng_seed: seed)
+
+    bundle_a =
+      Meadow.convergent_bearing(width: 4, height: 4, preferred_token: :t1, rng_seed: seed)
 
     bundle_b =
-      Meadow.convergent(width: 4, height: 4, preferred_token: :t1, rng_seed: seed + 10_000)
+      Meadow.convergent_bearing(
+        width: 4,
+        height: 4,
+        preferred_token: :t1,
+        rng_seed: seed + 10_000
+      )
 
     :ok = BirdMeadow.add_bird(meadow, "alice", {0, 1})
     :ok = BirdMeadow.add_bird(meadow, "bob", {3, 1})

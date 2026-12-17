@@ -43,11 +43,11 @@ defmodule WorldPlane.Meadows do
       },
       %{
         id: :bird_meadow_8x8,
-        name: "Bird Meadow 8×8 (similar-prior experiment)",
+        name: "Bird Meadow 8×8 (shared-song experiment)",
         description:
-          "Open 8×8 meadow used for the prior-convergence experiment. Birds at opposite " <>
-            "corners (Manhattan distance 14) are out of hearing range with d_max = 5 and " <>
-            "must move toward each other before they can establish call/response.",
+          "Open 8×8 meadow used for the shared-song experiment. Birds hear each other up to " <>
+            "four tiles apart (d_max = 5); the experiment starts its two birds exactly four " <>
+            "apart. A shared song kept them about half a tile closer on average.",
         width: 8,
         height: 8,
         walls: [],

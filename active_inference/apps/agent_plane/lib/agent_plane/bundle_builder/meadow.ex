@@ -24,6 +24,13 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
   All three reuse the audit-verified VFE / EFE math in
   `AgentPlane.Skills.{VariationalFreeEnergy, ExpectedFreeEnergy}`.
+
+  A fourth tier, ConvergentBird (`convergent/1`), has the partner's offset
+  (direction and distance) as its hidden state and one song of its own. It is
+  built by `AgentPlane.BundleBuilder.MeadowOffset` and is not on the ladder
+  above. It prefers stepping toward its song; a shared song kept two such birds
+  about half a tile closer on average (`docs/decisions/bird-meadow-approach.md`).
+  `convergent_bearing/1` is the earlier direction-only version.
   """
 
   alias ActiveInferenceCore.Math, as: M
@@ -271,15 +278,33 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   end
 
   @doc """
-  ConvergentBird: a fourth tier whose hidden state is purely
-  `partner_bearing` (5-way: none, N, E, S, W). Drops the position
+  ConvergentBird with the partner's offset (direction and distance) as its
+  hidden state. See `AgentPlane.BundleBuilder.MeadowOffset`.
+  """
+  @spec convergent_offset(keyword()) :: map()
+  def convergent_offset(opts), do: AgentPlane.BundleBuilder.MeadowOffset.build(opts)
+
+  @doc """
+  The ConvergentBird tier. Same as `convergent_offset/1`.
+
+  After hearing the song it prefers from 2 to 4 tiles away, stepping toward it
+  is its most probable single action; holding still (`:stay` or singing) remains
+  more likely than that step. Over 200 runs a shared song kept two birds about
+  half a tile closer (`docs/decisions/bird-meadow-approach.md`, section 7).
+  """
+  @spec convergent(keyword()) :: map()
+  def convergent(opts), do: convergent_offset(opts)
+
+  @doc """
+  The direction-only ConvergentBird used until December 2026: its hidden state
+  is purely `partner_bearing` (5-way: none, N, E, S, W). Drops the position
   factor entirely.
 
   Built to test whether a bird that models where its partner is will approach
-  it. **It has not been shown to.** The state holds a direction but no distance,
-  so moving closer does not raise the predicted chance of the preferred song,
-  while `:stay` and singing keep the bearing better than moving does. See
-  `experiment_one_test.exs` for the measured result.
+  it. It does not: the state holds a direction but no distance, so moving closer
+  does not raise the predicted chance of the preferred song, while `:stay` and
+  singing keep the bearing better than moving does. Kept for the experiments
+  written against it.
 
   ## Hidden state
     * `partner_bearing ∈ {:none, :north, :east, :south, :west}` — the
@@ -314,8 +339,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   Defaults: `policy_depth: 1`, `horizon: 1`. (n_states = 5 means even
   depth 2 = 81 policies is fast.)
   """
-  @spec convergent(keyword()) :: map()
-  def convergent(opts) do
+  @spec convergent_bearing(keyword()) :: map()
+  def convergent_bearing(opts) do
     width = Keyword.fetch!(opts, :width)
     height = Keyword.fetch!(opts, :height)
     preferred = Keyword.fetch!(opts, :preferred_token)
@@ -762,7 +787,9 @@ defmodule AgentPlane.BundleBuilder.Meadow do
     end
   end
 
-  defp bin_amp(amp) do
+  @doc false
+  # Shared with `MeadowOffset`; mirrors the world's `HearingModel.bin_amp/1`.
+  def bin_amp(amp) do
     cond do
       amp <= 0.0 -> :silence
       amp <= 1.0 / 3.0 -> :soft
@@ -771,7 +798,9 @@ defmodule AgentPlane.BundleBuilder.Meadow do
     end
   end
 
-  defp bearing_of({src_c, src_r}, {lst_c, lst_r}) do
+  @doc false
+  # Shared with `MeadowOffset`; mirrors the world's `HearingModel.bearing_of/2`.
+  def bearing_of({src_c, src_r}, {lst_c, lst_r}) do
     dr = src_r - lst_r
     dc = src_c - lst_c
 

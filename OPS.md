@@ -53,7 +53,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 
 | Limit | Symptom | Root cause | Mitigation |
 |---|---|---|---|
-| **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird (5-state) or stay at depth 1 until Nx port |
+| **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
 | **Beam planner** | A narrow beam can drop the policy the exhaustive planner would choose | Beam search is a heuristic. Its pruning scores policies as the exhaustive planner does only on the default exact inference path; under `:mean_field_vmp` it scores predictive rollouts instead of swept beliefs | Use the exhaustive planner or a wider beam when the choice matters |
 | **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3; increase only with explicit horizon configuration |
@@ -104,7 +104,7 @@ This is **multi-week work**, tracked as `v2.1` and not part of the v1.x remediat
 
 | Configuration | Pure-Elixir tick | Status |
 |---|---|---|
-| ConvergentBird depth 1 | sub-second | ✅ Live demo, integration test, both pass |
+| ConvergentBird depth 1 (48 states on 4×4, 224 on 8×8) | about 0.05 s (4×4) or 0.5 s (8×8) per bird | ✅ Live demo, integration test, both pass |
 | ComplexBird depth 1, 4×4 meadow | seconds | ✅ Within Jido per-action timeout |
 | ComplexBird depth 2, 4×4 meadow | ~26 s | 🟡 Within the 30 s Jido per-attempt timeout (little margin), exceeds 5s comfort gate |
 | ComplexBird depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
