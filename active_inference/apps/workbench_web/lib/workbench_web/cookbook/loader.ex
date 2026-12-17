@@ -411,7 +411,9 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   # that brings one back fails `mix cookbook.validate`; to teach the feature,
   # implement it first.
   @unsupported_claims [
-    {~r/is a forward-backward smoother|smoothing effect|retrospectively sharpen/i,
+    # Any mention, unless the text says "not forward-backward": listing whole phrases
+    # let "using the bundle's forward-backward sweep" through.
+    {~r/(?<!not )forward[- ]?backward|smoothing effect|retrospectively sharpen/i,
      "perception is a filter; there is no backward message (issue #156)"},
     {~r/recursive lookahead|best next-step policy given|conditioned on the imagined obs|commit in \{|execute k actions before replanning|min_\{pi_\{t\+1\}\}/i,
      "SophisticatedPlan is deep policy enumeration with an optional beam: no recursion over imagined observations, no commit-k (issue #157)"},
