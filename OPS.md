@@ -160,6 +160,26 @@ Pure-Elixir therefore passes at 4×4 meadow scale, not with room to spare.
 
 **Mitigation**: `PORT=4002 mix phx.server`. The endpoint config reads `PORT` env var (added in v1.1).
 
+### 5.5 "This step failed and no bird moved" on `/labs/meadow`
+
+**Symptom**: The run pauses with this message.
+
+**Root cause**: A bird could not perceive, plan or act. The whole tick is dropped, so the birds and the meadow are as they were before it (#107).
+
+**Diagnostic**: The message names the bird, the action and the error. The server log has the same line, starting with `[meadow_episode] tick`.
+
+**Mitigation**: Press Step or Resume to try again. If it fails the same way, the cause is in that bird's model or observation, not in the page.
+
+### 5.6 `stop_suite` ends with "INCOMPLETE" and exit code 1
+
+**Symptom**: The script lists what still runs instead of "Suite stopped."
+
+**Root cause**: Something of the suite survived, or Docker Compose refused the command. Its own message is printed above the list.
+
+**Diagnostic**: `docker ps` shows the containers. The script never ends a container engine's own processes; it names the container that holds the port.
+
+**Mitigation**: Fix what Compose reports and run the script again.
+
 ---
 
 ## 6. CI and verification
@@ -176,7 +196,7 @@ Acceptance: 0 failures on `apps/agent_plane/test/`, `apps/world_plane/test/`, `a
 
 The slow-tagged experiments (`mix test --include slow_experiment`) run at smoke scale by default (~5 minutes). Full-scale (`MEADOW_EXPERIMENT_SCALE=full`) runs in tens of minutes to hours and is gated to manual invocation.
 
-A GitHub Actions workflow is on the v1.2-hardening roadmap (C1 finding from the external review).
+`.github/workflows/ci.yml` runs this on every pull request. A second job runs each app's tests from its own folder, because the umbrella run cannot see an app that no longer works on its own (#74).
 
 ---
 

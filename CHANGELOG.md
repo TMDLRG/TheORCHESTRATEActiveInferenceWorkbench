@@ -18,6 +18,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`ClaudeSpeak/claude-voice-connector-http/start.ps1` runs in Windows PowerShell 5.1.** It did not parse (`??`) and declared a parameter named `$Host`, which PowerShell refuses; that parameter is now `-BindHost`.
 
+- **A failed tick no longer acts** (#107). When `Perceive` or `Plan` failed, the agent still acted on its previous observation, and `Step` reported nothing. `AgentPlane.HaltOnError` now stops at the first failure, `AgentPlane.Runtime` returns the error, and the maze, birdsong and Bird Meadow runners leave the world as it was. The birdsong and Bird Meadow pages say what went wrong, and Bird Meadow pauses the run.
+
+- **Learners may use shared agents, not edit them** (#126). Learners who had got the editor role from an older `tools/librechat_seed/globalize.py` kept it. The next run sets them to viewer and gives authors their ownership back. Roles that an admin assigned in LibreChat are kept; see "What learners may do" in `tools/librechat_seed/README.md`.
+
+- **The stop scripts stop the suite, or say what still runs** (#48). `stop_suite` reported success while Docker Compose had refused and the containers were still up. It now exits 1 and names what is left. `restart_all` had the same fault. The Windows launcher no longer hangs on the voice service's `/sse`.
+
+- **LibreChat and the voice service start from a clean checkout** (#179). The overlay's build folder was wrong, and it needed two files that are not in the repository. The launchers now create `librechat.yaml` from `Qwen3.6/librechat.yaml.template`, and `scripts/RELEASE_RUNBOOK.md` has commands that work on an empty host.
+
+- **Every umbrella app runs its own tests from its own folder** (#74); CI checks it.
+
+- **`perception-belief-over-history` no longer claims smoothing** (#156). The agent filters. `mix cookbook.validate` rejects the claim.
+
 - **Agents reach the goal in the maze labs.** Two causes, both in the engine:  
   - A new episode put the world back to its start but the agent still believed it stood on the goal. It walked, and learned, from the wrong tile, so learning agents got slower with every episode. `AgentPlane.Actions.BeginEpisode` now returns the state belief to D and keeps what was learned; it runs on "Run again", on Reset and when Studio attaches an agent. Resetting an attached run answers `{:ok, :learning_kept}` instead of `{:error, :agent_beliefs_kept}`.  
   - Plans that end short of the goal were scored only by what they meet on the way, so an agent whose goal is further off than its horizon wandered. The new **look-ahead** setting (planner blocks, recipes, `/world`; default 0 in the engine) values where a plan ends by the best expected free energy still to come. The beam planner always ranks the starts of plans that way and no longer drops the route; it also scores each step only once.  
@@ -42,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **MongoDB**: **`999:999`** (official `mongo:8` user) for `./data-node` on Docker Desktop.  
   - **Meilisearch**: **`MEILI_HTTP_ADDR`**, **`0:0`** on bind mounts (fixes permission denied / crash loops on Windows).  
   - **LibreChat API**: **`0:0`** so **`./logs`** / **`./uploads`** bind mounts are writable (`EACCES` on `error-*.log`).  
-  - **Voice service**: build **`context: ../ClaudeSpeak`** relative to the tracked compose file.
+  - **Voice service**: build **`context: ../../ClaudeSpeak`**, relative to `Qwen3.6/librechat/` (the folder of the first Compose file).
 
 - **Upstream LibreChat base (`Qwen3.6/librechat/docker-compose.yml`, when present locally)**  
   - **Meilisearch**: removed erroneous **`MEILI_HOST`** from the Meilisearch service (that URL belongs on the API only).
