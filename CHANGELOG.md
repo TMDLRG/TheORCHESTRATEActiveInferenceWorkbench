@@ -15,20 +15,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A new host gets its tutors on the first start.** The seeder uploaded the book chapters before LibreChat's RAG service was listening, every upload failed, and no agents or prompts were created. It now waits for the service (at most 300 seconds, `LC_RAG_WAIT_SECONDS`). If upload still fails, agents, prompts and learner access are created anyway, the launcher says `CHAPTER SEARCH IS MISSING` and why, and `seed.py` exits 1. `verify_suite.py` now checks chapter search.
   - `scripts/RELEASE_RUNBOOK.md` section 2 now sets a local embedding model. LibreChat's example sets none, so the RAG service sent the chapter text to OpenAI, which refused the placeholder key. On a host set up without it, add the two `EMBEDDINGS_` lines to `Qwen3.6/librechat/.env`, recreate `rag_api` and run `tools/librechat_seed/seed.py` again.
 
-- **The stop scripts stop what they say they stop (#48).** `stop_suite.sh` and `stop_suite.ps1` reported success with the containers still running, because Docker Compose refused the command while a required variable was unset. They now check, name what is left and exit 1. `Qwen3.6/scripts/restart_all` could likewise restart nothing. On Alpine (BusyBox `lsof`), `stop_suite.sh` could also kill every process it could see.
-
-- **The Windows launcher no longer hangs or gives up early (#48).** `start_suite.ps1` never got past the voice service's endless `/sse`, stopped before Phoenix when the seeder wrote to stderr, and kept waiting for a model server that had already exited.
-
-- **A clean checkout can start LibreChat and the voice service (#179).** The voice build pointed at a folder that does not exist, and the Compose overlay mounted files that are not in the repository. `librechat.yaml` is now made from `Qwen3.6/librechat.yaml.template` when it is missing, the custom start page is optional, MongoDB's data folder is prepared on Linux (it restarted for ever), and the release runbook names both Compose files and gives the command for new secrets.
-
-- **A failed tick no longer acts (#107).** After `Perceive` or `Plan` failed, the agent still emitted an action based on its previous observation, and `Step` reported no error. Now there is one error, no action, and the world does not move. The Bird Meadow page does not yet show a message when this happens.
-
-- **Learners who already had editor rights lose them (#126).** The next seeding run makes them viewers and gives authors their ownership back. Roles that an admin assigned in LibreChat are kept; a role changed directly in MongoDB may be reset (see `tools/librechat_seed/README.md`).
-
-- **Each app runs its own tests from its own folder (#74).** `agent_plane`, `composition_runtime` and `world_models` could not. A CI job now runs every app's tests on their own.
-
-- **The belief-over-history recipe no longer claims smoothing (#156).** The runtime filters; it sends no backward message. `mix cookbook.validate` now rejects the claim.
-
 - **Course progress keeps all 39 sessions.** The `suite_progress` cookie passed the browser's 4,096-byte limit at the last session, and the save was dropped without an error. It now lists only the finished sessions; progress stored in the old form is still read.
 
 - **Dead links in the guide.** The seven simulator links on `/guide/labs` open the simulators, and the knowledgebase's topic links on `/guide/jido` and its topic pages open the topic pages. The LibreChat lab coaches name the same simulator addresses; run `tools/librechat_seed/seed.py` again to update agents that are already seeded.
@@ -66,7 +52,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Agents stop at the first failed action (#107).** `ActiveInferenceAgent` uses a new strategy, `AgentPlane.HaltOnError`. `Act` acts once per observation, so a second `Act` without a new `Perceive` is an error. `AgentPlane.Runtime` returns `{:error, error}` for a failed action, where it returned `:ok`.
 - **Bird Meadow: ConvergentBird can prefer approach.** It now models where its partner is (direction and distance) and sings only the song it prefers; the direction-only version is `Meadow.convergent_bearing/1`. After hearing its song from 2 to 4 tiles away, stepping toward it is its most probable single action.
 - **Bird Meadow: the result, and a correction.** With a shared song, two birds stayed slightly closer: 4.6 tiles apart on average, against 5.1 with different songs and 5.1 moving at random (200 runs of 120 ticks, rules fixed before the run). The gain is about half a tile, not a full one. A first run of 30 measured about the same gaps but was too small to pass. The earlier 5.27 / 5.2 tile comparison of same and different songs could not have found a difference, because every bird sang all four songs equally often. Design, review and figures: `active_inference/docs/decisions/bird-meadow-approach.md`.
 - **Bird Meadow: Reset waits for a slow step.** Pressing Reset while a step took more than 5 seconds crashed the page. It now waits up to 60 seconds, as the page's other reads do.
