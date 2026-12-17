@@ -144,8 +144,11 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
   comparison showed nothing.
 
   Scale: smoke (default) 2 seeds x 10 ticks; `MEADOW_EXPERIMENT_SCALE=quick`
-  12 x 60; `full` 30 x 120, the only scale that prints a verdict. The experiment
-  is tagged `:slow_experiment`: run it with `--only slow_experiment`.
+  12 x 60; `full` 30 x 120; `confirm` 200 x 120 on seeds 31 to 230 (section 7).
+  Only the last two print a verdict. `replay` runs seeds 1 and 2 for 120 ticks, to
+  compare its trace with the first run's. The experiment is tagged
+  `:slow_experiment`: run it with `--only slow_experiment`.
+  `MEADOW_EXPERIMENT_WORKERS` limits how many runs go at once.
 
   `MEADOW_EXPERIMENT_MODEL=bearing` runs the harness with the old direction-only
   bird, to debug it without previewing the model under test.
@@ -206,9 +209,10 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
   end
 
   @tag :slow_experiment
-  @tag timeout: 7_200_000
+  @tag timeout: 43_200_000
   test "birds with a shared song, against different songs and the controls" do
-    %{seeds: n_seeds, ticks: ticks, name: scale} = scale()
+    %{seeds: first_seed.._//1 = seeds, ticks: ticks, name: scale} = scale()
+    n_seeds = Enum.count(seeds)
     model = System.get_env("MEADOW_EXPERIMENT_MODEL", "offset")
     started = System.monotonic_time(:second)
 
@@ -218,11 +222,11 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
       end)
 
     runs =
-      for(arm <- @arms, seed <- 1..n_seeds, do: {arm, seed})
+      for(arm <- @arms, seed <- seeds, do: {arm, seed})
       |> Task.async_stream(
         fn {arm, seed} -> run(arm, seed, ticks, bundles) end,
         timeout: :infinity,
-        max_concurrency: System.schedulers_online()
+        max_concurrency: workers()
       )
       |> Enum.map(fn {:ok, result} -> result end)
 
@@ -235,8 +239,8 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
       assert Enum.all?(r.rows, &(&1.distance in 1..14))
     end
 
-    assert run(:random_walk, 1, ticks, bundles) ==
-             Enum.find(runs, &(&1.arm == :random_walk and &1.seed == 1))
+    assert run(:random_walk, first_seed, ticks, bundles) ==
+             Enum.find(runs, &(&1.arm == :random_walk and &1.seed == first_seed))
 
     report(runs, model, scale, n_seeds, ticks, System.monotonic_time(:second) - started)
   end
@@ -245,9 +249,18 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
 
   defp scale do
     case System.get_env("MEADOW_EXPERIMENT_SCALE") do
-      "full" -> %{seeds: 30, ticks: 120, name: :full}
-      "quick" -> %{seeds: 12, ticks: 60, name: :quick}
-      _ -> %{seeds: 2, ticks: 10, name: :smoke}
+      "confirm" -> %{seeds: 31..230, ticks: 120, name: :confirm}
+      "full" -> %{seeds: 1..30, ticks: 120, name: :full}
+      "replay" -> %{seeds: 1..2, ticks: 120, name: :replay}
+      "quick" -> %{seeds: 1..12, ticks: 60, name: :quick}
+      _ -> %{seeds: 1..2, ticks: 10, name: :smoke}
+    end
+  end
+
+  defp workers do
+    case System.get_env("MEADOW_EXPERIMENT_WORKERS") do
+      nil -> System.schedulers_online()
+      n -> String.to_integer(n)
     end
   end
 
@@ -499,7 +512,7 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
     hash = :sha256 |> :crypto.hash(trace) |> Base.encode16(case: :lower)
     IO.puts("  trace: #{path}\n  trace sha256: #{hash}")
 
-    if scale == :full and model == "offset" do
+    if scale in [:full, :confirm] and model == "offset" do
       minus = fn a, b, key -> Enum.zip_with(column.(a, key), column.(b, key), &(&1 - &2)) end
 
       gates = %{
@@ -522,7 +535,7 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneTest do
 
       IO.puts("\n  PAGE SENTENCES: " <> Enum.join(Analysis.sentences(gates), " "))
     else
-      IO.puts("  (no verdict: only full scale with the offset model gives one)")
+      IO.puts("  (no verdict: only full or confirm scale with the offset model gives one)")
     end
   end
 

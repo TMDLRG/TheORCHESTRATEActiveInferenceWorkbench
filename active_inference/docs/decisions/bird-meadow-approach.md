@@ -363,3 +363,31 @@ and documentation). Changed after the run and not planned, all comments or docum
 a paragraph in `experiment_one_test.exs` correcting the earlier 5.27 / 5.2 comparison, one
 comment in `meadow_offset.ex` and one `@doc` in `meadow_heard_obs_adapter.ex` (the last two
 for existing repository tests).
+
+## 7. Confirmation run (written before it started)
+
+The owner asked for a larger run after seeing section 6. So the direction of the first
+result was known when this was written; the new seeds' results were not.
+
+- **Seeds 31 to 230** (200 new seeds), judged **on their own**. Seeds 1 to 30 do not count
+  toward any gate.
+- **Everything else is section 3 unchanged**: model, constants, six arms, start rule,
+  120 ticks, M1 and M2, sign-flip test, p < 0.025, the 1-tile threshold, validity check,
+  and the table of sentences (with "200 runs" in place of "30 runs").
+- **No early stopping and no added seeds.** The harness prints nothing until all 1,200 runs
+  are done. A rerun happens only after a crash, with the same seeds, and is recorded.
+- **Reported whatever happens:** every gate with its mean, p and upper bound, and the mean
+  distance of every arm. Seeds 1 to 230 pooled may be reported as secondary; they decide
+  nothing.
+- **What it can see.** From the spread in section 6, 200 seeds give about 80% power for a
+  gain of roughly 0.4 tiles in G1. A true gain well below that could still be missed.
+- **Harness changes:** a seed range, a worker limit and a longer time limit in
+  `experiment_one_test.exs`. The model files differ from those that produced section 6 only
+  in one comment, one `@doc`, and the documentation and `convergent/1` switch in
+  `meadow.ex` (the harness calls `convergent_offset/1` directly). Seeds 1 and 2,
+  replayed in all six arms with this code, reproduced the first run's trace exactly
+  (2,880 rows).
+
+### Result
+
+Not yet run.
