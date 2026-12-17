@@ -8,7 +8,7 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
   """
   use WorldModels.MnesiaCase, async: false
 
-  alias ActiveInferenceCore.Math
+  alias ActiveInferenceCore.{DiscreteTime, Math}
   alias AgentPlane.ActiveInferenceAgent
   alias AgentPlane.Actions.Perceive
   alias WorkbenchWeb.Cookbook.{Loader, RecipeSpec}
@@ -178,6 +178,8 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
     test "the validator catches each retired claim" do
       claims = [
         "is a forward-backward smoother",
+        "Smoothing-vs-filtering tutor using the bundle's forward-backward sweep.",
+        "run the forward backward pass",
         "recursive lookahead",
         "run SophisticatedPlan with commit in {1, 2, 3}",
         "C = softmax(logits)",
@@ -187,6 +189,60 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
       for c <- claims do
         assert Loader.claim_errors(%{"audiences" => %{"real" => c}}) != [], c
       end
+    end
+
+    test "the filtering recipe may say what it is not" do
+      assert Loader.claim_errors(%{"x" => "this is not forward-backward smoothing"}) == []
+      assert Loader.get("perception-belief-over-history")["orchestrate"]["role"] =~ "Filtering"
+    end
+
+    test "the tutors' prompts and the guide make no retired claim either" do
+      repo = Path.expand("../../../../..", __DIR__)
+
+      texts =
+        Path.wildcard("#{repo}/tools/librechat_seed/*.yaml") ++
+          Path.wildcard("#{repo}/tools/librechat_seed/*.md") ++
+          Path.wildcard("#{repo}/active_inference/labs/*.md") ++
+          Path.wildcard("#{repo}/active_inference/apps/workbench_web/lib/**/guide_live/**/*.ex")
+
+      assert length(texts) > 20
+
+      for path <- texts do
+        assert Loader.claim_errors(%{"text" => File.read!(path)}) == [], path
+      end
+    end
+
+    test "the runtime does what the filtering recipe says: the past counts through the prior" do
+      {bundle, maze} = compile(Loader.get("perception-belief-over-history"))
+      blanket = SharedContracts.Blanket.maze_default()
+      n = bundle.dims.n_states
+      # Broad enough that one observation does not settle where the agent is.
+      bundle = %{bundle | d: List.duplicate(1 / n, n)}
+
+      packet = fn pos ->
+        world = %{maze: maze, pos: pos, t: 0, run_id: "r", terminal?: false}
+        ObservationEncoder.encode(world, blanket)
+      end
+
+      [p1, p2, p3 | _] = for {pos, tile} <- Enum.sort(maze.grid), tile != :wall, do: pos
+
+      # With the same prior, earlier observations are not used again ...
+      beliefs = fn positions ->
+        history = Enum.map(positions, &AgentPlane.ObsAdapter.to_obs_vector(packet.(&1)))
+        DiscreteTime.choose_action(bundle, DiscreteTime.fresh_beliefs(bundle), history, 2).beliefs
+      end
+
+      assert beliefs.([p3]) == beliefs.([p1, p2, p3])
+
+      # ... but an agent that lived through them carries them in its prior.
+      after_both = fn first ->
+        agent = ActiveInferenceAgent.fresh("a", bundle, blanket)
+        ticks = for pos <- [first, p3], do: {Perceive, %{observation: packet.(pos)}}
+        {agent, []} = ActiveInferenceAgent.cmd(agent, ticks)
+        agent.state.marginal_state_belief
+      end
+
+      refute after_both.(p1) == after_both.(p2)
     end
 
     test "sophisticated-plan recipes describe what SophisticatedPlan returns" do
@@ -200,6 +256,22 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
                  ~r/not implemented|does not|not available|no commit|no setting|not guaranteed|heuristic/i,
                "#{slug} should state the limit"
       end
+    end
+  end
+
+  describe "#156 the recipe's page" do
+    import Phoenix.ConnTest
+    import Phoenix.LiveViewTest
+
+    @endpoint WorkbenchWeb.Endpoint
+
+    test "does not say forward-backward, except that it is not" do
+      {:ok, _view, html} =
+        live(build_conn(), "/cookbook/perception-belief-over-history")
+
+      assert html =~ "Filtering, Not Smoothing"
+      assert html =~ "not forward-backward smoothing"
+      refute html =~ ~r/(?<!not )forward[- ]backward/i
     end
   end
 

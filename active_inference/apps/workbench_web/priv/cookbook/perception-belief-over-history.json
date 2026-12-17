@@ -4,7 +4,7 @@
   "level": 3,
   "tier_label": "Team Lead",
   "minutes": 10,
-  "tags": ["perception", "smoothing", "history", "wave-2"],
+  "tags": ["perception", "filtering", "history", "wave-2"],
   "runtime": {
     "agent_module": "AgentPlane.ActiveInferenceAgent",
     "bundle": "BundleBuilder.for_maze(corridor_turns)",
@@ -39,7 +39,7 @@
   "labs": ["pomdp"],
   "orchestrate": {
     "objective": "Show that the belief at tick t depends on the filter prior and the newest observation, not on later ones.",
-    "role": "Smoothing-vs-filtering tutor using the bundle's forward-backward sweep.",
+    "role": "Filtering tutor: today's belief comes from the newest observation and the prior carried over from yesterday.",
     "context": "corridor_turns 5x5; run the agent and watch q(s) at each tick; beliefs already reported are not revised by later observations."
   },
   "credits": [

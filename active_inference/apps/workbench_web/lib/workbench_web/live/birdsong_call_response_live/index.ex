@@ -182,7 +182,10 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
      |> assign(:episode_pid, nil)
      |> assign(:snapshot, snapshot)
      |> assign(:status, :ran)
-     |> assign(:message, nil)}
+     |> assign(
+       :message,
+       sequence.error && "The agent could not answer: #{sequence.error}"
+     )}
   end
 
   def handle_event("reset", _params, socket) do

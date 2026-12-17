@@ -249,19 +249,8 @@ defmodule AgentPlane.Runtime do
   @doc "Send `Act` as a JIDO signal. Returns the updated agent + the action chosen."
   @spec act(String.t() | pid(), timeout()) :: {:ok, struct(), atom()} | {:error, term()}
   def act(ref, timeout \\ @signal_timeout_ms) do
-    case call_signal(ref, "active_inference.act", %{}, timeout) do
-      # Issue #29 item 4: when Act fails (no plan yet, nothing perceived) Jido logs the
-      # error and drops the directive but still returns the agent. Report that as an
-      # error, not as a successful act with a nil action.
-      {:ok, %{state: %{last_action: nil}}} ->
-        {:error, :no_action_emitted}
-
-      {:ok, agent} ->
-        {:ok, agent, agent.state.last_action}
-
-      err ->
-        err
-    end
+    with {:ok, agent} <- call_signal(ref, "active_inference.act", %{}, timeout),
+         do: {:ok, agent, agent.state.last_action}
   end
 
   # Timeouts (issue #183): `AgentServer.call/2` gives up after 5 s, which killed
@@ -276,7 +265,15 @@ defmodule AgentPlane.Runtime do
         data: data
       })
 
-    AgentServer.call(resolve_ref(ref), signal, timeout)
+    # Issues #29 item 4 and #107: when an action fails, Jido logs the error, drops the
+    # directive and still answers `{:ok, agent}`. Report the failure, so that a caller
+    # does not act on an observation the agent refused.
+    with {:ok, agent} <- AgentServer.call(resolve_ref(ref), signal, timeout) do
+      case ActiveInferenceAgent.strategy_snapshot(agent) do
+        %{status: :failure, result: error} -> {:error, error}
+        _ -> {:ok, agent}
+      end
+    end
   end
 
   defp signal_source(ref) when is_binary(ref), do: "/runtime/" <> ref

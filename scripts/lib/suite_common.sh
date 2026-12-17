@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Shared helpers for start_suite.sh (sourced; also unit-tested by scripts/tests).
+# Shared helpers for start_suite.sh, stop_suite.sh and Qwen3.6/scripts/restart_all.sh
+# (sourced; also unit-tested by scripts/tests).
 
 cyan()   { printf "\e[1;36m%s\e[0m\n" "$*"; }
 green()  { printf "\e[1;32m%s\e[0m\n" "$*"; }
@@ -47,6 +48,69 @@ ensure_voice_token() {
   export VOICE_API_TOKEN
 }
 
+# librechat_files DIR: set LIBRECHAT_FILES to the compose options of the LibreChat stack,
+# for use in DIR (Qwen3.6/librechat).
+librechat_files() {
+  LIBRECHAT_FILES=(-f docker-compose.yml -f ../compose.librechat-workshop.yml)
+  if [[ -f "$1/overrides/index.html" ]]; then
+    LIBRECHAT_FILES+=(-f ../compose.librechat-autoplay.yml)
+  fi
+}
+
+# prepare_librechat DIR QWEN_PORT: create what the overlay mounts and a new host lacks (#179).
+# An installation that has these is left as it is.
+prepare_librechat() {
+  local dir="$1" port="$2"
+  # Docker makes an empty folder out of a file it was told to mount and did not find.
+  rmdir "$dir/librechat.yaml" 2>/dev/null || true
+  if [[ ! -e "$dir/librechat.yaml" ]]; then
+    sed "s/__PORT__/$port/g" "$dir/../librechat.yaml.template" > "$dir/librechat.yaml"
+    echo "  created $dir/librechat.yaml"
+  fi
+  # On Linux, Docker creates the folder as root, and MongoDB (uid 999) cannot write to it.
+  if [[ -z "$(ls -A "$dir/data-node" 2>/dev/null)" ]]; then
+    mkdir -p "$dir/data-node"
+    librechat_files "$dir"
+    ( cd "$dir" && docker compose "${LIBRECHAT_FILES[@]}" run --rm --no-deps --user 0:0 \
+        --entrypoint chown mongodb 999:999 /data/db )
+  fi
+}
+
+# stop_compose NAME DIR [docker compose options...]
+# Stop the containers of the Compose project in DIR and report what happened. Returns 1
+# when they could not be stopped, or when one still runs afterwards.
+#
+# Compose refuses to read a file whose `${VAR:?message}` is unset, also for `stop`, which
+# has no use for the value (#48). So a placeholder stands in here, for these calls only.
+stop_compose() {
+  local name="$1" dir="$2" out running; shift 2
+  if ! docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then
+    echo "  Docker is not answering, so $name was not checked"
+    return 0
+  fi
+  running=$(compose_to_stop "$dir" "$@" ps -q 2>/dev/null | wc -l)
+  if ! out=$(compose_to_stop "$dir" "$@" stop 2>&1); then
+    echo "  FAILED to stop $name:"
+    printf '%s\n' "$out" | tail -n 5 | sed 's/^/    /'
+    return 1
+  fi
+  if ! out=$(compose_to_stop "$dir" "$@" ps -q 2>/dev/null) || [[ -n "$out" ]]; then
+    echo "  FAILED to stop $name: containers are still running"
+    return 1
+  fi
+  if (( running )); then
+    echo "  stopped $name ($(( running )) containers)"
+  else
+    echo "  $name was not running"
+  fi
+}
+
+compose_to_stop() {
+  local dir="$1"; shift
+  ( cd "$dir" && VOICE_API_TOKEN="${VOICE_API_TOKEN:-not-needed-to-stop}" \
+      SECRET_KEY_BASE="${SECRET_KEY_BASE:-not-needed-to-stop}" docker compose "$@" )
+}
+
 # qwen_state URL [API_KEY] -> prints "running" (200), "needs_key" (401/403: a keyed
 # server answered, so the key is missing/wrong and NO second server may be started)
 # or "down". The key is sent as a bearer token (#281).
@@ -66,13 +130,16 @@ wait_until_up() {
   local name="$1" url="$2" max_s="$3" check_code="${4:-200}" watch_pid="${5:-}" token="${6:-}"
   local step="${SUITE_POLL_SECONDS:-5}" t=0
   while (( t < max_s )); do
-    local code
+    local code exited=0
+    # Looked up before the probe: the starter exits 0 once the server is healthy, and a
+    # probe made before that must not count as a failure.
+    if [[ -n "$watch_pid" ]] && ! kill -0 "$watch_pid" 2>/dev/null; then exited=1; fi
     code=$(up_http "$url" "${SUITE_PROBE_TIMEOUT:-3}" "$token")
     if [[ "$code" == "$check_code" ]]; then
       green "  ✓ $name ready at $url ($(( t ))s)"
       return 0
     fi
-    if [[ -n "$watch_pid" ]] && ! kill -0 "$watch_pid" 2>/dev/null; then
+    if (( exited )); then
       red "  ✗ $name process exited before becoming ready (see logs)"
       return 1
     fi

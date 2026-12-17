@@ -34,21 +34,8 @@ $state = Join-Path $PSScriptRoot ".suite"
 $logs  = Join-Path $state "logs"
 New-Item -ItemType Directory -Force -Path $state, $logs | Out-Null
 
-# Secure by default (#22): the voice service refuses to run without VOICE_API_TOKEN.
-# Keep an exported token; otherwise create a random one once, store it in the
-# (gitignored) state dir readable only by this user, and expose it to docker compose
-# (voice + LibreChat) and to the Phoenix process started below.
-if (-not $env:VOICE_API_TOKEN) {
-  $tokenFile = Join-Path $state "voice.token"
-  if (-not (Test-Path $tokenFile) -or (Get-Item $tokenFile).Length -eq 0) {
-    $bytes = New-Object byte[] 32
-    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $hex = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
-    Set-Content -Path $tokenFile -Value $hex -NoNewline -Encoding ascii
-    & icacls $tokenFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
-  }
-  $env:VOICE_API_TOKEN = (Get-Content $tokenFile -Raw).Trim()
-}
+. (Join-Path $PSScriptRoot "lib\suite_common.ps1")
+Ensure-VoiceToken $state
 
 # docker-compose publishes `${PORT}:${PORT}` from librechat/.env — keep HTTP checks in sync when the default param was not overridden.
 $LibrechatHttpPort = $LibrechatPort
@@ -72,11 +59,6 @@ function Write-Green($m)  { Write-Host $m -ForegroundColor Green }
 function Write-Yellow($m) { Write-Host $m -ForegroundColor Yellow }
 function Write-Red($m)    { Write-Host $m -ForegroundColor Red }
 
-function Ensure-ComposeUidGid {
-  if ([string]::IsNullOrWhiteSpace($env:UID)) { $env:UID = '1000' }
-  if ([string]::IsNullOrWhiteSpace($env:GID)) { $env:GID = '1000' }
-}
-
 function Write-LogTail([string]$path, [int]$lines = 25) {
   if (Test-Path $path) {
     Write-Host "--- last $lines lines: $path ---" -ForegroundColor DarkGray
@@ -86,46 +68,19 @@ function Write-LogTail([string]$path, [int]$lines = 25) {
   }
 }
 
-function Test-Http($url, [int]$timeout=3, [string]$token="") {
-  # Anonymous first: the token is only sent to something that asks for it (#327).
-  $code = Invoke-Probe $url $timeout ""
-  if ($token -and ($code -eq 401 -or $code -eq 403)) { $code = Invoke-Probe $url $timeout $token }
-  return $code
-}
-
-function Invoke-Probe($url, [int]$timeout, [string]$token) {
-  # Invoke-WebRequest shows a "Reading web response" progress bar by default; it can linger in the host.
-  $prev = $ProgressPreference
-  $ProgressPreference = "SilentlyContinue"
-  try {
-    # A token-gated endpoint (llama-server --api-key, VOICE_API_TOKEN) answers 401 to an anonymous probe (#281).
-    $hdr = @{}
-    if ($token) { $hdr["Authorization"] = "Bearer $token" }
-    $r = Invoke-WebRequest -Uri $url -Headers $hdr -UseBasicParsing -TimeoutSec $timeout -ErrorAction Stop
-    return [int]$r.StatusCode
-  } catch {
-    # With -ErrorAction Stop, 4xx/5xx often throw; connection refused has no response. Preserve status when available.
-    try {
-      $resp = $_.Exception.Response
-      if ($null -ne $resp -and $null -ne $resp.StatusCode) {
-        return [int]$resp.StatusCode
-      }
-    } catch { }
-    return 0
-  } finally {
-    $ProgressPreference = $prev
-  }
-}
-
 function Test-HttpSuccess([string]$url, [int]$timeout=3) {
   $c = Test-Http $url $timeout
   return (($c -ge 200 -and $c -lt 300) -or ($c -eq 304))
 }
 
-function Wait-Up($name, $url, [int]$maxSec, [int]$ok=200, [switch]$HttpSuccess, [string]$Token="") {
+# Fails at once when $Starter (the process just started for it) has already exited.
+function Wait-Up($name, $url, [int]$maxSec, [int]$ok=200, [switch]$HttpSuccess, [string]$Token="", $Starter=$null) {
   $t = 0
   $last = 0
   while ($t -lt $maxSec) {
+    # Looked up before the probe: the starter exits 0 once the server is healthy, and a
+    # probe made before that must not count as a failure.
+    $exited = $null -ne $Starter -and $Starter.HasExited
     $code = Test-Http $url 3 $Token
     $last = $code
     $ready = if ($HttpSuccess) {
@@ -134,6 +89,7 @@ function Wait-Up($name, $url, [int]$maxSec, [int]$ok=200, [switch]$HttpSuccess, 
       ($code -eq $ok)
     }
     if ($ready) { Write-Green "  + $name ready at $url (HTTP $code, ${t}s)"; return $true }
+    if ($exited) { Write-Red "  x $name process exited before becoming ready (see logs)"; return $false }
     if ($code -gt 0) {
       Write-Host "  ... waiting for $name (${t}s / ${maxSec}s)... (last HTTP $code)" -ForegroundColor DarkGray
     } else {
@@ -163,17 +119,17 @@ if ($qwenNow -eq 200) {
     Remove-Item $portFile -Force -ErrorAction SilentlyContinue
     try {
       # Hidden: stdout/stderr go to log files; a visible window would look blank.
-      Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$qwenScript`"" -WorkingDirectory (Join-Path $root "Qwen3.6") -RedirectStandardOutput $qwenLog -RedirectStandardError $qwenErr -PassThru | ForEach-Object { $_.Id } | Out-File (Join-Path $state "qwen.pid")
+      Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$qwenScript`"" -WorkingDirectory (Join-Path $root "Qwen3.6") -RedirectStandardOutput $qwenLog -RedirectStandardError $qwenErr -PassThru -OutVariable qwenStarter | ForEach-Object { $_.Id } | Out-File (Join-Path $state "qwen.pid")
     } catch {
       Write-Red "  x could not start Qwen helper process: $($_.Exception.Message)"
       exit 1
     }
     # start_qwen.ps1 moves to another port when this one is taken: follow it.
-    for ($i = 0; $i -lt 100 -and -not (Test-Path $portFile); $i++) { Start-Sleep -Milliseconds 200 }
+    for ($i = 0; $i -lt 100 -and -not (Test-Path $portFile) -and -not $qwenStarter[0].HasExited; $i++) { Start-Sleep -Milliseconds 200 }
     if (Test-Path $portFile) { $QwenPort = [int](Get-Content $portFile -Raw).Trim() }
     Write-Yellow "  ... loading 36 GB weights may take up to 2 minutes (detail: $qwenLog)"
-    if (-not (Wait-Up "Qwen" "http://127.0.0.1:$QwenPort/v1/models" 240 -Token $env:QWEN_API_KEY)) {
-      Write-Red "  x Qwen startup timed out; suite continues but local LLM tab may be offline."
+    if (-not (Wait-Up "Qwen" "http://127.0.0.1:$QwenPort/v1/models" 240 -Token $env:QWEN_API_KEY -Starter $qwenStarter[0])) {
+      Write-Red "  x Qwen did not start; suite continues but local LLM tab may be offline."
       Write-LogTail $qwenErr
       Write-LogTail $qwenLog
     }
@@ -181,6 +137,9 @@ if ($qwenNow -eq 200) {
     Write-Yellow "  skipped — Qwen3.6\scripts\start_qwen.ps1 missing"
   }
 }
+
+# Test hook (scripts/tests): stop after step 1 so the Qwen branch can be exercised alone.
+if ($env:SUITE_STOP_AFTER -eq "qwen") { exit 0 }
 
 # [2/3] (removed) — the voice service now lives inside the LibreChat Docker
 # stack as the `voice` container. docker compose up brings it online alongside
@@ -205,15 +164,18 @@ if (Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") {
       exit 1
     }
     $libreLog = Join-Path $logs "librechat.log"
-    $workshopCompose = (Resolve-Path $workshopPath).Path
-    $composeMain = (Resolve-Path (Join-Path $libreDir "docker-compose.yml")).Path
+    Ensure-ComposeUidGid
+    # The overlay publishes the voice ports from these variables (#227).
+    $env:SPEAK_PORT = "$SpeakPort"
+    $env:SPEECH_MCP_PORT = "$SpeechMcpPort"
+    Initialize-Librechat $libreDir $QwenPort
+    $composeFiles = (Get-LibrechatFiles $libreDir | ForEach-Object { if ($_ -eq "-f") { $_ } else { "`"$_`"" } }) -join " "
     Push-Location $libreDir
     try {
-      Ensure-ComposeUidGid
       # Docker writes progress to stderr. PowerShell 7+ can treat that as a terminating error when
       # $ErrorActionPreference is Stop. cmd.exe redirection avoids aborting the script mid-compose.
       # Workshop overlay lives under Qwen3.6/ (git-tracked); librechat/ stays gitignored for local data.
-      cmd /c "docker compose -f `"$composeMain`" -f `"$workshopCompose`" up -d > `"$libreLog`" 2>&1"
+      cmd /c "docker compose $composeFiles up -d > `"$libreLog`" 2>&1"
       $dc = $LASTEXITCODE
     } finally {
       Pop-Location
@@ -246,10 +208,10 @@ if ((Test-HttpSuccess "http://127.0.0.1:$LibrechatHttpPort/") -and $py) {
   $env:LC_BASE_URL = "http://127.0.0.1:$LibrechatHttpPort"
   $bootLog = Join-Path $logs "librechat_bootstrap.log"
   $seedLog = Join-Path $logs "librechat_seed.log"
-  & $py.Source (Join-Path $root "scripts\librechat_bootstrap.py") 2>&1 | Out-File -FilePath $bootLog -Encoding utf8
+  Invoke-Logged $bootLog $py.Source (Join-Path $root "scripts\librechat_bootstrap.py")
   if ($LASTEXITCODE -eq 0) { Write-Green "  + librechat_bootstrap.py" }
   else { Write-Yellow "  ! librechat_bootstrap.py failed — see $bootLog" }
-  & $py.Source (Join-Path $root "tools\librechat_seed\seed.py") 2>&1 | Out-File -FilePath $seedLog -Encoding utf8
+  Invoke-Logged $seedLog $py.Source (Join-Path $root "tools\librechat_seed\seed.py")
   if ($LASTEXITCODE -eq 0) { Write-Green "  + tools/librechat_seed/seed.py" }
   else { Write-Yellow "  ! librechat_seed/seed.py failed — see $seedLog" }
 }

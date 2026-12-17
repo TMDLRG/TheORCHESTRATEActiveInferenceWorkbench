@@ -1,8 +1,10 @@
 # Tracked workshop overlay for LibreChat (merged after Qwen3.6/librechat/docker-compose.yml).
-# Paths in `build.context` are relative to THIS file (under Qwen3.6/).
+# Relative paths here resolve from Qwen3.6/librechat/, the folder of the FIRST -f file,
+# NOT from this file's own folder (#179).
 # Run from Qwen3.6/librechat: docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml up -d
 #
-# Local-only tweaks can still live in librechat/docker-compose.override.yml (gitignored upstream).
+# scripts/start_suite creates what a new host lacks first (librechat.yaml, data-node/). By hand,
+# see scripts/RELEASE_RUNBOOK.md. With -f, Compose does not read librechat/docker-compose.override.yml.
 services:
   # Docker Desktop (Windows): bind-mounted ./logs and ./uploads are owned by root inside the VM.
   api:
@@ -11,7 +13,6 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./librechat.yaml:/app/librechat.yaml:ro
-      - ./overrides/index.html:/app/client/dist/index.html:ro
     environment:
       - CONFIG_PATH=/app/librechat.yaml
       - HOST=0.0.0.0
@@ -39,7 +40,7 @@ services:
   voice:
     container_name: workshop-voice
     build:
-      context: ../ClaudeSpeak
+      context: ../../ClaudeSpeak
       dockerfile: claude-voice-connector-http/Dockerfile
     image: workshop-voice:0.1.0
     # Publish on loopback only (#22): the voice API has no per-user auth, so it

@@ -160,6 +160,58 @@ def test_up_http_reports_200_for_a_held_open_sse_stream():
         srv.shutdown()
 
 
+@pytest.mark.skipif(shutil.which("powershell") is None and shutil.which("pwsh") is None, reason="PowerShell not available")
+def test_powershell_probe_reads_the_status_of_a_stream_that_never_ends():
+    """The Windows launcher read the whole answer of /sse, so it never got past it (#48)."""
+    import subprocess
+
+    class Endless(GatedSSEHandler):
+        def do_GET(self):
+            if self.path == "/teapot":
+                self.send_response(418)
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            if self.path == "/sse" and self.headers.get("Authorization") != "Bearer s3cret":
+                return super().do_GET()
+            self.send_response(200)
+            self.end_headers()
+            try:
+                for _ in range(600):
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Endless)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        code = (f". '{REPO / 'scripts/lib/suite_common.ps1'}'; Test-Http '{base}/sse' 3; Test-Http '{base}/sse' 3 's3cret'; "
+                f"Test-Http '{base}/open' 3; Test-Http '{base}/teapot' 3; Test-Http 'http://127.0.0.1:{free_port()}/' 3")
+        r = subprocess.run([shutil.which("powershell") or shutil.which("pwsh"), "-NoProfile", "-Command", code],
+                           capture_output=True, text=True, timeout=45)
+        assert r.stdout.split() == ["401", "200", "200", "418", "0"], r.stdout + r.stderr
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.skipif(shutil.which("powershell") is None, reason="Windows PowerShell 5.1")
+def test_powershell_logs_a_program_that_writes_to_stderr_and_goes_on(tmp_path):
+    """A seeder's warning on stderr ended the Windows launcher before it started Phoenix."""
+    import subprocess
+
+    seeder = tmp_path / "seeder.py"
+    seeder.write_text("import sys; print('out'); print('careful', file=sys.stderr); sys.exit(3)")
+    code = (f"$ErrorActionPreference = 'Stop'; . '{REPO / 'scripts/lib/suite_common.ps1'}'; "
+            f"Invoke-Logged '{tmp_path / 'log'}' '{sys.executable}' '{seeder}'; \"went on, exit $LASTEXITCODE\"")
+    r = subprocess.run([shutil.which("powershell"), "-NoProfile", "-Command", code], capture_output=True, text=True, timeout=60)
+    assert "went on, exit 3" in r.stdout, r.stdout + r.stderr
+    log = (tmp_path / "log").read_text(encoding="utf-8-sig")
+    assert "out" in log and "careful" in log
+
+
 def test_up_http_reports_000_for_a_closed_port():
     r = run_bash(["-c", f'source "{(REPO / "scripts/lib/suite_common.sh").as_posix()}"; '
                         f'up_http http://127.0.0.1:{free_port()}/ 1'])
@@ -214,6 +266,8 @@ def test_compose_overlay_publishes_overridable_voice_ports_and_start_suite_expor
     assert "127.0.0.1:${SPEAK_PORT:-7712}:7712" in overlay
     start = (REPO / "scripts/start_suite.sh").read_text(encoding="utf-8")
     assert "export SPEAK_PORT SPEECH_MCP_PORT" in start
+    windows = (REPO / "scripts/start_suite.ps1").read_text(encoding="utf-8")
+    assert '$env:SPEAK_PORT = "$SpeakPort"' in windows and '$env:SPEECH_MCP_PORT = "$SpeechMcpPort"' in windows
     assert 'VOICE_API_TOKEN' in start
 
 
@@ -329,7 +383,23 @@ def test_compose_requires_the_voice_token_for_voice_and_librechat():
 
 def test_both_launchers_provision_the_token():
     assert "ensure_voice_token" in (REPO / "scripts/start_suite.sh").read_text(encoding="utf-8")
-    assert "voice.token" in (REPO / "scripts/start_suite.ps1").read_text(encoding="utf-8")
+    assert "Ensure-VoiceToken" in (REPO / "scripts/start_suite.ps1").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="uses icacls")
+def test_powershell_voice_token_is_generated_once_and_an_exported_one_wins(tmp_path):
+    import subprocess
+
+    def token(exported=""):
+        code = f". '{REPO / 'scripts/lib/suite_common.ps1'}'; Ensure-VoiceToken '{tmp_path / 'state'}'; $env:VOICE_API_TOKEN"
+        r = subprocess.run([shutil.which("powershell"), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", code],
+                           env={**os.environ, "VOICE_API_TOKEN": exported}, capture_output=True, text=True, timeout=60)
+        return r.stdout.strip()
+
+    first = token()
+    assert len(first) == 64 and (tmp_path / "state" / "voice.token").read_text() == first
+    assert token() == first
+    assert token("operator-token") == "operator-token"
 
 
 # ------------------------------------------------------------------ #327

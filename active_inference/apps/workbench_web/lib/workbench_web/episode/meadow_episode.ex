@@ -14,9 +14,12 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
      (`BirdMeadow.observe/2`). For tier-0 (newly placed) birds the
      observation is the world's initial encoding.
   2. Run each bird's `Perceive → Plan → Act` cycle in pure-mode
-     (`ActiveInferenceAgent.cmd/2`), capturing the action atom
+     (`ActiveInferenceAgent.run_chain/2`), capturing the action atom
      emitted on the `%Directive.Emit{}` carrying the
-     `"active_inference.action"` signal.
+     `"active_inference.action"` signal. If one of them fails for any
+     bird, the tick ends there: `step/2` answers
+     `{:error, {:action_failed, why}}`, and the birds and the meadow
+     stay as they were (issue #107).
   3. Optionally apply the Resonant context-swap: if the bird's bundle
      carries `:resonant_meta`, evaluate the swap rule against its recent
      observation history and replace the bundle's `:c` if the active
@@ -42,7 +45,9 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
 
   use GenServer
 
-  alias AgentPlane.{ActiveInferenceAgent, Telemetry}
+  require Logger
+
+  alias AgentPlane.{ActiveInferenceAgent, HaltOnError, Telemetry}
   alias AgentPlane.Actions.{Act, Perceive, Plan, SwapContext}
   alias Jido.Agent.Directive
   alias SharedContracts.{ActionPacket, Blanket, ObservationPacket}
@@ -101,7 +106,8 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
     GenServer.start(__MODULE__, Keyword.put(opts, :session_id, session_id), name: name)
   end
 
-  @spec step(pid() | String.t(), timeout()) :: {:ok, [tick_entry()]} | {:done, map()}
+  @spec step(pid() | String.t(), timeout()) ::
+          {:ok, [tick_entry()]} | {:done, map()} | {:error, {:action_failed, String.t()}}
   def step(ref, timeout \\ 60_000), do: GenServer.call(ref_to_pid(ref), :step, timeout)
 
   @spec snapshot(pid() | String.t(), timeout()) :: map()
@@ -167,6 +173,75 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
   end
 
   def handle_call(:step, _from, state) do
+    run_step(state)
+  catch
+    {:action_failed, why} ->
+      Logger.warning("[meadow_episode] tick #{state.steps} failed: #{why}")
+      {:reply, {:error, {:action_failed, why}}, state}
+  end
+
+  def handle_call(:snapshot, _from, state) do
+    {:reply, summary(state), state}
+  end
+
+  # `WorkbenchWeb.ActiveRuns` polls every episode registered in
+  # `WorkbenchWeb.Episode.Registry` with `:inspect_state` on every layout
+  # render (the "Running" nav chip). MeadowEpisode shares that registry
+  # with the single-agent `WorkbenchWeb.Episode`, so it must answer the
+  # same call or the GenServer dies with FunctionClauseError mid-tick.
+  def handle_call(:inspect_state, _from, state) do
+    first_agent_id =
+      state.agents
+      |> Map.keys()
+      |> List.first()
+
+    bird_count = map_size(state.agents)
+
+    summary = %{
+      session_id: state.session_id,
+      steps: state.steps,
+      max_steps: state.max_steps,
+      terminal?: state.steps >= state.max_steps,
+      agent: %{agent_id: first_agent_id || "meadow:#{bird_count}"},
+      birds:
+        for {agent_id, ab} <- state.agents do
+          %{
+            agent_id: agent_id,
+            last_action: ab.agent.state.last_action,
+            last_f: ab.agent.state.last_f,
+            last_g: ab.agent.state.last_g
+          }
+        end
+    }
+
+    {:reply, summary, state}
+  end
+
+  # For `WorkbenchWeb.ActiveRuns`: a meadow ends with its page, so there is no run
+  # to return to and nothing for the "Running" chip.
+  def handle_call(:brief, _from, state), do: {:reply, nil, state}
+
+  def handle_call(:reset, _from, state) do
+    :ok = BirdMeadow.reset(state.meadow_pid)
+
+    # Re-place birds and reset their agent structs to fresh.
+    Enum.each(state.agents, fn {_, ab} ->
+      :ok = BirdMeadow.add_bird(state.meadow_pid, ab.bird_spec.agent_id, ab.bird_spec.position)
+    end)
+
+    new_agents =
+      Enum.into(state.agents, %{}, fn {agent_id, ab} ->
+        agent = ActiveInferenceAgent.fresh(agent_id, ab.bird_spec.bundle, state.blanket)
+        ctx = get_in(ab.bird_spec.bundle, [:resonant_meta, :initial_context])
+        {agent_id, %{ab | agent: agent, current_context: ctx, recent_obs: []}}
+      end)
+
+    {:reply, :ok, %{state | agents: new_agents, steps: 0, history: []}}
+  end
+
+  # -- Inference helpers ------------------------------------------------------
+
+  defp run_step(state) do
     # 1. Read each bird's current observation from the meadow.
     obs_map =
       Enum.into(state.agents, %{}, fn {agent_id, _} ->
@@ -187,7 +262,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
 
         {abundle1, ctx_swapped} = maybe_swap_resonant_context(abundle, obs)
 
-        {agent_after, action} = run_inference_tick(abundle1.agent, obs)
+        {agent_after, action} = run_inference_tick(agent_id, abundle1.agent, obs)
 
         # Drop the new action onto the world's expected map.
         action_packet =
@@ -259,80 +334,27 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
     {:reply, {:ok, populated_entries}, new_state}
   end
 
-  def handle_call(:snapshot, _from, state) do
-    {:reply, summary(state), state}
-  end
-
-  # `WorkbenchWeb.ActiveRuns` polls every episode registered in
-  # `WorkbenchWeb.Episode.Registry` with `:inspect_state` on every layout
-  # render (the "Running" nav chip). MeadowEpisode shares that registry
-  # with the single-agent `WorkbenchWeb.Episode`, so it must answer the
-  # same call or the GenServer dies with FunctionClauseError mid-tick.
-  def handle_call(:inspect_state, _from, state) do
-    first_agent_id =
-      state.agents
-      |> Map.keys()
-      |> List.first()
-
-    bird_count = map_size(state.agents)
-
-    summary = %{
-      session_id: state.session_id,
-      steps: state.steps,
-      max_steps: state.max_steps,
-      terminal?: state.steps >= state.max_steps,
-      agent: %{agent_id: first_agent_id || "meadow:#{bird_count}"},
-      birds:
-        for {agent_id, ab} <- state.agents do
-          %{
-            agent_id: agent_id,
-            last_action: ab.agent.state.last_action,
-            last_f: ab.agent.state.last_f,
-            last_g: ab.agent.state.last_g
-          }
-        end
-    }
-
-    {:reply, summary, state}
-  end
-
-  # For `WorkbenchWeb.ActiveRuns`: a meadow ends with its page, so there is no run
-  # to return to and nothing for the "Running" chip.
-  def handle_call(:brief, _from, state), do: {:reply, nil, state}
-
-  def handle_call(:reset, _from, state) do
-    :ok = BirdMeadow.reset(state.meadow_pid)
-
-    # Re-place birds and reset their agent structs to fresh.
-    Enum.each(state.agents, fn {_, ab} ->
-      :ok = BirdMeadow.add_bird(state.meadow_pid, ab.bird_spec.agent_id, ab.bird_spec.position)
-    end)
-
-    new_agents =
-      Enum.into(state.agents, %{}, fn {agent_id, ab} ->
-        agent = ActiveInferenceAgent.fresh(agent_id, ab.bird_spec.bundle, state.blanket)
-        ctx = get_in(ab.bird_spec.bundle, [:resonant_meta, :initial_context])
-        {agent_id, %{ab | agent: agent, current_context: ctx, recent_obs: []}}
-      end)
-
-    {:reply, :ok, %{state | agents: new_agents, steps: 0, history: []}}
-  end
-
-  # -- Inference helpers ------------------------------------------------------
-
   # Run Perceive → Plan → Act on a pure-mode agent. Returns {new_agent, action_atom}.
-  defp run_inference_tick(agent, %ObservationPacket{} = obs) do
-    {a1, _d1} = ActiveInferenceAgent.cmd(agent, {Perceive, %{observation: obs}})
-    {a2, _d2} = ActiveInferenceAgent.cmd(a1, Plan)
-    {a3, dirs3} = ActiveInferenceAgent.cmd(a2, Act)
+  # Issue #107: only an action that was emitted this tick reaches the meadow, never the
+  # one left in the state by an earlier tick.
+  defp run_inference_tick(agent_id, agent, %ObservationPacket{} = obs) do
+    {acted, directives} =
+      run_chain!(agent_id, agent, [{Perceive, %{observation: obs}}, Plan, Act])
 
-    action =
-      case Enum.find(dirs3 || [], &match?(%Directive.Emit{}, &1)) do
-        %Directive.Emit{signal: %{data: %{action: a}}} -> a
-        _ -> a3.state.last_action
-      end
+    %Directive.Emit{signal: %{data: %{action: action}}} =
+      Enum.find(directives, &match?(%Directive.Emit{}, &1))
 
-    {a3, action}
+    {acted, action}
+  end
+
+  defp run_chain!(agent_id, agent, actions) do
+    case ActiveInferenceAgent.run_chain(agent, actions) do
+      {next, directives, :ok} ->
+        {next, directives}
+
+      {_agent, _directives, {:halted, %{error: error}}} ->
+        throw({:action_failed, "#{agent_id}: #{HaltOnError.explain(error)}"})
+    end
   end
 
   # Resonant context swap: evaluate the duet/explore rule on the bird's
@@ -367,7 +389,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
 
         if target_ctx != ab.current_context do
           new_c = Map.fetch!(ctx_map, target_ctx)
-          {new_agent, _dirs} = ActiveInferenceAgent.cmd(agent, {SwapContext, %{c: new_c}})
+          {new_agent, _} = run_chain!(agent.state.agent_id, agent, [{SwapContext, %{c: new_c}}])
           {%{ab | agent: new_agent, current_context: target_ctx}, true}
         else
           {ab, false}

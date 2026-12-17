@@ -7,7 +7,7 @@ cd C:\Users\mpolz\Documents\Qwen3.6
 .\scripts\restart_all.ps1
 ```
 
-This stops any running llama-server + LibreChat stack, starts llama-server on the first free port ≥ 8090, regenerates `librechat/librechat.yaml` with that port, and `docker compose up -d`'s LibreChat.
+This stops any running llama-server + LibreChat stack, starts llama-server on the first free port ≥ 8090, regenerates `librechat/librechat.yaml` with that port, and brings LibreChat and the voice service up with the workshop overlay (`compose.librechat-workshop.yml`), as `scripts/start_suite` does.
 
 Open `http://localhost:3080` in your browser. Two presets in the picker: **Qwen 3.6 · Direct** and **Qwen 3.6 · Reasoning**.
 

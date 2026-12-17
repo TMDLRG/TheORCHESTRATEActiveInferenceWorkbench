@@ -1,13 +1,13 @@
 defmodule WorkbenchWeb.LibreChatGrantsWatcher do
   @moduledoc """
   Background GenServer that re-runs the grant step in the seeder every
-  `@poll_ms` milliseconds so newly-registered LibreChat users immediately
-  inherit the same agent + prompt-group ACL as the seeder admin — no need
-  for the learner to restart the suite.
+  `@poll_ms` milliseconds so newly-registered LibreChat users can use the
+  shared agents and prompt groups at once — no need for the learner to
+  restart the suite. They may use them, not edit them (issue #126).
 
-  Mechanism: spawns `python tools/librechat_seed/globalize.py` (which is
-  idempotent) and relies on its `$setOnInsert` upsert to add only the ACL
-  entries that don't yet exist.  A run for a handful of users takes less
+  Mechanism: spawns `python tools/librechat_seed/globalize.py`, which adds
+  only the ACL entries that don't yet exist, and corrects the editor rights
+  that an old version of it gave to learners.  A run for a handful of users takes less
   than a second on Mongo's default indexes.
 
   Disable by setting `WORKSHOP_GRANTS_WATCHER=false` before `mix phx.server`.

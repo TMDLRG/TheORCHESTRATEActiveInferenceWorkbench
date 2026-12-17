@@ -3,13 +3,14 @@ defmodule AgentPlane.Actions.Act do
   JIDO action: emit a `SharedContracts.ActionPacket` through a JIDO
   `Directive.Emit` signal.
 
-  Preconditions: `:last_action` has been set by a prior `Plan` action and
-  the agent's blanket is non-nil.
+  Preconditions: `:last_action` has been set by a prior `Plan` action, the
+  agent's blanket is non-nil, and no action was emitted yet for the observation
+  the agent last perceived (issue #107).
 
   Post-conditions:
 
     * Telemetry for the current step is prepended to `:telemetry` (a bounded ring,
-      see issue #108).
+      see issue #108), and the tick is marked as acted (`:last_acted_t`).
     * A `Jido.Signal` of type `"active_inference.action"` is emitted.
   """
 
@@ -31,18 +32,24 @@ defmodule AgentPlane.Actions.Act do
 
     cond do
       is_nil(state.last_action) ->
-        {:error, "Act invoked before Plan; state.last_action is nil"}
+        refuse("Act invoked before Plan; state.last_action is nil")
 
       # Issue #107: an agent that never perceived (t = -1) has no business
-      # emitting a world action — e.g. `cmd(agent, [Perceive, Plan, Act])` with the
-      # observation-less Perceive failing must not still Emit.
+      # emitting a world action.
       state.t < 0 ->
-        {:error, "Act invoked before Perceive; no observation has been processed (t = -1)"}
+        refuse("Act invoked before Perceive; no observation has been processed (t = -1)")
+
+      # Issue #107: nor has one whose latest Perceive failed. `t` only advances with an
+      # observation, so the action still in the state is the previous tick's.
+      state.t == Map.get(state, :last_acted_t) ->
+        refuse("Act already emitted for t = #{state.t}; no observation has been processed since")
 
       true ->
         do_act(state, dispatch)
     end
   end
+
+  defp refuse(message), do: {:error, Jido.Error.execution_error(message)}
 
   defp do_act(state, dispatch) do
     packet =
@@ -70,7 +77,11 @@ defmodule AgentPlane.Actions.Act do
     # full history lives in the event log; size via
     # `config :agent_plane, :agent_telemetry_ring` (default 5).
     ring = Application.get_env(:agent_plane, :agent_telemetry_ring, 5)
-    new_state = %{telemetry: Enum.take([telemetry_entry | state.telemetry], max(ring, 1))}
+
+    new_state = %{
+      telemetry: Enum.take([telemetry_entry | state.telemetry], max(ring, 1)),
+      last_acted_t: state.t
+    }
 
     # Plan §10.4 — every action emission carries the provenance tuple so
     # Glass Engine can trace: signal → agent_id → bundle_id → family_id

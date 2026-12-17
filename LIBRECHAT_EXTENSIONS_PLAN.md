@@ -115,29 +115,14 @@ New Docker image `workshop-voice` built from `ClaudeSpeak/claude-voice-connector
 - Expose 7711 (MCP SSE) and 7712 (HTTP)
 - Entrypoint: `python -m workshop_voice.sse_server`
 
-Add to `Qwen3.6/librechat/docker-compose.override.yml` (or its sibling for this project's use):
-
-```yaml
-services:
-  voice:
-    build: ../../ClaudeSpeak/claude-voice-connector-http
-    image: workshop-voice:0.1.0
-    ports:
-      - "7711:7711"
-      - "7712:7712"
-    environment:
-      SPEECH_MCP_PORT: 7711
-      CLAUDE_SPEAK_PORT: 7712
-    restart: unless-stopped
-    networks: [default]
-```
+The service is defined in the tracked overlay [`Qwen3.6/compose.librechat-workshop.yml`](Qwen3.6/compose.librechat-workshop.yml), which every `docker compose` command for this stack has to name (see [`scripts/RELEASE_RUNBOOK.md`](scripts/RELEASE_RUNBOOK.md) §3).
 
 Update `librechat.yaml` URL from `http://host.docker.internal:7711/sse` → `http://voice:7711/sse` (container-to-container DNS).
 
-Remove the two background processes from `scripts/start_suite.sh` and `start_suite.ps1`.  The launcher just does `docker compose up -d` for everything.
+Remove the two background processes from `scripts/start_suite.sh` and `start_suite.ps1`.  The launcher just does `docker compose -f docker-compose.yml -f ../compose.librechat-workshop.yml up -d` for everything.
 
 **Verification**:
-- `docker compose up -d` brings `voice` up.
+- The launcher's command brings `voice` up.
 - `docker logs LibreChat | grep "\[MCP\]\[voice\]"` → Initialized.
 - Phoenix Narrator still works via `/speech/speak` → proxied to `voice:7712`.
 

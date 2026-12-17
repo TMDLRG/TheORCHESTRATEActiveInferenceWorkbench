@@ -42,6 +42,7 @@ defmodule AgentPlane.Actions.BeginEpisode do
        t: -1,
        policy_posterior: [],
        last_action: nil,
+       last_acted_t: -1,
        last_policy_best_idx: 0,
        last_policies: nil,
        last_f: [],

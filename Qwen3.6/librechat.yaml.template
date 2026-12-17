@@ -1,0 +1,85 @@
+# LibreChat's configuration for the workshop. The launchers copy it to librechat/librechat.yaml
+# when that file does not exist yet (a new host); __PORT__ becomes the model server's port.
+# After that the copy is yours: edit it there.
+version: 1.3.8
+cache: true
+
+interface:
+  endpointsMenu: true
+  modelSelect: true
+  parameters: true
+  sidePanel: true
+  presets: true
+
+# LibreChat only calls MCP servers on these hosts. `voice` is the container next to it.
+mcpSettings:
+  allowedDomains:
+    - "localhost"
+    - "127.0.0.1"
+    - "voice"
+    - "host.docker.internal"
+
+mcpServers:
+  voice:
+    type: sse
+    url: http://voice:7711/sse
+    timeout: 30000
+    headers:
+      Authorization: "Bearer ${VOICE_API_TOKEN}"
+
+endpoints:
+  agents:
+    capabilities:
+      - file_search
+      - tools
+      - context
+      - chain
+      - actions
+      - web_search
+      - artifacts
+      - ocr
+  custom:
+    - name: "Qwen 3.6 Reasoning"
+      apiKey: "none"
+      baseURL: "http://host.docker.internal:__PORT__/v1"
+      models:
+        default: ["Qwen3.6-35B-A3B-Q8_0"]
+        fetch: false
+      titleConvo: true
+      titleModel: "Qwen3.6-35B-A3B-Q8_0"
+      modelDisplayLabel: "Qwen 3.6 Reasoning"
+      addParams:
+        max_tokens: 81920
+        chat_template_kwargs:
+          enable_thinking: true
+      dropParams: ["user", "frequency_penalty", "presence_penalty"]
+    - name: "Qwen 3.6 Direct"
+      apiKey: "none"
+      baseURL: "http://host.docker.internal:__PORT__/v1"
+      models:
+        default: ["Qwen3.6-35B-A3B-Q8_0"]
+        fetch: false
+      titleConvo: true
+      titleModel: "Qwen3.6-35B-A3B-Q8_0"
+      modelDisplayLabel: "Qwen 3.6 Direct"
+      addParams:
+        max_tokens: 32768
+        chat_template_kwargs:
+          enable_thinking: false
+      dropParams: ["user", "frequency_penalty", "presence_penalty"]
+
+modelSpecs:
+  enforce: false
+  prioritize: false
+  list:
+    - name: "qwen-36-reasoning"
+      label: "Qwen 3.6 · Reasoning"
+      preset:
+        endpoint: "Qwen 3.6 Reasoning"
+        model: "Qwen3.6-35B-A3B-Q8_0"
+    - name: "qwen-36-direct"
+      label: "Qwen 3.6 · Direct"
+      default: true
+      preset:
+        endpoint: "Qwen 3.6 Direct"
+        model: "Qwen3.6-35B-A3B-Q8_0"

@@ -11,6 +11,7 @@ Source tree for the generative model (the Jido agent, its actions, skills, telem
 | [`agent_plane.ex`](agent_plane.ex) | `AgentPlane` | Root |
 | [`agent_plane/application.ex`](agent_plane/application.ex) | `AgentPlane.Application` | OTP app supervising `JidoInstance` + `Telemetry` |
 | [`agent_plane/active_inference_agent.ex`](agent_plane/active_inference_agent.ex) | `AgentPlane.ActiveInferenceAgent` | `use Jido.Agent` |
+| [`agent_plane/halt_on_error.ex`](agent_plane/halt_on_error.ex) | `AgentPlane.HaltOnError` | The agent's strategy: `cmd/2` stops at the first action that fails |
 | [`agent_plane/runtime.ex`](agent_plane/runtime.ex) | `AgentPlane.Runtime` | Lifecycle + cmd/signal interface |
 | [`agent_plane/jido_instance.ex`](agent_plane/jido_instance.ex) | `AgentPlane.JidoInstance` | `use Jido` + AgentServer supervisor |
 | [`agent_plane/bundle_builder.ex`](agent_plane/bundle_builder.ex) | `AgentPlane.BundleBuilder` | POMDP bundle from maze spec |
