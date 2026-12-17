@@ -173,7 +173,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   end
 
   def handle_event("step", _, socket) do
-    {:noreply, kick_step(socket)}
+    {:noreply, socket |> assign(:flash_msg, nil) |> kick_step()}
   end
 
   def handle_event("pause", _, socket) do
@@ -183,7 +183,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   def handle_event("resume", _, socket) do
     if socket.assigns.episode_pid do
       Process.send_after(self(), :tick, socket.assigns.tick_ms)
-      {:noreply, socket |> assign(:auto_running?, true) |> assign(:status, :running)}
+      {:noreply, assign(socket, auto_running?: true, status: :running, flash_msg: nil)}
     else
       {:noreply, socket}
     end
@@ -194,7 +194,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
       MeadowEpisode.reset(socket.assigns.episode_pid)
     end
 
-    {:noreply, refresh(socket)}
+    {:noreply, socket |> assign(:flash_msg, nil) |> refresh()}
   end
 
   def handle_event("stop", _, socket) do
@@ -216,7 +216,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
      |> assign(:placed, [])
      |> assign(:step_task, nil)
      |> assign(:computing_at_ms, nil)
-     |> assign(:computing_now_ms, nil)}
+     |> assign(:computing_now_ms, nil)
+     |> assign(:flash_msg, nil)}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -237,6 +238,27 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   end
 
   def handle_info(:compute_tick, socket), do: {:noreply, socket}
+
+  # A bird could not perceive, plan or act, so nothing moved (#107). An automatic retry
+  # would fail the same way, so the run pauses; the user may press Step or Resume.
+  def handle_info(
+        {ref, {:error, {:action_failed, why}}},
+        %{assigns: %{step_task: %Task{ref: ref}}} = socket
+      ) do
+    Process.demonitor(ref, [:flush])
+
+    {:noreply,
+     socket
+     |> refresh()
+     |> assign(
+       step_task: nil,
+       auto_running?: false,
+       status: :paused,
+       computing_at_ms: nil,
+       computing_now_ms: nil,
+       flash_msg: "This step failed and no bird moved: " <> why
+     )}
+  end
 
   # Step Task completed normally — ignore the actual reply payload (we read
   # state via snapshot), demonitor, refresh, schedule the next auto tick.
