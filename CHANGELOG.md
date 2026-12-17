@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`ClaudeSpeak/claude-voice-connector-http/start.ps1` runs in Windows PowerShell 5.1.** It did not parse (`??`) and declared a parameter named `$Host`, which PowerShell refuses; that parameter is now `-BindHost`.
 
-- **A failed tick no longer acts** (#107). When `Perceive` or `Plan` failed, the agent still acted on its previous observation, and `Step` reported nothing. `AgentPlane.HaltOnError` now stops at the first failure, `AgentPlane.Runtime` returns the error, and the maze, birdsong and Bird Meadow runners leave the world as it was. The birdsong and Bird Meadow pages say what went wrong, and Bird Meadow pauses the run.
+- **A failed tick no longer acts** (#107). When `Perceive` or `Plan` failed, the agent still acted on its previous observation, and `Step` reported nothing. `AgentPlane.HaltOnError` now stops at the first failure, `AgentPlane.Runtime` returns the error instead of `:ok`, `Act` works once per observation (a second `Act` without a new `Perceive` is an error), and the maze, birdsong and Bird Meadow runners leave the world as it was. The birdsong and Bird Meadow pages say what went wrong, and Bird Meadow pauses the run.
 
 - **Learners may use shared agents, not edit them** (#126). Learners who had got the editor role from an older `tools/librechat_seed/globalize.py` kept it. The next run sets them to viewer and gives authors their ownership back. Roles that an admin assigned in LibreChat are kept; see "What learners may do" in `tools/librechat_seed/README.md`.
 
