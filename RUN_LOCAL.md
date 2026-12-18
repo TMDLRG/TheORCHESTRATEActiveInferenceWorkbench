@@ -87,6 +87,7 @@ The learning-suite Phoenix app.  Hosts the curriculum (a preface and 10 chapters
 The launcher is tolerant — if a service isn't available, the UI still works:
 
 - **Qwen offline** → uber-help drawer shows a “Start Qwen: …” message.
+- **Qwen slow** → the drawer waits 45 s for an answer by default, then says Qwen is running but did not answer in time. On this project's development machine (CPU-bound, 3.5 to 7 tokens a second) the first question of a session took 22 to 46 s, because Qwen reads the page's context first. Set `UBER_HELP_TIMEOUT_MS` (5000 to 300000) to wait longer.
 - **Speech HTTP offline** → Narrator reads the whole text with the browser Web Speech API, in short utterances, and says so.
 - **Speech MCP offline** → LibreChat shows `voice` as disconnected; voice tools unavailable in the chat.
 - **LibreChat offline** → Full-chat link opens `localhost:3080` in a new tab, and the browser shows its own connection error. There is no styled offline page.

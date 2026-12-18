@@ -45,9 +45,13 @@ while (-not (Test-PortFree $port)) {
 Set-Content -Path ".qwen_port" -Value $port -NoNewline
 Write-Host "Selected port: $port"
 
-$tpl = Join-Path $root "librechat\librechat.yaml.template"
+# The template is the one tracked in the repository (Qwen3.6\librechat.yaml.template), the same
+# one the suite's launchers use. librechat\ is a separate, untracked LibreChat checkout: a
+# template left there by an earlier version would overwrite the file with stale settings (no
+# voice token header, no Qwen key), so it is not read.
+$tpl = Join-Path $root "librechat.yaml.template"
 $yaml = Join-Path $root "librechat\librechat.yaml"
-if (Test-Path $tpl) {
+if ((Test-Path $tpl) -and (Test-Path (Join-Path $root "librechat"))) {
     (Get-Content $tpl -Raw).Replace("__PORT__", "$port") | Set-Content -Path $yaml -NoNewline
     Write-Host "Regenerated $yaml with port $port"
 }

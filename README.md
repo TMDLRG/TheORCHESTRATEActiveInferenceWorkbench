@@ -172,7 +172,7 @@ docker compose up --build
 # open http://localhost:4000
 ```
 
-Two-stage Alpine/Elixir build, ~150 MB image, Mnesia state persists in the `orcworkbench_mnesia` named volume. `docker compose down -v` wipes it.
+Two-stage Alpine/Elixir build, 529 MB image (measured 18 December 2026 with Docker 29.10), Mnesia state persists in the `orcworkbench_mnesia` named volume. `docker compose down -v` wipes it.
 
 ---
 

@@ -28,6 +28,7 @@ services:
       PHX_PUBLIC_ORIGIN: ${PHX_PUBLIC_ORIGIN:-}
       PHX_FORCE_SSL: ${PHX_FORCE_SSL:-}
       PHX_CLIENT_IP_HEADER: ${PHX_CLIENT_IP_HEADER:-}
+      UBER_HELP_TIMEOUT_MS: ${UBER_HELP_TIMEOUT_MS:-}
       PORT: "4000"
       MNESIA_DIR: /data/mnesia
     volumes:

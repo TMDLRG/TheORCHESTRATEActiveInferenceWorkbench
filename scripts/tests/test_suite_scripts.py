@@ -95,6 +95,40 @@ def test_start_qwen_runs_on_posix_layout_binds_loopback_and_stops(qwen):
     pytest.fail("llama-server survived stop_qwen.sh")
 
 
+def test_start_qwen_builds_librechat_yaml_from_the_tracked_template_only(qwen):
+    """librechat/ is an untracked LibreChat checkout. A stale template left there must not
+    overwrite the config; the repository's own template (the one the launchers use) does."""
+    install(qwen, FAKE_SERVER)
+    shutil.copy(REPO / "Qwen3.6" / "librechat.yaml.template", qwen / "librechat.yaml.template")
+    (qwen / "librechat").mkdir()
+    (qwen / "librechat" / "librechat.yaml.template").write_text("STALE __PORT__\n", newline="\n")
+    port = free_port()
+    env = {"START_PORT": str(port), "QWEN_START_TIMEOUT": "30", "QWEN_POLL_SECONDS": "0.2",
+           "QWEN_API_KEY": "k3y"}
+    r = run_bash([str(qwen / "scripts" / "start_qwen.sh")], env=env)
+    try:
+        assert r.returncode == 0, r.stdout + r.stderr
+        yaml_text = (qwen / "librechat" / "librechat.yaml").read_text()
+        assert "STALE" not in yaml_text
+        assert "__PORT__" not in yaml_text and f":{port}/v1" in yaml_text
+        assert "${QWEN_API_KEY}" in yaml_text and "requiresOAuth: false" in yaml_text
+    finally:
+        run_bash([str(qwen / "scripts" / "stop_qwen.sh")])
+
+
+def test_start_qwen_without_a_librechat_checkout_just_skips_the_config(qwen):
+    install(qwen, FAKE_SERVER)
+    shutil.copy(REPO / "Qwen3.6" / "librechat.yaml.template", qwen / "librechat.yaml.template")
+    port = free_port()
+    env = {"START_PORT": str(port), "QWEN_START_TIMEOUT": "30", "QWEN_POLL_SECONDS": "0.2"}
+    r = run_bash([str(qwen / "scripts" / "start_qwen.sh")], env=env)
+    try:
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert not (qwen / "librechat").exists()
+    finally:
+        run_bash([str(qwen / "scripts" / "stop_qwen.sh")])
+
+
 def test_start_qwen_fails_fast_when_the_server_dies(qwen):
     install(qwen, FAKE_DEAD)
     start = time.time()

@@ -49,9 +49,15 @@ done
 echo -n "$port" > .qwen_port
 echo "Selected port: $port"
 
-TPL="$ROOT/librechat/librechat.yaml.template"
+# The template is the one tracked in the repository (Qwen3.6/librechat.yaml.template), the
+# same one the suite's launchers use. librechat/ is a separate, untracked LibreChat checkout:
+# a template left there by an earlier version would overwrite the file with stale settings
+# (no voice token header, no Qwen key), so it is not read.
+TPL="$ROOT/librechat.yaml.template"
 YAML="$ROOT/librechat/librechat.yaml"
-[[ -f "$TPL" ]] && sed "s/__PORT__/$port/g" "$TPL" > "$YAML" && echo "Regenerated $YAML"
+if [[ -f "$TPL" && -d "$ROOT/librechat" ]]; then
+  sed "s/__PORT__/$port/g" "$TPL" > "$YAML" && echo "Regenerated $YAML"
+fi
 
 mkdir -p "$ROOT/logs"
 
