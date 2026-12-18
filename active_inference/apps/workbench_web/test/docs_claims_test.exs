@@ -327,14 +327,27 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute hub =~ "Every equation from"
   end
 
-  test "the voice guide names the narrate route the router has (#93)" do
+  test "the voice guide names the speech routes the router has, all POST (#93)" do
     router = WorkbenchWeb.Router
-    path = "/speech/narrate/chapter/1"
-    assert Phoenix.Router.route_info(router, "POST", path, "localhost") != :error
-    assert Phoenix.Router.route_info(router, "GET", path, "localhost") == :error
-
     voice = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
-    assert voice =~ "POST /speech/narrate/chapter/:num"
+
+    # Narration reads a chapter through the job API, one segment per job; the old
+    # one-request chapter route is gone.
+    for {path, doc} <- [
+          {"/speech/speak", "POST /speech/speak"},
+          {"/speech/submit", "POST /speech/submit"},
+          {"/speech/audio/abc12345", "POST /speech/audio/:job_id"},
+          {"/speech/stop/abc12345", "POST /speech/stop/:job_id"}
+        ] do
+      assert Phoenix.Router.route_info(router, "POST", path, "localhost") != :error, path
+      assert Phoenix.Router.route_info(router, "GET", path, "localhost") == :error, path
+      assert voice =~ doc
+    end
+
+    assert Phoenix.Router.route_info(router, "POST", "/speech/narrate/chapter/1", "localhost") ==
+             :error
+
+    refute voice =~ "/speech/narrate/chapter"
   end
 
   test "every document states the Jido knowledgebase's real topic count" do

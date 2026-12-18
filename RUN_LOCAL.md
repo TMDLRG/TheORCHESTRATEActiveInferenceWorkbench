@@ -56,7 +56,7 @@ Local 36 GB model served by `llama.cpp`'s OpenAI-compatible API on port 8090.  U
 Cold start: first boot loads the Q8 weights (~2 minutes).  Subsequent starts are instant because the launcher notices Qwen is already up.
 
 ### Speech HTTP TTS — `ClaudeSpeak/claude-voice-connector-http/server.py`
-FastAPI wrapper over Piper TTS.  `POST /speak → audio/wav` bytes.  Used by the **Narrator** button on every session page (browser plays the returned WAV).  Falls back to the browser's Web Speech API if offline.
+FastAPI wrapper over Piper TTS.  `POST /speak → audio/wav` bytes for a short text, and a job API (`/voice/submit`, `/voice/status/{id}`, `/voice/play/{id}.wav`, `/voice/stop/{id}`) for long ones.  The **Narrator** buttons ("Narrate this session", "Narrate this chapter") read the whole text through the job API: segments of at most 1,000 characters cut at sentence and paragraph ends, the next synthesized while the current one plays, with "Segment n of m" on the page.  The service loads its default voice when it starts (`/healthz` reports `warmup`; `VOICE_WARMUP=0` turns it off), so the first sentence does not wait for the model.  Falls back to the browser's Web Speech API, for the whole text, if offline.
 
 ### Speech MCP (SSE) — `ClaudeSpeak/claude-voice-connector-http/mcp_sse_server.py`
 Pure ASGI MCP server exposing `speak`, `stop_speaking`, and `list_voices` over SSE at `/sse`.  LibreChat (running inside Docker) reaches it as the `voice` service of `Qwen3.6/compose.librechat-workshop.yml`, at `http://voice:7711/sse`.  Registered in `librechat.yaml` (from `Qwen3.6/librechat.yaml.template`) under `mcpServers.voice`.
@@ -78,7 +78,7 @@ The learning-suite Phoenix app.  Hosts the curriculum (a preface and 10 chapters
 | **Progress** | `/learn/progress` | Heatmap of completed sessions |
 | **Learning Labs** | `/learninglabs/:file.html?path=…&beat=…` | 7 standalone sim labs with path + beat URL params honored by the Shell |
 | **Chat proxy** | `/chat` | Bounces to LibreChat in a new tab and returns you to `/learn` |
-| **Speech** | `/speech/speak` (POST), `/speech/voices`, `/speech/narrate/chapter/:num` | Reverse-proxies the HTTP TTS; graceful 503 when offline |
+| **Speech** | `/speech/voices`, `/speech/speak`, `/speech/submit`, `/speech/audio/:job_id`, `/speech/stop/:job_id` (all POST but voices) | Reverse-proxies the HTTP TTS and adds its token; graceful 503 when offline |
 | **Uber-help** | `/api/uber-help` (POST) | Context-aware tutor; includes session excerpt + glossary + chapter metadata in every request |
 | **Workbench** | `/`, `/equations`, `/models`, `/world`, `/builder/new`, `/guide`, `/glass`, `/labs` | Existing Jido-agent IDE surfaces |
 
@@ -87,7 +87,7 @@ The learning-suite Phoenix app.  Hosts the curriculum (a preface and 10 chapters
 The launcher is tolerant — if a service isn't available, the UI still works:
 
 - **Qwen offline** → uber-help drawer shows a “Start Qwen: …” message.
-- **Speech HTTP offline** → Narrator falls back to browser Web Speech API.
+- **Speech HTTP offline** → Narrator reads the whole text with the browser Web Speech API, in short utterances, and says so.
 - **Speech MCP offline** → LibreChat shows `voice` as disconnected; voice tools unavailable in the chat.
 - **LibreChat offline** → Full-chat link opens `localhost:3080` in a new tab, and the browser shows its own connection error. There is no styled offline page.
 - **LibreChat without Docker** → launcher prints a yellow warning and continues.

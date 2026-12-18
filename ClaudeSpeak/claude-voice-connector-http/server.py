@@ -6,6 +6,13 @@ Thin HTTP wrapper around the Piper TTS engine shipped with
     GET  /voices         -> JSON list of {short_name, name, gender, locale, description}
     POST /speak          -> audio/wav bytes
 
+and the job API the Phoenix narrator uses for long texts, one segment per job:
+
+    POST /voice/submit         -> {job_id, status, ...}
+    GET  /voice/status/{id}    -> {status: queued | synthesizing | done | error | stopped}
+    GET  /voice/play/{id}.wav  -> audio/wav once done
+    POST /voice/stop/{id}      -> stop a job nobody will play any more
+
 The companion STDIO MCP server plays audio through the host sounddevice;
 that is the right path for LibreChat, Claude Code, and Qwen-as-agent.  For
 a browser narrator we need raw audio bytes, which this server provides.
@@ -31,6 +38,7 @@ import os
 import sys
 import struct
 import wave
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -51,7 +59,29 @@ from jobs import JOBS, audio_url  # noqa: E402
 import security  # noqa: E402
 from voice_catalog import VOICE_CATALOG, available_catalog, canonicalize  # noqa: E402
 
-app = FastAPI(title="ClaudeSpeak HTTP", version="0.1.0")
+
+def warmup_enabled() -> bool:
+    """Warm the default voice at start unless ``VOICE_WARMUP=0`` (tests turn it off)."""
+    return os.environ.get("VOICE_WARMUP", "1").strip().lower() not in ("0", "false", "no")
+
+
+@asynccontextmanager
+async def lifespan(app_: FastAPI):
+    """Start loading the default voice as soon as the service starts (on a worker
+    thread; ``/healthz`` reports ``warmup``: warming, then warm).
+
+    A cold start made the first sentence take 5-7 s instead of 0.3 s.  Loading the
+    ONNX model also holds Python's GIL for about 4 s, during which the whole service
+    (``/healthz`` included) does not answer: better once at start than in the middle
+    of a learner's first narration.  A request that arrives during the warm-up waits
+    for the same model load instead of starting a second one."""
+    app_.state.warmup_task = None
+    if warmup_enabled():
+        app_.state.warmup_task = asyncio.create_task(asyncio.to_thread(JOBS.warm_up))
+    yield
+
+
+app = FastAPI(title="ClaudeSpeak HTTP", version="0.1.0", lifespan=lifespan)
 
 # CORS is an allow-list (VOICE_ALLOWED_ORIGINS), never "*": the Phoenix reverse
 # proxy at /speech/* makes the Narrator request same-origin, so only LibreChat
@@ -140,7 +170,8 @@ async def list_voices():
 
 @app.get("/healthz")
 async def healthz():
-    return {"ok": True, "voices": list(available_catalog().keys())}
+    # warmup: cold | warming | warm | failed | skipped (VOICE_WARMUP=0 leaves it cold).
+    return {"ok": True, "voices": list(available_catalog().keys()), "warmup": JOBS.warm_state}
 
 
 @app.get("/voice/play/{job_id}.wav")
@@ -226,9 +257,20 @@ async def voice_submit(req: SpeakRequest):
     )
 
 
+@app.post("/voice/stop/{job_id}", dependencies=[Depends(require_token)])
+async def voice_stop(job_id: str):
+    """Stop one queued or synthesizing job: the narrator calls this for the segment it
+    had asked for ahead when the learner presses Stop.  Only ``job_id`` is touched;
+    stopping every job stays with the MCP ``stop_speaking`` tool."""
+    if JOBS.status(job_id) is None:
+        raise HTTPException(status_code=404, detail="unknown job_id")
+    return JSONResponse({"stopped": JOBS.stop(job_id)})
+
+
 @app.post("/speak", dependencies=[Depends(require_token)])
 async def speak(req: SpeakRequest):
-    """Synchronous `speak` — kept for Phoenix Narrator's blob playback path.
+    """Synchronous `speak` for one short text (Phoenix `/speech/speak`).  Long texts
+    (the Narrator's chapters and sessions) use the job API, one segment per job.
 
     Every engine goes through the shared job queue, so the global
     MAX_INFLIGHT + MAX_QUEUED limit applies and synthesis runs on a worker

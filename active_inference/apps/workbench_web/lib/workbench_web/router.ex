@@ -154,12 +154,15 @@ defmodule WorkbenchWeb.Router do
   end
 
   # Speech synthesis does real work: JSON POST only, guarded like uber-help
-  # (issue #93; narrate used to be a side-effecting GET).
+  # (issue #93; narrate used to be a side-effecting GET). A chapter or a session is
+  # read through the job API, one short segment per job (narration.js).
   scope "/speech", WorkbenchWeb do
     pipe_through :guarded_api
 
     post "/speak", SpeechController, :speak
-    post "/narrate/chapter/:num", SpeechController, :narrate_chapter
+    post "/submit", SpeechController, :submit
+    post "/audio/:job_id", SpeechController, :job_audio
+    post "/stop/:job_id", SpeechController, :stop_job
   end
 
   # LibreChat reverse-proxy (all subpaths, any method).

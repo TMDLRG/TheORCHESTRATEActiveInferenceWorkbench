@@ -25,6 +25,7 @@ apps/*/priv/static/assets/*
 !apps/*/priv/static/assets/composition_canvas.js
 # Vendored third-party browser libraries (each with its LICENSE and README).
 !apps/*/priv/static/assets/vendor/
+!apps/*/priv/static/assets/narration.js
 
 # Mnesia on-disk event log
 /priv/mnesia/

@@ -47,8 +47,9 @@ defmodule WorkbenchWeb.GuideLive.Features do
       group: "Learning",
       name: "Chapter narration (TTS)",
       path: "/learn/chapter/:num",
-      state: :partial,
-      note: "Button + HTTP endpoint live; every chapter references podcast parts (31 MP3s)."
+      state: :ok,
+      note:
+        "Reads the whole chapter in segments (voice-service jobs, browser voice as fallback); every chapter also has podcast parts (31 MP3s)."
     },
     %{
       group: "Workbench",
@@ -237,8 +238,8 @@ defmodule WorkbenchWeb.GuideLive.Features do
       group: "Voice",
       name: "Session narrator",
       path: "/learn/session/:num/:slug",
-      state: :partial,
-      note: "Button wired; voice-engine selection UI not exposed per-session."
+      state: :ok,
+      note: "Reads the whole narration; voice picker in its controls; browser voice as fallback."
     }
   ]
 

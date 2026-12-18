@@ -36,6 +36,10 @@ JOB_TTL_SECONDS = 300
 MAX_INFLIGHT = 2  # one piper + one xtts can run concurrently
 MAX_QUEUED = 8
 
+# Warm-up: the voice loaded and the text synthesized once when the service starts.
+WARMUP_VOICE = "piper_jenny"
+WARMUP_TEXT = "Ready."
+
 
 @dataclass
 class Job:
@@ -103,15 +107,45 @@ class JobStore:
         self._gc: Optional[asyncio.Task] = None
         self._piper = None
         self._xtts = None
+        # The warm-up thread and a job's worker thread may ask for the engine at the
+        # same time: one engine (and so one model cache) per store.
+        self._engine_lock = threading.Lock()
+        # cold -> warming -> warm | failed | skipped (see warm_up).
+        self.warm_state = "cold"
 
     # ---- lazy engine loaders ----
 
     def _piper_lazy(self):
-        if self._piper is None:
-            from claude_voice_connector.config import ConnectorConfig
-            from claude_voice_connector.piper_tts import PiperTTS
-            self._piper = PiperTTS(ConnectorConfig())
-        return self._piper
+        with self._engine_lock:
+            if self._piper is None:
+                from claude_voice_connector.config import ConnectorConfig
+                from claude_voice_connector.piper_tts import PiperTTS
+                self._piper = PiperTTS(ConnectorConfig())
+            return self._piper
+
+    def warm_up(self, voice: str = WARMUP_VOICE) -> str:
+        """Load ``voice``'s Piper model and synthesize one word, so that the first
+        request does not pay for it.  Returns the new ``warm_state``.
+
+        Measured on the workshop machine: the first short sentence after a start took
+        5-7 s (about 4.5 s to load the ONNX model, then the first inference), the next
+        ones 0.3 s.  Blocking: run it on a worker thread.  It never raises: if it fails,
+        the service stays cold and the first request loads the model, as before."""
+        key = canonicalize(voice)
+        entry = VOICE_CATALOG.get(key)
+        if entry is None or entry["engine"] != "piper" or not is_available(key):
+            self.warm_state = "skipped"
+            return self.warm_state
+        self.warm_state = "warming"
+        try:
+            tts = self._piper_lazy()
+            for _chunk in tts.iter_pcm_sync(WARMUP_TEXT, voice=entry["piper_voice"]):
+                pass
+            self.warm_state = "warm"
+        except Exception as exc:  # noqa: BLE001
+            log.warning("voice warm-up failed: %s", exc)
+            self.warm_state = "failed"
+        return self.warm_state
 
     def _xtts_lazy(self):
         if self._xtts is None:

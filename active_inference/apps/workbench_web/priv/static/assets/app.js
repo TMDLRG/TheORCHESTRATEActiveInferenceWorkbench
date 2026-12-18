@@ -37,52 +37,80 @@
     },
   };
 
-  // -------- Narrator: speak a text block via /speech/speak with full playback controls. --------
-  // Single Play/Pause/Stop cluster with progress bar + voice picker, all
-  // injected into the DOM next to the element marked `phx-hook="Narrator"`.
+  // -------- Narrator: read a text aloud, all of it, with Play/Pause/Stop. --------
+  // The text is a block of the page (a session's narration) or a whole chapter's
+  // text; narration.js cuts it into segments, has the voice service synthesize them
+  // one job at a time (the next while the current one plays) and plays them back to
+  // back, or reads them with the browser's own voice when the service is down.
   //
   // Element attrs:
   //   phx-hook="Narrator"
-  //   data-target="CSS selector for the text to narrate"
-  //   data-default-voice="piper_jenny"   (optional)
+  //   data-target="CSS selector for the text to narrate"   (or)
+  //   data-chapter="N"                    the whole text of chapter N (0 = preface)
+  //   data-controls="id"                  where the controls go (phx-update="ignore")
+  //   data-default-voice="piper_jenny"    (optional)
   //
-  // Layout rendered below the trigger button:
-  //   [▶ Play]  [⏸ Pause]  [⏹ Stop]   voice: [select...]   [progress bar]  00:04 / 00:12
-  const Narrator = {
-    async mounted() {
-      const btn = this.el;
-      btn.dataset.labelIdle = btn.innerText || "🔊 Narrate";
+  // Controls:
+  //   [▶ Resume] [⏸ Pause] [⏹ Stop]  voice: [select]  Segment 3 of 31  [progress]  00:12 / 01:05
+  //   a status line (preparing the voice, browser voice, finished) and what is read.
 
-      const wrapperId = `narr-wrap-${Math.random().toString(36).slice(2, 8)}`;
+  // The chapter's text as served from priv/static (the preface is chapter 0, #77).
+  const chapterTextUrl = (num) =>
+    num === 0 ? "/book/chapters/preface.txt" : `/book/chapters/ch${String(num).padStart(2, "0")}.txt`;
+
+  const Narrator = {
+    mounted() {
+      const N = window.Narration;
+      const btn = this.el;
+      const labelIdle = (btn.innerText || "").trim() || "🔊 Narrate";
+      btn.dataset.labelIdle = labelIdle;
+      const labelActive = "⏹ Stop narration";
+
       const wrap = document.createElement("div");
-      wrap.id = wrapperId;
       wrap.className = "narrator-controls";
       wrap.style.cssText =
         "display:none; gap:8px; align-items:center; margin-top:6px; flex-wrap:wrap;" +
         "font-family:ui-monospace,Menlo,monospace; font-size:12px; color:#9cb0d6;";
-      btn.insertAdjacentElement("afterend", wrap);
+      const host = btn.dataset.controls ? document.getElementById(btn.dataset.controls) : null;
+      if (host) host.appendChild(wrap);
+      else btn.insertAdjacentElement("afterend", wrap);
 
-      const mkBtn = (t, handler, dim = false) => {
+      const mkBtn = (t, handler) => {
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = t;
         b.style.cssText =
-          "padding:4px 10px; border-radius:5px; border:1px solid #263257; " +
-          "background:" + (dim ? "transparent" : "#1d4ed8") + "; color:" +
-          (dim ? "#9cb0d6" : "#fff") + "; cursor:pointer; font-family:inherit; font-size:11px;";
+          "padding:4px 10px; border-radius:5px; border:1px solid #263257; background:transparent;" +
+          "color:#9cb0d6; cursor:pointer; font-family:inherit; font-size:11px;";
         b.addEventListener("click", handler);
         return b;
       };
 
-      const playBtn = mkBtn("▶ Resume", () => audio && audio.play(), true);
-      const pauseBtn = mkBtn("⏸ Pause", () => audio && audio.pause(), true);
-      const stopBtn = mkBtn("⏹ Stop", () => stop(), true);
+      let player = null;
+      let active = false; // from the click until stopped, finished or failed
+      let rafId = null;
+      // "loading" until /speech/voices answers, then "ok" or "down".
+      let voiceState = "loading";
+      let runId = 0;
 
+      const playBtn = mkBtn("▶ Resume", () => player && player.resume());
+      const pauseBtn = mkBtn("⏸ Pause", () => player && player.pause());
+      const stopBtn = mkBtn("⏹ Stop", () => stopNarration());
+
+      const wantedVoice = btn.dataset.defaultVoice || "piper_jenny";
       const voiceSel = document.createElement("select");
       voiceSel.setAttribute("aria-label", "Narrator voice");
       voiceSel.style.cssText =
         "background:#121a33; color:#e8ecf1; border:1px solid #263257;" +
         "border-radius:5px; padding:3px 6px; font-family:inherit; font-size:11px;";
+      const placeholder = document.createElement("option");
+      placeholder.value = wantedVoice;
+      placeholder.textContent = "Default voice (loading the list…)";
+      voiceSel.appendChild(placeholder);
+
+      const segEl = document.createElement("span");
+      segEl.className = "narrator-segment";
+      segEl.style.cssText = "font-variant-numeric:tabular-nums;";
 
       const progWrap = document.createElement("div");
       progWrap.style.cssText = "flex:1 1 120px; min-width:80px; height:6px; background:#121a33;" +
@@ -95,16 +123,18 @@
       timeEl.style.cssText = "min-width:70px; text-align:right; font-variant-numeric:tabular-nums;";
       timeEl.textContent = "00:00 / 00:00";
 
-      wrap.appendChild(playBtn);
-      wrap.appendChild(pauseBtn);
-      wrap.appendChild(stopBtn);
-      wrap.appendChild(voiceSel);
-      wrap.appendChild(progWrap);
-      wrap.appendChild(timeEl);
+      const noteEl = document.createElement("div");
+      noteEl.className = "narrator-note";
+      noteEl.setAttribute("role", "status");
+      noteEl.style.cssText = "flex:1 1 100%;";
 
-      let audio = null;
-      let objUrl = null;
-      let rafId = null;
+      // What is read: always the whole text (no part of it is cut off).
+      const coverEl = document.createElement("div");
+      coverEl.className = "narrator-coverage";
+      coverEl.style.cssText = "flex:1 1 100%; color:#6f82ad;";
+
+      for (const el of [playBtn, pauseBtn, stopBtn, voiceSel, segEl, progWrap, timeEl, noteEl, coverEl])
+        wrap.appendChild(el);
 
       const fmt = (s) => {
         if (!isFinite(s)) return "--:--";
@@ -112,82 +142,154 @@
         return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
       };
 
+      let shown = { index: 0, total: 0 };
       const tick = () => {
-        if (!audio) return;
-        const dur = audio.duration || 0;
-        const cur = audio.currentTime || 0;
-        progBar.style.width = dur > 0 ? `${Math.min(100, (cur / dur) * 100)}%` : "0%";
-        timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
+        const audio = player && player.audio;
+        const dur = (audio && audio.duration) || 0;
+        const cur = (audio && audio.currentTime) || 0;
+        const frac = dur > 0 ? Math.min(1, cur / dur) : 0;
+        progBar.style.width = shown.total ? `${Math.min(100, ((shown.index + frac) / shown.total) * 100)}%` : "0%";
+        timeEl.textContent = audio ? `${fmt(cur)} / ${fmt(dur)}` : "";
         rafId = requestAnimationFrame(tick);
       };
 
-      const stop = () => {
-        if (audio) { audio.pause(); audio.currentTime = 0; audio = null; }
-        window.speechSynthesis?.cancel();
-        if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
-        if (rafId) cancelAnimationFrame(rafId);
-        wrap.style.display = "none";
-        btn.innerText = btn.dataset.labelIdle;
+      const setNote = (text) => { noteEl.textContent = text; };
+
+      const render = (s) => {
+        shown = s;
+        segEl.textContent = s.total ? `Segment ${Math.min(s.index + 1, s.total)} of ${s.total}` : "";
+        const browser = s.engine === "browser";
+        if (s.phase === "preparing") {
+          const what = s.index === 0 ? "Preparing the voice…" : `Preparing segment ${s.index + 1}…`;
+          setNote(what + (s.detail === "queued" ? " (waiting for other speech to finish)" : ""));
+        } else if (s.phase === "playing") {
+          setNote(browser ? s.note || "Reading with your browser's voice." : "Narrating.");
+        } else if (s.phase === "paused") {
+          setNote("Paused.");
+        } else if (s.phase === "done") {
+          setNote("Finished: the whole text was read.");
+          ended();
+        } else if (s.phase === "error") {
+          setNote(s.note);
+          ended();
+        }
       };
 
-      // Load voice list for dropdown.
-      try {
-        const vr = await fetch("/speech/voices");
-        if (vr.ok) {
+      // The narration is over (finished or failed); the controls stay with the note.
+      const ended = () => {
+        active = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        if (shown.phase === "done") progBar.style.width = "100%";
+        btn.innerText = labelIdle;
+      };
+
+      const stopNarration = () => {
+        runId++;
+        active = false;
+        if (player) player.stop();
+        player = null;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        wrap.style.display = "none";
+        btn.innerText = labelIdle;
+      };
+
+      const readText = async () => {
+        const num = btn.dataset.chapter;
+        if (num !== undefined && num !== "") {
+          const res = await fetch(chapterTextUrl(parseInt(num, 10)));
+          if (!res.ok) throw new Error("The chapter text is not available (mix workbench_web.chunk_book makes it).");
+          return await res.text();
+        }
+        const sel = btn.dataset.target;
+        const target = sel ? document.querySelector(sel) : document.body;
+        return target ? target.innerText.trim() : "";
+      };
+
+      const startNarration = async () => {
+        stopNarration();
+        const run = ++runId;
+        active = true;
+        shown = { index: 0, total: 0 };
+        wrap.style.display = "flex";
+        btn.innerText = labelActive;
+        segEl.textContent = "";
+        timeEl.textContent = "";
+        coverEl.textContent = "";
+        progBar.style.width = "0%";
+        setNote("Loading the text…");
+        let text;
+        try {
+          text = await readText();
+        } catch (err) {
+          if (run === runId) { setNote(err.message); ended(); }
+          return;
+        }
+        if (run !== runId) return;
+        if (!N.speakable(text)) { setNote("There is nothing to read."); ended(); return; }
+        const segments = N.serviceSegments(text);
+        coverEl.textContent =
+          `Reads the whole text, start to end: ${text.length.toLocaleString("en")} characters ` +
+          `in ${segments.length} segment${segments.length === 1 ? "" : "s"} of at most ` +
+          `${N.SEGMENT_MAX.toLocaleString("en")} characters, each synthesized while the one before it plays.`;
+        player = new N.Player(segments, {
+          api: N.httpApi(),
+          voice: voiceSel.value,
+          makeAudio: (url) => new Audio(url),
+          urls: { create: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url) },
+          speech: window.speechSynthesis || null,
+          Utterance: window.SpeechSynthesisUtterance || null,
+          // The voice list failed: the service is down, read with the browser's voice
+          // at once.  Still loading: try the service, and fall back if it fails.
+          browserOnly: voiceState === "down",
+          onUpdate: render,
+        });
+        if (!rafId) rafId = requestAnimationFrame(tick);
+        player.start();
+      };
+
+      // Fix for the button that ignored clicks while the voice list loaded: the click
+      // works at once, and the list fills in whenever (if ever) it arrives.
+      btn.addEventListener("click", () => (active ? stopNarration() : startNarration()));
+      this.narrator = { start: startNarration, stop: stopNarration, isActive: () => active };
+      btn.narrator = this.narrator;
+
+      const loadVoices = async () => {
+        const ctl = typeof AbortController === "function" ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+        try {
+          const vr = await fetch("/speech/voices", ctl ? { signal: ctl.signal } : undefined);
+          if (!vr.ok) throw new Error(`voices ${vr.status}`);
           const voices = await vr.json();
-          const wanted = btn.dataset.defaultVoice || "piper_jenny";
+          if (!Array.isArray(voices) || voices.length === 0) throw new Error("no voices");
+          const chosen = voiceSel.value;
+          voiceSel.textContent = "";
           for (const v of voices) {
             const opt = document.createElement("option");
             opt.value = v.short_name;
-            opt.textContent = `${v.name || v.short_name}  [${v.engine || 'piper'}]`;
-            if (v.short_name === wanted) opt.selected = true;
+            opt.textContent = `${v.name || v.short_name}  [${v.engine || "piper"}]`;
+            if (v.short_name === chosen) opt.selected = true;
             voiceSel.appendChild(opt);
           }
-        }
-      } catch (_) { /* voices optional */ }
-
-      const speak = async () => {
-        const targetSel = btn.dataset.target;
-        const target = targetSel ? document.querySelector(targetSel) : document.body;
-        if (!target) return;
-        const text = target.innerText.trim();
-        if (!text) return;
-
-        stop();
-        wrap.style.display = "flex";
-        btn.innerText = "⏳ Synthesising…";
-
-        try {
-          const res = await fetch("/speech/speak", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: text.slice(0, 5000), voice: voiceSel.value }),
-          });
-          if (!res.ok) throw new Error(`upstream ${res.status}`);
-          const blob = await res.blob();
-          objUrl = URL.createObjectURL(blob);
-          audio = new Audio(objUrl);
-          audio.addEventListener("play", () => { btn.innerText = "🔊 Narrating…"; rafId = requestAnimationFrame(tick); });
-          audio.addEventListener("pause", () => { btn.innerText = "⏸ Paused"; });
-          audio.addEventListener("ended", () => { stop(); });
-          audio.addEventListener("error", () => { stop(); });
-          await audio.play();
-        } catch (err) {
-          // Browser-TTS fallback.
-          try {
-            const u = new SpeechSynthesisUtterance(text.slice(0, 5000));
-            u.rate = 1.0;
-            u.onend = () => stop();
-            btn.innerText = "🔊 Narrating (browser TTS)…";
-            window.speechSynthesis.speak(u);
-          } catch (_) {
-            stop();
-            alert("Narration unavailable. Start the voice service, or enable browser TTS.");
-          }
+          voiceState = "ok";
+        } catch (_) {
+          voiceState = "down";
+          placeholder.textContent = "Browser voice (the voice service is not available)";
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       };
+      loadVoices();
+    },
 
-      btn.addEventListener("click", () => { audio ? stop() : speak(); });
+    // A LiveView patch puts the server's label back; keep showing that it narrates.
+    updated() {
+      if (this.narrator && this.narrator.isActive()) this.el.innerText = "⏹ Stop narration";
+    },
+
+    destroyed() {
+      if (this.narrator) this.narrator.stop();
     },
   };
 
@@ -239,38 +341,13 @@
     document.cookie = "suite_progress=; path=/; max-age=0; samesite=lax";
   });
 
-  // Narrate a whole chapter via the /speech/narrate/chapter/:num endpoint.
-  // Plays audio in an <audio> element appended to the page; fallback to
-  // browser TTS if the speech wrapper is offline.
-  let chapterNarrationAudio = null;
-  window.addEventListener("phx:narrate_chapter", async function (e) {
+  // A pushed `narrate_chapter` event (LearningLive.Chapter) starts that chapter's
+  // Narrator, the same as its button: the whole chapter, in segments.
+  window.addEventListener("phx:narrate_chapter", function (e) {
     const num = e?.detail?.num;
     if (num === undefined || num === null) return;
-    if (chapterNarrationAudio) {
-      chapterNarrationAudio.pause();
-      chapterNarrationAudio = null;
-    }
-    try {
-      const res = await fetch(`/speech/narrate/chapter/${num}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!res.ok) throw new Error("non-200");
-      const blob = await res.blob();
-      chapterNarrationAudio = new Audio(URL.createObjectURL(blob));
-      chapterNarrationAudio.play();
-    } catch (err) {
-      // Fallback: fetch chapter text and use browser TTS.
-      try {
-        const txtRes = await fetch(num === 0 ? "/book/chapters/preface.txt" : `/book/chapters/ch${String(num).padStart(2, "0")}.txt`);
-        const txt = txtRes.ok ? await txtRes.text() : "";
-        const u = new SpeechSynthesisUtterance(txt.slice(0, 4000) || "Chapter text unavailable.");
-        window.speechSynthesis.speak(u);
-      } catch (_) {
-        alert("Narration unavailable. Start ClaudeSpeak, or enable browser TTS.");
-      }
-    }
+    const btn = document.querySelector(`[phx-hook="Narrator"][data-chapter="${Number(num)}"]`);
+    if (btn && btn.narrator && !btn.narrator.isActive()) btn.narrator.start();
   });
 
   // -------- UberHelp open: echo event for the drawer in root layout --------
