@@ -393,6 +393,11 @@ defmodule WorkbenchWeb.StudioLive.New do
   defp humanise(:already_attached),
     do: "Another run is using this agent. Stop or detach that run first."
 
+  defp humanise({:structure, %{reason: :check_failed, error: error}}),
+    do:
+      "Could not check that the agent was built for this maze's wall layout " <>
+        "(#{error}), so it was not attached."
+
   defp humanise({:structure, _}),
     do: "The agent was built for a maze with a different wall layout."
 

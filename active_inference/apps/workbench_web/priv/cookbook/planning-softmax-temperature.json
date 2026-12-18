@@ -16,25 +16,30 @@
     "preference_strength": 3.0,
     "softmax_beta": 2.0,
     "lookahead": 30,
-    "expected_outcome": "Policy posterior concentrates as temperature falls toward 0 (pi* -> argmin G); flattens toward uniform at high temperature."
+    "expected_outcome": "Policy posterior concentrates as temperature falls toward 0 (pi* -> argmin of F + G - ln E, which on the default path with a uniform E is argmin G); flattens toward uniform at high temperature."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=planning-softmax-temperature",
     "labs_url": "/labs?recipe=planning-softmax-temperature&world=forked_paths"
   },
   "math": {
-    "latex": "q(\\pi) = \\sigma_\\beta(-G(\\pi)) = \\frac{\\exp(-\\beta \\, G(\\pi))}{\\sum_{\\pi'} \\exp(-\\beta \\, G(\\pi'))}",
+    "latex": "q(\\pi) = \\sigma\\big(\\beta\\,[\\ln E(\\pi) - F(\\pi) - \\gamma\\,G(\\pi)]\\big) = \\frac{\\exp(\\beta\\,[\\ln E(\\pi) - F(\\pi) - \\gamma\\,G(\\pi)])}{\\sum_{\\pi'} \\exp(\\beta\\,[\\ln E(\\pi') - F(\\pi') - \\gamma\\,G(\\pi')])}, \\quad \\beta = 1/T",
     "symbols": {
-      "sigma_beta": "softmax at inverse-temperature beta",
-      "beta": "precision (inverse temperature); larger beta -> sharper posterior",
+      "sigma": "softmax (normalised exponential) over policies",
+      "beta": "inverse temperature 1/T (runtime softmax_beta); larger beta -> sharper posterior",
+      "T": "the engine's softmax_temperature (2.0 when a bundle sets none); this recipe compiles T = 1/beta = 0.5",
+      "E(pi)": "habit prior over policies; uniform here, so ln E is the same for every policy and cancels",
+      "F(pi)": "variational free energy of the policy's belief chain. On the default marginal message-passing path it is the same for every policy (the slots after now carry no evidence), so it cancels; on the mean-field path it differs per policy and does not",
+      "gamma": "policy precision on G (bundle gamma_g, 1.0 by default)",
+      "G(pi)": "expected free energy of the policy",
       "q(pi)": "policy posterior"
     }
   },
   "audiences": {
     "kid": "Turn the dial up: the agent almost always picks the best plan. Turn it down: it starts trying other plans too.",
-    "real": "Softmax temperature is the knob between greedy and stochastic planning. beta is the inverse of the engine's softmax_temperature; this recipe starts at beta = 2 (runtime softmax_beta). In the Builder the Plan block's temperature field is 1/beta: change it and re-run to sweep beta.",
-    "equation": "q(pi) = exp(-beta G) / Z. Beta -> infinity collapses on argmin G; beta -> 0 gives the uniform.",
-    "derivation": "Softmax is the max-entropy distribution given a constraint on E[-G]. Beta is the Lagrange multiplier on that constraint (Ortega & Braun 2013)."
+    "real": "Softmax temperature is the knob between greedy and stochastic planning. The engine scores each policy by ln E - F - gamma G (habit prior, free energy, expected free energy), divides by its softmax_temperature T and takes the softmax; beta = 1/T. This recipe starts at beta = 2 (runtime softmax_beta, T = 0.5). On the default marginal message-passing path F is the same for every policy, so it cancels and, with the uniform E here, only G moves the posterior; on the mean-field path F differs per policy and moves it too. In the Builder the Plan block's temperature field is 1/beta: change it and re-run to sweep beta.",
+    "equation": "q(pi) = exp(beta (ln E - F - gamma G)) / Z with beta = 1/T. With E uniform and F equal across policies (the default path) this reduces to exp(-beta gamma G) / Z: beta -> infinity collapses on argmin G; beta -> 0 gives the uniform.",
+    "derivation": "Softmax is the max-entropy distribution given a constraint on the expected score E_q[ln E - F - gamma G]; beta is the Lagrange multiplier on that constraint (Ortega & Braun 2013). Eq. 4.14 / B.9 is the beta = 1, gamma = 1 case, sigma(ln E - F - G). F leaves the softmax only when it is equal across policies, as on the default path, where the posterior of now is the same under every policy and later slots are exact predictions; under mean-field inference those future slots feed back into each policy's belief differently, so F differs and stays in."
   },
   "equation_refs": ["eq-4-14", "eq-b-9"],
   "figure_refs": [],

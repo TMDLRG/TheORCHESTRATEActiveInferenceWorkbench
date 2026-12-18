@@ -39,7 +39,8 @@ defmodule WorkbenchWeb.Regressions.Issue49Test do
             {"horizon", "banana", "horizon must be a positive integer"},
             {"policy_depth", -99, "policy_depth must be a positive integer"},
             {"preference_strength", "high", "preference_strength must be a number"},
-            {"bundle", 12, "bundle must be a non-empty string"}
+            {"bundle", 12, "bundle must be a non-empty string"},
+            {"bundle", "NONSENSE_NOT_A_BUNDLE_OR_CALL", "does not match world"}
           ] do
         assert {:error, errs} = Validate.validate_recipe(put_rt(r, k, v))
         assert Enum.any?(errs, &(&1 =~ msg)), "#{k}=#{inspect(v)}: #{inspect(errs)}"
@@ -51,6 +52,34 @@ defmodule WorkbenchWeb.Regressions.Issue49Test do
       assert Enum.any?(e1, &(&1 =~ "runnable must be a map"))
       assert {:error, e2} = Validate.validate_recipe(%{r | "math" => 12345})
       assert Enum.any?(e2, &(&1 =~ "math must be a map"))
+    end
+
+    test "runtime.bundle must say what the run builds for the recipe's world" do
+      r = Loader.get("planning-softmax-temperature")
+      assert r["runtime"]["bundle"] == "BundleBuilder.for_maze(forked_paths)"
+
+      # Another maze's bundle, or none, on a maze world.
+      for bad <- ["BundleBuilder.for_maze(tiny_open_goal)", "none"] do
+        assert {:error, errs} = Validate.validate_recipe(put_rt(r, "bundle", bad))
+        assert Enum.any?(errs, &(&1 =~ "expected \"BundleBuilder.for_maze(forked_paths)\"")), bad
+      end
+
+      # The continuous recipes build no bundle and say so; a maze bundle is refused.
+      c = Loader.get("continuous-sinusoid-tracker")
+      assert c["runtime"]["bundle"] == "none"
+      assert Validate.expected_bundle("sinusoid_tracker") == "none"
+
+      assert {:error, errs} =
+               Validate.validate_recipe(
+                 put_rt(c, "bundle", "BundleBuilder.for_maze(tiny_open_goal)")
+               )
+
+      assert Enum.any?(errs, &(&1 =~ "does not match world \"sinusoid_tracker\""))
+
+      for recipe <- Loader.list() do
+        assert recipe["runtime"]["bundle"] == Validate.expected_bundle(recipe["runtime"]["world"]),
+               recipe["slug"]
+      end
     end
 
     test "a recipe whose bundle cannot be built fails the dry run" do

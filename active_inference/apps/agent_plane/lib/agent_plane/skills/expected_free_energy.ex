@@ -1,6 +1,16 @@
 defmodule AgentPlane.Skills.ExpectedFreeEnergy do
   @moduledoc """
-  EFE decomposition (eq 2.6 / 4.10):
+  EFE decomposition (eq 2.6 / 4.10), with `C` the `preference_c` input.
+
+  `preference_c` is a **probability distribution** over observations
+  (non-negative entries that sum to 1), not the log-preference vector the rest
+  of the project calls `c` (`bundle.c`, the `c_log` argument of
+  `ActiveInferenceCore.DiscreteTime.expected_free_energy/5`). Convert a log
+  vector with `ActiveInferenceCore.Math.softmax(c_log)` (exponentiate, then
+  normalise); go back with `Enum.map(preference_c, &:math.log/1)`. A log C
+  (negative entries) or an unnormalised C is not a distribution, and `run/2`
+  raises `ArgumentError` for it (`KLDivergence.compute/2`, issue #142) rather than
+  return a meaningless risk (issue #11).
 
       G(π) = E_q(s)[ H[P(o|s)] ] + KL[ q(o) ‖ C ]   (ambiguity + risk)
 
@@ -26,7 +36,13 @@ defmodule AgentPlane.Skills.ExpectedFreeEnergy do
     schema: [
       predicted_states: [type: {:list, :float}, required: true],
       a_matrix: [type: {:list, {:list, :float}}, required: true],
-      preference_c: [type: {:list, :float}, required: true],
+      preference_c: [
+        type: {:list, :float},
+        required: true,
+        doc:
+          "preferred-outcome PROBABILITIES C (non-negative, sum 1), not the log-preference " <>
+            "vector bundle.c / c_log; from a log vector use ActiveInferenceCore.Math.softmax(c_log)"
+      ],
       epistemic_weight: [type: :float, default: 1.0],
       pragmatic_weight: [type: :float, default: 1.0]
     ]

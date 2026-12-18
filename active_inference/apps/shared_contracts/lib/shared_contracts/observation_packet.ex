@@ -20,6 +20,25 @@ defmodule SharedContracts.ObservationPacket do
 
   No raw map coordinates, grid handles, or goal coordinates are transmitted
   unless the user explicitly opted the corresponding channel into the blanket.
+
+  ## Completeness: a world sends every channel its blanket declares
+
+  `new/1` checks the channels a packet carries (declared names, values in the
+  channel's alphabet); it does **not** require every declared channel. A packet
+  with a subset is valid here: the contract tests and many fixtures build one, and
+  what an absent channel means depends on the agent's model, so the agent-side
+  adapter decides (issue #142):
+
+    * `AgentPlane.BirdsongObsAdapter` and `AgentPlane.MeadowObsAdapter` raise on a
+      missing (or string-keyed) channel: they have no reading for it.
+    * `AgentPlane.ObsAdapter` (mazes) reads an absent channel as "nothing there"
+      (an open wall, no wall hit, an unknown goal cue, not the start tile), the
+      same reading it gives a channel the blanket leaves out (issue #321).
+
+  So a world must emit every channel its blanket declares, or a maze agent reads
+  the gaps as observations. Every shipped encoder does (`WorldPlane.ObservationEncoder`,
+  the bird meadow's and the birdsong world's packets;
+  `world_plane/test/regressions/issue_142_packet_completeness_test.exs`).
   """
 
   @enforce_keys [:t, :channels, :world_run_id, :terminal?]
@@ -39,7 +58,8 @@ defmodule SharedContracts.ObservationPacket do
   Construct an observation packet, verifying that every channel it carries
   is allowed by the blanket and carries a value from that channel's
   `channel_specs` alphabet, that `t >= 0` and that `terminal?` is a boolean.
-  Raises `ArgumentError` otherwise.
+  Raises `ArgumentError` otherwise. A packet may carry a subset of the blanket's
+  channels; see "Completeness" in the moduledoc for who must send them all.
   """
   @spec new(%{
           t: non_neg_integer(),
