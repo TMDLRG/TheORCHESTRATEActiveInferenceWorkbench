@@ -12,8 +12,9 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
 
       F = 1/2 [pi_s (y - x)^2 + pi_s1 (y' - x')^2 + pi_f (x' - f)^2]
 
-  `f` is the constant `:f_prior` (default 0: a free particle).  The model is
-  truncated at order 1: there is no x'' term and no f'(x) coupling (issue #28
+  `f` is the constant `:f_prior`.  The default 0 is a prior that the particle
+  comes to rest: with no rate data `v` decays to 0.  The model is truncated at
+  order 1: there is no x'' term and no f'(x) coupling (issue #28
   §5).  With no `dy` the middle term is absent.
 
   One call is an explicit Euler step on -dF, split into `n` equal sub-steps of
@@ -70,7 +71,11 @@ defmodule AgentPlane.Skills.GeneralizedFilter do
       kappa: [type: :float, default: 0.5, doc: "gradient-step gain"],
       dt: [type: :float, default: 0.05],
       dy: [type: {:or, [:float, nil]}, default: nil, doc: "observed derivative y' (order-1 data)"],
-      f_prior: [type: :float, default: 0.0, doc: "f(x) prior drift; 0 = free particle"]
+      f_prior: [
+        type: :float,
+        default: 0.0,
+        doc: "f(x) prior drift; 0 = a prior that the particle comes to rest"
+      ]
     ]
 
   @max_substeps 10_000

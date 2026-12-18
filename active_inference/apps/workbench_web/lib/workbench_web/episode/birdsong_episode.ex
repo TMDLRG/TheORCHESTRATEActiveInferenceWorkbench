@@ -279,6 +279,8 @@ defmodule WorkbenchWeb.Episode.BirdsongEpisode do
         last_action: state.agent.state.last_action,
         policy_posterior: state.agent.state.policy_posterior,
         last_f: state.agent.state.last_f,
+        # Issue #50: report-only F with exact logs, shown beside the floored one.
+        last_f_exact: Map.get(state.agent.state, :last_f_exact, []),
         last_g: state.agent.state.last_g,
         best_policy_index: state.agent.state.last_policy_best_idx,
         best_policy: Enum.at(state.bundle.policies, state.agent.state.last_policy_best_idx),

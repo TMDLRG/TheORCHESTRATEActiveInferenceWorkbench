@@ -21,7 +21,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.Instances
-  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
+  alias WorkbenchWeb.Components.{FreeEnergy, MazeView, PolicyVisual}
   alias WorkbenchWeb.{Episode, RunControls}
   alias WorldModels.Bus
 
@@ -372,7 +372,7 @@ defmodule WorkbenchWeb.StudioLive.Run do
             <h2>Telemetry</h2>
             <p>Last action: <code class="inline"><%= inspect(@summary.agent.last_action) %></code></p>
             <p>
-              Min F = <%= min_fmt(@summary.agent.last_f) %>
+              <FreeEnergy.min_f f={@summary.agent.last_f} f_exact={@summary.agent[:last_f_exact]} />
               &nbsp; Min G = <%= min_fmt(@summary.agent.last_g) %>
             </p>
           </div>

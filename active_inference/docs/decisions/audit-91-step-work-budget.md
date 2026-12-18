@@ -179,8 +179,10 @@ counts policies, not depth.
 
 Everything that ships is inside: the `/world` defaults (depth 3, horizon 3) on every maze, the five
 example specs on every maze they compiled on before (L2 on the 11x11 maze is the heaviest, 0.98 of the
-bound; the next is L2 on the cue maze, 0.41), the two-level L5 agent, and all 51 cookbook recipes (the
-largest is depth 4 at horizon 6 on a 7x6 maze, 0.16).
+bound; the next is L2 on the cue maze, 0.41), the two-level L5 agent, and the 43 runnable cookbook
+recipes (the other 8 of the 51 are worked examples with no run; the largest model is
+`sophisticated-plan-tree-search`, depth 4 at horizon 10 on a 7x6 maze, 3,233,968, 0.32 of the bound;
+corrected on 18 December 2026, this line first said depth 4 at horizon 6, 0.16).
 
 What `/world` took before and refuses now, four actions, horizon up to 10: depth 7 above horizon 3 on the
 3x3 maze, above horizon 1 on the frog pond, and at any horizon on the 5x5, 7x6 and cue mazes; depth 6
@@ -255,7 +257,8 @@ What this shows:
 - **A beam search.** `SophisticatedPlan` with `tree_policy: "beam"` keeps its old guard (the memory cap
   on `beam_width` chains). Its work grows with `horizon * beam_width * n_actions`; the block allows a
   width of 64 at horizon 20. The one number there is: the L3 example (width 8, horizon 10) on the 11x11
-  maze took 2,984 and 2,546 ms per step (without the event log).
+  maze took 2,984 and 2,546 ms per step (without the event log). *Covered since 18 December 2026:
+  section 8.*
 - **The exhaustive planner's own timing.** The bound is applied to it by the same formula because it
   makes the same planning call, on top of a Perceive over the model's own policies. It was not timed.
 - **A dense transition matrix.** The Builder's transition block can replace the maze's B with a uniform or
@@ -283,3 +286,140 @@ What this shows:
 - `issue_42_test.exs` no longer calls 4^7 a legitimate depth; `issue_91_policy_budget_test.exs` no longer
   builds depth 7 at horizon 7 and no longer asserts a time.
 - No test asserts a wall-clock time. The times in this note are not reproduced by any test.
+
+## 8. The beam planner (added 18 December 2026)
+
+Branch `wip/fix-small`, on master `4107dce`. Same machine and software as above. The measurements were
+taken and the change was written by an AI agent; no person has reviewed either.
+
+### 8.1 What was found
+
+The beam branch of `SophisticatedPlan` kept only the memory cap (section 6). The Builder's
+`sophisticated_planner` block allows a beam width of 1 to 64 and a horizon of 1 to 20. On the 11x11 maze
+a width of 64 at horizon 20 took 35.5 and 41.9 s per decision, against 10.3 and 11.1 s for a decision of
+the L2 example (the heaviest model that ships) timed just before it: 3.6 times as long.
+
+### 8.2 The estimate
+
+`BundleBuilder.beam_work(n_actions, beam_width, horizon, n_states)`, in the units of `step_work/4`:
+
+    extended = sum over tau = 1..horizon of min(n_actions^(tau - 1), beam_width) * n_actions
+    kept     = min(beam_width, n_actions^horizon)
+    distinct = sum over tau = 1..horizon of min(n_actions^tau, kept)
+
+    6 * kept + kept^2 / 45 + 6 * kept * (horizon + 1) * n_states
+    + 32 * distinct * n_states
+    + 80 * extended * n_states
+
+- `extended` counts the prefixes the search extends: at most `beam_width` of them, each by every action,
+  at every step. Each extension rolls a belief one step, scores its expected free energy and its
+  cost-to-go, and every one of those calls is an instrumented span.
+- The first three lines are `step_work/4`'s price of the planning call over the `kept` policies.
+- It grows with `beam_width * horizon` (linearly in the horizon once the beam is full), not with the
+  `n_actions^horizon` policies an exhaustive search plans over.
+- The weight 80 was measured, not derived. Priced at 32 per state like a distinct predicted belief, the
+  estimate was 1.6 to 1.9 times too low (8.3). For every one of the 12 beam decisions timed, 80 puts the
+  estimate at or above the measurement, expressed in the L2 example's units (measured / L2 times
+  9,771,397), and never above twice it (1.02 to 1.61).
+
+### 8.3 Measurements
+
+One decision: `Perceive`, the planner and `Act` through `ActiveInferenceAgent.cmd/2`, in process (no
+Episode, no event log), from the start tile, two consecutive decisions; the bundle and planner parameters
+compiled by `SpecCompiler` from the L3 example with the width and horizon changed, look-ahead 30, four
+actions. The model block was depth 1, horizon 1, except in the L3 rows (depth 4, horizon 4). Before each
+row the L2 example's decision on the 11x11 maze was timed the same way. Load reference as in section 2.
+Milliseconds. "Estimate / bound" is the estimate of 8.2 plus the model's `step_work/4` (8.4), over
+10,000,000.
+
+| run | maze (states) | width | horizon | decisions | load ref | L2 decisions beside it | measured / L2 | estimate / bound | refused now |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 11x11 (121), L3 model | 8 | 10 | 3,425, 3,734 | 103/95 | 17,396, 10,792 | 0.25 | 0.53 | no |
+| 1 | 11x11 (121) | 8 | 10 | 2,916, 2,710 | 153/65 | 14,479, 14,465 | 0.19 | 0.31 | no |
+| 1 | 11x11 (121) | 16 | 10 | 5,917, 5,972 | 82/89 | 11,492, 11,409 | 0.52 | 0.59 | no |
+| 1 | 11x11 (121) | 32 | 10 | 9,808, 8,575 | 86/71 | 11,277, 11,438 | 0.81 | 1.08 | yes |
+| 1 | 11x11 (121) | 64 | 10 | 19,967, 19,087 | 91/71 | 10,705, 11,111 | 1.79 | 2.08 | yes |
+| 1 | 11x11 (121) | 16 | 20 | 11,957, 11,764 | 79/74 | 11,215, 11,929 | 1.02 | 1.28 | yes |
+| 1 | 11x11 (121) | 64 | 20 | 35,509, 41,864 | 86/75 | 10,340, 11,094 | 3.61 | 4.85 | yes |
+| 2 | 11x11 (121) | 64 | 6 | 9,285, 11,883 | 96/78 | 15,309, 10,794 | 0.81 | 0.97 | no |
+| 2 | 11x11 (121) | 32 | 10 | 21,153, 18,565 | 128/130 | 14,877, 21,692 | 1.09 | 1.08 | yes |
+| 2 | 11x11 (121) | 16 | 17 | 12,441, 12,274 | 102/133 | 16,927, 14,928 | 0.78 | 1.07 | yes |
+| 2 | 11x11 (121) | 8 | 20 | 10,469, 10,846 | 161/184 | 22,091, 21,090 | 0.49 | 0.65 | no |
+| 2 | 11x11 (121), L3 model | 8 | 10 | 5,750, 3,775 | 118/97 | 21,549, 20,198 | 0.23 | 0.53 | no |
+| 2 | 3x3 (9) | 64 | 20 | 2,220, 3,547 | 62/139 | 10,496, 9,896 | 0.28 | 0.36 | no |
+| 2 | cue maze (50) | 64 | 12 | 11,531, 11,873 | 113/63 | 15,229, 14,292 | 0.79 | 1.09 | yes |
+
+Run 1 was taken with the weight at 32, run 2 with a trial weight of 70 (its rows were the largest
+settings 70 allowed); the column "estimate / bound" is at the final 80. The two runs of width 32 at
+horizon 10 differ by a third (0.81 and 1.09 of L2): the load rose during the second. With 70 that
+setting was allowed, and its second run took longer than the L2 decision beside it, so the weight was
+raised to 80, which covers both runs.
+
+### 8.4 The bound
+
+`BundleBuilder.check_beam_work!(actions, beam_width, horizon, n_states, perceive_work)` refuses with an
+`ArgumentError` when `beam_work/4 + perceive_work` exceeds `max_step_work/0`, the same 10,000,000 as a
+maze model. `perceive_work` is the bundle's own `step_work/4`: every step perceives with the model's own
+policies before the beam plans, and `step_work/4` (which also prices a plan over them) is an upper bound
+for that. So a beam decision is held to the budget a whole maze decision is held to, and the heaviest
+model that ships stays the heaviest decision. The message names the largest width that fits at the
+horizon and the largest horizon that fits at the width, for example (the 11x11 maze, a one-step model):
+
+    planning work for a beam of width 64 over horizon 20 on 121 states plus the Perceive of the model's
+    own policies is about 4.8 times what one decision may cost (a budget of about 10 s per decision on
+    the machine it was measured on). Lower beam_width to 12 or less, or horizon to 6 or less. A smaller
+    model, a smaller maze or fewer actions also lowers it.
+
+It is checked where the exhaustive branch is checked: `SophisticatedPlan.check_work/2` (now public), at
+every call, after the memory cap (its message is unchanged) and before any search. The spec compiler does
+not check planner parameters, so the Builder, Labs and Studio show the refusal as the first step's error
+("SophisticatedPlan: planning work for a beam ..."), and the world does not move.
+
+### 8.5 What is still allowed
+
+The largest horizon (up to 20) at each width, four actions, a one-step model:
+
+| maze | states | width 8 | width 16 | width 32 | width 64 |
+|---|---|---|---|---|---|
+| 3x3 tiny open goal | 9 | 20 | 20 | 20 | 20 |
+| 5x3 frog pond | 15 | 20 | 20 | 20 | 20 |
+| 5x5 corridor turns | 25 | 20 | 20 | 20 | 19 |
+| 7x6 forked paths, deceptive dead end | 42 | 20 | 20 | 20 | 12 |
+| 5x5 cue maze (two contexts) | 50 | 20 | 20 | 19 | 11 |
+| 11x11 hierarchical maze | 121 | 20 | 15 | 9 | 6 |
+
+Everything that ships is inside, its model's Perceive included: the L3 example on every maze it compiles
+on (the most is 0.53 of the bound, on the 11x11 maze) and the five runnable beam recipes (the most is
+`sophisticated-plan-tree-search`, a depth-4, horizon-10 model and a beam of width 8 over horizon 10 on a
+7x6 maze, 0.43). Every beam setting timed that the bound allows took less time than the L2 decision
+beside it: 0.19 to 0.81 of it (8.3).
+
+### 8.6 What it does not cover
+
+- **The exhaustive branch's Perceive.** The exhaustive branch still bounds only its own planning call
+  (section 6). A model near the bound with an exhaustive search near the bound can come to about twice
+  the heaviest shipped decision. Counting the model's `step_work/4` there too is the same one line as in
+  the beam branch; it was not changed here.
+- **The load.** Each row is one pair of decisions. The same setting measured 0.81 and 1.09 of L2 a few
+  minutes apart. The weight covers every row measured; a busier moment can still put an allowed setting
+  above the L2 decision beside it. The 28 s step budget stays the only limit on time itself.
+- **The model's Perceive is over-counted.** `step_work/4` prices a plan over the model's policies that a
+  beam step does not make: for the L3 example the estimate is 0.53 of the bound and it measured 0.23 and
+  0.25 of L2. That refuses some combinations of a large model and a beam that would be fast enough.
+- **Shapes that were not measured.** Two or three actions, a dense transition matrix, the mean-field
+  inference path, look-ahead other than 30 (the cost-to-go table grows with horizon plus look-ahead, up to
+  220 steps) and the frog pond and 5x5 mazes are extrapolations by the formula.
+
+### 8.7 Tests
+
+- `apps/agent_plane/test/regressions/issue_91_beam_work_test.exs`: the formula term by term; linear in
+  the horizon; the Builder's largest beam refused with the numbers that then fit; the largest horizon per
+  width on every maze; the model's Perceive counted; what ships fits; `SophisticatedPlan` refuses before
+  any work and still plans a beam it always took.
+- `apps/workbench_web/test/regressions/issue_91_beam_pages_test.exs`: every example and recipe with a
+  sophisticated planner fits as compiled; an Episode with an over-budget beam returns the refusal as the
+  step's error and does not move.
+- `issue_91_step_work_test.exs`: its comment named depth 4 at horizon 6 as the cookbook's largest model;
+  it is depth 4 at horizon 10 on the 7x6 maze (asserted, 3,233,968 = 0.32 of the bound). Section 4 is
+  corrected the same way.
+- No test asserts a wall-clock time.

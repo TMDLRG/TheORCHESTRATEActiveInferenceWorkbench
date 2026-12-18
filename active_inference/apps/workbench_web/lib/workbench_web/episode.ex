@@ -1366,6 +1366,8 @@ defmodule WorkbenchWeb.Episode do
         best_policy_actions: best_policy_actions(state.agent.state),
         last_action: state.agent.state.last_action,
         last_f: state.agent.state.last_f,
+        # Issue #50: report-only F with exact logs, shown beside the floored one.
+        last_f_exact: Map.get(state.agent.state, :last_f_exact, []),
         last_g: state.agent.state.last_g,
         bundle_dims: state.agent.state.bundle[:dims]
       },

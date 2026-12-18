@@ -3,9 +3,10 @@ defmodule AgentPlane.Actions.Act do
   JIDO action: emit a `SharedContracts.ActionPacket` through a JIDO
   `Directive.Emit` signal.
 
-  Preconditions: `:last_action` has been set by a prior `Plan` action, the
-  agent's blanket is non-nil, and no action was emitted yet for the observation
-  the agent last perceived (issue #107).
+  Preconditions: `:last_action` has been set by a `Plan` (or another planner)
+  for the observation the agent last perceived (`:last_planned_t == :t`), the
+  agent's blanket is non-nil, and no action was emitted yet for that observation
+  (issue #107).
 
   Post-conditions:
 
@@ -43,6 +44,14 @@ defmodule AgentPlane.Actions.Act do
       # observation, so the action still in the state is the previous tick's.
       state.t == Map.get(state, :last_acted_t) ->
         refuse("Act already emitted for t = #{state.t}; no observation has been processed since")
+
+      # Issue #107: nor one whose Plan for this observation failed or never ran. The
+      # action in the state is then a plan for an earlier observation.
+      Map.get(state, :last_planned_t) != state.t ->
+        refuse(
+          "Act invoked without a plan for t = #{state.t}; the action in the state was " <>
+            "planned for t = #{inspect(Map.get(state, :last_planned_t))}"
+        )
 
       true ->
         do_act(state, dispatch)

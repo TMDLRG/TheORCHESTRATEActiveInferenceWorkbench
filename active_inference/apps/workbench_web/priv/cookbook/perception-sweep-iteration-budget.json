@@ -15,7 +15,7 @@
     "policy_depth": 1,
     "preference_strength": 0.0,
     "d_prior": "uniform",
-    "expected_outcome": "The engine's default inference path is exact for this model: one sweep reaches the fixed point, so free energy F drops once and the extra sweeps change nothing. That is why n_iters is only a cap. The gradual descent over several sweeps belongs to the mean-field path (bundle option inference_path: :mean_field_vmp)."
+    "expected_outcome": "The engine's default inference path is exact for this model: one sweep reaches the fixed point, so free energy F drops once and the extra sweeps change nothing. That is why n_iters is only a cap. The gradual descent over several sweeps belongs to the mean-field path (bundle option inference_path: :mean_field_vmp), which this run does not use. The run page shows the belief after each observation; it shows no F (Min F reads a dash, because nothing plans) and no sweep count."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=perception-sweep-iteration-budget",
@@ -30,7 +30,7 @@
   },
   "audiences": {
     "kid": "Sometimes you can work the answer out in one go. Thinking it over again doesn't change it.",
-    "real": "The perceive action sweeps until the beliefs stop changing, at most n_iters times. On the default exact path that is after the first sweep. A mean-field sweep often needs more than four passes; the run reports how many it used and flags a sweep that hit the limit before converging (\"stopped at the pass limit; not converged\").",
+    "real": "The perceive action sweeps until the beliefs stop changing, at most n_iters times. On the default exact path, which this recipe runs, that is after the first sweep. A mean-field sweep often needs more than four passes. No page shows the pass count: Perceive keeps it in the agent state (inference_stamp, mean-field path only), with converged? false for a sweep that stopped at the pass limit before converging, for a caller that reads the state from code.",
     "equation": "Exact path: q(s_0) = softmax(ln D + ln A[o]) in one pass, so Delta F_k = 0 for k > 1. Mean-field: Delta F_k shrinks from sweep to sweep.",
     "derivation": "Mean-field coordinate ascent on F monotonically decreases F. Standard VB convergence arguments (Bishop 2006, Ch 10) bound per-iteration improvement by a constant factor."
   },

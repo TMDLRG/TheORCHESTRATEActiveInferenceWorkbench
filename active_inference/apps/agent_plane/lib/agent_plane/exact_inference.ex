@@ -64,9 +64,9 @@ defmodule AgentPlane.ExactInference do
   `obs_seq` is a list of one-hot observation vectors of length T (T ≥ 1).
   `actions` is a list of T-1 atoms (the actions taken between successive
   observations). When `actions == []`, the chain is "free dynamics" —
-  every transition uses `B[:_]` if present, else the bundle's `:b` map
-  must contain a single action whose key the caller specifies via
-  `:default_action` opt.
+  every transition uses the action given as the `:default_action` opt, or
+  the bundle's only action when its `:b` map has exactly one; with several
+  actions and no `:default_action` it raises `ArgumentError`.
   """
   @spec log_evidence(hmm_bundle(), [M.vec()], [atom()], keyword()) :: float() | :neg_infinity
   def log_evidence(%{a: a, b: b, d: d} = bundle, obs_seq, actions, opts \\ [])

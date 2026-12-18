@@ -575,6 +575,13 @@ defmodule AgentPlane.BundleBuilder do
   @work_policy_square_divisor 45
   @work_per_belief_entry 6
   @work_per_distinct_entry 32
+  # A beam's extension of one prefix by one action (`beam_work/4`), per state. Timed on
+  # 18 December 2026 against the L2 example on the 11x11 maze (section 8 of the decision
+  # note): 12 beam decisions needed 46 to 79 units per state for the estimate to stay at
+  # or above the measurement, not the 32 of a distinct predicted belief. An extension
+  # rolls the belief through B, scores its EFE and its cost-to-go, and each call is an
+  # instrumented span.
+  @work_per_beam_extension 80
   @max_step_work 10_000_000
 
   @doc """
@@ -615,9 +622,118 @@ defmodule AgentPlane.BundleBuilder do
     distinct =
       Enum.reduce(1..shared, 0, &(Integer.pow(k, &1) + &2)) + (horizon - shared) * policies
 
+    planning_work(policies, horizon, n_states, distinct)
+  end
+
+  # The terms of `step_work/4` for `policies` policies at `horizon` whose predicted
+  # beliefs number `distinct`.
+  defp planning_work(policies, horizon, n_states, distinct) do
     @work_per_policy * policies + div(policies * policies, @work_policy_square_divisor) +
       @work_per_belief_entry * policies * (horizon + 1) * n_states +
       @work_per_distinct_entry * distinct * n_states
+  end
+
+  @doc """
+  Estimated work of one decision of a beam search (`AgentPlane.Actions.SophisticatedPlan`
+  with `tree_policy: "beam"`), in the units of `step_work/4` (issue #91).
+
+  The beam extends at most `beam_width` prefixes by every action at each of the
+  `horizon` steps: `extended = sum over tau = 1..horizon of min(n_actions^(tau - 1),
+  beam_width) * n_actions` extensions, each a one-step rollout, an expected free energy
+  and a cost-to-go lookup. It then plans over the policies it kept,
+  `kept = min(beam_width, n_actions^horizon)`, as `step_work/4` prices a planning call,
+  with `distinct = sum over tau of min(n_actions^tau, kept)` predicted beliefs:
+
+      #{@work_per_policy} * kept + kept^2 / #{@work_policy_square_divisor}
+      + #{@work_per_belief_entry} * kept * (horizon + 1) * n_states
+      + #{@work_per_distinct_entry} * distinct * n_states
+      + #{@work_per_beam_extension} * extended * n_states
+
+  The extension weight was measured, not derived (see the decision note
+  `docs/decisions/audit-91-step-work-budget.md`, section 8).
+  It grows with `beam_width * horizon`, not with all `n_actions^horizon` policies. The
+  Perceive over the bundle's own policies that runs before it is not included: see
+  `check_beam_work!/5`.
+  """
+  @spec beam_work(non_neg_integer(), pos_integer(), pos_integer(), pos_integer()) ::
+          non_neg_integer()
+  def beam_work(n_actions, beam_width, horizon, n_states)
+      when is_integer(n_actions) and n_actions >= 0 and is_integer(beam_width) and
+             beam_width >= 1 and is_integer(horizon) and horizon >= 1 and is_integer(n_states) and
+             n_states >= 1 do
+    k = max(n_actions, 1)
+
+    extended =
+      Enum.reduce(1..horizon, 0, fn tau, acc ->
+        acc + min(Integer.pow(k, tau - 1), beam_width) * k
+      end)
+
+    kept = min(beam_width, Integer.pow(k, horizon))
+    distinct = Enum.reduce(1..horizon, 0, &(min(Integer.pow(k, &1), kept) + &2))
+
+    planning_work(kept, horizon, n_states, distinct) +
+      @work_per_beam_extension * extended * n_states
+  end
+
+  @doc """
+  Bound the time of one beam-search decision (issue #91): `beam_work/4` plus
+  `perceive_work`, the work of the step's Perceive over the bundle's own policies
+  (`SophisticatedPlan` passes the bundle's `step_work/4`, an upper bound), may not
+  exceed `max_step_work/0`, the bound of a maze model. So no beam setting makes one
+  decision heavier than the heaviest model that ships.
+
+  Raises `ArgumentError` naming the largest beam width that fits at this horizon and
+  the largest horizon that fits at this width; returns `:ok` otherwise.
+  """
+  @spec check_beam_work!([atom], integer(), integer(), integer(), non_neg_integer()) :: :ok
+  def check_beam_work!(actions, beam_width, horizon, n_states, perceive_work \\ 0)
+      when is_list(actions) and is_integer(beam_width) and is_integer(horizon) and
+             is_integer(n_states) and is_integer(perceive_work) do
+    if beam_width < 1, do: raise(ArgumentError, "beam_width must be >= 1, got #{beam_width}")
+    if horizon < 1, do: raise(ArgumentError, "horizon must be >= 1, got #{horizon}")
+
+    k = length(actions)
+    n = max(n_states, 1)
+    fits? = fn w, h -> perceive_work + beam_work(k, w, h, n) <= @max_step_work end
+
+    if fits?.(beam_width, horizon) do
+      :ok
+    else
+      work = perceive_work + beam_work(k, beam_width, horizon, n)
+
+      raise ArgumentError,
+            "planning work for a beam of width #{beam_width} over horizon #{horizon} on " <>
+              "#{n_states} states#{perceive_note(perceive_work)} is about " <>
+              "#{Float.round(work / @max_step_work, 1)} times what one decision may cost " <>
+              "(a budget of about 10 s per decision on the machine it was measured on). " <>
+              beam_advice(beam_width, horizon, fits?)
+    end
+  end
+
+  defp perceive_note(0), do: ""
+  defp perceive_note(_), do: " plus the Perceive of the model's own policies"
+
+  defp beam_advice(beam_width, horizon, fits?) do
+    width_fit = if fits?.(1, horizon), do: largest_fit(1, beam_width - 1, &fits?.(&1, horizon))
+
+    horizon_fit =
+      if fits?.(beam_width, 1), do: largest_fit(1, horizon - 1, &fits?.(beam_width, &1))
+
+    options =
+      for {name, value} <- [beam_width: width_fit, horizon: horizon_fit],
+          value != nil,
+          do: "#{name} to #{value} or less"
+
+    case options do
+      [] ->
+        "Use a smaller model: a lower policy_depth or horizon in the model block, a smaller " <>
+          "maze or fewer actions."
+
+      _ ->
+        "Lower " <>
+          Enum.join(options, ", or ") <>
+          ". A smaller model, a smaller maze or fewer actions also lowers it."
+    end
   end
 
   @doc """

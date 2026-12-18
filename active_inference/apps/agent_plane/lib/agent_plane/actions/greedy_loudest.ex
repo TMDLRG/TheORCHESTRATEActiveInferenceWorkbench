@@ -120,11 +120,14 @@ defmodule AgentPlane.Actions.GreedyLoudest do
     {:ok,
      %{
        last_action: best_action,
+       # Issue #107: the observation this choice is for; `Act` emits nothing else.
+       last_planned_t: Map.get(state, :t, -1),
        policy_posterior: pi_post,
        last_policy_best_idx: best_idx,
        # No F or G under greedy — these stay empty so downstream
        # telemetry can distinguish a Plan tick from a GreedyLoudest tick.
        last_f: [],
+       last_f_exact: [],
        last_g: [],
        marginal_state_belief: q_curr,
        # Greedy doesn't compute a per-policy chain — leave empty.
