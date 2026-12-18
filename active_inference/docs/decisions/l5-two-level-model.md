@@ -683,9 +683,11 @@ flat agent, and the experiment's counts come from the trace, recounted by a sepa
   the largest difference.
 
 On this Windows machine the largest difference is 0 and the run's own digest is still `DA6B627B...4CD5`
-(`mix test` on that file and on `l5_t_off_digests_test.exs`, 12:24 UTC: 9 passed). The largest difference on
-Linux is not known yet: it will be in the log of the next run of GitHub's checks, and if it is over 1e-9 the
-test fails and says by how much.
+(`mix test` on that file and on `l5_t_off_digests_test.exs`, 12:24 UTC: 9 passed). On GitHub's next run
+(commit `e33427c`, run 50314992134, Linux, Elixir 1.18.4 on OTP 27.3) the run took the same 20 actions, its
+digest was again `4EAA46C6...CBA3`, and the largest difference from the recorded run was
+1.3877787807814457e-17. T65b passed, and all eight checks passed: `mix q` there ran 1,600 tests with
+0 failures.
 
 **What is weaker than before.** Gate T-off, as frozen, asked for the flat agent's run to be the recorded one
 "belief for belief". On the machine the recording was made on that still holds exactly. On another kind of
