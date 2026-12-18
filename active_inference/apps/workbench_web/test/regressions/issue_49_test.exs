@@ -77,8 +77,8 @@ defmodule WorkbenchWeb.Regressions.Issue49Test do
       assert Enum.any?(errs, &(&1 =~ "does not match world \"sinusoid_tracker\""))
 
       for recipe <- Loader.list() do
-        assert recipe["runtime"]["bundle"] == Validate.expected_bundle(recipe["runtime"]["world"]),
-               recipe["slug"]
+        expected = Validate.expected_bundle(recipe["runtime"]["world"])
+        assert recipe["runtime"]["bundle"] == expected, recipe["slug"]
       end
     end
 
