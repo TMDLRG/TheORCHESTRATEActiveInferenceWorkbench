@@ -14,7 +14,8 @@ PORT="${SMOKE_PORT:-4041}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && { pwd -W 2>/dev/null || pwd; })"
 export MSYS_NO_PATHCONV=1
 
-cleanup() { "$CLI" rm -f "$NAME" >/dev/null 2>&1 || true; }
+# -v: the image declares VOLUME /data, so `run` made an anonymous volume; drop it too.
+cleanup() { "$CLI" rm -f -v "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 [[ "${SKIP_BUILD:-0}" == "1" ]] || "$CLI" build -t "$TAG" -f "$ROOT/Dockerfile" "$ROOT"
