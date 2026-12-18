@@ -57,5 +57,20 @@ class ClipTests(unittest.TestCase):
         self.assertLess((y1 - y0) / 648, 0.5)
 
 
+class ManifestTests(unittest.TestCase):
+    def test_manifest_is_written_with_lf_line_ends(self):
+        # On Windows write_text turned "\n" into "\r\n": rerunning the extractor changed
+        # every line of the committed manifest.json although no figure changed (seen on
+        # 18 December 2026; the 18 PNGs came out byte-identical).
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ef.write_manifest(Path(tmp), {"1.1": {"file": "fig_1_1.png", "clip": [1.0, 2.0]}})
+            data = (Path(tmp) / "manifest.json").read_bytes()
+        self.assertNotIn(b"\r", data)
+        self.assertTrue(data.endswith(b"}\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

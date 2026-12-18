@@ -24,6 +24,10 @@ mcpServers:
     type: sse
     url: http://voice:7711/sse
     timeout: 30000
+    # The token below is the only login. Without this line LibreChat probes the URL
+    # without it, reads the 401 "WWW-Authenticate: Bearer" as an OAuth server, and
+    # loads no voice tools.
+    requiresOAuth: false
     headers:
       Authorization: "Bearer ${VOICE_API_TOKEN}"
 
@@ -40,7 +44,8 @@ endpoints:
       - ocr
   custom:
     - name: "Qwen 3.6 Reasoning"
-      apiKey: "none"
+      # The key llama-server was started with (QWEN_API_KEY); "none" when it has none.
+      apiKey: "${QWEN_API_KEY}"
       baseURL: "http://host.docker.internal:__PORT__/v1"
       models:
         default: ["Qwen3.6-35B-A3B-Q8_0"]
@@ -54,7 +59,8 @@ endpoints:
           enable_thinking: true
       dropParams: ["user", "frequency_penalty", "presence_penalty"]
     - name: "Qwen 3.6 Direct"
-      apiKey: "none"
+      # The key llama-server was started with (QWEN_API_KEY); "none" when it has none.
+      apiKey: "${QWEN_API_KEY}"
       baseURL: "http://host.docker.internal:__PORT__/v1"
       models:
         default: ["Qwen3.6-35B-A3B-Q8_0"]

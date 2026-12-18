@@ -23,7 +23,11 @@ defmodule WorkbenchWeb.Qwen.Client do
           {:ok, reply()}
           | {:error, :offline}
           | {:error,
-             :unreachable | :unauthorized | :malformed | {:upstream, pos_integer(), String.t()}}
+             :unreachable
+             | :timeout
+             | :unauthorized
+             | :malformed
+             | {:upstream, pos_integer(), String.t()}}
   def chat(sys_prompt, user_msg), do: chat(sys_prompt, user_msg, [])
 
   @doc """
@@ -35,7 +39,11 @@ defmodule WorkbenchWeb.Qwen.Client do
           {:ok, reply()}
           | {:error, :offline}
           | {:error,
-             :unreachable | :unauthorized | :malformed | {:upstream, pos_integer(), String.t()}}
+             :unreachable
+             | :timeout
+             | :unauthorized
+             | :malformed
+             | {:upstream, pos_integer(), String.t()}}
   def chat(sys_prompt, user_msg, opts)
       when is_binary(sys_prompt) and is_binary(user_msg) and is_list(opts) do
     case port() do
@@ -170,6 +178,11 @@ defmodule WorkbenchWeb.Qwen.Client do
       {:ok, {{_, status, _}, _h, resp}} ->
         # The body may be anything, also invalid UTF-8 that JSON cannot carry.
         {:error, {:upstream, status, resp |> String.replace_invalid() |> String.slice(0, 500)}}
+
+      # Connected, but no answer in time: the server runs and is slow. Not "unreachable",
+      # whose hint says to start it.
+      {:error, :timeout} ->
+        {:error, :timeout}
 
       {:error, _err} ->
         {:error, :unreachable}

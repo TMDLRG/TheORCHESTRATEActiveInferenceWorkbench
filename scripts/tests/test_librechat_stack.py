@@ -74,6 +74,30 @@ def test_every_file_the_overlay_mounts_is_shipped_or_made_by_the_launchers():
     assert template["mcpServers"]["voice"]["headers"]["Authorization"] == "Bearer ${VOICE_API_TOKEN}"
 
 
+def test_the_voice_mcp_server_is_not_taken_for_an_oauth_server():
+    """LibreChat probes an MCP server's URL without the configured headers. The voice
+    service answers 401 with `WWW-Authenticate: Bearer`, which LibreChat reads as an OAuth
+    challenge: on 18 December 2026 (librechat-dev:latest) the log said `[MCP][voice] OAuth
+    Required: true` and `Initialized with 1 configured server and 0 tools`, and no tutor
+    could use the voice tools. The server authenticates with the static bearer header, so
+    the template says it needs no OAuth, which skips the probe."""
+    template = yaml.safe_load((REPO / "Qwen3.6" / "librechat.yaml.template").read_text(encoding="utf-8"))
+    assert template["mcpServers"]["voice"].get("requiresOAuth") is False
+
+
+def test_librechat_sends_the_key_the_model_server_was_started_with():
+    """start_qwen gives llama-server QWEN_API_KEY when it is set (#281, #327), and the
+    launchers pass it on to Phoenix, but LibreChat sent `Bearer none`: on 18 December
+    2026 every tutor answer ended in "Upstream model error" (llama-server: 401). The
+    template reads the key from the environment, and the overlay gives the LibreChat
+    container that variable ("none" when the server has no key, as before)."""
+    template = yaml.safe_load((REPO / "Qwen3.6" / "librechat.yaml.template").read_text(encoding="utf-8"))
+    for endpoint in template["endpoints"]["custom"]:
+        assert endpoint["apiKey"] == "${QWEN_API_KEY}", endpoint["name"]
+    env = SERVICES["api"]["environment"]
+    assert "QWEN_API_KEY=${QWEN_API_KEY:-none}" in env
+
+
 def prepare(tmp_path, shell):
     """The launcher's preparation of a new host, with a docker that only notes its arguments."""
     lc = tmp_path / "Qwen3.6" / "librechat"
