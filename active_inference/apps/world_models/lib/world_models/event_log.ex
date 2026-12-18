@@ -33,8 +33,10 @@ defmodule WorldModels.EventLog do
   `:mnesia.transaction/1` cost dominated `Episode.step/1` wall time
   (60–80s for 2 Resonant birds). The writer batches up to 200 events
   per Mnesia transaction and flushes every 50 ms, amortising the log
-  cost ~10-100×. Durability trade-off: on a hard BEAM crash we lose at
-  most one un-flushed batch (≤50 ms of events).
+  cost ~10-100×. Durability trade-off: a hard BEAM crash loses what is
+  still buffered (normally under 50 ms of events; more while persistence
+  is failing), and that loss cannot be counted (issue #72; the writer's
+  moduledoc lists what is counted).
 
   Call-sites that need write-then-read consistency (tests, audit
   exports) can call `WorldModels.EventLog.Writer.flush/0` first.

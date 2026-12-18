@@ -173,33 +173,94 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
       )
     end
 
-    publishable_finding =
-      cond do
-        abs(a1.median_final - a2.median_final) < 1.5 and a1.median_final < a3.median_final - 1.5 ->
-          "BUNDLE-PRIOR HYPOTHESIS: Arm 1 ≈ Arm 2 ≪ Arm 3. The partner_bearing prior structure is doing the geometric work; EFE machinery does not contribute specific value over greedy on this task. Wolpert NFL prediction confirmed."
-
-        a1.median_final < a2.median_final - 1.5 ->
-          "ACTIVE-INFERENCE-CONTRIBUTES HYPOTHESIS: Arm 1 < Arm 2 by >1.5 tiles. EFE machinery (epistemic value, softmax over policies) contributes beyond the prior structure. Active Inference is not equivalent to greedy on this task."
-
-        a1.median_final > a3.median_final - 1.5 ->
-          "PRIOR-INSUFFICIENT HYPOTHESIS: Arm 1 ≈ Arm 3. Neither machinery beats random — the prior structure may need re-tuning, or this scale is too small to distinguish."
-
-        true ->
-          "MIXED: see numbers above; arm differences are intermediate. May need full-scale run for statistical power."
-      end
-
     IO.puts("\n  OBSERVED OUTCOME (informational, reproducible at this scale):")
-    IO.puts("    " <> publishable_finding)
-
-    if a1.median_final > a3.median_final - 1.5 do
-      IO.puts(
-        "    CAVEAT: Arm 1 is not clearly better than the random walk " <>
-          "(median diff #{Float.round(a1.median_final - a3.median_final, 2)}); " <>
-          "any advantage over Arm 2 may only reflect that arm's failure to move."
-      )
-    end
+    Enum.each(outcome(a1.median_final, a2.median_final, a3.median_final), &IO.puts("    " <> &1))
 
     IO.puts(String.duplicate("=", 70))
+  end
+
+  @doc """
+  What the three medians (final distance; lower is closer) show, as the lines printed
+  under OBSERVED OUTCOME. A hypothesis is named only when the numbers support it
+  (issue #178): "Active Inference contributes" needs Arm 1 more than 1.5 tiles closer
+  than BOTH the greedy arm and the random walk.
+  """
+  def outcome(ai, greedy, random) do
+    d = fn x, y -> Float.round((x - y) * 1.0, 2) end
+    beats_random? = ai < random - 1.5
+
+    cond do
+      beats_random? and abs(ai - greedy) < 1.5 ->
+        [
+          "BUNDLE-PRIOR HYPOTHESIS: Arm 1 ≈ Arm 2 (within 1.5 tiles) and both end closer than " <>
+            "the random walk (Arm 1 by #{d.(random, ai)}). The partner_bearing prior is doing " <>
+            "the geometric work; the EFE machinery adds nothing measurable over greedy here."
+        ]
+
+      beats_random? and ai < greedy - 1.5 ->
+        [
+          "ACTIVE-INFERENCE-CONTRIBUTES HYPOTHESIS: Arm 1 ends closer than Arm 2 by " <>
+            "#{d.(greedy, ai)} tiles and than the random walk by #{d.(random, ai)}. The EFE " <>
+            "machinery contributes beyond the prior structure at this scale."
+        ]
+
+      beats_random? ->
+        [
+          "GREEDY AHEAD: Arm 1 ends closer than the random walk (by #{d.(random, ai)}) but " <>
+            "Arm 2 ends closer still (by #{d.(ai, greedy)}). No Active Inference advantage."
+        ]
+
+      ai > random + 1.5 ->
+        [
+          "RANDOM WALK AHEAD: the random walk ends closer than Arm 1 by #{d.(ai, random)} " <>
+            "tiles. No hypothesis about Active Inference is supported; this model is not " <>
+            "expected to approach."
+        ] ++ greedy_note(ai, greedy, d)
+
+      true ->
+        [
+          "NO CLEAR DIFFERENCE FROM RANDOM: Arm 1 and the random walk end within 1.5 tiles " <>
+            "(Arm 1 minus random #{d.(ai, random)}). No hypothesis about Active Inference is " <>
+            "supported at this scale."
+        ] ++ greedy_note(ai, greedy, d)
+    end
+  end
+
+  # Arm 1 ahead of greedy while not ahead of random: say so, and why it proves nothing.
+  defp greedy_note(ai, greedy, d) do
+    if ai < greedy - 1.5,
+      do: [
+        "Arm 1 ends #{d.(greedy, ai)} tiles closer than Arm 2, which may only reflect that " <>
+          "arm's failure to move, since Arm 1 does not beat the random walk."
+      ],
+      else: []
+  end
+
+  # Fast CI test (not `:slow_experiment`): the printed outcome never names a hypothesis
+  # the numbers do not support. Arm medians as {AI, greedy, random}.
+  test "the outcome names Active Inference's contribution only when AI beats both other arms" do
+    contributes = "ACTIVE-INFERENCE-CONTRIBUTES"
+
+    # The recorded failure of #178: the random walk ended closer (AI 10, random 7) while
+    # AI was ahead of greedy; the old output still printed the hypothesis.
+    for {ai, greedy, random} <- [{10.0, 12.0, 7.0}, {9.0, 11.0, 7.0}, {8.0, 11.0, 7.0}] do
+      text = Enum.join(outcome(ai, greedy, random), " ")
+      refute text =~ contributes, inspect({ai, greedy, random})
+      assert text =~ "RANDOM WALK AHEAD" or text =~ "NO CLEAR DIFFERENCE FROM RANDOM"
+      assert text =~ "may only reflect that arm's failure to move"
+    end
+
+    # Within 1.5 tiles of random, whatever greedy did.
+    refute Enum.join(outcome(7.0, 12.0, 8.0), " ") =~ contributes
+
+    assert [line] = outcome(4.0, 8.0, 9.0)
+    assert line =~ contributes
+
+    assert [line] = outcome(4.0, 4.5, 9.0)
+    assert line =~ "BUNDLE-PRIOR"
+
+    assert [line] = outcome(6.0, 3.0, 9.0)
+    assert line =~ "GREEDY AHEAD"
   end
 
   # Fast CI smoke (not `:slow_experiment`): every arm is a pure function of its

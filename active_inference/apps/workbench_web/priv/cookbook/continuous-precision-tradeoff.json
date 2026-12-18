@@ -24,7 +24,7 @@
     "latex": "\\text{MSE}(\\pi_s, \\pi_f) = \\frac{1}{T}\\sum_t (x_t - \\sin t)^2",
     "symbols": {
       "pi_s": "precision of the observation y",
-      "pi_f": "precision of the prior that v stays at f (f = 0, a free particle)",
+      "pi_f": "precision of the prior that v stays at f (f = 0: a prior that the particle comes to rest)",
       "pi_s1": "precision of the measured rate ydot (y differenced over one step); default pi_s*dt^2/2",
       "MSE": "mean squared tracking error"
     }

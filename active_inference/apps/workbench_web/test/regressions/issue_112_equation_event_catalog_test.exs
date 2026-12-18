@@ -16,6 +16,9 @@ defmodule WorkbenchWeb.Regressions.Issue112EquationEventCatalogTest do
   test "the catalogued equation.evaluated payload matches the keys actually emitted" do
     :ok = WorldModels.EventLog.Setup.ensure_schema!()
     start_supervised!({Phoenix.PubSub, name: WorldModels.Bus})
+    # The batching writer, as dev and prod run it: its flush/0 answers for this test's
+    # events only (issue #72: without a writer it also reports earlier failed writes).
+    start_supervised!(WorldModels.EventLog.Writer)
     _ = Bus.attach()
 
     Context.with_agent_context(%{agent_id: "agent-112"}, fn ->

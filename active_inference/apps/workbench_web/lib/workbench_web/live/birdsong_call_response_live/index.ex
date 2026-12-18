@@ -6,6 +6,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.{BirdsongSongbook, BundleBuilder.Birdsong}
+  alias WorkbenchWeb.Components.FreeEnergy
   alias WorkbenchWeb.Episode.BirdsongEpisode
   alias WorldPlane.Worlds.BirdsongCallResponse
   alias WorldPlane.Worlds.BirdsongCallResponse.AudioFeatures
@@ -376,7 +377,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
           <h2>Policy Quantities</h2>
           <table>
             <thead>
-              <tr><th>#</th><th>Policy</th><th>q(pi)</th><th title="F scores policies; probabilities below 1e-16 are floored. F_exact (always at least -ln p(o)) is kept in the agent state as last_f_exact.">F <small>(floored)</small></th><th>G</th></tr>
+              <tr><th>#</th><th>Policy</th><th>q(pi)</th><th title={FreeEnergy.floored_title()}>F <small>(floored)</small></th><th :if={exact_f?(@snapshot)} title={FreeEnergy.exact_title()}>F exact</th><th>G</th></tr>
             </thead>
             <tbody>
               <%= for row <- top_policy_rows(@snapshot) do %>
@@ -385,6 +386,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
                   <td><%= inspect(row.policy) %></td>
                   <td><%= fmt(row.q) %></td>
                   <td><%= fmt(row.f) %></td>
+                  <td :if={exact_f?(@snapshot)}><%= fmt(row.f_exact) %></td>
                   <td><%= fmt(row.g) %></td>
                 </tr>
               <% end %>
@@ -558,9 +560,14 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
     fmt(h)
   end
 
+  # Issue #50: the exact F is shown beside the floored one when the state has it.
+  defp exact_f?(%{agent: agent}),
+    do: FreeEnergy.exact?(agent.last_f, Map.get(agent, :last_f_exact))
+
   defp top_policy_rows(%{agent: agent}) do
     posterior = agent.policy_posterior || []
     f = agent.last_f || []
+    f_exact = Map.get(agent, :last_f_exact)
     g = agent.last_g || []
 
     posterior
@@ -570,6 +577,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
         index: idx,
         q: q,
         f: Enum.at(f, idx),
+        f_exact: FreeEnergy.exact_at(f, f_exact, idx),
         g: Enum.at(g, idx),
         policy: Enum.at(agent.policies, idx)
       }

@@ -157,7 +157,8 @@ defmodule WorkbenchWeb.GlassLive.Agent do
         try do
           case Runtime.state(agent_id) do
             {:ok, %{agent: %{state: s}}} ->
-              Map.new([:policy_posterior, :last_f, :last_g, :marginal_state_belief], fn k ->
+              [:policy_posterior, :last_f, :last_f_exact, :last_g, :marginal_state_belief]
+              |> Map.new(fn k ->
                 # One more than is shown, so the ellipsis is still right.
                 {k, s |> Map.get(k) |> List.wrap() |> Enum.take(6)}
               end)
@@ -317,8 +318,12 @@ defmodule WorkbenchWeb.GlassLive.Agent do
             <dd class="mono"><%= inspect(s.last_action) %></dd>
             <dt class="mono">policy_posterior (first 5)</dt>
             <dd class="mono"><%= format_list(s.policy_posterior, 5) %></dd>
-            <dt class="mono">last_f (first 5 — F vector)</dt>
+            <dt class="mono">last_f (first 5 — F vector, floored)</dt>
             <dd class="mono"><%= format_list(s.last_f, 5) %></dd>
+            <%= if WorkbenchWeb.Components.FreeEnergy.exact?(s.last_f, s.last_f_exact) do %>
+              <dt class="mono">last_f_exact (first 5 — F, exact)</dt>
+              <dd class="mono"><%= format_list(s.last_f_exact, 5) %></dd>
+            <% end %>
             <dt class="mono">last_g (first 5 — G vector)</dt>
             <dd class="mono"><%= format_list(s.last_g, 5) %></dd>
             <dt class="mono">marginal_state_belief (first 5 — beliefs)</dt>
@@ -350,7 +355,7 @@ defmodule WorkbenchWeb.GlassLive.Agent do
       <dd class="mono"><%= Map.get(@snap.state, :t, "—") %></dd>
       <dt class="mono">chosen_action</dt>
       <dd class="mono"><%= inspect(Map.get(@snap.state, :chosen_action)) %></dd>
-      <dt class="mono">last_f (F vector, first 5)</dt>
+      <dt class="mono">last_f (F vector, floored, first 5)</dt>
       <dd class="mono"><%= format_list(Map.get(@snap.state, :f, []), 5) %></dd>
       <dt class="mono">last_g (G vector, first 5)</dt>
       <dd class="mono"><%= format_list(Map.get(@snap.state, :g, []), 5) %></dd>

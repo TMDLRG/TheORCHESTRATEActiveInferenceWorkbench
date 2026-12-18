@@ -26,6 +26,7 @@ defmodule AgentPlane.Regressions.Issue28LeftoversTest do
     state = %{
       last_action: :stay,
       t: 0,
+      last_planned_t: 0,
       agent_id: "t",
       blanket: SharedContracts.Blanket.meadow_default(),
       policy_posterior: [1.0],

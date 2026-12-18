@@ -18,7 +18,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
   alias AgentPlane.BundleBuilder
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
+  alias WorkbenchWeb.Components.{FreeEnergy, MazeView, PolicyVisual}
   alias WorkbenchWeb.{Episode, RunControls}
   alias WorldModels.{AgentRegistry, Bus, Spec}
   alias WorldPlane.Worlds
@@ -748,7 +748,7 @@ defmodule WorkbenchWeb.WorldLive.Index do
               <code class="inline"><%= inspect(@summary.agent.last_action) %></code>
             </p>
             <p>
-              Min F = <%= min_fmt(@summary.agent.last_f) %>
+              <FreeEnergy.min_f f={@summary.agent.last_f} f_exact={@summary.agent[:last_f_exact]} />
               &nbsp; Min G = <%= min_fmt(@summary.agent.last_g) %>
             </p>
           </div>
@@ -854,17 +854,21 @@ defmodule WorkbenchWeb.WorldLive.Index do
       |> Enum.sort_by(fn {p, _} -> -p end)
       |> Enum.take(5)
 
-    assigns = assign(assigns, :top, zipped)
+    agent = assigns.summary.agent
+
+    assigns =
+      assign(assigns, top: zipped, exact?: FreeEnergy.exact?(agent.last_f, agent[:last_f_exact]))
 
     ~H"""
     <table>
-      <thead><tr><th>policy #</th><th>π</th><th title="F scores policies; probabilities below 1e-16 are floored. F_exact (always at least -ln p(o)) is kept in the agent state as last_f_exact.">F <small>(floored)</small></th><th>G</th></tr></thead>
+      <thead><tr><th>policy #</th><th>π</th><th title={FreeEnergy.floored_title()}>F <small>(floored)</small></th><th :if={@exact?} title={FreeEnergy.exact_title()}>F exact</th><th>G</th></tr></thead>
       <tbody>
         <%= for {p, i} <- @top do %>
           <tr>
             <td class="mono">#<%= i %></td>
             <td class="mono"><%= fmt(p) %>&nbsp;<span class="bar" style={"width:#{trunc(120 * p)}px"}></span></td>
             <td class="mono"><%= fmt(Enum.at(@summary.agent.last_f, i, 0.0)) %></td>
+            <td :if={@exact?} class="mono"><%= FreeEnergy.fmt(FreeEnergy.exact_at(@summary.agent.last_f, @summary.agent[:last_f_exact], i)) %></td>
             <td class="mono"><%= fmt(Enum.at(@summary.agent.last_g, i, 0.0)) %></td>
           </tr>
         <% end %>

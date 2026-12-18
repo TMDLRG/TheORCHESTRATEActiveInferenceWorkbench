@@ -14,6 +14,8 @@ defmodule AgentPlane.Regressions.Issue6ActPurityTest do
     %{
       last_action: :stay,
       t: 3,
+      # Issue #107: Act emits only a plan made for the current observation.
+      last_planned_t: 3,
       agent_id: "a",
       blanket: SharedContracts.Blanket.meadow_default(),
       policy_posterior: [1.0],
@@ -39,7 +41,10 @@ defmodule AgentPlane.Regressions.Issue6ActPurityTest do
 
   test "different ticks give different ids" do
     {:ok, _, %{signal: a}} = Act.run(%{dispatch: nil}, %{state: state()})
-    {:ok, _, %{signal: b}} = Act.run(%{dispatch: nil}, %{state: %{state() | t: 4}})
+
+    {:ok, _, %{signal: b}} =
+      Act.run(%{dispatch: nil}, %{state: %{state() | t: 4, last_planned_t: 4}})
+
     refute a.id == b.id
   end
 end

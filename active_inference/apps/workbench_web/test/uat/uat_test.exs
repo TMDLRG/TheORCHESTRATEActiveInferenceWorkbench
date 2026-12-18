@@ -102,11 +102,13 @@ defmodule WorkbenchWeb.UATTest do
 
   # =========================================================================
   # UAT-2: Builder → World → Glass cross-UI linkage
-  # One agent_id + spec_id are visible in all three UIs; each page resolves
-  # the agent to the same Spec.
+  # The Builder's agent resolves to its Spec on both Glass pages and in the
+  # registry. `/world` cannot show another page's agent (it starts its own), so
+  # its leg starts one and checks that the agent_id and spec_id it shows
+  # resolve the same way on Glass and in the registry (issue #178).
   # =========================================================================
   describe "UAT-2: Builder ↔ World ↔ Glass cross-UI linkage" do
-    test "all three pages resolve the same agent_id to the same Spec" do
+    test "the Builder's agent and a /world agent each resolve to their Spec on Glass and in the registry" do
       # Simulate what the Builder does: register a Spec + start a
       # supervised agent.
       spec_id = "spec-uat2"
@@ -142,14 +144,26 @@ defmodule WorkbenchWeb.UATTest do
       {:ok, spec_echo} = AgentRegistry.fetch_spec(spec_id)
       assert spec_echo.hash == spec.hash
 
-      # Smoke only: a fresh `/world` mount has no agent/spec selected and never
-      # reads the registry, so the Builder -> Runtime handoff is asserted above
-      # (Glass pages + registry round-trip), not by this page.
-      {:ok, _, world_html} = live(build_conn(), "/world")
-      assert world_html =~ "Run maze"
-
       # Registry round-trip: live_for_spec points back to the running agent.
       assert agent_id in AgentRegistry.live_for_spec(spec_id)
+
+      # /world: a fresh mount selects no agent and never reads the registry, so it
+      # cannot show the Builder's agent. It starts its own; the ids it shows must
+      # resolve to one Spec in the registry and on Glass.
+      {:ok, view, world_html} = live(build_conn(), "/world")
+      assert world_html =~ "Run maze"
+      refute world_html =~ agent_id
+
+      shown = render_click(view, "create_episode", %{})
+      [_, world_spec_id] = Regex.run(~r/Spec: <code class="inline">([^<]+)<\/code>/, shown)
+      [_, world_agent_id] = Regex.run(~r/Agent: <code class="inline">([^<]+)<\/code>/, shown)
+      assert shown =~ ~s(href="/glass/agent/#{world_agent_id}")
+
+      assert {:ok, %Spec{id: ^world_spec_id}} = AgentRegistry.fetch_spec(world_spec_id)
+      assert world_agent_id in AgentRegistry.live_for_spec(world_spec_id)
+
+      {:ok, _, glass_world_html} = live(build_conn(), "/glass/agent/#{world_agent_id}")
+      assert glass_world_html =~ world_spec_id
 
       :ok = Runtime.stop_agent(agent_id)
     end
