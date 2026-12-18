@@ -49,7 +49,28 @@ defmodule WorkbenchWeb.SpecCompiler do
       returned in `agent_opts` for the Episode to pass to the actions.
 
   The spec's saved blanket (channels + action vocabulary) wins over the
-  `:blanket` option; use `blanket/2` to start the agent with the same one.
+  `:blanket` option; use `agent_blanket/3` to start the agent with the same one.
+
+  ## The two-level agent (L5)
+
+  A spec is two-level when an edge runs from a `meta_agent` block's `preference` port
+  to the `preference` port of a wired `sub_agent`, and
+  `WorldModels.Spec.TwoLevelRelease` says that wire is honoured (`two_level?/1`). Such a
+  spec compiles through `AgentPlane.BundleBuilder.TwoLevel` to one agent with a two-level
+  model, planned by `AgentPlane.Actions.HierarchicalPlan` (`planner: :hierarchical`);
+  design and gates in `docs/decisions/l5-two-level-model.md`. Its blanket carries the
+  maze's `:region` channel, so every start path takes the agent's blanket from
+  `agent_blanket/3`, which knows the maze.
+
+  `preference_strength` sets both the lower level's goal logit and the upper level's
+  preference for the goal's region; `horizon` and `policy_depth` set the lower plans. A
+  stored `lookahead` is ignored (the lower level uses 0). What the two-level model does
+  not cover is refused with `{:error, {:two_level_unsupported, reason}}`
+  (`WorkbenchWeb.SpecErrors` has the sentences): another archetype, learner blocks, a
+  sophisticated planner, a wired `plan` block, epistemic settings, a C or precision
+  override, a custom A or B, a start that is not one open tile, a reduced move set, a
+  cue maze, more than one upper block, and a likelihood of more than 1,000,000 entries.
+  Every other spec compiles as before.
 
   Disabled archetypes return `{:error, :archetype_disabled}`; unknown
   archetypes return `{:error, :unknown_archetype}`. Callers (`/labs`,
@@ -58,10 +79,11 @@ defmodule WorkbenchWeb.SpecCompiler do
 
   alias AgentPlane.Actions.{DirichletUpdateA, DirichletUpdateB}
   alias AgentPlane.BundleBuilder
+  alias AgentPlane.BundleBuilder.TwoLevel
   alias SharedContracts.Blanket
   alias WorldModels.{Archetypes, Spec}
-  alias WorldModels.Spec.{BlockSchema, Topology}
-  alias WorldPlane.Maze
+  alias WorldModels.Spec.{BlockSchema, Topology, TwoLevelRelease}
+  alias WorldPlane.{Maze, Regions}
 
   @type compile_ok :: {:ok, bundle :: map(), agent_opts :: keyword()}
   @type compile_err :: {:error, atom() | {atom(), term()}}
@@ -70,6 +92,12 @@ defmodule WorkbenchWeb.SpecCompiler do
   def compile(%Spec{} = spec, %Maze{} = maze, opts \\ []) do
     nodes = Topology.wired_nodes(spec.topology)
 
+    if two_level?(spec),
+      do: compile_two_level(spec, nodes, maze, opts),
+      else: compile_one_level(spec, nodes, maze, opts)
+  end
+
+  defp compile_one_level(spec, nodes, maze, opts) do
     with {:ok, archetype} <- fetch_archetype(spec),
          :ok <- ensure_enabled(archetype),
          {:ok, blanket} <- blanket(spec, opts),
@@ -143,6 +171,49 @@ defmodule WorkbenchWeb.SpecCompiler do
 
   defp non_empty([_ | _] = list, _default), do: list
   defp non_empty(_, default), do: default
+
+  @doc """
+  The blanket the agent of `spec` must be started with in `maze`: `blanket/2`, and for a
+  two-level spec (`two_level?/1`) the maze's `:region` channel as well, sized for the
+  maze's regions. Every page that starts a saved spec uses this one: the world then
+  reports the region, and the agent's observation adapter finds it.
+  """
+  @spec agent_blanket(Spec.t(), Maze.t(), keyword()) ::
+          {:ok, Blanket.t()} | {:error, {:invalid_blanket, list()}}
+  def agent_blanket(%Spec{} = spec, %Maze{} = maze, opts \\ []) do
+    with {:ok, blanket} <- blanket(spec, opts) do
+      if two_level?(spec),
+        do: {:ok, with_regions(blanket, Regions.partition(maze))},
+        else: {:ok, blanket}
+    end
+  end
+
+  defp with_regions(blanket, regions),
+    do: Blanket.with_region_channel(blanket, Regions.count(regions))
+
+  @doc """
+  Whether `spec` compiles to a two-level agent: an edge runs from a `meta_agent` block's
+  `preference` port to the `preference` port of a `sub_agent` block, and
+  `WorldModels.Spec.TwoLevelRelease.two_level?/0` says that wire is honoured. The upper
+  block's output wired anywhere else (an assembler's C port takes it) does not count.
+  """
+  @spec two_level?(Spec.t()) :: boolean()
+  def two_level?(%Spec{topology: nil}), do: false
+
+  def two_level?(%Spec{} = spec),
+    do: TwoLevelRelease.two_level?() and upper_blocks(spec) != []
+
+  # The ids of the meta_agent blocks wired into a sub_agent's preference port.
+  defp upper_blocks(%Spec{} = spec) do
+    %{nodes: nodes, edges: edges} = Topology.normalize(spec.topology)
+    types = for %{id: id, type: type} <- nodes, into: %{}, do: {id, type}
+
+    for %{from_node: from, from_port: "preference", to_node: to, to_port: "preference"} <- edges,
+        types[from] == "meta_agent",
+        types[to] == "sub_agent",
+        uniq: true,
+        do: from
+  end
 
   @doc """
   Episode options for a compiled spec: the `agent_opts` of `compile/3` under the
@@ -277,6 +348,147 @@ defmodule WorkbenchWeb.SpecCompiler do
   end
 
   defp typed_params(n), do: n.type |> BlockSchema.validate(n[:params] || %{}) |> elem(0)
+
+  # ----------------------------------------------------------------------------
+  # The two-level agent (docs/decisions/l5-two-level-model.md, "Build contract")
+  # ----------------------------------------------------------------------------
+
+  defp compile_two_level(spec, nodes, maze, opts) do
+    with {:ok, archetype} <- fetch_archetype(spec),
+         :ok <- ensure_enabled(archetype),
+         :ok <- two_level_supported(archetype, spec, nodes, maze),
+         {:ok, blanket} <- blanket(spec, opts),
+         :ok <- all_moves(blanket),
+         regions = Regions.partition(maze),
+         {:ok, start_idx} <- two_level_start(spec, nodes, maze, regions),
+         :ok <- two_level_size(maze, regions),
+         {:ok, bundle} <- two_level_bundle(spec, nodes, maze, blanket, regions, start_idx, opts),
+         :ok <- validate_bundle(bundle) do
+      {:ok, bundle,
+       [
+         planner: :hierarchical,
+         planner_params: %{},
+         extra_actions: [],
+         perceive_params: perceive_params(nodes)
+       ]}
+    end
+  end
+
+  defp unsupported(reason), do: {:error, {:two_level_unsupported, reason}}
+
+  # What the two-level model does not cover, by the first reason found.
+  defp two_level_supported(archetype, spec, nodes, maze) do
+    saved = spec.bundle_params || %{}
+    wired? = fn types -> Enum.any?(nodes, &(&1.type in types)) end
+    init = fn type -> (params_of(nodes, type) || %{})["init"] end
+
+    cond do
+      archetype.id != "pomdp_maze" ->
+        unsupported(:archetype)
+
+      Enum.count(nodes, &(&1.type == "meta_agent")) > 1 ->
+        unsupported(:upper_blocks)
+
+      maze.cue_tile != nil ->
+        unsupported(:cue_maze)
+
+      wired?.(["dirichlet_a_learner", "dirichlet_b_learner"]) or saved[:learning_enabled] == true ->
+        unsupported(:learners)
+
+      wired?.(["sophisticated_planner"]) ->
+        unsupported(:planner)
+
+      wired?.(["plan"]) ->
+        unsupported(:plan_block)
+
+      wired?.(["epistemic_preference"]) or
+          (params_of(nodes, "preference_vector") || %{})["epistemic_only?"] == true ->
+        unsupported(:epistemic)
+
+      saved[:c_preference_override] != nil or saved[:precision_vector] != nil ->
+        unsupported(:preference_override)
+
+      init.("likelihood_matrix") not in [nil, "maze_geometry"] or
+          init.("transition_matrix") not in [nil, "deterministic_maze"] ->
+        unsupported(:custom_matrix)
+
+      true ->
+        :ok
+    end
+  end
+
+  defp all_moves(%Blanket{action_vocabulary: actions}) do
+    if Enum.sort(actions) == Enum.sort(Blanket.maze_default().action_vocabulary),
+      do: :ok,
+      else: unsupported(:moves)
+  end
+
+  # The start must be one open tile: the maze's start, or a point mass on an open tile.
+  defp two_level_start(spec, nodes, maze, regions) do
+    {sc, sr} = maze.start
+    saved = spec.bundle_params || %{}
+    prior = params_of(nodes, "prior_vector") || %{"init" => "start_tile"}
+
+    cond do
+      saved[:d_prior] not in [nil, :start_tile, "start_tile"] ->
+        unsupported(:start)
+
+      prior["init"] == "start_tile" ->
+        {:ok, sr * maze.width + sc}
+
+      prior["init"] == "point_mass" ->
+        idx = prior["point_mass_idx"]
+        tile = is_integer(idx) and {rem(idx, maze.width), div(idx, maze.width)}
+
+        if is_integer(idx) and idx >= 0 and Map.has_key?(regions, tile),
+          do: {:ok, idx},
+          else: unsupported(:start)
+
+      true ->
+        unsupported(:start)
+    end
+  end
+
+  # Checked here, before anything is built, so that the answer is a sentence.
+  defp two_level_size(maze, regions) do
+    entries = 64 * Regions.count(regions) * maze.width * maze.height
+    if entries > TwoLevel.max_a_entries(), do: unsupported(:size), else: :ok
+  end
+
+  defp two_level_bundle(spec, nodes, maze, blanket, regions, start_idx, opts) do
+    width = maze.width
+    saved = visible_params(spec.bundle_params || %{}, nodes)
+
+    walls =
+      maze.grid
+      |> Enum.filter(fn {_k, t} -> t == :wall end)
+      |> Enum.map(fn {{c, r}, _} -> r * width + c end)
+
+    # The stored `lookahead` (30 in every saved copy of the L5 example) is not handed on:
+    # the lower level of the two-level model looks no further than its plans.
+    optional =
+      for key <- [:wall_hit_penalty, :cue_reliability], value = saved[key], do: {key, value}
+
+    {:ok,
+     TwoLevel.build(
+       [
+         width: width,
+         height: maze.height,
+         start_idx: start_idx,
+         goal_idx: goal_idx(maze),
+         walls: walls,
+         blanket: with_regions(blanket, regions),
+         regions: Map.new(regions, fn {{c, r}, region} -> {r * width + c, region} end),
+         horizon: opts[:horizon] || saved[:horizon] || 3,
+         policy_depth: opts[:policy_depth] || saved[:policy_depth] || 3,
+         preference_strength: opts[:preference_strength] || saved[:preference_strength] || 4.0,
+         spec_id: spec.id
+       ] ++ optional
+     )}
+  rescue
+    e in [ArgumentError, ArithmeticError] ->
+      {:error, {:invalid_params, Exception.message(e)}}
+  end
 
   # ----------------------------------------------------------------------------
   # Base bundle via BundleBuilder.for_maze/1 — same path /world uses today

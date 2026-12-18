@@ -134,7 +134,15 @@ defmodule AgentPlane.Regressions.Issue141Test do
   end
 
   test "an 8x8 depth-1 ComplexBird sweep and Perceive stay well inside the 5 s snapshot window's order of magnitude" do
-    b = Meadow.complex(width: 8, height: 8, preferred_token: :t1, policy_depth: 1, horizon: 1)
+    b =
+      Meadow.complex_position(
+        width: 8,
+        height: 8,
+        preferred_token: :t1,
+        policy_depth: 1,
+        horizon: 1
+      )
+
     obs = [M.one_hot(length(b.a), 5)]
     be = DT.fresh_beliefs(b)
 

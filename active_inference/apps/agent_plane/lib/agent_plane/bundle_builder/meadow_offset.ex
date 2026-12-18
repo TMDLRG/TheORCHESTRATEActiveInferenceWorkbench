@@ -149,13 +149,36 @@ defmodule AgentPlane.BundleBuilder.MeadowOffset do
   def actions(preferred),
     do: [:stay, :move_north, :move_south, :move_east, :move_west, :"sing_#{preferred}"]
 
+  @doc """
+  The model's fixed numbers, for the builders that extend it
+  (`AgentPlane.BundleBuilder.MeadowSong`): `:p_sing`, `:p_partner_step`,
+  `:p_own_move`, `:leak` and `:default_d_max`.
+  """
+  @spec constants() :: %{atom() => number()}
+  def constants do
+    %{
+      p_sing: @p_sing,
+      p_partner_step: @p_partner_step,
+      p_own_move: @p_own_move,
+      leak: @leak,
+      default_d_max: @default_d_max
+    }
+  end
+
+  @doc """
+  What a partner at `offset` sounds like when it sings: `{amplitude, bearing}`
+  by the world's `HearingModel` rules. The amplitude is `:silence` when it is
+  out of earshot.
+  """
+  @spec cell(offset(), pos_integer()) :: {atom(), atom()}
+  def cell({dx, dy} = offset, d_max) do
+    amp = Meadow.bin_amp(max(0.0, 1.0 - (abs(dx) + abs(dy)) / d_max))
+    {amp, Meadow.bearing_of(offset, {0, 0})}
+  end
+
   # A[o][s]: each column is (1 - leak) x the physics + leak x uniform, so sums to 1.
   defp likelihood(states, preferred, d_max) do
-    cells =
-      Enum.map(states, fn {dx, dy} = s ->
-        amp = Meadow.bin_amp(max(0.0, 1.0 - (abs(dx) + abs(dy)) / d_max))
-        {amp, Meadow.bearing_of(s, {0, 0})}
-      end)
+    cells = Enum.map(states, &cell(&1, d_max))
 
     floor = @leak / Heard.n_obs()
 
@@ -173,7 +196,13 @@ defmodule AgentPlane.BundleBuilder.MeadowOffset do
   defp physics({amp, token, bearing}, {amp, bearing}, token), do: @p_sing
   defp physics(_heard, _cell, _preferred), do: 0.0
 
-  defp preferences(preferred, strength) do
+  @doc """
+  C: log-preference 4 / 3 / 1 (at `strength` 4) on the preferred song heard loud
+  / medium / soft, 0 on every other outcome, as a log-softmax over the 49
+  outcomes of `AgentPlane.MeadowHeardObsAdapter`.
+  """
+  @spec preferences(atom(), float()) :: [float()]
+  def preferences(preferred, strength) do
     Heard.outcomes()
     |> Enum.map(fn
       {:loud, ^preferred, _} -> strength
@@ -203,8 +232,13 @@ defmodule AgentPlane.BundleBuilder.MeadowOffset do
     for next <- states, do: Enum.map(columns, &Map.get(&1, next, 0.0))
   end
 
-  # The bird moving one way shifts the partner's offset the other way.
-  defp own_step({dx, dy} = s, action, width, height) do
+  @doc """
+  Where the partner's offset goes when the bird takes `action`, as
+  `[{offset, probability}]`: the bird moving one way shifts the offset the other
+  way (success #{@p_own_move}); a blocked move, `:stay` and singing leave it.
+  """
+  @spec own_step(offset(), atom(), pos_integer(), pos_integer()) :: [{offset(), float()}]
+  def own_step({dx, dy} = s, action, width, height) do
     with {:ok, {mx, my}} <- Map.fetch(@moves, action),
          target = {dx - mx, dy - my},
          true <- on_grid?(target, width, height) do
@@ -214,20 +248,32 @@ defmodule AgentPlane.BundleBuilder.MeadowOffset do
     end
   end
 
-  defp partner_step({dx, dy} = s, width, height) do
-    moved =
-      for {_action, {mx, my}} <- @moves do
-        target = {dx + mx, dy + my}
-        {if(on_grid?(target, width, height), do: target, else: s), @p_partner_step}
-      end
-
+  defp partner_step(s, width, height) do
+    moved = for target <- partner_targets(s, width, height), do: {target, @p_partner_step}
     [{s, 1.0 - 4 * @p_partner_step} | moved]
+  end
+
+  @doc """
+  The four offsets a partner's step can lead to, one per direction, in a fixed
+  order. A step off the grid or onto the bird is blocked and leaves the offset.
+  """
+  @spec partner_targets(offset(), pos_integer(), pos_integer()) :: [offset()]
+  def partner_targets({dx, dy} = s, width, height) do
+    for {_action, {mx, my}} <- @moves do
+      target = {dx + mx, dy + my}
+      if on_grid?(target, width, height), do: target, else: s
+    end
   end
 
   defp on_grid?({dx, dy}, width, height),
     do: {dx, dy} != {0, 0} and abs(dx) < width and abs(dy) < height
 
-  defp prior(states, width, height) do
+  @doc """
+  D: the offsets of two distinct birds placed uniformly at random, in the order
+  of `states`.
+  """
+  @spec prior([offset()], pos_integer(), pos_integer()) :: [float()]
+  def prior(states, width, height) do
     states
     |> Enum.map(fn {dx, dy} -> (width - abs(dx)) * (height - abs(dy)) * 1.0 end)
     |> M.normalise()

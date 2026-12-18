@@ -25,7 +25,17 @@ defmodule WorkbenchWeb.Episode do
   require Logger
 
   alias AgentPlane.ActiveInferenceAgent
-  alias AgentPlane.Actions.{Act, BeginEpisode, Perceive, Plan, SophisticatedPlan}
+
+  alias AgentPlane.Actions.{
+    Act,
+    BeginEpisode,
+    HierarchicalPlan,
+    Perceive,
+    Plan,
+    SophisticatedPlan
+  }
+
+  alias AgentPlane.BundleBuilder.TwoLevel
   alias AgentPlane.{HaltOnError, Runtime}
   alias SharedContracts.ActionPacket
   alias WorldModels.{Bus, Event, EventLog}
@@ -55,6 +65,11 @@ defmodule WorkbenchWeb.Episode do
 
   Optional:
     * `:session_id` — string to register under `WorkbenchWeb.Episode.Registry`.
+    * `:planner_mode` — `:naive` (default) | `:sophisticated` | `:none` |
+      `:hierarchical`, with `:planner_params`. The planner follows the bundle: a
+      two-level bundle (`AgentPlane.BundleBuilder.TwoLevel`) is always planned with
+      `AgentPlane.Actions.HierarchicalPlan`, whatever is asked for, and a one-level
+      bundle never is. For a two-level agent `:planner_params` may hold `:message`.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -207,6 +222,10 @@ defmodule WorkbenchWeb.Episode do
     * The world can be observed without a step (`WorldRegistry.observable?/1`).
     * Bundle dims match world dims (n_obs, n_states).
     * The agent's model has the maze's walls, as far as its blanket sees them.
+    * A two-level agent (`AgentPlane.BundleBuilder.TwoLevel`) fits a maze of its own
+      size whose regions (`WorldPlane.Regions`) are the ones its model was built with;
+      its observations are wider than a maze's usual 640, so it is checked by its
+      region map instead.
   """
   @spec check_compatibility(String.t(), atom()) ::
           :ok
@@ -223,11 +242,16 @@ defmodule WorkbenchWeb.Episode do
          {:observable, true} <- {:observable, WorldPlane.WorldRegistry.observable?(world_id)} do
       agent_dims = srv.agent.state.bundle[:dims] || %{}
 
-      if agent_dims[:n_obs] == world_dims.n_obs and
-           world_dims.n_states in [:any, agent_dims[:n_states]] do
-        check_structure(srv.agent.state.bundle, srv.agent.state.blanket, world_id)
-      else
-        {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
+      cond do
+        TwoLevel.two_level?(srv.agent.state.bundle) ->
+          check_two_level(srv.agent.state.bundle, world_id, world_dims)
+
+        agent_dims[:n_obs] == world_dims.n_obs and
+            world_dims.n_states in [:any, agent_dims[:n_states]] ->
+          check_structure(srv.agent.state.bundle, srv.agent.state.blanket, world_id)
+
+        true ->
+          {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
       end
     else
       # Issue #218: a stopped or busy agent is an answer, not a crash.
@@ -248,6 +272,30 @@ defmodule WorkbenchWeb.Episode do
 
       other ->
         {:error, other}
+    end
+  end
+
+  # A two-level agent's model holds the region of every open tile. It fits a maze of the
+  # same size whose own partition is that map: the same open tiles (so the same walls)
+  # cut into the same regions. Anything that is not a maze, a cue maze, and a maze of
+  # another size do not fit.
+  defp check_two_level(bundle, world_id, world_dims) do
+    agent_dims = bundle[:dims] || %{}
+
+    case WorldPlane.Worlds.fetch(world_id) do
+      %WorldPlane.Maze{cue_tile: nil, width: width, height: height} = maze
+      when width == agent_dims.width and height == agent_dims.height ->
+        regions =
+          Map.new(WorldPlane.Regions.partition(maze), fn {{c, r}, region} ->
+            {r * width + c, region}
+          end)
+
+        if regions == bundle.two_level.region_of,
+          do: :ok,
+          else: {:error, {:structure, %{world: world_id, reason: :wall_layout_differs}}}
+
+      _ ->
+        {:error, {:dims, %{agent: agent_dims, world: world_dims}}}
     end
   end
 
@@ -611,7 +659,7 @@ defmodule WorkbenchWeb.Episode do
     do: Application.get_env(:workbench_web, :episode_finished_ttl_ms, :timer.minutes(30))
 
   defp init_state(opts, mode, world_pid, world_run_id, agent, agent_id, agent_pid) do
-    planner_mode = Keyword.get(opts, :planner_mode, :naive)
+    planner_mode = planner_for(agent.state.bundle, Keyword.get(opts, :planner_mode, :naive))
     planner_params = Keyword.get(opts, :planner_params, %{})
     extra_actions = Keyword.get(opts, :extra_actions, [])
     max_steps = Keyword.fetch!(opts, :max_steps)
@@ -640,6 +688,17 @@ defmodule WorkbenchWeb.Episode do
     }
 
     state
+  end
+
+  # The planner follows the bundle, not the request: a two-level model is always planned
+  # by HierarchicalPlan (a naive Plan would leave its upper level out without a word),
+  # and a one-level model never is.
+  defp planner_for(bundle, requested) do
+    case {TwoLevel.two_level?(bundle), requested} do
+      {true, _} -> :hierarchical
+      {false, :hierarchical} -> :naive
+      {false, other} -> other
+    end
   end
 
   # Issue #320: the world refused the last action. An agent in its AgentServer has
@@ -950,13 +1009,16 @@ defmodule WorkbenchWeb.Episode do
       "agent.planned",
       agent2,
       state,
-      %{
-        f: agent2.state.last_f,
-        g: agent2.state.last_g,
-        policy_posterior: agent2.state.policy_posterior,
-        best_policy_index: agent2.state.last_policy_best_idx,
-        chosen_action: agent2.state.last_action
-      },
+      with_upper(
+        %{
+          f: agent2.state.last_f,
+          g: agent2.state.last_g,
+          policy_posterior: agent2.state.policy_posterior,
+          best_policy_index: agent2.state.last_policy_best_idx,
+          chosen_action: agent2.state.last_action
+        },
+        agent2
+      ),
       equation_id: "eq_4_14_policy_posterior"
     )
 
@@ -1002,15 +1064,19 @@ defmodule WorkbenchWeb.Episode do
     # world model online.
     agent_after_extras = apply_extras(state, agent3)
 
-    entry = %{
-      obs: obs_packet,
-      action: action,
-      terminal?: next_obs.terminal?,
-      policy_posterior: agent3.state.policy_posterior,
-      marginal_state_belief: agent3.state.marginal_state_belief,
-      f: agent3.state.last_f,
-      g: agent3.state.last_g
-    }
+    entry =
+      with_upper(
+        %{
+          obs: obs_packet,
+          action: action,
+          terminal?: next_obs.terminal?,
+          policy_posterior: agent3.state.policy_posterior,
+          marginal_state_belief: agent3.state.marginal_state_belief,
+          f: agent3.state.last_f,
+          g: agent3.state.last_g
+        },
+        agent3
+      )
 
     AgentPlane.Telemetry.broadcast(agent3.state.agent_id, entry)
 
@@ -1038,6 +1104,15 @@ defmodule WorkbenchWeb.Episode do
     {:reply, reply, new_state}
   end
 
+  # A two-level agent's upper state (its message, and whether its upper level stepped
+  # this tick) goes with the step; a one-level agent's entries are as they were.
+  defp with_upper(map, agent) do
+    case Map.get(agent.state, :upper) do
+      nil -> map
+      upper -> Map.put(map, :upper, upper)
+    end
+  end
+
   # Plan §12 Phase 3 — in `:pure` mode the Episode IS the runtime (cmd/2 on
   # a pure struct). In `:supervised` mode the real Jido.AgentServer is
   # driving the agent; we send signals and pull the updated state.
@@ -1063,6 +1138,12 @@ defmodule WorkbenchWeb.Episode do
     pure!(st, agent1, SophisticatedPlan, Map.get(st, :planner_params, %{}))
   end
 
+  # A two-level agent: the upper level's step when due, then Plan. The only parameter is
+  # `:message` (who sets the lower level's region preference; the experiment's arms).
+  defp do_plan(%{mode: :pure, planner_mode: :hierarchical} = st, agent1) do
+    pure!(st, agent1, HierarchicalPlan, hierarchical_params(st))
+  end
+
   defp do_plan(%{mode: :pure, planner_mode: :none}, agent1) do
     # HMM / perception-only specs don't plan — return the agent unchanged
     # so Perceive → Act fires with the agent's last action still nil
@@ -1083,6 +1164,15 @@ defmodule WorkbenchWeb.Episode do
     {agent_struct!(state.agent_id), nil}
   end
 
+  defp do_plan(%{mode: mode, planner_mode: :hierarchical} = state, _agent1)
+       when mode in [:supervised, :attached] do
+    live!(state, HierarchicalPlan, fn ->
+      Runtime.hierarchical_plan(state.agent_id, hierarchical_params(state), time_left(state))
+    end)
+
+    {agent_struct!(state.agent_id), nil}
+  end
+
   defp do_plan(%{mode: mode, planner_mode: :none} = state, _agent1)
        when mode in [:supervised, :attached] do
     {agent_struct!(state.agent_id), []}
@@ -1092,6 +1182,9 @@ defmodule WorkbenchWeb.Episode do
     live!(state, Plan, fn -> Runtime.plan(state.agent_id, time_left(state)) end)
     {agent_struct!(state.agent_id), nil}
   end
+
+  defp hierarchical_params(state),
+    do: state |> Map.get(:planner_params, %{}) |> Map.take([:message])
 
   defp do_act(%{mode: :pure} = state, agent2), do: pure!(state, agent2, Act, %{})
 

@@ -1,0 +1,34 @@
+Single-decision and construction gates of docs/decisions/l5-two-level-model.md, section 3, as measured by the build's own tests.
+Recorded 2026-12-18T01:18:45Z on base e382fdf with the build uncommitted; Elixir 1.20.4, OTP 29.
+command: MIX_ENV=test mix test apps/agent_plane/test/two_level   (34 tests, 0 failures)
+No multi-step run of the two-level agent on hierarchical_maze, forked_paths or deceptive_dead_end is behind any figure here.
+On those three mazes the lower level takes a decision only in T-near and T-hop, from a set belief; T-message, T-slots, the bound, T-sum (its single-step form) and T-clone (c) step the upper level alone, once, from a set belief.
+
+T-clone (a) corridor_turns: max |posterior - stock Plan posterior| = 0.0
+T-clone (a) frog_pond: max |posterior - stock Plan posterior| = 0.0
+T-clone (b) corridor_turns: max change of a log ratio between the 64 plans = 8.881784197001252e-16
+T-clone (b) frog_pond: max change of a log ratio between the 64 plans = 1.7763568394002505e-15
+T-clone (c): max change of a log ratio between the upper plans = 3.9968028886505635e-15
+T-f corridor_turns: max tile-belief difference over 10 steps = 6.505213034913027e-19
+T-hop hierarchical_maze: max |posterior(goal-only m) - posterior(off)| = 3.832004158432767e-15
+T-message: 0 failures in 745 cases (56 region maps)
+T-near corridor_turns: 18 cases, worst P(on) - P(off) = 1.7214205715321285e-5 (P(on) 0.9888531960555716, P(off) 0.9888359818498563)
+T-near deceptive_dead_end: 12 cases, worst P(on) - P(off) = -4.222986554891506e-7 (P(on) 0.9933144469625084, P(off) 0.9933148692611639)
+T-near forked_paths: 6 cases, worst P(on) - P(off) = 7.527241958071862e-6 (P(on) 0.98732758818457, P(off) 0.9873200609426119)
+T-near frog_pond: 57 cases, worst P(on) - P(off) = -0.0039982596201779685 (P(on) 0.9742360041912529, P(off) 0.9782342638114309)
+T-near hierarchical_maze: 18 cases, worst P(on) - P(off) = -3.5959418178133085e-5 (P(on) 0.9887753528550876, P(off) 0.9888113122732657)
+T-near tiny_open_goal: 3 cases, worst P(on) - P(off) = 0.0 (P(on) 0.9873656841311202, P(off) 0.9873656841311202)
+T-slots: max |m - m with spare slots| = 0.0
+T-uniform corridor_turns: max |posterior(uniform m) - posterior(no region preference)| = 6.800116025829084e-16
+T-uniform frog_pond: max |posterior(uniform m) - posterior(no region preference)| = 2.1260770921571748e-14
+T-uniform tiny_open_goal: max |posterior(uniform m) - posterior(no region preference)| = 0.0
+bound corridor_turns strength 20.0: max ln m(next) - ln m(current) = 1.987582786954763 (bound for 3 regions: 1.9875828454558813)
+bound corridor_turns strength 4.0: max ln m(next) - ln m(current) = 1.8423964561931565 (bound for 3 regions: 1.9875828454558813)
+bound deceptive_dead_end strength 20.0: max ln m(next) - ln m(current) = 2.086767532629154 (bound for 5 regions: 2.086767581771909)
+bound deceptive_dead_end strength 4.0: max ln m(next) - ln m(current) = 1.9373587557585235 (bound for 5 regions: 2.086767581771909)
+bound forked_paths strength 20.0: max ln m(next) - ln m(current) = 2.086767532629154 (bound for 5 regions: 2.086767581771909)
+bound forked_paths strength 4.0: max ln m(next) - ln m(current) = 1.9373587557585235 (bound for 5 regions: 2.086767581771909)
+bound frog_pond strength 20.0: max ln m(next) - ln m(current) = 2.1078794227548543 (bound for 6 regions: 2.1078794770003695)
+bound frog_pond strength 4.0: max ln m(next) - ln m(current) = 1.938577413061733 (bound for 6 regions: 2.1078794770003695)
+bound hierarchical_maze strength 20.0: max ln m(next) - ln m(current) = 2.1700858267087852 (bound for 18 regions: 2.1700858697369214)
+bound hierarchical_maze strength 4.0: max ln m(next) - ln m(current) = 2.017875264278728 (bound for 18 regions: 2.1700858697369214)

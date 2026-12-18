@@ -20,10 +20,11 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
      bird, the tick ends there: `step/2` answers
      `{:error, {:action_failed, why}}`, and the birds and the meadow
      stay as they were (issue #107).
-  3. Optionally apply the Resonant context-swap: if the bird's bundle
-     carries `:resonant_meta`, evaluate the swap rule against its recent
-     observation history and replace the bundle's `:c` if the active
-     context changed.
+  3. Optionally apply a context swap: if the bird's bundle carries
+     `:resonant_meta` (only the earlier Resonant model does,
+     `AgentPlane.BundleBuilder.Meadow.resonant_swap/1`; no tier on the page),
+     evaluate the swap rule against its recent observation history and
+     replace the bundle's `:c` if the active context changed.
   4. Submit the per-agent action map to `BirdMeadow.multi_step/2`,
      advancing the world by one tick and producing the next observation
      map (kept in state for the next tick's read).
@@ -142,8 +143,8 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
     agents =
       Enum.into(birds, %{}, fn b ->
         agent = ActiveInferenceAgent.fresh(b.agent_id, b.bundle, blanket)
-        # Resonant birds carry their initial context in resonant_meta — record it
-        # so we can detect swaps later.
+        # A `resonant_swap/1` bird carries its initial context in resonant_meta —
+        # record it so we can detect swaps later. Other birds have none.
         ctx = get_in(b.bundle, [:resonant_meta, :initial_context])
 
         {b.agent_id,
@@ -358,8 +359,8 @@ defmodule WorkbenchWeb.Episode.MeadowEpisode do
     end
   end
 
-  # Resonant context swap: evaluate the duet/explore rule on the bird's
-  # recent observation channels. Returns {abundle_after_swap, swapped?}.
+  # Context swap of the earlier Resonant model (`resonant_swap/1`): evaluate the
+  # duet/explore rule on the bird's recent observation channels. Returns {abundle_after_swap, swapped?}.
   #
   # The actual `bundle.c` mutation is routed through the `SwapContext`
   # JIDO action so the change is applied by the strategy inside `cmd/2`

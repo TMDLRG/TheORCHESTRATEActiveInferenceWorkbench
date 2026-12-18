@@ -54,7 +54,7 @@ defmodule AgentPlane.Actions.Perceive do
     # Falling back to the maze adapter preserves backward compatibility for
     # every existing (maze-bundle) caller.
     adapter = Map.get(state.bundle, :obs_adapter, ObsAdapter)
-    obs_vec = adapter.to_obs_vector(obs_packet)
+    obs_vec = to_obs_vector(adapter, obs_packet, state.bundle)
     # Issue #15: fail loudly instead of letting matvec/dot truncate a vector
     # whose width does not match the bundle's A.
     :ok = AgentPlane.BundleValidator.validate_obs_vector!(state.bundle, obs_vec)
@@ -137,6 +137,15 @@ defmodule AgentPlane.Actions.Perceive do
        prior_for_t: new_t,
        inference_stamp: stamp
      }}
+  end
+
+  # An adapter whose encoding depends on the model (the two-level agent's: its width is
+  # 64 x the number of regions of the maze) exports `to_obs_vector/2` and is given the
+  # bundle. `function_exported?/3` is false for a module that is not loaded yet.
+  defp to_obs_vector(adapter, obs_packet, bundle) do
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :to_obs_vector, 2),
+      do: adapter.to_obs_vector(obs_packet, bundle),
+      else: adapter.to_obs_vector(obs_packet)
   end
 
   defp current_marginal(beliefs, state) do

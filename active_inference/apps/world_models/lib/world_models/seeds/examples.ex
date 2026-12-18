@@ -32,6 +32,13 @@ defmodule WorldModels.Seeds.Examples do
   @spec ids() :: [String.t()]
   def ids, do: @seed_ids
 
+  @doc """
+  The seeded example spec with `id` as this module builds it, or nil. Nothing is read
+  from Mnesia, so a test or a harness can compile an example without a database.
+  """
+  @spec fetch(String.t()) :: Spec.t() | nil
+  def fetch(id), do: Enum.find(specs(), &(&1.id == id))
+
   # -- Specs ----------------------------------------------------------------
 
   defp specs do
@@ -130,7 +137,9 @@ defmodule WorldModels.Seeds.Examples do
         "eq_4_13_state_belief_update",
         "eq_4_14_policy_posterior"
       ],
-      # The canvas has no planner block, so the look-ahead is set here.
+      # The canvas has no planner block, so the look-ahead is set here. It is the flat
+      # agent's: the two-level model ignores it (its tile level looks no further than
+      # its plans of 3 moves).
       bundle_params: %{horizon: 3, policy_depth: 3, preference_strength: 4.0, lookahead: 30},
       blanket: blanket_defaults(),
       topology: l5_topology(),
@@ -328,32 +337,39 @@ defmodule WorldModels.Seeds.Examples do
     %{base | nodes: nodes, edges: edges}
   end
 
-  # Issue #65: Labs and Studio compile this to one flat agent (the sub-agent). The meta
-  # block and its `preference` wire are a drawing of the two-level design; the
+  # The upper block (`meta_agent`) wired into the lower block's `preference` port. What
+  # that wire does is decided in one place, `WorldModels.Spec.TwoLevelRelease`: the spec
+  # compiles to one agent with a two-level model
+  # (`docs/decisions/l5-two-level-model.md`), or, as since #65, to one flat agent with
+  # the wire drawn, not executed. The seed is the same either way; the
   # `sector_count` / `macro_horizon` / `micro_horizon` knobs changed nothing and are gone.
   defp l5_topology do
     %{
+      # Layout: the upper level across the top, the lower level under it, so that the
+      # two blocks, their port labels and the wire between them fit the Builder's
+      # canvas without one block covering the other. Positions are layout only; they
+      # are not part of the spec's hash or of what it compiles to.
       nodes: [
-        %{id: "n_meta", type: "meta_agent", params: %{}, position: %{x: 60, y: 80}},
-        %{id: "n_sub", type: "sub_agent", params: %{}, position: %{x: 420, y: 80}},
-        %{id: "n_sub_asm", type: "bundle_assembler", params: %{}, position: %{x: 260, y: 260}},
+        %{id: "n_meta", type: "meta_agent", params: %{}, position: %{x: 16, y: 50}},
+        %{id: "n_sub", type: "sub_agent", params: %{}, position: %{x: 250, y: 190}},
+        %{id: "n_sub_asm", type: "bundle_assembler", params: %{}, position: %{x: 200, y: 350}},
         %{
           id: "n_sub_a",
           type: "likelihood_matrix",
           params: %{"init" => "maze_geometry"},
-          position: %{x: 40, y: 260}
+          position: %{x: 16, y: 320}
         },
         %{
           id: "n_sub_b",
           type: "transition_matrix",
           params: %{"init" => "deterministic_maze"},
-          position: %{x: 40, y: 360}
+          position: %{x: 16, y: 395}
         },
         %{
           id: "n_sub_d",
           type: "prior_vector",
           params: %{"init" => "start_tile"},
-          position: %{x: 40, y: 460}
+          position: %{x: 16, y: 470}
         }
       ],
       edges: [

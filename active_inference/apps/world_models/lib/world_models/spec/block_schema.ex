@@ -336,15 +336,14 @@ defmodule WorldModels.Spec.BlockSchema do
     },
     # Issue #65: `sector_count`, `macro_horizon` and `micro_horizon` changed nothing (no
     # page runs a second level), so they are gone. `validate/2` drops unknown keys, so a
-    # spec saved with them still validates.
+    # spec saved with them still validates. What the two blocks are said to be depends on
+    # whether the two-level agent has shipped: `WorldModels.Spec.TwoLevelRelease`.
     "meta_agent" => %{
-      description:
-        "Design-only: the upper level of a two-level hierarchy. Labs and Studio do not run it; the spec compiles to one flat agent. Its preference output is drawn, not executed.",
+      description: WorldModels.Spec.TwoLevelRelease.text(:upper_block_schema),
       fields: []
     },
     "sub_agent" => %{
-      description:
-        "Design-only: the lower level. Labs and Studio run it as the one flat agent; it receives nothing from the meta block.",
+      description: WorldModels.Spec.TwoLevelRelease.text(:lower_block_schema),
       fields: []
     }
   }

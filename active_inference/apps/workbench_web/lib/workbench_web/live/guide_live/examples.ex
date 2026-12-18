@@ -78,7 +78,8 @@ defmodule WorkbenchWeb.GuideLive.Examples do
         <li><strong>L2 Epistemic explorer</strong> — zero-pragmatic preference; agent seeks information.</li>
         <li><strong>L3 Sophisticated planner</strong> — deep policy search with a beam, tried on a maze that traps greedy planning.</li>
         <li><strong>L4 Dirichlet learner</strong> — the agent <em>updates its world model</em> (A and B) online (eq 7.10).</li>
-        <li><strong>L5 Hierarchical composition</strong> — the design of a meta-agent that sets the preferences of a sub-agent; Labs and Studio run its lower level.</li>
+        <li :if={WorldModels.Spec.TwoLevelRelease.two_level?()}><strong>L5 Two-level agent</strong> — one agent whose model has two levels; the region level's prediction sets the tile level's preference for the next region.</li>
+        <li :if={not WorldModels.Spec.TwoLevelRelease.two_level?()}><strong>L5 Hierarchical composition</strong> — the design of a meta-agent that sets the preferences of a sub-agent; Labs and Studio run its lower level.</li>
       </ol>
     </div>
     """
@@ -129,7 +130,7 @@ defmodule WorkbenchWeb.GuideLive.Examples do
           <p>Pick a maze to run this spec against — the <code class="inline">SpecCompiler</code>
           will adapt the bundle to the world you choose:</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <%= for world_id <- Enum.map(WorldPlane.Worlds.all(), &Atom.to_string(&1.id)) do %>
+            <%= for world_id <- offered_mazes(@example) do %>
               <.link
                 navigate={~p"/labs/run?spec_id=#{@example.spec_id}&world_id=#{world_id}"}
                 class={"btn " <> if world_id == @example.world, do: "primary", else: ""}>
@@ -137,6 +138,10 @@ defmodule WorkbenchWeb.GuideLive.Examples do
               </.link>
             <% end %>
           </div>
+          <p :if={refused_mazes(@example) != []} style="margin-top: 10px;color:#9cb0d6;">
+            Not offered: <%= Enum.join(refused_mazes(@example), ", ") %>.
+            <%= WorkbenchWeb.SpecErrors.text({:two_level_unsupported, :cue_maze}) %>
+          </p>
           <p style="margin-top: 10px;">
             Or inspect the composition in the Builder:
             <.link navigate={~p"/builder/#{@example.spec_id}"} class="btn">Open in Builder →</.link>
@@ -152,5 +157,24 @@ defmodule WorkbenchWeb.GuideLive.Examples do
       <p>See <.link navigate={~p"/guide/examples"}>the catalogue</.link>.</p>
     <% end %>
     """
+  end
+
+  # The mazes this example's spec can be run in, and those its compiler refuses. A
+  # two-level spec (the L5 example while `WorldModels.Spec.TwoLevelRelease` is at
+  # `:two_level`) is refused in a maze with a hidden context, by the same rule
+  # `WorkbenchWeb.SpecCompiler` applies; the page does not offer a run that cannot start.
+  defp offered_mazes(example), do: example |> split_mazes() |> elem(0)
+  defp refused_mazes(example), do: example |> split_mazes() |> elem(1)
+
+  defp split_mazes(%{spec_id: spec_id}) do
+    spec = spec_id && WorldModels.Seeds.Examples.fetch(spec_id)
+    two_level? = spec != nil and WorkbenchWeb.SpecCompiler.two_level?(spec)
+
+    {offered, refused} =
+      Enum.split_with(WorldPlane.Worlds.all(), fn maze ->
+        not (two_level? and maze.cue_tile != nil)
+      end)
+
+    {Enum.map(offered, &Atom.to_string(&1.id)), Enum.map(refused, &Atom.to_string(&1.id))}
   end
 end

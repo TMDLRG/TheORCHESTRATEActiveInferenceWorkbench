@@ -5,10 +5,14 @@ defmodule WorldPlane.ObservationEncoder do
   The encoder is the *only* module allowed to project world state into the
   observation packet. It reads from `WorldPlane.Maze` and the current run
   state, and writes only channels allowed by the blanket.
+
+  The optional channel `:region` reports the region the agent stands in, an integer
+  id of `WorldPlane.Regions.partition/2` (think of coloured floors). Only a blanket
+  that asks for it gets it; the two-level example agent (L5) does.
   """
 
   alias SharedContracts.{Blanket, ObservationPacket}
-  alias WorldPlane.Maze
+  alias WorldPlane.{Maze, Regions}
 
   @supported_channels [
     :wall_north,
@@ -17,7 +21,8 @@ defmodule WorldPlane.ObservationEncoder do
     :wall_west,
     :goal_cue,
     :tile,
-    :wall_hit
+    :wall_hit,
+    :region
   ]
 
   @doc "Observation channels this encoder can produce for maze worlds."
@@ -32,8 +37,12 @@ defmodule WorldPlane.ObservationEncoder do
     blocked? = Map.get(state, :last_action_blocked?, false)
 
     channels =
-      Enum.reduce(blanket.observation_channels, %{}, fn ch, acc ->
-        Map.put(acc, ch, channel_value(ch, maze, pos, blocked?, {run_id, t}))
+      Enum.reduce(blanket.observation_channels, %{}, fn
+        :region, acc ->
+          Map.put(acc, :region, region(state, maze, pos))
+
+        ch, acc ->
+          Map.put(acc, ch, channel_value(ch, maze, pos, blocked?, {run_id, t}))
       end)
 
     ObservationPacket.new(%{
@@ -43,6 +52,13 @@ defmodule WorldPlane.ObservationEncoder do
       terminal?: terminal?,
       blanket: blanket
     })
+  end
+
+  # The region of the tile the agent stands on. The engine passes its partition along
+  # (`:regions`); without one it is computed here, from the walls alone.
+  defp region(state, maze, pos) do
+    regions = Map.get(state, :regions) || Regions.partition(maze)
+    Map.fetch!(regions, pos)
   end
 
   # A cue maze shows nothing about the goal except on its cue tile.

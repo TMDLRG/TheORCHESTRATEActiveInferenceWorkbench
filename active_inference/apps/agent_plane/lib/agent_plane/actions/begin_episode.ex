@@ -4,7 +4,9 @@ defmodule AgentPlane.Actions.BeginEpisode do
 
   What the agent believes about *where it is* belongs to one episode: it goes back to the
   prior D, with no last action, observations or plan. What it has *learned* (A, B and their
-  Dirichlet counts) is kept.
+  Dirichlet counts) is kept. A two-level agent's upper state (`:upper`: its message and
+  the tick of its last step) belongs to the episode too and is cleared, so the first
+  tick of the new episode computes the message anew.
 
   The action draw is a function of the bundle's `:rng_seed` and the step (issue #6), so the
   seed moves on too, by a pure function of the old one. Otherwise an agent that learns
@@ -55,7 +57,9 @@ defmodule AgentPlane.Actions.BeginEpisode do
      [
        # Results are merged into the state, which cannot remove keys from a map.
        %StateOp.SetPath{path: [:bundle], value: bundle},
-       %StateOp.SetPath{path: [:beliefs], value: beliefs}
+       %StateOp.SetPath{path: [:beliefs], value: beliefs},
+       # A merge would keep the old map's keys; the upper state must be gone.
+       %StateOp.SetPath{path: [:upper], value: nil}
      ]}
   end
 

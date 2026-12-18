@@ -275,7 +275,7 @@ defmodule WorkbenchWeb.StudioLive.New do
                 else: opts
             end)
 
-          with {:ok, blanket} <- SpecCompiler.blanket(spec),
+          with {:ok, blanket} <- SpecCompiler.agent_blanket(spec, maze),
                {:ok, %Instance{}, _pid} <-
                  Runtime.start_tracked_agent(
                    %{
@@ -628,8 +628,10 @@ defmodule WorkbenchWeb.StudioLive.New do
 
   # -- View helpers (parity with LabsLive.Run) ------------------------------
 
-  # Issue #65: Labs and Studio run the L5 example's lower level only, as one flat agent.
-  @l5_label "Example — L5 Hierarchical (design; runs one level)"
+  # What the L5 example is called depends on whether the two-level agent has shipped
+  # (`WorldModels.Spec.TwoLevelRelease`): "one agent, two levels", or, as since #65,
+  # "design; runs one level".
+  defp l5_label, do: WorldModels.Spec.TwoLevelRelease.text(:run_label)
 
   defp spec_label(%{id: id, archetype_id: arch}) do
     friendly =
@@ -638,7 +640,7 @@ defmodule WorkbenchWeb.StudioLive.New do
         String.starts_with?(id, "example-l2") -> "Example — L2 Epistemic explorer"
         String.starts_with?(id, "example-l3") -> "Example — L3 Sophisticated planner"
         String.starts_with?(id, "example-l4") -> "Example — L4 Dirichlet learner"
-        String.starts_with?(id, "example-l5") -> @l5_label
+        String.starts_with?(id, "example-l5") -> l5_label()
         slug = RecipeSpec.slug(id) -> "Recipe — " <> slug
         true -> id
       end
@@ -647,6 +649,7 @@ defmodule WorkbenchWeb.StudioLive.New do
   end
 
   defp planner_tag(:sophisticated), do: "verified"
+  defp planner_tag(:hierarchical), do: "discrete"
   defp planner_tag(:naive), do: "discrete"
   defp planner_tag(_), do: "uncertain"
 end

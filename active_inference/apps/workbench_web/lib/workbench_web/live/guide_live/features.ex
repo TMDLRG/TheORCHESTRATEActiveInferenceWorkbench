@@ -156,7 +156,8 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Hierarchical (G5)",
       path: "/cookbook",
       state: :ok,
-      note: "AgentPlane.Hierarchical composes two AIAs via context switch."
+      note:
+        "AgentPlane.Hierarchical swaps one agent's preference vector between named contexts (a library call)."
     },
     %{
       group: "Chat",

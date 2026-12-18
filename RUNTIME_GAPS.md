@@ -2,7 +2,7 @@
 
 **Ticket G1.** Source-of-truth inventory of the current Active Inference runtime against the 50-recipe cookbook planned in D7/D8/D9. Every recipe must be **runnable end-to-end on real native Jido** (no scaffold banners, no disabled buttons). This document pins what exists, what each wave needs, and which G-ticket closes each gap before the recipe ships.
 
-> **Status, December 2026.** The plan below is kept as written; the tickets it schedules have shipped: G2 (`:frog_pond`, `:sinusoid_tracker`), G3 (`PredictiveCodingPass`), G4 (`GeneralizedFilter` + `ContinuousStep`), G6 (the `BundleBuilder` options), G7 (palette blocks) and G8 (`/labs?recipe=`). G5 shipped as a library, `AgentPlane.Hierarchical` with `AgentPlane.SectorModel` (see the L5 note in `OPS.md`). The inventory below lists what exists today.
+> **Status, December 2026.** The plan below is kept as written; the tickets it schedules have shipped: G2 (`:frog_pond`, `:sinusoid_tracker`), G3 (`PredictiveCodingPass`), G4 (`GeneralizedFilter` + `ContinuousStep`), G6 (the `BundleBuilder` options), G7 (palette blocks) and G8 (`/labs?recipe=`). G5 shipped as a library, `AgentPlane.Hierarchical`: one agent's preferences switched between named contexts, not the stacked pair the plan below describes. The L5 example is one agent as well; whether it runs one level of its model or two is in the L5 note in `OPS.md`. The inventory below lists what exists today.
 
 ---
 

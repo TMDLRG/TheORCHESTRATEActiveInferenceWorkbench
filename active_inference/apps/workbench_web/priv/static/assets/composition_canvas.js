@@ -153,7 +153,12 @@ window.CompositionCanvas = {
         this.properties = { params: {} };
       }
 
-      Ctor.title = type;
+      // A block is titled by its type id, or by the name the server gives the type
+      // (the two-level example's blocks: "upper level", "lower level"). Wires and saved
+      // specs use the type id either way.
+      this.nodeTitles = this.nodeTitles || {};
+      this.nodeTitles[type] = spec.title ? `${spec.title} (${type})` : type;
+      Ctor.title = this.nodeTitles[type];
       LiteGraph.registerNodeType(`worldmodels/${type}`, Ctor);
     });
   },
@@ -168,13 +173,15 @@ window.CompositionCanvas = {
     topology.nodes.forEach((n) => {
       const liteNode = LiteGraph.createNode(`worldmodels/${n.type}`);
       if (!liteNode) return;
-      liteNode.title = `${n.type}`;
+      liteNode.title = (this.nodeTitles && this.nodeTitles[n.type]) || `${n.type}`;
       liteNode.properties = { params: n.params || {}, __id: n.id };
       const pos = n.position || { x: 80, y: 80 };
       liteNode.pos = [pos.x, pos.y];
+      this.fitLabels(liteNode);
       this.graph.add(liteNode);
       idMap[n.id] = liteNode;
     });
+    this.separate(Object.values(idMap));
 
     (topology.edges || []).forEach((e) => {
       const from = idMap[e.from_node];
@@ -188,6 +195,60 @@ window.CompositionCanvas = {
     });
 
     this.isHydrating = false;
+  },
+
+  // LiteGraph sizes a block from an estimate of its text (0.6 of the font size for each
+  // character), which makes a block with long port labels about twice as wide as what
+  // it shows. A block that has port labels is sized to the measured width of its
+  // labels instead. Blocks without labels are left as LiteGraph sizes them.
+  fitLabels(node) {
+    const inputs = node.inputs || [];
+    const outputs = node.outputs || [];
+    if (!inputs.concat(outputs).some((s) => s && s.label)) return;
+
+    this._measure = this._measure || document.createElement("canvas").getContext("2d");
+    const ctx = this._measure;
+    const text = (slot) => (slot ? slot.label || slot.name || "" : "");
+
+    ctx.font = `${LiteGraph.NODE_SUBTEXT_SIZE || 12}px Arial`;
+    let widest = 0;
+    for (let row = 0; row < Math.max(inputs.length, outputs.length); row++) {
+      const width = ctx.measureText(text(inputs[row])).width + ctx.measureText(text(outputs[row])).width;
+      widest = Math.max(widest, width);
+    }
+
+    ctx.font = `${LiteGraph.NODE_TEXT_SIZE || 14}px Arial`;
+    const title = ctx.measureText(node.title || "").width + 40;
+
+    // 20 px from each edge to its label, and 20 px between the two labels of a row.
+    node.size[0] = Math.max(LiteGraph.NODE_WIDTH || 140, Math.ceil(title), Math.ceil(widest) + 60);
+  },
+
+  // A block keeps the place its spec gives it unless it would cover another block (a
+  // spec saved before its blocks had port labels can place them too close). A block
+  // that would cover an earlier one is moved straight down until it is clear. Blocks
+  // that do not overlap are never moved, and nothing is sent to the server: positions
+  // are saved only when the learner moves or edits something.
+  separate(nodes) {
+    const titleHeight = LiteGraph.NODE_TITLE_HEIGHT || 30;
+    const gap = 20;
+    const box = (n) => ({
+      left: n.pos[0],
+      right: n.pos[0] + n.size[0],
+      top: n.pos[1] - titleHeight,
+      bottom: n.pos[1] + n.size[1]
+    });
+    const covers = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+    const placed = [];
+    nodes.forEach((node) => {
+      for (let tries = 0; tries <= placed.length; tries++) {
+        const under = placed.find((other) => covers(box(node), box(other)));
+        if (!under) break;
+        node.pos[1] = box(under).bottom + gap + titleHeight;
+      }
+      placed.push(node);
+    });
   },
 
   findSlot(node, dir, name) {

@@ -6,6 +6,15 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
 
   The identity gates (T65a, T65b) compare with HEAD f66d07e: the digests below were
   measured by this file on master's code (`audit-rest-evidence/65/before_tests.log`).
+
+  Since the two-level agent (`docs/decisions/l5-two-level-model.md`) the flat model is
+  the example **without its upper block** (and, while
+  `WorldModels.Spec.TwoLevelRelease` is at `:design_only`, the example itself). T65a and
+  T65b pin that flat model to HEAD's digests, unchanged: gate T-off of that document.
+  The 30-step run is the old flat model's; no test here runs the two-level agent for a
+  step (its experiment must not be previewed). What the blocks, their wire and the run
+  labels say follows the release switch, and is asserted for whichever setting is
+  current.
   """
   use WorldModels.MnesiaCase, async: false
   import Phoenix.ConnTest
@@ -14,7 +23,7 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
   alias WorkbenchWeb.{Episode, SpecCompiler}
   alias WorldModels.{AgentRegistry, Seeds}
   alias WorldModels.EventLog.Setup
-  alias WorldModels.Spec.{BlockSchema, Topology}
+  alias WorldModels.Spec.{BlockSchema, Topology, TwoLevelRelease}
   alias WorldPlane.Worlds
 
   @endpoint WorkbenchWeb.Endpoint
@@ -43,6 +52,20 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
   defp compiled(spec) do
     {:ok, bundle, agent_opts} = SpecCompiler.compile(spec, Worlds.hierarchical_maze())
     {Map.drop(bundle, [:bundle_id, :spec_id, :provenance]), agent_opts}
+  end
+
+  # The example without its upper block (`meta_agent`) and that block's wire: the flat
+  # agent Labs and Studio ran before the two-level model, whatever the release switch.
+  defp flat(spec) do
+    upper = for %{type: "meta_agent", id: id} <- spec.topology.nodes, do: id
+
+    topology = %{
+      spec.topology
+      | nodes: Enum.reject(spec.topology.nodes, &(&1.id in upper)),
+        edges: Enum.reject(spec.topology.edges, &(&1.from_node in upper or &1.to_node in upper))
+    }
+
+    %{spec | topology: topology}
   end
 
   # The spec as it was seeded before #65 Option B: the knobs on the meta and sub blocks.
@@ -131,18 +154,28 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
     end
   end
 
-  test "T65a the example compiles to HEAD's model: one flat agent", %{spec: spec} do
-    {bundle, _} = compiled = compiled(spec)
+  test "T65a the example without its upper block compiles to HEAD's model: one flat agent",
+       %{spec: spec} do
+    {bundle, _} = compiled = compiled(flat(spec))
 
     assert bundle.dims.n_states == 121
     assert length(bundle.policies) == 64
     assert bundle.horizon == 3
+    assert bundle.lookahead == 30
+    refute Map.has_key?(bundle, :two_level)
     IO.puts("#65 T65a compiled digest: #{digest(compiled)}")
     assert digest(compiled) == @head_compiled_digest
+
+    # While the wire is drawn, not executed, the example itself is that flat agent.
+    unless TwoLevelRelease.two_level?(),
+      do: assert(digest(compiled(spec)) == @head_compiled_digest)
   end
 
-  test "T65b a 30-step L5 run is HEAD's, action for action and belief for belief",
+  test "T65b a 30-step run of the flat L5 agent is HEAD's, action for action and belief for belief",
        %{spec: spec} do
+    # The example WITHOUT its upper block: the old flat model, never the two-level agent.
+    spec = flat(spec)
+    refute SpecCompiler.two_level?(spec)
     series = run_30(spec)
     assert length(series) in 1..30
     # The same run twice is the same run (no hidden randomness).
@@ -156,27 +189,68 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
     assert digest(series) == @head_run_digest
   end
 
-  test "the meta and sub blocks and their wire say they are design-only" do
-    for {type, text} <- [
-          {"meta_agent", "Design-only: the upper level of a two-level hierarchy."},
-          {"sub_agent", "Design-only: the lower level."}
-        ] do
+  test "the meta and sub blocks and their wire say what runs: two levels of one agent, or design-only" do
+    {upper, lower, out, into} =
+      if TwoLevelRelease.two_level?() do
+        {"The upper level of one agent's two-level model: regions of the maze. It is not a separate agent",
+         "The lower level of the same agent: tiles, walls and moves.",
+         "prediction of the next region (the lower level's preference)",
+         "preference for the next region (the upper level's prediction)"}
+      else
+        {"Design-only: the upper level of a two-level hierarchy.",
+         "Design-only: the lower level.", "preference (drawn, not executed)",
+         "preference (drawn, not executed)"}
+      end
+
+    for {type, text} <- [{"meta_agent", upper}, {"sub_agent", lower}] do
       assert BlockSchema.fetch(type).description =~ text
       assert Topology.node_types()[type].description =~ text
     end
 
-    assert Topology.port_label("meta_agent", :out, "preference") ==
-             "preference (drawn, not executed)"
-
-    assert Topology.port_label("sub_agent", :in, "preference") ==
-             "preference (drawn, not executed)"
+    assert Topology.port_label("meta_agent", :out, "preference") == out
+    assert Topology.port_label("sub_agent", :in, "preference") == into
 
     # Every other port is labelled by its name.
     assert Topology.port_label("sub_agent", :in, "bundle") == "bundle"
+
+    if TwoLevelRelease.two_level?() do
+      # The upper level receives no observation, and the blocks are shown by what they are.
+      assert Topology.port_label("meta_agent", :in, "obs") ==
+               "obs (not used: the upper level receives no observation)"
+
+      assert Topology.type_label("meta_agent") == "upper level"
+      assert Topology.type_label("sub_agent") == "lower level"
+    else
+      assert Topology.port_label("meta_agent", :in, "obs") == "obs"
+      assert Topology.type_label("meta_agent") == nil
+    end
+
+    # The type ids stay, for saved specs; no other block has a second name.
+    assert Topology.type_label("perceive") == nil
+    assert Map.has_key?(Topology.node_types(), "meta_agent")
+    assert Map.has_key?(Topology.node_types(), "sub_agent")
   end
 
-  test "Labs and Studio name the example as a design that runs one level" do
-    label = "Example — L5 Hierarchical (design; runs one level)"
+  test "both settings of the release switch have every text" do
+    for mode <- [:two_level, :design_only],
+        key <-
+          [:upper_block, :upper_block_schema, :lower_block, :lower_block_schema] ++
+            [:upper_out_port, :lower_in_port, :palette_group, :run_label] do
+      assert is_binary(TwoLevelRelease.text(mode, key)), "#{mode} #{key}"
+    end
+
+    assert TwoLevelRelease.text(:design_only, :run_label) ==
+             "Example — L5 Hierarchical (design; runs one level)"
+
+    assert TwoLevelRelease.text(:two_level, :run_label) ==
+             "Example — L5 Hierarchical (one agent, two levels)"
+
+    assert TwoLevelRelease.text(:two_level, :palette_group) == "Two-level model"
+    assert TwoLevelRelease.mode() in [:two_level, :design_only]
+  end
+
+  test "Labs and Studio name the example by what runs" do
+    label = TwoLevelRelease.text(:run_label)
     {:ok, _v, labs} = live(build_conn(), "/labs")
     assert labs =~ label
 

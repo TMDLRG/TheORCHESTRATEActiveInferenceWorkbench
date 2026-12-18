@@ -1,0 +1,1108 @@
+T-off recording (docs/decisions/l5-two-level-model.md, section 3), made before any code change of the two-level build.
+UTC time: 2026-12-18T00:25:24Z
+base commit: e382fdf813f3332455607a54f540bf94435fe5ba
+git status --porcelain:
+?? active_inference/apps/workbench_web/test/regressions/l5_t_off_digests_test.exs
+?? active_inference/docs/decisions/bird-meadow-complex-resonant.md
+?? active_inference/docs/decisions/evidence/
+?? active_inference/docs/decisions/l5-two-level-model.md
+toolchain: Erlang/OTP 29 [erts-17.1] [source] [64-bit] [smp:16:16] [ds:16:16:10] [async-threads:1] [jit:ns]  Elixir 1.20.4 (compiled with Erlang/OTP 27) 
+command: MIX_ENV=test L5_T_OFF_RECORD=... mix test apps/workbench_web/test/regressions/l5_t_off_digests_test.exs apps/workbench_web/test/regressions/issue_65_l5_relabel_test.exs
+
+==> crontab
+Compiling 7 files (.ex)
+     warning: this clause of defp get_interval_value/2 is never used (or it will always fail/warn when invoked)
+     │
+ 255 │   defp get_interval_value(:ambiguity_opts, %{ambiguity_opts: ambiguity_opts}), do: ambiguity_opts
+     │        ~
+     │
+     └─ lib/crontab/date_checker.ex:255:8: Crontab.DateChecker.get_interval_value/2
+
+Generated crontab app
+==> floki
+Compiling 2 files (.erl)
+Compiling 30 files (.ex)
+Generated floki app
+==> mime
+Compiling 1 file (.ex)
+Generated mime app
+==> nimble_options
+Compiling 3 files (.ex)
+Generated nimble_options app
+==> fine
+Compiling 1 file (.ex)
+Generated fine app
+==> multigraph
+Compiling 16 files (.ex)
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{g | vertices: vs, vertex_labels: ls, out_edges: oe, in_edges: ie, edges: em}
+
+      but got type:
+
+          dynamic(%{..., in_edges: map(), out_edges: map()})
+
+      where "g" was given the types:
+
+          # type: dynamic(%{..., out_edges: map()})
+          # from: lib/multigraph.ex:1195:16
+          Map.delete(g.out_edges, v_id)
+
+          # type: dynamic(%{..., in_edges: map(), out_edges: map()})
+          # from: lib/multigraph.ex:1196:16
+          Map.delete(g.in_edges, v_id)
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1202 │       %__MODULE__{g | vertices: vs, vertex_labels: ls, out_edges: oe, in_edges: ie, edges: em}
+      │       ~
+      │
+      └─ lib/multigraph.ex:1202:7: Multigraph.delete_vertex/2
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{
+            g
+            | in_edges: Map.put(ie, v2_id, in_neighbors),
+              out_edges: Map.put(oe, v1_id, out_neighbors),
+              edges: Map.put(meta, edge_key, edge_meta),
+              edge_properties: ep
+          }
+
+      but got type:
+
+          dynamic()
+
+      where "g" was given the type:
+
+          # type: dynamic()
+          # from: lib/multigraph.ex:1314:7
+          g =
+            if g.multigraph do
+              edge = Multigraph.Edge.new(v1, v2, label: label, weight: weight, properties: properties)
+              index_multigraph_edge(g, edge_key, edge)
+            else
+              g
+            end
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1322 │     %__MODULE__{
+      │     ~
+      │
+      └─ lib/multigraph.ex:1322:5: Multigraph.do_add_edge/4
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{g | edge_index: Map.put(g.edge_index, partition, new_edge_partition)}
+
+      but got type:
+
+          dynamic(%{..., edge_index: map()})
+
+      where "g" was given the type:
+
+          # type: dynamic(%{..., edge_index: map()})
+          # from: lib/multigraph.ex:1339:28
+          Map.get(g.edge_index, partition, %{})
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1355 │       %__MODULE__{
+      │       ~
+      │
+      └─ lib/multigraph.ex:1355:7: Multigraph.index_multigraph_edge/3
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{
+            g
+            | in_edges: Map.put(g.in_edges, v2_id, v2_in),
+              out_edges: Map.put(g.out_edges, v1_id, v1_out),
+              edges: Map.delete(g.edges, {v1_id, v2_id})
+          }
+
+      but got type:
+
+          dynamic()
+
+      where "g" was given the type:
+
+          # type: dynamic()
+          # from: lib/multigraph.ex:1455:9
+          g = prune_all_edge_indexes(g, {v1_id, v1}, {v2_id, v2})
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1457 │       g = %__MODULE__{
+      │           ~
+      │
+      └─ lib/multigraph.ex:1457:11: Multigraph.do_split_edge/4
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{g | edges: Map.put(em, edge_key, new_meta), edge_properties: ep}
+
+      but got type:
+
+          dynamic()
+
+      where "g" was given the type:
+
+          # type: dynamic()
+          # from: lib/multigraph.ex:1584:15
+          g =
+            index_multigraph_edge(
+              prune_edge_index(g, {v1_id, v1}, {v2_id, v2}, old_label),
+              {v1_id, v2_id},
+              Multigraph.Edge.new(v1, v2, label: new_label, weight: new_weight, properties: new_properties)
+            )
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1596 │             %__MODULE__{g | edges: Map.put(em, edge_key, new_meta), edge_properties: ep}
+      │             ~
+      │
+      └─ lib/multigraph.ex:1596:13: Multigraph.do_update_labelled_edge/5
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{
+            g
+            | in_edges: Map.put(ie, v2_id, v2_in),
+              out_edges: Map.put(oe, v1_id, v1_out),
+              edges: meta
+          }
+
+      but got type:
+
+          dynamic()
+
+      where "g" was given the type:
+
+          # type: dynamic()
+          # from: lib/multigraph.ex:1654:9
+          g = prune_all_edge_indexes(g, {v1_id, v1}, {v2_id, v2})
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1659 │       %__MODULE__{
+      │       ~
+      │
+      └─ lib/multigraph.ex:1659:7: Multigraph.do_delete_edge/3
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{acc | edge_index: updated_edge_index}
+
+      but got type:
+
+          dynamic(%{..., edge_index: map()})
+
+      where "acc" was given the type:
+
+          # type: dynamic(%{..., edge_index: map()})
+          # from: lib/multigraph.ex:1729:16
+          Map.get(acc.edge_index, edge_p, %{})
+
+      when defining the variable "acc", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1753 │       %__MODULE__{acc | edge_index: updated_edge_index}
+      │       ~
+      │
+      └─ lib/multigraph.ex:1753:7: Multigraph.prune_edge_key_from_partitions/5
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{
+            g
+            | in_edges: Map.put(ie, v2_id, v2_in),
+              out_edges: Map.put(oe, v1_id, v1_out),
+              edges: meta
+          }
+
+      but got type:
+
+          dynamic()
+
+      where "g" was given the type:
+
+          # type: dynamic()
+          # from: lib/multigraph.ex:1838:9
+          g = prune_edge_index(g, {v1_id, v1}, {v2_id, v2}, label)
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1847 │           %__MODULE__{
+      │           ~
+      │
+      └─ lib/multigraph.ex:1847:11: Multigraph.do_delete_edge/4
+
+      warning: a struct for Multigraph is expected on struct update:
+
+          %Multigraph{g | edges: meta}
+
+      but got type:
+
+          dynamic()
+
+      where "g" was given the type:
+
+          # type: dynamic()
+          # from: lib/multigraph.ex:1838:9
+          g = prune_edge_index(g, {v1_id, v1}, {v2_id, v2}, label)
+
+      when defining the variable "g", you must also pattern match on "%Multigraph{}"
+
+      type warning found at:
+      │
+ 1856 │           %__MODULE__{g | edges: meta}
+      │           ~
+      │
+      └─ lib/multigraph.ex:1856:11: Multigraph.do_delete_edge/4
+
+      warning: the following clause is redundant:
+
+          defp include_edge_for_filtered_partitions?(edge, _edge_partition, _partitions, where_fun)
+               when is_function(where_fun)
+
+      it has type:
+
+          dynamic(), dynamic(), dynamic(), dynamic(fun())
+
+      previous clauses have already matched on the following types:
+
+          term(), term(), term(), nil
+          term(), term(), term(), fun()
+
+      │
+ 2933 │   defp include_edge_for_filtered_partitions?(edge, _edge_partition, _partitions, where_fun)
+      │        ~
+      │
+      └─ lib/multigraph.ex:2933:8: Multigraph.include_edge_for_filtered_partitions?/4
+
+Generated multigraph app
+==> jason
+Compiling 10 files (.ex)
+Generated jason app
+==> plug_crypto
+Compiling 5 files (.ex)
+Generated plug_crypto app
+==> hpax
+Compiling 4 files (.ex)
+Generated hpax app
+===> Failed to restore <repo>/active_inference/deps/luerl/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling luerl
+     ┌─ src/luerl_lib.erl:
+     │
+ 243 │  	    case catch begin [N1] = string:tokens(N0, [9,10,11,12,13,32,160]),
+     │  	         ╰── Warning: 'catch ...' is deprecated; please use 'try ... catch ... end' instead.
+Compile directive 'nowarn_deprecated_catch' can be used to suppress
+warnings in selected modules.
+
+
+     ┌─ src/luerl_lib_basic.erl:
+     │
+ 164 │  		true when I >= 1 ->
+     │  		          ╰── Warning: variable 'I' exported from '==' (line 163, column 25).
+Exporting bindings from subexpressions other than block expressions is
+deprecated and may yield an error in a future version of Erlang/OTP.
+Please move the binding of 'I' out of the '=='.
+Compile directive 'nowarn_export_var_subexpr' can be used to suppress
+warnings in selected modules.
+
+
+     ┌─ src/luerl_heap.erl:
+     │
+ 137 │                         true when I >= 1 -> {D,array:set(I, V, A)};
+     │                                   ╰── Warning: variable 'I' exported from '==' (line 136, column 39).
+Exporting bindings from subexpressions other than block expressions is
+deprecated and may yield an error in a future version of Erlang/OTP.
+Please move the binding of 'I' out of the '=='.
+Compile directive 'nowarn_export_var_subexpr' can be used to suppress
+warnings in selected modules.
+
+     ┌─ src/luerl_heap.erl:
+     │
+ 211 │          true when I >= 1 -> set_table_key_int(Tref, Key, I, Val, St);
+     │                    ╰── Warning: variable 'I' exported from '==' (line 210, column 24).
+Exporting bindings from subexpressions other than block expressions is
+deprecated and may yield an error in a future version of Erlang/OTP.
+Please move the binding of 'I' out of the '=='.
+Compile directive 'nowarn_export_var_subexpr' can be used to suppress
+warnings in selected modules.
+
+     ┌─ src/luerl_heap.erl:
+     │
+ 293 │          true when I >= 1 -> get_table_key_int(Tref, Key, I, St);
+     │                    ╰── Warning: variable 'I' exported from '==' (line 292, column 24).
+Exporting bindings from subexpressions other than block expressions is
+deprecated and may yield an error in a future version of Erlang/OTP.
+Please move the binding of 'I' out of the '=='.
+Compile directive 'nowarn_export_var_subexpr' can be used to suppress
+warnings in selected modules.
+
+     ┌─ src/luerl_heap.erl:
+     │
+ 348 │          true when I >= 1 ->
+     │                    ╰── Warning: variable 'I' exported from '==' (line 347, column 24).
+Exporting bindings from subexpressions other than block expressions is
+deprecated and may yield an error in a future version of Erlang/OTP.
+Please move the binding of 'I' out of the '=='.
+Compile directive 'nowarn_export_var_subexpr' can be used to suppress
+warnings in selected modules.
+
+     ┌─ src/luerl_heap.erl:
+     │
+ 374 │                 true when I >= 1 ->
+     │                           ╰── Warning: variable 'I' exported from '==' (line 373, column 31).
+Exporting bindings from subexpressions other than block expressions is
+deprecated and may yield an error in a future version of Erlang/OTP.
+Please move the binding of 'I' out of the '=='.
+Compile directive 'nowarn_export_var_subexpr' can be used to suppress
+warnings in selected modules.
+
+
+     ┌─ src/luerl_lib_string.erl:
+     │
+ 483 │      case catch seq(Cs0, 0, 1, []) of
+     │           ╰── Warning: 'catch ...' is deprecated; please use 'try ... catch ... end' instead.
+Compile directive 'nowarn_deprecated_catch' can be used to suppress
+warnings in selected modules.
+
+
+../../../../../../../../rv/luerl/luerl/src/luerl_scan.xrl:171:10: Warning: 'catch ...' is deprecated; please use 'try ... catch ... end' instead.
+Compile directive 'nowarn_deprecated_catch' can be used to suppress
+warnings in selected modules.
+
+===> Failed to restore <repo>/active_inference/deps/fuse/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling fuse
+===> Failed to restore <repo>/active_inference/deps/ranch/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling ranch
+==> abacus
+Compiling 3 files (.erl)
+Compiling 5 files (.ex)
+    warning: the following clause is redundant:
+
+        def typeof(b) when is_boolean(b)
+
+    it has type:
+
+        dynamic(boolean())
+
+    previous clauses have already matched on the following types:
+
+        atom()
+        binary()
+        integer()
+        float()
+
+    │
+ 31 │   def typeof(b) when is_boolean(b), do: :boolean
+    │       ~
+    │
+    └─ lib/runtime/helpers.ex:31:7: Abacus.Runtime.Helpers.typeof/1
+
+    warning: Abacus.parse/1 is undefined or private
+    │
+ 36 │       Abacus.parse(without_parantheses),
+    │              ~
+    │
+    └─ lib/format.ex:36:14: Abacus.Format.format/1
+    └─ lib/format.ex:37:14: Abacus.Format.format/1
+    └─ lib/format.ex:38:14: Abacus.Format.format/1
+    └─ lib/format.ex:39:14: Abacus.Format.format/1
+    └─ lib/format.ex:64:14: Abacus.Format.format/1
+    └─ lib/format.ex:65:14: Abacus.Format.format/1
+    └─ lib/format.ex:81:14: Abacus.Format.format/1
+    └─ lib/format.ex:82:14: Abacus.Format.format/1
+    └─ lib/format.ex:100:28: Abacus.Format.format/1
+
+Generated abacus app
+==> private
+Compiling 1 file (.ex)
+Generated private app
+==> elixir_make
+Compiling 8 files (.ex)
+Generated elixir_make app
+==> castore
+Compiling 1 file (.ex)
+Generated castore app
+==> mint
+Compiling 1 file (.erl)
+Compiling 22 files (.ex)
+Generated mint app
+===> Failed to restore <repo>/active_inference/deps/cowlib/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling cowlib
+==> uniq
+Compiling 4 files (.ex)
+     warning: the variable "clock_hi_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 547 │            <<clock_hi::bits(clock_hi_size), clock_lo::bits(8), node::bits(48)>> <-
+     │                             ~
+     │
+     └─ lib/uuid.ex:547:29: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 549 │            <<clock::uint(clock_size)>> <-
+     │                          ~
+     │
+     └─ lib/uuid.ex:549:26: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_hi_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 547 │            <<clock_hi::bits(clock_hi_size), clock_lo::bits(8), node::bits(48)>> <-
+     │                             ~
+     │
+     └─ lib/uuid.ex:547:29: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 549 │            <<clock::uint(clock_size)>> <-
+     │                          ~
+     │
+     └─ lib/uuid.ex:549:26: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_hi_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 547 │            <<clock_hi::bits(clock_hi_size), clock_lo::bits(8), node::bits(48)>> <-
+     │                             ~
+     │
+     └─ lib/uuid.ex:547:29: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 549 │            <<clock::uint(clock_size)>> <-
+     │                          ~
+     │
+     └─ lib/uuid.ex:549:26: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_hi_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 547 │            <<clock_hi::bits(clock_hi_size), clock_lo::bits(8), node::bits(48)>> <-
+     │                             ~
+     │
+     └─ lib/uuid.ex:547:29: Uniq.UUID.parse_raw/5
+
+     warning: the variable "clock_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+     │
+ 549 │            <<clock::uint(clock_size)>> <-
+     │                          ~
+     │
+     └─ lib/uuid.ex:549:26: Uniq.UUID.parse_raw/5
+
+Generated uniq app
+==> deep_merge
+Compiling 2 files (.ex)
+Generated deep_merge app
+===> Failed to restore <repo>/active_inference/deps/poolboy/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling poolboy
+==> nimble_parsec
+Compiling 4 files (.ex)
+Generated nimble_parsec app
+==> time_zone_info
+Compiling 31 files (.ex)
+Generated time_zone_info app
+===> Failed to restore <repo>/active_inference/deps/telemetry/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling telemetry
+==> thousand_island
+Compiling 18 files (.ex)
+Generated thousand_island app
+==> telemetry_metrics
+Compiling 7 files (.ex)
+     warning: unused require Logger
+     │
+ 392 │   require Logger
+     │   ~
+     │
+     └─ lib/telemetry_metrics.ex:392:3
+
+Generated telemetry_metrics app
+==> ok
+Compiling 3 files (.ex)
+Generated ok app
+===> Failed to restore <repo>/active_inference/deps/cowboy/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling cowboy
+==> phoenix_html
+Compiling 6 files (.ex)
+Generated phoenix_html app
+==> phoenix_template
+Compiling 4 files (.ex)
+Generated phoenix_template app
+==> zoi
+Compiling 79 files (.ex)
+Generated zoi app
+==> phoenix_pubsub
+Compiling 13 files (.ex)
+Generated phoenix_pubsub app
+==> splode
+Compiling 5 files (.ex)
+Generated splode app
+==> lua
+Compiling 7 files (.ex)
+     warning: this clause of defp format_error/2 is never used (or it will always fail/warn when invoked)
+     │
+ 177 │   defp format_error(_, {:undefined, args}) do
+     │        ~
+     │
+     └─ lib/lua/util.ex:177:8: Lua.Util.format_error/2
+
+Generated lua app
+==> plug
+Compiling 1 file (.erl)
+Compiling 43 files (.ex)
+Generated plug app
+==> msgpax
+Compiling 9 files (.ex)
+    warning: protocols can only define functions without implementation via def/1, found: pack_infinity/1, pack_nan/0
+    │
+ 36 │ defprotocol Msgpax.Packer do
+    │ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    │
+    └─ lib/msgpax/packer.ex:36: Msgpax.Packer (module)
+
+     warning: unused require Bitwise
+     │
+ 256 │   require Bitwise
+     │   ~
+     │
+     └─ lib/msgpax/packer.ex:256:3
+
+Generated msgpax app
+==> nimble_pool
+Compiling 2 files (.ex)
+Generated nimble_pool app
+==> finch
+Compiling 23 files (.ex)
+Generated finch app
+==> req
+Compiling 24 files (.ex)
+Generated req app
+==> jido_action
+Compiling 31 files (.ex)
+    warning: unused require Logger
+    │
+ 13 │   require Logger
+    │   ~
+    │
+    └─ lib/jido_action/exec/validator.ex:13:3
+
+     warning: the following clause cannot match because the previous clauses already matched all possible values:
+
+         _ ->
+
+     it attempts to match on the result of:
+
+         Map.has_key?(message, :message) and is_binary(message.message)
+
+     which has the already matched type:
+
+         dynamic(false)
+
+     type warning found at:
+     │
+ 130 │         if Map.has_key?(message, :message) and is_binary(message.message) do
+     │         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     │
+     └─ lib/jido_action/exec/telemetry.ex:130: Jido.Exec.Telemetry.extract_safe_error_message/1
+
+     warning: this clause of defp maybe_add_description/2 is never used (or it will always fail/warn when invoked)
+     │
+ 428 │   defp maybe_add_description(schema, nil), do: schema
+     │        ~
+     │
+     └─ lib/jido_action/schema.ex:428:8: Jido.Action.Schema.maybe_add_description/2
+
+     warning: Graph.topsort/1 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 302 │       phases = Graph.topsort(graph) |> build_execution_phases(graph)
+     │                      ~
+     │
+     └─ lib/jido_plan.ex:302:22: Jido.Plan.execution_phases/1
+
+     warning: Graph.new/1 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 393 │     graph = Graph.new(type: :directed)
+     │                   ~
+     │
+     └─ lib/jido_plan.ex:393:19: Jido.Plan.build_graph/1
+
+     warning: Graph.add_vertex/2 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 398 │         Graph.add_vertex(acc_graph, plan_instruction.name)
+     │               ~
+     │
+     └─ lib/jido_plan.ex:398:15: Jido.Plan.build_graph/1
+
+     warning: Graph.add_edge/3 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 405 │           Graph.add_edge(edge_graph, dep, plan_instruction.name)
+     │                 ~
+     │
+     └─ lib/jido_plan.ex:405:17: Jido.Plan.build_graph/1
+
+     warning: Graph.is_acyclic?/1 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 413 │     if Graph.is_acyclic?(graph) do
+     │              ~
+     │
+     └─ lib/jido_plan.ex:413:14: Jido.Plan.validate_graph/1
+
+     warning: Graph.vertices/1 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 435 │     vertices = Graph.vertices(graph)
+     │                      ~
+     │
+     └─ lib/jido_plan.ex:435:22: Jido.Plan.find_cycle/1
+
+     warning: Graph.out_neighbors/2 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 461 │       neighbors = Graph.out_neighbors(graph, vertex)
+     │                         ~
+     │
+     └─ lib/jido_plan.ex:461:25: Jido.Plan.dfs_visit/5
+
+     warning: Graph.in_neighbors/2 is undefined (module Graph is not available or is yet to be defined). Make sure the module name is correct and has been specified in full (or that an alias has been defined)
+     │
+ 497 │     predecessors = Graph.in_neighbors(graph, vertex)
+     │                          ~
+     │
+     └─ lib/jido_plan.ex:497:26: Jido.Plan.calculate_depth/3
+
+Generated jido_action app
+==> cc_precompiler
+Compiling 3 files (.ex)
+Generated cc_precompiler app
+==> lazy_html
+Compiling 3 files (.ex)
+Generated lazy_html app
+==> memento
+Compiling 13 files (.ex)
+    warning: type record/0 is overriding a built-in type
+    │
+ 85 │   @type record :: struct()
+    │   ~~~~~~~~~~~~~~~~~~~~~~~~
+    │
+    └─ lib/memento/table/table.ex:85: (file)
+
+Generated memento app
+==> jido_signal
+Compiling 65 files (.ex)
+    warning: unused require Logger
+    │
+ 36 │   require Logger
+    │   ~
+    │
+    └─ lib/jido_signal/dispatch/circuit_breaker.ex:36:3
+
+    warning: unused require Logger
+    │
+ 79 │   require Logger
+    │   ~
+    │
+    └─ lib/jido_signal/dispatch/webhook.ex:79:3
+
+
+18:27:15.918 [debug] Extension registry not started, queued registration of Elixir.Jido.Signal.Ext.Trace
+
+18:27:15.959 [debug] Extension registry not started, queued registration of Elixir.Jido.Signal.Ext.Dispatch
+     warning: this clause of defp validate_adapter_opts/3 is never used (or it will always fail/warn when invoked)
+     │
+ 579 │   defp validate_adapter_opts(nil, opts, _adapter), do: {:ok, opts}
+     │        ~
+     │
+     └─ lib/jido_signal/dispatch.ex:579:8: Jido.Signal.Dispatch.validate_adapter_opts/3
+
+     warning: the following clause will never match:
+
+         {:ok, nil} ->
+
+     because it attempts to match on the result of:
+
+         Map.fetch(
+           %{
+             bus: Jido.Signal.Dispatch.Bus,
+             console: Jido.Signal.Dispatch.ConsoleAdapter,
+             http: Jido.Signal.Dispatch.Http,
+             logger: Jido.Signal.Dispatch.LoggerAdapter,
+             named: Jido.Signal.Dispatch.Named,
+             nil: nil,
+             noop: Jido.Signal.Dispatch.NoopAdapter,
+             pid: Jido.Signal.Dispatch.PidAdapter,
+             pubsub: Jido.Signal.Dispatch.PubSub,
+             webhook: Jido.Signal.Dispatch.Webhook
+           },
+           adapter
+         )
+
+     which has type:
+
+         dynamic(
+           :error or
+             {:ok,
+              Jido.Signal.Dispatch.Bus or Jido.Signal.Dispatch.ConsoleAdapter or Jido.Signal.Dispatch.Http or
+                Jido.Signal.Dispatch.LoggerAdapter or Jido.Signal.Dispatch.Named or
+                Jido.Signal.Dispatch.NoopAdapter or Jido.Signal.Dispatch.PidAdapter or
+                Jido.Signal.Dispatch.PubSub or Jido.Signal.Dispatch.Webhook}
+         )
+
+     type warning found at:
+     │
+ 663 │       {:ok, nil} ->
+     │       ~~~~~~~~~~~~~
+     │
+     └─ lib/jido_signal/dispatch.ex:663: Jido.Signal.Dispatch.resolve_adapter/1
+
+Generated jido_signal app
+==> jido
+Compiling 121 files (.ex)
+Generated jido app
+===> Failed to restore <repo>/active_inference/deps/cowboy_telemetry/_build/prod/lib/.rebar3/rebar_compiler_erl/source.dag file. Discarding it.
+
+===> Analyzing applications...
+===> Compiling cowboy_telemetry
+==> plug_cowboy
+Compiling 5 files (.ex)
+Generated plug_cowboy app
+==> websock
+Compiling 1 file (.ex)
+Generated websock app
+==> bandit
+Compiling 54 files (.ex)
+Generated bandit app
+==> websock_adapter
+Compiling 4 files (.ex)
+Generated websock_adapter app
+warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+  (mix 1.20.4) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+  (mix 1.20.4) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+  (mix 1.20.4) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+  (mix 1.20.4) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+  (mix 1.20.4) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+  (mix 1.20.4) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+
+==> phoenix
+Compiling 71 files (.ex)
+    warning: unused require Logger
+    │
+  9 │   require Logger
+    │   ~
+    │
+    └─ lib/phoenix/config.ex:9:3
+
+    warning: the variable "prefix_size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+    │
+ 46 │       <<prefix::binary-size(prefix_size), ^suffix::binary>> -> prefix
+    │                             ~
+    │
+    └─ lib/phoenix/naming.ex:46:29: Phoenix.Naming.unsuffix/2
+
+     warning: unused require Logger
+     │
+ 281 │   require Logger
+     │   ~
+     │
+     └─ lib/phoenix/endpoint.ex:281:3
+
+    warning: unused require Phoenix.Endpoint
+    │
+ 17 │   require Phoenix.Endpoint
+    │   ~
+    │
+    └─ lib/phoenix/endpoint/render_errors.ex:17:3
+
+    warning: unused require Logger
+    │
+ 70 │   require Logger
+    │   ~
+    │
+    └─ lib/phoenix/socket/pool_supervisor.ex:70:3
+
+     warning: unused require Logger
+     │
+ 100 │   require Logger
+     │   ~
+     │
+     └─ lib/phoenix/token.ex:100:3
+
+    warning: unused require Phoenix.Endpoint
+    │
+  6 │   require Phoenix.Endpoint
+    │   ~
+    │
+    └─ lib/phoenix/channel/server.ex:6:3
+
+     warning: unused require Phoenix.Endpoint
+     │
+ 210 │   require Phoenix.Endpoint
+     │   ~
+     │
+     └─ lib/phoenix/socket.ex:210:3
+
+    warning: unused require Phoenix.Endpoint
+    │
+  6 │   require Phoenix.Endpoint
+    │   ~
+    │
+    └─ lib/phoenix/controller.ex:6:3
+
+    warning: a struct for Plug.Conn is expected on struct update:
+
+        %Plug.Conn{conn | state: :sent}
+
+    but got type:
+
+        dynamic()
+
+    where "conn" was given the type:
+
+        # type: dynamic()
+        # from: lib/phoenix/endpoint/render_errors.ex:55:17
+        conn
+
+    when defining the variable "conn", you must also pattern match on "%Plug.Conn{}"
+
+    type warning found at:
+    │
+ 60 │           %Plug.Conn{conn | state: :sent}
+    │           ~
+    │
+    └─ lib/phoenix/endpoint/render_errors.ex:60:11: Phoenix.Endpoint.RenderErrors.__catch__/5
+
+     warning: a struct for Plug.Conn is expected on struct update:
+
+         %Plug.Conn{conn | query_params: %{}, params: %{}}
+
+     but got type:
+
+         dynamic(%{..., params: %Plug.Conn.Unfetched{}})
+
+     where "conn" was given the types:
+
+         # type: dynamic(%{..., params: term()})
+         # from: lib/phoenix/endpoint/render_errors.ex:133:17
+         conn.params
+
+         # type: dynamic(%{..., params: %Plug.Conn.Unfetched{}})
+         # from: lib/phoenix/endpoint/render_errors.ex:133:17
+         conn.params
+
+     when defining the variable "conn", you must also pattern match on "%Plug.Conn{}"
+
+     type warning found at:
+     │
+ 134 │         %Plug.Conn.Unfetched{} -> %Plug.Conn{conn | query_params: %{}, params: %{}}
+     │                                   ~
+     │
+     └─ lib/phoenix/endpoint/render_errors.ex:134:35: Phoenix.Endpoint.RenderErrors.maybe_fetch_query_params/1
+
+     warning: a struct for Plug.Conn is expected on struct update:
+
+         %Plug.Conn{conn | query_params: %{}, params: params}
+
+     but got type:
+
+         dynamic(%{..., params: not %Plug.Conn.Unfetched{}})
+
+     where "conn" was given the types:
+
+         # type: dynamic(%{..., params: term()})
+         # from: lib/phoenix/endpoint/render_errors.ex:133:17
+         conn.params
+
+         # type: dynamic(%{..., params: not %Plug.Conn.Unfetched{}})
+         # from: lib/phoenix/endpoint/render_errors.ex:133:17
+         conn.params
+
+     when defining the variable "conn", you must also pattern match on "%Plug.Conn{}"
+
+     type warning found at:
+     │
+ 135 │         params -> %Plug.Conn{conn | query_params: %{}, params: params}
+     │                   ~
+     │
+     └─ lib/phoenix/endpoint/render_errors.ex:135:19: Phoenix.Endpoint.RenderErrors.maybe_fetch_query_params/1
+
+     warning: comparison between distinct types found:
+
+         merge_all != []
+
+     given types:
+
+         dynamic(non_empty_list({atom(), term()})) != empty_list()
+
+     where "merge_all" was given the type:
+
+         # type: dynamic(non_empty_list({atom(), term()}))
+         # from: lib/phoenix/router/route.ex:121:15
+         merge_all = merge_params ++ merge_private ++ merge_assigns
+
+     While Elixir can compare across all types, you are comparing across types which are always disjoint, and the result is either always true or always false
+
+     type warning found at:
+     │
+ 123 │     if merge_all != [] do
+     │                  ~
+     │
+     └─ lib/phoenix/router/route.ex:123:18: Phoenix.Router.Route.build_prepare/1
+
+      warning: a struct for Plug.Conn is expected on struct update:
+
+          %Plug.Conn{conn | params: params}
+
+      but got type:
+
+          dynamic(%{..., params: map()})
+
+      where "conn" was given the type:
+
+          # type: dynamic(%{..., params: map()})
+          # from: lib/phoenix/controller.ex:1327:17
+          Map.get(conn.params, required_key)
+
+      when defining the variable "conn", you must also pattern match on "%Plug.Conn{}"
+
+      type warning found at:
+      │
+ 1334 │     %Plug.Conn{conn | params: params}
+      │     ~
+      │
+      └─ lib/phoenix/controller.ex:1334:5: Phoenix.Controller.scrub_params/2
+
+Generated phoenix app
+==> phoenix_live_view
+Compiling 55 files (.ex)
+Generated phoenix_live_view app
+==> shared_contracts
+Compiling 4 files (.ex)
+==> active_inference_core
+Compiling 9 files (.ex)
+==> world_models
+Compiling 17 files (.ex)
+==> world_plane
+Compiling 18 files (.ex)
+==> agent_plane
+Compiling 48 files (.ex)
+==> composition_runtime
+Compiling 6 files (.ex)
+==> workbench_web
+Compiling 121 files (.ex)
+Generated workbench_web app
+==> workbench_web
+Running ExUnit with seed: 545788, max_cases: 32
+Excluding tags: [:qwen_live, :flaky, :slow_experiment]
+
+     warning: incompatible types given to Map.fetch!/2:
+
+         Map.fetch!(%{}, {name, maze})
+
+     the map:
+
+         empty_map()
+
+     does not have all required keys:
+
+         dynamic({term(), term()})
+
+     therefore this function will always raise
+
+     where "maze" was given the type:
+
+         # type: dynamic()
+         # from: test/regressions/l5_t_off_digests_test.exs:100:34
+         {name, maze, digest} <- rows
+
+     where "name" was given the type:
+
+         # type: dynamic()
+         # from: test/regressions/l5_t_off_digests_test.exs:100:34
+         {name, maze, digest} <- rows
+
+     type warning found at:
+     │
+ 101 │           assert Map.fetch!(@pinned, {name, maze}) == digest, "#{name} on #{maze}"
+     │                      ~
+     │
+     └─ test/regressions/l5_t_off_digests_test.exs:101:22: WorkbenchWeb.Regressions.L5TOffDigestsTest."test T-off: L1 to L4, and L5 without its upper block, compile to the recorded models on all seven mazes"/1
+
+.example-l1-hello-pomdp tiny_open_goal 3F21846E7B7EE5E7A4BFB02BE0CD45F8D2B30983661684101712377F57DFA069
+example-l1-hello-pomdp corridor_turns B3583F254C1BFC5E8E9D1F1735CF4712F243632FCB21E565786F378E2C9B2F60
+example-l1-hello-pomdp forked_paths 5E4F1591BF2F5C7EBE7635C7B52ABB78261F072C521769FDCAA513A00654FE07
+example-l1-hello-pomdp deceptive_dead_end 8FE588D1300C4877FBE0A6DF2E6FFA1374FA01C1F7DD45CCD78A65D5B6733E80
+example-l1-hello-pomdp hierarchical_maze 139362895FE370F6DE2FC93EA7D0C0ECF6D1F4E3C3833063ED47445E6FB9D338
+example-l1-hello-pomdp frog_pond 1770BD0F07E9DBA1092112416BDC3C29545DD2C155493EDB7E06D64C602B1FD1
+example-l1-hello-pomdp cue_t_maze FC91CBE549C5DFC69774305D07A9F2FF51F2D8662A09F4F4D22D113B2AE9EED2
+example-l2-epistemic-explorer tiny_open_goal 53EFE200D4F37F76C7F3C7FF01A506D3E12C43CD27E002E4C60FE395B336914E
+example-l2-epistemic-explorer corridor_turns 170DA14339E7818D40669E863F4D4DA34B187DE9D603AD7CE58542F6B60919CC
+example-l2-epistemic-explorer forked_paths FAF6791FF216D9E247E1550D9D0AB89D2019741DA19D9AFCD7B8EF1E2910C7E5
+example-l2-epistemic-explorer deceptive_dead_end 86B9823BC56802D0DFFD93840CF2603BD6BCEE5F1B0A1E83ECF282997B2CD4EF
+example-l2-epistemic-explorer hierarchical_maze FA8EB8196B2D97DBE5EB3DA02E5B2C917AA1FE1F7A1618AC8143B1A0F021AD69
+example-l2-epistemic-explorer frog_pond A82B72352AB6DAD28570BF05B1C52549EEF670F39A3BFD7BDF9A2DDC4DD40AF9
+example-l2-epistemic-explorer cue_t_maze F38BE674A85AF35A8C1F6ED51646935CDAD32F7AED0E82ADC66A40391CC0C203
+example-l3-sophisticated-planner tiny_open_goal A91DFC704C0F6184CE3A7D1D934069D0099FA531E6E9CE597BDAE387A90207CF
+example-l3-sophisticated-planner corridor_turns 96B1DA72FB6E5607EC16BE68AD715572DB9A03B79F8B48D9ABF6DBFDC7A1CAB2
+example-l3-sophisticated-planner forked_paths AE08575BAD89DE39822CFED9D1FD0C19862EB990C8FA8E27F81494F08D61AABA
+example-l3-sophisticated-planner deceptive_dead_end 8A6517080B5E37350384BB50FE8D56FBCBAD97029B9FC1A4AE3ED64A28B8CB97
+example-l3-sophisticated-planner hierarchical_maze 0BAE9E4E554C7A3CA845145A7F555426FD1BA1B18BD444807B0B48874AC02AB0
+example-l3-sophisticated-planner frog_pond DB87C0B6F03147384315A4832C859A13BA9F8B7CA43DC4C191641A0693408FAF
+example-l3-sophisticated-planner cue_t_maze 02B2B58B89DA482ED0684A6268A2B938A6A1CEFB1DD79792307D4BAD02FD62B6
+example-l4-dirichlet-learner tiny_open_goal F75682757144CD0099B0596CE713A5A740302C0AAB7DE088564B3DA85BE10D50
+example-l4-dirichlet-learner corridor_turns 47AD5D5CA8B07E4967E977B397CC0D1FADFB6A8E18F36EF3C12031747176D80C
+example-l4-dirichlet-learner forked_paths BA359F0A928981E81518F5F3B486CF041DE97AD7458DCD54E2823511970EA6F7
+example-l4-dirichlet-learner deceptive_dead_end 366C688F6DD0A9BFC01AF9B35ECD6F8A58AFED17C23254B95B340AC9C898F20B
+example-l4-dirichlet-learner hierarchical_maze A109E52C1BBDE85FC799F45166356314B5FC3FFCD772F71AF56A9392224C1A8D
+example-l4-dirichlet-learner frog_pond 09FBF4E88F1E1ECB7218A1048742974CCC4EE75959940E113B4D5C33CFF216C1
+example-l4-dirichlet-learner cue_t_maze B81E3F4BF781AE47D10649F083936DCB6F337FABA23D449D747A0C5BDCA0550F
+l5-without-upper tiny_open_goal D5A0BE0152F1507623E72D0E625DDFA3D3173BCE7425E6955C690899365A068C
+l5-without-upper corridor_turns E21B6CEB339FCEF2443ECDCE88623321BC165278D88315EF976E44BB92930219
+l5-without-upper forked_paths 6F1858087A2B43920B59A36155914B9BF711D2D4CAD377EDAD61B6F06CC71A25
+l5-without-upper deceptive_dead_end B01FB6E6C88BAE2E33FAE58F006350890DE9E05D2B963DC502FEBCDD881CD0C6
+l5-without-upper hierarchical_maze 255317E6635667CE1EE1340A0568AEC84B151FB61756CD0F0B1986229C1D2619
+l5-without-upper frog_pond A9C9DDE2E21713BA3F5ADF0CD69F79E253F156EF66C0A7C3D140AB5EFEB53274
+l5-without-upper cue_t_maze 1CD49176770B025E0813888D0C1517AEEAF35125ED6A3EFAA2E13D1166CA21C2
+l5-seeded-as-it-stands tiny_open_goal D5A0BE0152F1507623E72D0E625DDFA3D3173BCE7425E6955C690899365A068C
+l5-seeded-as-it-stands corridor_turns E21B6CEB339FCEF2443ECDCE88623321BC165278D88315EF976E44BB92930219
+l5-seeded-as-it-stands forked_paths 6F1858087A2B43920B59A36155914B9BF711D2D4CAD377EDAD61B6F06CC71A25
+l5-seeded-as-it-stands deceptive_dead_end B01FB6E6C88BAE2E33FAE58F006350890DE9E05D2B963DC502FEBCDD881CD0C6
+l5-seeded-as-it-stands hierarchical_maze 255317E6635667CE1EE1340A0568AEC84B151FB61756CD0F0B1986229C1D2619
+l5-seeded-as-it-stands frog_pond A9C9DDE2E21713BA3F5ADF0CD69F79E253F156EF66C0A7C3D140AB5EFEB53274
+l5-seeded-as-it-stands cue_t_maze 1CD49176770B025E0813888D0C1517AEEAF35125ED6A3EFAA2E13D1166CA21C2
+...#65 T65b 20 steps, actions: [:move_south, :move_south, :move_south, :move_south, :move_south, :move_south, :move_south, :move_east, :move_south, :move_east, :move_west, :move_east, :move_east, :move_east, :move_south, :move_east, :move_east, :move_east, :move_east, :move_east]
+#65 T65b run digest: DA6B627BBFB6F6FB436EB15CCEC40EC83EB22BBA24CCD65692E1BC51E2D54CD5
+..#65 T65a compiled digest: 255317E6635667CE1EE1340A0568AEC84B151FB61756CD0F0B1986229C1D2619
+..
+Finished in 50.7 seconds (0.00s async, 50.7s sync)
+
+Result: 8 passed
+exit 0

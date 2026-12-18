@@ -115,6 +115,11 @@ the bird's actions change, e.g. the partner's offset as in ConvergentBird plus t
 a new model and needs its own pre-registered experiment (`bird-meadow-approach.md` shows the standard). Until
 the owner decides, the tiers stay in the code, off the page, documented as preference-inert.
 
+**Decided 17 December 2026: build the real model.** Design, review, gates and results are in
+`bird-meadow-complex-resonant.md`. The page offers the rebuilt Complex (8x8) and Resonant (4x4) birds; the
+models described above stay in the code as `Meadow.complex_position/1` and `Meadow.resonant_swap/1`, off the
+page. Sections 1 to 5 and 7 of this file describe those old models and are left as written.
+
 ## 7. Results (recorded 2026-12-17, after the gates above)
 
 Base f66d07e with the change uncommitted in the worktree (other audit items were in progress in the same

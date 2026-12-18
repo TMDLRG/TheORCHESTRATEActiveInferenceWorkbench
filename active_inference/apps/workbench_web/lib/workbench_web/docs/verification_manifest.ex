@@ -104,14 +104,25 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
       evidence: "Registered in ActiveInferenceCore.Models",
       notes: "Taxonomy entry; no runtime implementation."
     },
+    # What is said about L5 here depends on whether the two-level agent has shipped
+    # (`WorldModels.Spec.TwoLevelRelease`). Either way L5 is not a composition of agents.
     %{
       id: "hierarchical-composition",
-      area: "L5 hierarchical composition (multi-agent via CompositionRuntime)",
+      area:
+        if(WorldModels.Spec.TwoLevelRelease.two_level?(),
+          do: "Multi-agent composition (CompositionRuntime)",
+          else: "L5 hierarchical composition (multi-agent via CompositionRuntime)"
+        ),
       status: :scaffolded,
       evidence: "apps/composition_runtime/test/composition_runtime_test.exs (smoke)",
       notes:
         "Signal broker routes; multi-agent orchestration patterns not fully exercised. " <>
-          "The L5 example's meta level is design-only: Labs and Studio run its sub-agent alone (#65)."
+          if(WorldModels.Spec.TwoLevelRelease.two_level?(),
+            do:
+              "The L5 example is one agent with a two-level model; it does not use CompositionRuntime.",
+            else:
+              "The L5 example's meta level is design-only: Labs and Studio run its sub-agent alone (#65)."
+          )
     },
     %{
       id: "docstring-coverage",

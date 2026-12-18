@@ -5,8 +5,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   Lets the user:
     1. Pick a meadow size (4×4 or 8×8).
     2. Click on a tile to place a bird with the currently-selected
-       tier (Convergent / Simple) and preferred token. Complex and Resonant
-       birds ignore the preferred song and are not offered (#14).
+       tier and preferred token. Each meadow offers its own tiers
+       (`offered_tiers/1`): Complex on the 8×8 meadow, Resonant on the 4×4.
     3. Press "Start" — the meadow + episode boot, the page begins
        ticking, and live state (positions, actions, song ripples,
        per-bird telemetry) renders.
@@ -24,6 +24,32 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   alias WorldPlane.Meadows
 
   @tick_interval_ms 600
+
+  @tier_labels [
+    convergent: "Convergent (default — models where a partner is)",
+    simple: "Simple",
+    complex:
+      "Complex (8×8 only — also models whether the partner sings the song this bird prefers)",
+    resonant: "Resonant (4×4 only — also holds a fixed belief about when a partner sings)"
+  ]
+
+  # Where the Complex and Resonant figures on this page come from.
+  @song_run_source "These figures come from one run on 17 and 18 December 2026. The design, the " <>
+                     "gates set before the run and the full results are in " <>
+                     "docs/decisions/bird-meadow-complex-resonant.md (section 8)."
+
+  @doc """
+  The bird tiers a meadow offers. Complex is offered on the 8×8 meadow only and
+  Resonant on the 4×4 only (`docs/decisions/bird-meadow-complex-resonant.md`):
+  Complex misses its gates on the small meadow; Resonant's model of the large
+  one has 1344 states, is expected to take well over the 2 seconds a decision
+  the page allows, and has not been timed. The radios, the `select_tier` event and a change of meadow all go
+  by this list.
+  """
+  @spec offered_tiers(atom()) :: [atom()]
+  def offered_tiers(:bird_meadow_8x8), do: [:convergent, :simple, :complex]
+  def offered_tiers(:bird_meadow_4x4), do: [:convergent, :simple, :resonant]
+  def offered_tiers(_meadow_id), do: [:convergent, :simple]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -51,27 +77,49 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   end
 
   @impl true
+  # A meadow is chosen before a run, not during one.
+  def handle_event("select_meadow", _params, %{assigns: %{status: status}} = socket)
+      when status != :idle do
+    {:noreply, socket}
+  end
+
   def handle_event("select_meadow", %{"id" => id}, socket) do
     # Issue #69: switching to a smaller meadow drops birds that no longer fit
-    # (Start used to crash the LiveView on `{:out_of_bounds, pos}`).
+    # (Start used to crash the LiveView on `{:out_of_bounds, pos}`). Birds of a
+    # tier the new meadow does not offer are dropped too.
     case Enum.find(Meadows.all(), &(Atom.to_string(&1.id) == id)) do
       nil ->
         {:noreply, socket}
 
       spec ->
-        placed =
-          Enum.filter(socket.assigns.placed, fn %{position: {c, r}} ->
-            c in 0..(spec.width - 1)//1 and r in 0..(spec.height - 1)//1
+        offered = offered_tiers(spec.id)
+
+        {placed, dropped} =
+          Enum.split_with(socket.assigns.placed, fn %{position: {c, r}, tier: tier} ->
+            c in 0..(spec.width - 1)//1 and r in 0..(spec.height - 1)//1 and tier in offered
           end)
 
-        {:noreply, socket |> assign(:meadow_id, spec.id) |> assign(:placed, placed)}
+        tier = if socket.assigns.tier in offered, do: socket.assigns.tier, else: :convergent
+
+        flash =
+          case Enum.count(dropped, &(&1.tier not in offered)) do
+            0 -> nil
+            n -> "#{n} bird(s) of a tier this meadow does not offer were removed."
+          end
+
+        {:noreply,
+         socket
+         |> assign(:meadow_id, spec.id)
+         |> assign(:placed, placed)
+         |> assign(:tier, tier)
+         |> assign(:flash_msg, flash)}
     end
   end
 
-  # #14: Complex and Resonant are not offered (their preferred song changes nothing they
-  # do), so an event naming them is ignored like any other unknown tier.
+  # An event naming a tier this meadow does not offer is ignored like any other
+  # unknown tier.
   def handle_event("select_tier", %{"tier" => t}, socket) do
-    case WorkbenchWeb.SafeAtom.pick(t, [:convergent, :simple]) do
+    case WorkbenchWeb.SafeAtom.pick(t, offered_tiers(socket.assigns.meadow_id)) do
       nil -> {:noreply, socket}
       tier -> {:noreply, assign(socket, :tier, tier)}
     end
@@ -400,7 +448,13 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     end
   end
 
-  defp build_bundle(bird, spec) do
+  @doc """
+  The bundle Start builds for a placed bird (`%{tier: _, preferred_token: _}`)
+  on a meadow `spec`. The experiments build their birds through this call, so
+  what they test is what the page runs.
+  """
+  @spec build_bundle(%{tier: atom(), preferred_token: atom()}, Meadows.spec()) :: map()
+  def build_bundle(bird, spec) do
     opts = [
       width: spec.width,
       height: spec.height,
@@ -413,7 +467,72 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     case bird.tier do
       :convergent -> Meadow.convergent(opts)
       :simple -> Meadow.simple(opts)
+      :complex -> Meadow.complex(opts)
+      :resonant -> Meadow.resonant(opts)
     end
+  end
+
+  defp tier_label(tier), do: Keyword.fetch!(@tier_labels, tier)
+
+  # What the page says about the two tiers rebuilt in December 2026. The sentences
+  # and the rule for choosing them were fixed before either tier was run
+  # (`docs/decisions/bird-meadow-complex-resonant.md`, section 5).
+  # Sentences of docs/decisions/bird-meadow-complex-resonant.md, section 5, chosen by
+  # first match for the run of 17 and 18 December 2026 and quoted with that run's figures
+  # (section 8.4). They are not to be reworded: a new run brings new sentences by the
+  # same tables.
+  defp complex_notes do
+    [
+      "Complex birds (8×8 meadow). A Complex bird is a Convergent bird with one more " <>
+        "belief: that its partner sings the song this bird prefers, or a different one. " <>
+        "8x8, two birds starting 4 apart, 120 ticks, 200 runs; each assumes one randomly " <>
+        "moving partner. Hearing the song it prefers 2 to 4 tiles away, stepping toward the " <>
+        "partner is the most probable single action (19%), but holding still (stay or sing, " <>
+        "35%) is more likely. Singing changes nothing a Complex bird's model predicts, so it " <>
+        "is chosen exactly as often as staying put.",
+      "With a shared song, Complex birds stayed slightly closer (0.43 tiles). A shared song " <>
+        "did not bring them a full tile closer. ConvergentBirds, whose model has no other " <>
+        "song in it, gained 0.51 tiles in the earlier run (other seeds); the two kinds of " <>
+        "bird were not run on the same seeds, and this experiment does not compare them.",
+      "After hearing the partner sing, a Complex bird's belief about whether the partner " <>
+        "sings the song it prefers put probability 0.996, on average, on the true answer. " <>
+        "This follows from how the model is built; it is a check, not a finding.",
+      "On first hearing a song 2 to 4 tiles away, a Complex bird leans toward the partner " <>
+        "about 3.2 times as strongly when the song is the one it prefers as when it is a " <>
+        "different song. The smaller lean is not a preference: nearer, what the bird hears " <>
+        "tells it more about where the partner is.",
+      @song_run_source
+    ]
+  end
+
+  defp resonant_notes do
+    [
+      "Resonant birds (4×4 meadow). A Resonant bird is built with one fixed belief about " <>
+        "its partner: if the bird sings right after hearing the partner sing the song it " <>
+        "prefers, the partner is more likely to be heard singing again two ticks later " <>
+        "(1 chance in 2, not 1 in 6). The belief is given, not learned, and it is not " <>
+        "accurate: a partner built the same way sings after any such song it hears, whether " <>
+        "or not that song came right after its own. Measured: after a bird sang right after " <>
+        "a song its partner sang next 50% of the time; after a bird sang into silence, 48%.",
+      "In the model, singing right after that song raises the chance of hearing the " <>
+        "preferred song again, so singing is then the most probable action (49%), and " <>
+        "stepping toward the partner is less likely (14%) than after a different song (18%). " <>
+        "After silence or a different song, singing is again as likely as staying put, to " <>
+        "within 2 points.",
+      "4x4, two birds, 60 ticks, 60 runs; each assumes one partner. On this meadow a bird " <>
+        "always hears its partner sing.",
+      "Resonant birds sang more often right after hearing a song than after silence (49% " <>
+        "against 17%), and more than birds built without that belief. They did so more after " <>
+        "the song they prefer than after a different song. Preferring the song added to it. " <>
+        "Birds built with no preferred song also sang more often right after a song (26% " <>
+        "against 18%); that part does not come from the preference. Birds built to believe " <>
+        "that any song of theirs is followed in this way, not only one sung right after the " <>
+        "partner's, did this less (a difference of -3.1 points, against 31.9).",
+      "Two birds built with this belief each sang more often right after the other's song. " <>
+        "That is all the experiment shows. It is not evidence that the birds communicate, " <>
+        "and nothing in them resonates.",
+      @song_run_source
+    ]
   end
 
   @impl true
@@ -453,7 +572,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
         <fieldset>
           <legend>Bird tier</legend>
-          <%= for {atom, label} <- [{:convergent, "Convergent (default — models where a partner is)"}, {:simple, "Simple"}] do %>
+          <%= for atom <- offered_tiers(@meadow_id), label = tier_label(atom) do %>
             <label>
               <input type="radio" name="tier" value={atom}
                 checked={@tier == atom}
@@ -464,11 +583,27 @@ defmodule WorkbenchWeb.MeadowLive.Index do
             </label>
           <% end %>
           <p class="meadow-tier-note">
-            Only <strong>Convergent</strong> birds model where a partner is: its direction and
-            distance. Every bird has one song, the token its preference (C) favours hearing.
-            Singing changes nothing the bird's model predicts, so it is chosen exactly as often
-            as staying put. A bird does not sing in order to hear its song.
+            The tier names are labels kept from earlier versions, not descriptions. Complex
+            means one more belief in the model; a Complex bird's behaviour is not more complex,
+            and it has not been compared with a Convergent bird on the same runs. Resonant does
+            not mean resonance: nothing oscillates or synchronises. It means the model holds one
+            fixed belief about when a partner sings.
           </p>
+          <p class="meadow-tier-note">
+            <strong>Convergent</strong>, <strong>Complex</strong> and <strong>Resonant</strong>
+            birds model where one partner is: its direction and distance. Simple birds do not.
+            Every bird has one song, the token its preference (C) favours hearing. For
+            Convergent, Simple and Complex birds singing changes nothing the bird's model
+            predicts, so it is chosen exactly as often as staying put; such a bird does not sing
+            in order to hear its song. A preference here is a fixed list of numbers in the
+            model. Nothing in a bird runs low, fills up or is satisfied.
+          </p>
+          <p class="meadow-tier-note">
+            Each of these models has exactly one partner in it. With three or more birds, or
+            birds of different tiers, a bird's model is wrong about what it hears and the
+            results quoted here do not apply.
+          </p>
+          <p class="meadow-tier-note"><strong>Convergent birds.</strong></p>
           <p class="meadow-tier-note">
             <strong>With a shared song, birds stayed slightly closer.</strong> A shared song
             did not bring them a full tile closer. Heading toward the song was part of why.
@@ -490,15 +625,16 @@ defmodule WorkbenchWeb.MeadowLive.Index do
             An earlier comparison shown here could not have found a difference: every bird
             then sang all four songs equally often. <strong>Simple</strong> birds also move, but
             not because they have located a partner. A Simple bird's model places the four songs
-            at four fixed spots, one per quadrant, and it steps toward the spot of its own song.
+            at four fixed spots, one per quadrant, and it steps toward the spot of the song it prefers.
             The real meadow has no such spots; every song comes from another bird.
           </p>
           <p class="meadow-tier-note">
-            <strong>Complex</strong> and <strong>Resonant</strong> birds are no longer offered.
-            In their models nothing a bird does changes what it expects to hear, so the preferred
-            song made no difference to their action probabilities. They remain in the code for
-            experiments; a redesign is an open decision.
+            Complex and Resonant were rebuilt in December 2026. In the earlier versions the
+            preferred song made no difference to what these birds did.
           </p>
+          <%= for {tier, paragraphs} <- [complex: complex_notes(), resonant: resonant_notes()], text <- paragraphs do %>
+            <p class="meadow-tier-note" data-tier-note={tier}><%= text %></p>
+          <% end %>
           <p class="meadow-tier-note">
             Simple birds now have 6 actions, not 9. Staying and singing are the only ways to
             hold still, so Simple birds move more. In silence, the chance of holding still at the
@@ -618,7 +754,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
             <thead>
               <tr>
                 <th>Bird</th><th>Tier</th><th>Token</th><th>Position</th>
-                <th>Last action</th><th>Context</th><th>π entropy</th>
+                <th>Last action</th><th>π entropy</th>
               </tr>
             </thead>
             <tbody>
@@ -629,7 +765,6 @@ defmodule WorkbenchWeb.MeadowLive.Index do
                   <td><%= b.preferred_token %></td>
                   <td><%= inspect(Map.get(@snapshot.meadow.positions, id)) %></td>
                   <td><%= b.last_action %></td>
-                  <td><%= b.current_context || "—" %></td>
                   <td><%= entropy_str(b.policy_posterior) %></td>
                 </tr>
               <% end %>

@@ -1,0 +1,27 @@
+Single decisions on scripted observations (no partner). Lowest to highest over every preferred song,
+direction and, where it applies, other song.
+
+R0  Resonant |P(mine) - 0.25|, song it prefers (soft, medium): 0.5783 to 0.7214
+R0  Resonant |P(mine) - 0.25|, a different song (soft, medium): 0.1928 to 0.2405
+R1  Complex TV(t1 bird, t4 bird) after medium t1: 0.0317 to 0.0344; flat C: 0.0008 to 0.0009
+R1  Resonant TV: 0.2517 to 0.2533; flat C: 0.078 to 0.0817
+R2  Complex toward - away after the song it prefers (soft, medium): 0.063 to 0.0734
+R2  Complex toward - away after a different song (soft, medium): 0.0186 to 0.0239
+R2  Complex P(toward) own - Other (soft, medium): 0.0224 to 0.0291
+R2  Resonant P(toward | moves), medium: own 0.3178 to 0.3218; Other 0.2689 to 0.2718; flat C 0.2696 to 0.2724
+R2  Resonant P(toward | moves) own - Other, medium: 0.046 to 0.0529
+R3  Complex P(mine) after own medium: 0.9221 to 0.9484; after Other medium: 0.0172 to 0.026
+R3  Complex P(mine) after own soft: 0.8773 to 0.9229; own loud: 0.803 to 0.803 (reported, not gated)
+R3  Resonant P(mine) after own medium: 0.9616 to 0.9714; after Other medium: 0.0095 to 0.0128
+R3  Resonant P(mine) after own soft: 0.8283 to 0.8761; own loud: 0.958 to 0.9773 (reported, not gated)
+R4  Resonant P(sing) - P(stay) after own medium: 0.3587 to 0.3686; flat C: 0.1135 to 0.1192
+R4  Resonant P(sing) - P(stay) after own soft: 0.1949 to 0.2204; flat C: 0.0948 to 0.1163
+R4  Resonant P(sing) - P(stay) after own loud: 0.4377 to 0.4385 (reported, not gated)
+R4  Resonant |P(sing) - P(stay)| after Other (soft, medium): 0.0008 to 0.0049; after silence: 0.0 to 0.0
+R5  no raised rate, |P(sing) - P(stay)|: 0.0 to 0.0
+R5b one-step plans, |P(sing) - P(stay)|: 0.0 to 0.0
+
+Reported for the page text:
+Complex after the song it prefers (soft, medium): P(toward) 0.199 to 0.2082; P(hold) 0.3311 to 0.3424
+Resonant after the song it prefers, medium: P(sing) 0.4549 to 0.4604; P(stay) 0.0917 to 0.0963; P(toward) 0.1423 to 0.1444
+Resonant after a different song, medium: P(toward) 0.1884 to 0.1906

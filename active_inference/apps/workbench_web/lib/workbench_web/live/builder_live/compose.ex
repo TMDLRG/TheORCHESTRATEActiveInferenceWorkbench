@@ -333,7 +333,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
          :ok <- enabled(spec),
          :ok <-
            Topology.validate(SpecCompiler.required_topology(spec.topology, spec.archetype_id)),
-         {:ok, blanket} <- SpecCompiler.blanket(spec),
+         {:ok, blanket} <- SpecCompiler.agent_blanket(spec, maze),
          # Issue #71: the composition on the canvas is what runs (it used to be
          # a hard-coded 3x3 maze whatever the user had built).
          {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze) do
@@ -626,14 +626,15 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
       {"Action loop (Perceive/Plan/Act)", ["perceive", "plan", "act", "sophisticated_planner"]},
       {"Learning", ["dirichlet_a_learner", "dirichlet_b_learner"]},
       {"Skills / workflows", ["skill", "workflow", "epistemic_preference"]},
-      {"Composition", ["meta_agent", "sub_agent"]},
+      # "Two-level model" once the two-level agent has shipped, "Composition" before.
+      {WorldModels.Spec.TwoLevelRelease.text(:palette_group), ["meta_agent", "sub_agent"]},
       {"Reference", ["archetype", "equation"]}
     ]
   end
 
   # Trim the node-types registry down to the in/out shape the JS hook needs, plus the
-  # port labels the canvas shows in place of a port's name (issue #65: the meta -> sub
-  # `preference` wire is drawn, not executed).
+  # port labels the canvas shows in place of a port's name and the name a block type is
+  # shown by (the two-level example's blocks; `WorldModels.Spec.TwoLevelRelease`).
   defp topology_node_types_for_js do
     Topology.node_types()
     |> Enum.into(%{}, fn {type, %{ports: ports} = spec} ->
@@ -643,7 +644,8 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
        %{
          in: Map.new(Map.get(ports, :in, %{}), fn {k, v} -> {k, to_string(v)} end),
          out: Map.new(Map.get(ports, :out, %{}), fn {k, v} -> {k, to_string(v)} end),
-         labels: %{in: Map.get(labels, :in, %{}), out: Map.get(labels, :out, %{})}
+         labels: %{in: Map.get(labels, :in, %{}), out: Map.get(labels, :out, %{})},
+         title: Map.get(spec, :label)
        }}
     end)
   end
@@ -735,6 +737,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
                  data-node-type={t}
                  title={(WorldModels.Spec.BlockSchema.fetch(t) || %{description: ""}).description}>
               <code class="inline"><%= t %></code>
+              <span :if={Topology.type_label(t)} class="block-name"><%= Topology.type_label(t) %></span>
               <button type="button" class="btn add" phx-click="add_node" phx-value-type={t}
                       aria-label={"Add #{t}"}>Add</button>
             </div>

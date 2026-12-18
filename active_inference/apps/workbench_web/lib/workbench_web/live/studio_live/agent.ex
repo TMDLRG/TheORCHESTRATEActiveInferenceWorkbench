@@ -95,7 +95,7 @@ defmodule WorkbenchWeb.StudioLive.Agent do
            Instances.get(socket.assigns.agent_id),
          {:ok, maze} <- fetch_world(world_id),
          {:ok, spec} <- WorldModels.AgentRegistry.fetch_spec(spec_id),
-         {:ok, blanket} <- SpecCompiler.blanket(spec),
+         {:ok, blanket} <- SpecCompiler.agent_blanket(spec, maze),
          {:ok, bundle, _opts} <- SpecCompiler.compile(spec, maze),
          {:ok, _instance, _pid} <-
            Runtime.restart_tracked(socket.assigns.agent_id,

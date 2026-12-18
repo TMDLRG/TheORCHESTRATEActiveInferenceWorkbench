@@ -64,7 +64,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
     end
   end
 
-  describe "ComplexBird episode" do
+  describe "the earlier Complex model (complex_position/1) in an episode" do
     @tag timeout: 180_000
     test "complex bundle drives one tick end-to-end (depth=1 for budget)", %{meadow: meadow} do
       birds = [
@@ -75,7 +75,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
           # Higher-depth verification is exercised by the bundle-builder smoke
           # tests, not the multi-agent integration test.
           bundle:
-            Meadow.complex(
+            Meadow.complex_position(
               width: 4,
               height: 4,
               preferred_token: :t2,
@@ -86,7 +86,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
           agent_id: "ben",
           position: {3, 1},
           bundle:
-            Meadow.complex(
+            Meadow.complex_position(
               width: 4,
               height: 4,
               preferred_token: :t2,
@@ -129,11 +129,11 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
     end
   end
 
-  describe "ResonantBird context swap" do
+  describe "the earlier Resonant model (resonant_swap/1): context swap" do
     @tag timeout: 180_000
     test "context flips when silence threshold accumulates", %{meadow: meadow} do
       bundle =
-        Meadow.resonant(
+        Meadow.resonant_swap(
           width: 4,
           height: 4,
           preferred_token: :t1,

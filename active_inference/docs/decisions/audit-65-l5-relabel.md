@@ -84,3 +84,14 @@ Base f66d07e with the change uncommitted in the worktree; master-side runs put t
 | `mix cookbook.validate` | | 51 recipes, 0 errors (`after_cookbook_validate.log`) | PASS |
 
 Identity gates (T65a-c) pass on master by design; the five other new tests fail on master and pass after.
+
+## 6. After this note: the two-level example was built
+
+Decided 17 December 2026 (owner): build a working two-level example instead of leaving L5 as a relabel. The
+new design couples the levels through C, as section 4 required, and went through its own review:
+`l5-two-level-model.md`. Its experiment ran on 18 December 2026 and passed the three gates set beforehand
+(section 8.5 of that document), so the L5 example now compiles to one agent with a two-level model and its
+labels say so. `WorldModels.Spec.TwoLevelRelease` switches between that and the design-only labels of this
+note. Two things in section 4 are no longer true: `AgentPlane.SectorModel` has been removed, and Labs and
+Studio no longer run L5 as one flat agent unless that switch is set to `:design_only`. T65a and T65b still pin
+the flat model, compiled from the example without its upper block; their digests are unchanged.
