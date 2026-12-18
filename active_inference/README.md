@@ -19,7 +19,7 @@ Five prebuilt examples form a capability gradient in the maze:
 | L2 | Epistemic explorer | `forked_paths` | Information-seeking behaviour |
 | L3 | Sophisticated planner | `deceptive_dead_end` | Deep-horizon policy search (Ch 7) |
 | L4 | Online Dirichlet learner | `corridor_turns` | Structure learning (eq 7.10) |
-| L5 | Hierarchical composition | `hierarchical_maze` | Multi-agent, signal-brokered |
+| L5 | Hierarchical composition (two-level agent) | `hierarchical_maze` | One agent; an upper block wired into a lower block (the L5 note in `OPS.md` says what runs) |
 
 Browse them at <http://localhost:4000/guide/examples>, or follow the
 10-minute click-through tutorial at <http://localhost:4000/guide/build-your-first>.

@@ -90,11 +90,10 @@ defmodule WorldPlane.Worlds do
     )
   end
 
-  # Phase D — an 11×11 maze logically partitioned into 2×2 sectors
-  # (each ≈5×5 tiles). L5's meta level is design-only (issue #65): it
-  # would reason at sector granularity; the sub-agent that Labs and
-  # Studio run reasons at tile granularity. Structurally still a
-  # Maze.t() so the existing Engine runs it unchanged.
+  # Phase D — the 11×11 maze of the L5 example: the shortest way from start to goal
+  # takes 16 moves, more than a plan of 3 moves can see. `WorldPlane.Regions` cuts it
+  # into 18 regions of at most 3 tiles (the upper level of the two-level example plans
+  # over them). Structurally still a Maze.t() so the existing Engine runs it unchanged.
   def hierarchical_maze do
     Maze.from_rows(
       :hierarchical_maze,
@@ -112,40 +111,9 @@ defmodule WorldPlane.Worlds do
         "#........G#",
         "###########"
       ],
-      "Sector-partitioned maze for hierarchical active inference: meta sets sector preferences, sub navigates tiles."
+      "The L5 example's maze: the goal is 16 moves from the start, further than a plan of 3 moves can see."
     )
   end
-
-  @doc """
-  Phase D — sector mapping for the hierarchical maze. Maps every tile
-  `{col, row}` to a sector id ∈ 0..(sector_count - 1). Used by L5's
-  meta-agent to project tile-level state down to abstract sectors.
-
-  Not yet consumed: `AgentPlane.Hierarchical` currently builds its upper level
-  from the same tile-level model (issue #65), so this mapping has no production
-  caller. It is the intended hook for a real sector-level model.
-  """
-  @spec sectors_for(atom()) :: %{optional(Maze.coord()) => non_neg_integer()} | nil
-  def sectors_for(:hierarchical_maze) do
-    m = hierarchical_maze()
-    # 2×2 quadrants split at the midline.
-    mid_x = div(m.width, 2)
-    mid_y = div(m.height, 2)
-
-    for r <- 0..(m.height - 1), c <- 0..(m.width - 1), into: %{} do
-      sector =
-        cond do
-          c < mid_x and r < mid_y -> 0
-          c >= mid_x and r < mid_y -> 1
-          c < mid_x and r >= mid_y -> 2
-          true -> 3
-        end
-
-      {{c, r}, sector}
-    end
-  end
-
-  def sectors_for(_), do: nil
 
   # G2 (RUNTIME_GAPS.md) -- multi-channel fixture.  A 5x3 pond exercises the
   # Jumping Frog cookbook lineage: recipes subscribe `:goal_cue`, `:tile`,

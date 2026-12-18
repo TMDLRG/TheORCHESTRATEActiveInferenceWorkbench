@@ -125,7 +125,8 @@ defmodule AgentPlane.BundleValidator do
       c_reasons(b, a_info),
       policy_reasons(b),
       scalar_reasons(b),
-      adapter_reasons(b, a_info)
+      adapter_reasons(b, a_info),
+      two_level_reasons(b, a_info)
     ])
   end
 
@@ -357,13 +358,15 @@ defmodule AgentPlane.BundleValidator do
   defp adapter_reasons(b, {:ok, n_obs, _}) do
     case Map.get(b, :obs_adapter) do
       mod when is_atom(mod) and not is_nil(mod) ->
-        if Code.ensure_loaded?(mod) and function_exported?(mod, :n_obs, 0) and
-             mod.n_obs() != n_obs do
-          [
-            "obs_adapter #{inspect(mod)} emits #{mod.n_obs()} observations but A has #{n_obs} rows"
-          ]
-        else
-          []
+        case adapter_width(mod, b) do
+          nil ->
+            []
+
+          ^n_obs ->
+            []
+
+          width ->
+            ["obs_adapter #{inspect(mod)} emits #{width} observations but A has #{n_obs} rows"]
         end
 
       _ ->
@@ -372,6 +375,62 @@ defmodule AgentPlane.BundleValidator do
   end
 
   defp adapter_reasons(_, _), do: []
+
+  # An adapter's width: `n_obs/0`, or `n_obs/1` of the bundle for an adapter whose width
+  # depends on the model (the two-level agent's). nil when it cannot say.
+  defp adapter_width(mod, bundle) do
+    cond do
+      not Code.ensure_loaded?(mod) -> nil
+      function_exported?(mod, :n_obs, 0) -> mod.n_obs()
+      function_exported?(mod, :n_obs, 1) and is_map(bundle[:two_level]) -> width_of(mod, bundle)
+      true -> nil
+    end
+  end
+
+  defp width_of(mod, bundle) do
+    mod.n_obs(bundle)
+  rescue
+    _ -> nil
+  end
+
+  # A two-level bundle (`AgentPlane.BundleBuilder.TwoLevel`): its `:two_level` part must
+  # fit the tile model, and its upper model must itself be a valid bundle.
+  defp two_level_reasons(%{two_level: two_level}, a_info) do
+    case two_level do
+      %{n_regions: r, region_of: region_of, upper: %{} = upper}
+      when is_integer(r) and r >= 1 and is_map(region_of) ->
+        width =
+          case a_info do
+            {:ok, n_obs, _} when n_obs != 64 * r ->
+              ["two_level: A has #{n_obs} rows, expected 64 x #{r} regions = #{64 * r}"]
+
+            _ ->
+              []
+          end
+
+        regions =
+          if Enum.all?(region_of, fn {tile, region} ->
+               is_integer(tile) and is_integer(region) and region >= 0 and region < r
+             end),
+             do: [],
+             else: ["two_level: region_of must map tile indices to regions 0..#{r - 1}"]
+
+        upper_reasons =
+          for reason <- reasons(Map.delete(upper, :two_level)), do: "two_level upper: " <> reason
+
+        upper_size =
+          if upper |> Map.get(:d, []) |> length() == r,
+            do: [],
+            else: ["two_level upper: D must have one entry per region (#{r})"]
+
+        width ++ regions ++ upper_reasons ++ upper_size
+
+      _ ->
+        ["two_level must be %{n_regions: integer, region_of: map, upper: map}"]
+    end
+  end
+
+  defp two_level_reasons(_, _), do: []
 
   defp n_states(b, {:ok, _, s}), do: dims(b, :n_states) || s
   defp n_states(b, _), do: dims(b, :n_states)

@@ -78,7 +78,8 @@ defmodule WorkbenchWeb.GuideLive.Examples do
         <li><strong>L2 Epistemic explorer</strong> — zero-pragmatic preference; agent seeks information.</li>
         <li><strong>L3 Sophisticated planner</strong> — deep policy search with a beam, tried on a maze that traps greedy planning.</li>
         <li><strong>L4 Dirichlet learner</strong> — the agent <em>updates its world model</em> (A and B) online (eq 7.10).</li>
-        <li><strong>L5 Hierarchical composition</strong> — the design of a meta-agent that sets the preferences of a sub-agent; Labs and Studio run its lower level.</li>
+        <li :if={WorldModels.Spec.TwoLevelRelease.two_level?()}><strong>L5 Two-level agent</strong> — one agent whose model has two levels; the region level's prediction sets the tile level's preference for the next region.</li>
+        <li :if={not WorldModels.Spec.TwoLevelRelease.two_level?()}><strong>L5 Hierarchical composition</strong> — the design of a meta-agent that sets the preferences of a sub-agent; Labs and Studio run its lower level.</li>
       </ol>
     </div>
     """

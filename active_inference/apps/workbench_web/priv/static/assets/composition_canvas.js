@@ -153,7 +153,12 @@ window.CompositionCanvas = {
         this.properties = { params: {} };
       }
 
-      Ctor.title = type;
+      // A block is titled by its type id, or by the name the server gives the type
+      // (the two-level example's blocks: "upper level", "lower level"). Wires and saved
+      // specs use the type id either way.
+      this.nodeTitles = this.nodeTitles || {};
+      this.nodeTitles[type] = spec.title ? `${spec.title} (${type})` : type;
+      Ctor.title = this.nodeTitles[type];
       LiteGraph.registerNodeType(`worldmodels/${type}`, Ctor);
     });
   },
@@ -168,7 +173,7 @@ window.CompositionCanvas = {
     topology.nodes.forEach((n) => {
       const liteNode = LiteGraph.createNode(`worldmodels/${n.type}`);
       if (!liteNode) return;
-      liteNode.title = `${n.type}`;
+      liteNode.title = (this.nodeTitles && this.nodeTitles[n.type]) || `${n.type}`;
       liteNode.properties = { params: n.params || {}, __id: n.id };
       const pos = n.position || { x: 80, y: 80 };
       liteNode.pos = [pos.x, pos.y];

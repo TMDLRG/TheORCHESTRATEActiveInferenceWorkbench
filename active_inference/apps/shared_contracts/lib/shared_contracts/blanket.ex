@@ -224,6 +224,30 @@ defmodule SharedContracts.Blanket do
   @spec birdsong_motifs() :: [atom()]
   def birdsong_motifs, do: [:a, :b, :c, :d]
 
+  @doc """
+  Add the optional `:region` observation channel of a maze world: the region the agent
+  stands in, an integer `0..n_regions-1` (`WorldPlane.Regions`). The two-level example
+  agent (L5) asks for it; `maze_default/0` does not carry it.
+
+  `n_regions` is the number of regions of the maze the blanket is for: the world refuses
+  to boot with another count, and every packet's region is checked against it.
+  """
+  @spec with_region_channel(t(), pos_integer()) :: t()
+  def with_region_channel(%__MODULE__{} = blanket, n_regions)
+      when is_integer(n_regions) and n_regions >= 1 do
+    %{
+      blanket
+      | observation_channels: Enum.uniq(blanket.observation_channels ++ [:region]),
+        channel_specs:
+          Map.put(blanket.channel_specs, :region, %{
+            kind: :categorical,
+            values: {:int, n_regions},
+            description:
+              "Region of the maze the agent stands in (a connected group of at most three tiles)."
+          })
+    }
+  end
+
   @doc "Replace the list of exposed observation channels."
   @spec with_observation_channels(t(), [atom()]) :: t()
   def with_observation_channels(%__MODULE__{} = blanket, channels) when is_list(channels) do

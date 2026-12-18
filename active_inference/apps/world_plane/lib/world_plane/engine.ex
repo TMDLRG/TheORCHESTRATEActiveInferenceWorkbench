@@ -17,6 +17,8 @@ defmodule WorldPlane.Engine do
     * `:run_id` — run-scoped id for telemetry.
     * `:terminal?` — has the episode reached a terminal state.
     * `:history` — list of `{action, pos_after}` pairs for UI replay.
+    * `:regions` — the maze's region partition (`WorldPlane.Regions`) when the blanket
+      asks for the `:region` channel, else `nil`.
 
   The engine NEVER stores or reads agent beliefs, free-energy values, or
   policy posteriors. The only data it receives from the agent is an
@@ -26,7 +28,7 @@ defmodule WorldPlane.Engine do
   use GenServer
 
   alias SharedContracts.{ActionPacket, Blanket, ObservationPacket}
-  alias WorldPlane.{Maze, ObservationEncoder}
+  alias WorldPlane.{Maze, ObservationEncoder, Regions}
 
   @type t :: %{
           maze: Maze.t(),
@@ -97,16 +99,35 @@ defmodule WorldPlane.Engine do
   @impl true
   def init(%{maze: maze, blanket: blanket, run_id: run_id}) do
     with :ok <- WorldPlane.BlanketCheck.validate(run_id, blanket),
+         {:ok, regions} <- regions(maze, blanket),
          {:ok, limit} <- history_limit() do
-      {:ok, initial_state(maze, blanket, run_id, limit)}
+      {:ok, initial_state(maze, blanket, run_id, limit, regions)}
     else
       {:error, reason} -> {:stop, reason}
     end
   end
 
-  defp initial_state(maze, blanket, run_id, limit) do
+  # The partition, when the blanket asks for the `:region` channel. The blanket must
+  # then declare as many region values as this maze has regions: a blanket made for
+  # another maze is a boot error, not a crash at the first observation.
+  defp regions(maze, blanket) do
+    if :region in blanket.observation_channels do
+      regions = Regions.partition(maze)
+      count = Regions.count(regions)
+
+      case blanket.channel_specs[:region] do
+        %{values: {:int, ^count}} -> {:ok, regions}
+        spec -> {:error, {:invalid_blanket, {:region, %{regions: count, spec: spec}}}}
+      end
+    else
+      {:ok, nil}
+    end
+  end
+
+  defp initial_state(maze, blanket, run_id, limit, regions) do
     %{
       history_limit: limit,
+      regions: regions,
       maze: maze,
       pos: maze.start,
       t: 0,
@@ -209,7 +230,8 @@ defmodule WorldPlane.Engine do
         t: state.t,
         run_id: state.run_id,
         terminal?: state.terminal?,
-        last_action_blocked?: Map.get(state, :last_action_blocked?, false)
+        last_action_blocked?: Map.get(state, :last_action_blocked?, false),
+        regions: Map.get(state, :regions)
       },
       state.blanket
     )

@@ -8,7 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The L5 example runs two levels** (`active_inference/docs/decisions/l5-two-level-model.md`). It is one agent whose model has two levels: an upper level over regions of the maze predicts which region comes next, and the tile level takes that prediction as its preference for the region it will see next. Until now Labs and Studio ran L5 as one flat agent that looked 30 moves ahead. **Saved copies of the L5 example now run two levels too**: any spec whose upper block (`meta_agent`) is wired into its lower block's `preference` port compiles to the two-level model, and its stored `lookahead` is ignored. Learners, other planners, a custom A, B or C, a spread-out start and the cue maze are refused with a sentence that says why. The maze can report the region the agent stands in (a new optional observation channel, `:region`). `WorldModels.Spec.TwoLevelRelease` is the one place that switches this on or off.
+
 - **A lab that shows an information detour** (`epistemic-cue-before-reward`, maze `cue_t_maze`): the agent reads a sign before choosing an arm. Studio and Run Maze give their agents the same two-context model as the recipe, and a run that ends on the wrong arm says so instead of "goal reached".
+
+### Removed
+
+- **The sector library** (`AgentPlane.SectorModel`, `AgentPlane.Hierarchical.select_sector/2`, the `:sectors` and `:subgoals` options of `Hierarchical.new/1`, `WorldPlane.Worlds.sectors_for/1`). Nothing but tests used it, and choosing a sector rewrote the agent's likelihood A instead of its preferences (#65). `Hierarchical.new/1`, `switch_context/2` and `tick/1` stay; passing `:sectors` raises and names the replacement.
 
 ### Fixed
 

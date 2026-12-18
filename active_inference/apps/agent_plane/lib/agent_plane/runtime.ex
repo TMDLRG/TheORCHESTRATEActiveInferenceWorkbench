@@ -219,6 +219,16 @@ defmodule AgentPlane.Runtime do
     do: call_signal(ref, "active_inference.sophisticated_plan", params, timeout)
 
   @doc """
+  Send `HierarchicalPlan` as a JIDO signal: the planning step of a two-level agent
+  (`AgentPlane.BundleBuilder.TwoLevel`). `params` may hold `:message`
+  (see `AgentPlane.Actions.HierarchicalPlan`).
+  """
+  @spec hierarchical_plan(String.t() | pid(), map(), timeout()) ::
+          {:ok, struct()} | {:error, term()}
+  def hierarchical_plan(ref, params, timeout \\ @signal_timeout_ms) when is_map(params),
+    do: call_signal(ref, "active_inference.hierarchical_plan", params, timeout)
+
+  @doc """
   Run a post-Act learner (`DirichletUpdateA` / `DirichletUpdateB`) on the live
   agent through its signal route (issue #23). Other modules are rejected.
   """

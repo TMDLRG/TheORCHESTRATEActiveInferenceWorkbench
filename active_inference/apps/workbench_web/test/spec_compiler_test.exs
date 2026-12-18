@@ -22,8 +22,9 @@ defmodule WorkbenchWeb.SpecCompilerTest do
     "example-l2-epistemic-explorer",
     "example-l3-sophisticated-planner",
     "example-l4-dirichlet-learner"
-    # L5 uses composition archetypes not yet wired through SpecCompiler;
-    # covered by CompositionRuntime tests rather than this compiler path.
+    # L5 has its own compile tests: `regressions/l5_two_level_compile_test.exs` (the
+    # two-level model, refused in the cue maze) and `regressions/l5_t_off_digests_test.exs`
+    # (the flat model, without its upper block, on all seven mazes).
   ]
 
   describe "compile/3 across every (spec × maze) combination" do

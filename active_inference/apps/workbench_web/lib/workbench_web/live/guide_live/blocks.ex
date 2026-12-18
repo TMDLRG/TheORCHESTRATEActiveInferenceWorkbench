@@ -59,7 +59,10 @@ defmodule WorkbenchWeb.GuideLive.Blocks do
           <tbody>
             <%= for b <- blocks do %>
               <tr>
-                <td><code class="inline"><%= b.id %></code></td>
+                <td>
+                  <code class="inline"><%= b.id %></code>
+                  <span :if={Topology.type_label(b.id)}>(<%= Topology.type_label(b.id) %>)</span>
+                </td>
                 <td><%= b.description %></td>
                 <td>
                   <%= for {port, type} <- b.inputs do %>

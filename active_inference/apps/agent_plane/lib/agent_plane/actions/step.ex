@@ -5,6 +5,8 @@ defmodule AgentPlane.Actions.Step do
 
   This is purely sugar — internally it delegates to the three canonical
   actions via the agent's own `cmd/2`. We do not re-implement the math.
+  A two-level bundle (`AgentPlane.BundleBuilder.TwoLevel`) is planned with
+  `AgentPlane.Actions.HierarchicalPlan` in place of `Plan`.
 
   When one of the three fails, the whole step fails: no action is emitted and the
   agent stays as it was (issue #107).
@@ -28,7 +30,16 @@ defmodule AgentPlane.Actions.Step do
       dispatch: [type: :any, default: nil]
     ]
 
-  alias AgentPlane.Actions.{Act, DirichletUpdateA, DirichletUpdateB, Perceive, Plan}
+  alias AgentPlane.Actions.{
+    Act,
+    DirichletUpdateA,
+    DirichletUpdateB,
+    HierarchicalPlan,
+    Perceive,
+    Plan
+  }
+
+  alias AgentPlane.BundleBuilder.TwoLevel
 
   @impl true
   def run(%{observation: obs, dispatch: dispatch}, context) do
@@ -37,7 +48,9 @@ defmodule AgentPlane.Actions.Step do
     # the nested Perceive→Plan→Act→learn calls resolve.
     agent_module = context.agent.agent_module || context.agent.__struct__
 
-    tick = [{Perceive, %{observation: obs}}, Plan, {Act, %{dispatch: dispatch}}]
+    # The planner follows the bundle: a two-level model plans with HierarchicalPlan.
+    planner = if TwoLevel.two_level?(context.state.bundle), do: HierarchicalPlan, else: Plan
+    tick = [{Perceive, %{observation: obs}}, planner, {Act, %{dispatch: dispatch}}]
 
     case agent_module.run_chain(context.agent, tick) do
       {acted, directives, :ok} ->

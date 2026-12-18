@@ -86,7 +86,7 @@ defmodule WorkbenchWeb.StudioController do
          spec_id = spec.id,
          %Maze{} = maze <- Worlds.fetch(world_id),
          :ok <- SpecCompiler.validate(spec),
-         {:ok, blanket} <- SpecCompiler.blanket(spec),
+         {:ok, blanket} <- SpecCompiler.agent_blanket(spec, maze),
          {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze),
          goal_idx = SpecCompiler.goal_idx(maze),
          agent_id = rand_agent_id(),
