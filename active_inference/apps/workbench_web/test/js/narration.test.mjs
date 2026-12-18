@@ -445,3 +445,216 @@ test("httpApi maps Phoenix's answers", async () => {
   await api.stop("abc");
   assert.deepEqual(calls.at(-1).slice(0, 2), ["/speech/stop/abc", "POST"]);
 });
+
+// ------------------------------------------------------------------ slow voices
+//
+// 18 December 2026, one machine, CPU only and heavily loaded: Piper made 57.8 s of speech in
+// 3.12 s; XTTS-v2 made 67.5 s in 609.5 s (9x real time).  A chapter read with a voice like
+// that has minutes of silence between segments unless the page says what is going on.
+
+const VOICES = [
+  { short_name: "piper_amy", name: "Amy (Piper)", engine: "piper", slow: false, realtime_factor: null, expected_realtime_factor: 0.06 },
+  { short_name: "piper_jenny", name: "Jenny (Piper)", engine: "piper", slow: false, realtime_factor: 0.054, expected_realtime_factor: 0.054 },
+  { short_name: "xtts_female_warm", name: "Claribel (XTTS)", engine: "xtts", slow: true, realtime_factor: null, expected_realtime_factor: 9 },
+];
+
+test("a slow voice is warned about before it reads, naming the fastest voice of the list", () => {
+  const notice = N.slowNotice("xtts_female_warm", VOICES);
+  assert.equal(
+    notice.text,
+    "This voice is slower than real time on this machine (about 9x): there will be pauses between segments. " +
+      "A faster voice (Jenny (Piper)) reads a chapter without gaps."
+  );
+  // The fastest by the service's numbers (0.054 measured), not the first of the list.
+  assert.deepEqual(notice.switchTo, { short_name: "piper_jenny", name: "Jenny (Piper)" });
+  assert.equal(notice.factor, 9);
+});
+
+test("a voice that keeps up gets no warning, and neither does a voice the list says nothing about", () => {
+  assert.equal(N.slowNotice("piper_jenny", VOICES), null);
+  assert.equal(N.slowNotice("not_in_the_list", VOICES), null);
+  assert.equal(N.slowNotice("xtts_female_warm", []), null, "the list has not arrived");
+  // An older service that does not report speeds: no `slow` at all.
+  assert.equal(N.slowNotice("piper_amy", [{ short_name: "piper_amy", name: "Amy" }]), null);
+});
+
+test("the factor is shown as the service measured it", () => {
+  const voices = (f) => [
+    { short_name: "a", name: "A", slow: true, expected_realtime_factor: f },
+    { short_name: "b", name: "B", slow: false, expected_realtime_factor: 0.05 },
+  ];
+  assert.match(N.slowNotice("a", voices(3.47)).text, /\(about 3\.5x\)/);
+  assert.match(N.slowNotice("a", voices(12.4)).text, /\(about 12x\)/);
+  assert.match(N.slowNotice("a", voices(1)).text, /slower than real time on this machine \(about 1x\)/);
+  // The service's own measured number is used when it gives no expected one.
+  const measuredOnly = [{ short_name: "a", name: "A", slow: true, realtime_factor: 4 }, voices(1)[1]];
+  assert.match(N.slowNotice("a", measuredOnly).text, /\(about 4x\)/);
+  // Between 0.8 and 1 it is not slower than real time: it only just keeps up.
+  const close = N.slowNotice("a", voices(0.9)).text;
+  assert.match(close, /^This voice only just keeps up with real time on this machine \(about 0\.9x\): there may be pauses/);
+  assert.doesNotMatch(close, /slower than real time/);
+});
+
+test("with no faster voice installed it says so and offers no switch", () => {
+  const onlySlow = [VOICES[2], { short_name: "xtts_male_calm", name: "Damien (XTTS)", slow: true, expected_realtime_factor: 9.5 }];
+  const notice = N.slowNotice("xtts_male_calm", onlySlow);
+  assert.equal(notice.switchTo, null);
+  assert.match(notice.text, /No voice that keeps up with real time is installed\.$/);
+  assert.doesNotMatch(notice.text, /reads a chapter without gaps/);
+  // The fastest voice is itself the slow one: nothing to switch to.
+  assert.equal(N.slowNotice("xtts_female_warm", onlySlow).switchTo, null);
+});
+
+test("fastestVoice follows the numbers, not the order of the list", () => {
+  assert.equal(N.fastestVoice(VOICES).short_name, "piper_jenny");
+  assert.equal(N.fastestVoice([{ short_name: "x" }]), null, "no speeds: no answer");
+  assert.equal(N.fastestVoice([]), null);
+});
+
+test("waiting text: the segment and the service's estimate; overdue and unknown say so", () => {
+  const at = (etaMs) => N.waitingText({ index: 4, total: 31, etaMs });
+  assert.equal(at(41_400), "Waiting for the voice (segment 5 of 31, about 41 s to go)");
+  assert.equal(at(300), "Waiting for the voice (segment 5 of 31, about 1 s to go)");
+  assert.equal(at(0), "Waiting for the voice (segment 5 of 31, taking longer than the service estimated)");
+  assert.equal(at(null), "Waiting for the voice (segment 5 of 31)");
+  assert.equal(N.waitingText({ index: 9, total: 3, etaMs: null }), "Waiting for the voice (segment 3 of 3)");
+});
+
+test("the first segment says 'preparing', with the estimate only when it is worth a number", () => {
+  const first = (etaMs, detail) => N.preparingText({ index: 0, total: 9, etaMs, detail });
+  assert.equal(first(263_000), "Preparing the voice… (about 263 s to go)");
+  assert.equal(first(1_500), "Preparing the voice…");
+  assert.equal(first(null, "queued"), "Preparing the voice… (waiting for other speech to finish)");
+  assert.equal(
+    N.preparingText({ index: 2, total: 9, etaMs: 50_000, detail: "queued" }),
+    "Waiting for the voice (segment 3 of 9, about 50 s to go) (waiting for other speech to finish)"
+  );
+});
+
+// A voice service double whose segment `late` is slow: it is pending, with the service's
+// estimate (`api.remaining`), until `api.release()`.  The others are ready at once.
+function lateApi({ late, estimatedMs }) {
+  const api = { submitted: [], stops: [], remaining: estimatedMs, released: false };
+  const text = new Map();
+  api.submit = async (t, voice) => {
+    const k = api.submitted.length;
+    const id = `job-${k}`;
+    api.submitted.push({ id, text: t, voice });
+    text.set(id, t);
+    return { ok: true, job: { job_id: id, estimated_ms: k === late ? estimatedMs : 400 } };
+  };
+  api.audio = async (id) => {
+    if (id === `job-${late}` && !api.released) return { state: "pending", status: "synthesizing", remainingMs: api.remaining };
+    return { state: "done", blob: { text: text.get(id) }, durationMs: 1000 };
+  };
+  api.stop = (id) => api.stops.push(id);
+  api.release = () => (api.released = true);
+  return api;
+}
+
+test("when the next segment is not ready as the current one ends, the page says how long, not silence", async () => {
+  const segments = ["First sentence. ", "Second sentence, made slowly. ", "Third sentence."];
+  const api = lateApi({ late: 1, estimatedMs: 90_000 });
+  const audio = fakeAudio({ auto: false });
+  const clock = { t: 0 };
+  const { p, states, ended } = player(segments, { api, makeAudio: audio.makeAudio, urls: audio.urls, now: () => clock.t });
+  const waiting = () => states.filter((s) => s.phase === "preparing" && s.index === 1).map((s) => N.preparingText(s));
+  p.start();
+  await until(() => audio.made.length === 1 && audio.made[0].playing);
+  audio.made[0].end(); // the first segment is over; the second is still being made
+  await until(() => waiting().length > 0);
+  // Its own estimate, as the service gave it when the job was queued.
+  assert.equal(waiting().at(-1), "Waiting for the voice (segment 2 of 3, about 90 s to go)");
+
+  // 30 s later the service's own estimate is 55 s: that is what the page shows.
+  clock.t += 30_000;
+  api.remaining = 55_000;
+  await until(() => waiting().at(-1) === "Waiting for the voice (segment 2 of 3, about 55 s to go)");
+
+  // Past the estimate the service says 0: the page does not claim a time.
+  clock.t += 60_000;
+  api.remaining = 0;
+  await until(() => waiting().at(-1).endsWith("taking longer than the service estimated)"));
+  assert.equal(audio.made.length, 1, "nothing plays while it waits");
+  assert.equal(states.at(-1).phase, "preparing");
+
+  api.release();
+  await until(() => audio.made.length === 2 && audio.made[1].playing);
+  assert.equal(states.at(-1).phase, "playing");
+  audio.made[1].end();
+  await until(() => audio.made.length === 3 && audio.made[2].playing);
+  audio.made[2].end();
+  assert.equal((await ended).phase, "done");
+  assert.equal(audio.made.map((a) => a.text).join(""), segments.join(""));
+});
+
+test("the estimate runs down between the service's answers", async () => {
+  const api = lateApi({ late: 1, estimatedMs: 120_000 });
+  api.remaining = undefined; // the service answered only once, when it queued the job
+  const audio = fakeAudio({ auto: false });
+  const clock = { t: 5_000 };
+  const { p, states } = player(["One. ", "Two. "], { api, makeAudio: audio.makeAudio, urls: audio.urls, now: () => clock.t });
+  p.start();
+  await until(() => audio.made.length === 1 && audio.made[0].playing);
+  clock.t += 45_000; // the first segment played for 45 s; the service has not been asked again
+  audio.made[0].end();
+  await until(() => states.some((s) => s.phase === "preparing" && s.index === 1));
+  const eta = states.filter((s) => s.phase === "preparing" && s.index === 1).at(-1).etaMs;
+  assert.ok(eta <= 75_000 && eta >= 0, String(eta));
+  p.stop();
+});
+
+test("a service that gives no estimate leaves the wait unnumbered, not invented", async () => {
+  const api = lateApi({ late: 1, estimatedMs: 0 });
+  const submit = api.submit;
+  api.submit = async (t, voice) => {
+    const r = await submit(t, voice);
+    delete r.job.estimated_ms;
+    return r;
+  };
+  const audioWithEstimate = api.audio;
+  api.audio = async (id) => {
+    const a = await audioWithEstimate(id);
+    delete a.remainingMs;
+    return a;
+  };
+  const audio = fakeAudio({ auto: false });
+  const { p, states } = player(["One. ", "Two. "], { api, makeAudio: audio.makeAudio, urls: audio.urls });
+  p.start();
+  await until(() => audio.made.length === 1 && audio.made[0].playing);
+  audio.made[0].end();
+  await until(() => states.some((s) => s.phase === "preparing" && s.index === 1));
+  const s = states.filter((x) => x.phase === "preparing" && x.index === 1).at(-1);
+  assert.equal(s.etaMs, null);
+  assert.equal(N.waitingText(s), "Waiting for the voice (segment 2 of 2)");
+  p.stop();
+});
+
+test("startAt: a player started part-way reads from there to the end, and nothing before", async () => {
+  const segments = ["One. ", "Two. ", "Three. ", "Four."];
+  const api = fakeApi();
+  const audio = fakeAudio();
+  const { p, states, ended } = player(segments, { api, makeAudio: audio.makeAudio, urls: audio.urls, startAt: 2 });
+  assert.equal(p.index, 2);
+  p.start();
+  assert.equal((await ended).phase, "done");
+  assert.deepEqual(api.submitted.map((s) => s.text), ["Three. ", "Four."]);
+  assert.equal(audio.made.map((a) => a.text).join(""), "Three. Four.");
+  assert.deepEqual(states.filter((s) => s.phase === "playing").map((s) => s.index), [2, 3]);
+  // Out of range or nonsense: from the start, or nothing left to read.
+  assert.equal(player(segments, { api, startAt: -4 }).p.startAt, 0);
+  assert.equal(player(segments, { api, startAt: "x" }).p.startAt, 0);
+  assert.equal(player(segments, { api, startAt: 99 }).p.startAt, segments.length);
+});
+
+test("httpApi passes on the service's estimate of the time left, only when it is a number", async () => {
+  const answers = {
+    "/speech/audio/est": () => new Response(JSON.stringify({ status: "synthesizing", remaining_ms: 41000 }), { status: 202 }),
+    "/speech/audio/zero": () => new Response(JSON.stringify({ status: "queued", remaining_ms: 0 }), { status: 202 }),
+    "/speech/audio/junk": () => new Response(JSON.stringify({ status: "queued", remaining_ms: "soon" }), { status: 202 }),
+  };
+  const api = N.httpApi(async (url) => answers[url]());
+  assert.deepEqual(await api.audio("est"), { state: "pending", status: "synthesizing", remainingMs: 41000 });
+  assert.deepEqual(await api.audio("zero"), { state: "pending", status: "queued", remainingMs: 0 });
+  assert.deepEqual(await api.audio("junk"), { state: "pending", status: "queued" });
+});

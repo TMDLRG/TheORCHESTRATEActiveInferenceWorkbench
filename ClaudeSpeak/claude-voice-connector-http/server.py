@@ -3,7 +3,10 @@
 Thin HTTP wrapper around the Piper TTS engine shipped with
 `claude-voice-connector-stdio`.  Exposes two endpoints:
 
-    GET  /voices         -> JSON list of {short_name, name, gender, locale, description}
+    GET  /voices         -> JSON list of {short_name, name, gender, locale, description,
+                            engine, realtime_factor, expected_realtime_factor, slow, ...}:
+                            how fast each voice is here (null until measured; `slow` = it
+                            cannot keep up with playback)
     POST /speak          -> audio/wav bytes
 
 and the job API the Phoenix narrator uses for long texts, one segment per job:
@@ -55,7 +58,13 @@ from pydantic import BaseModel, Field  # noqa: E402
 from claude_voice_connector.config import ConnectorConfig  # noqa: E402
 from claude_voice_connector.piper_tts import PiperTTS  # noqa: E402
 from claude_voice_connector.piper_tts import VOICE_CATALOG as PIPER_CATALOG  # noqa: E402
-from jobs import JOBS, audio_url  # noqa: E402
+from jobs import (  # noqa: E402
+    JOBS,
+    SPEAK_TIMEOUT_MAX_ENV,
+    audio_url,
+    speak_timeout_bounds,
+    speak_timeout_s,
+)
 import security  # noqa: E402
 from voice_catalog import VOICE_CATALOG, available_catalog, canonicalize  # noqa: E402
 
@@ -160,12 +169,12 @@ async def autoplay_shim():
 
 @app.get("/voices")
 async def list_voices():
-    return JSONResponse(
-        [
-            {"short_name": k, **{kk: vv for kk, vv in v.items() if kk != "piper_voice"}}
-            for k, v in available_catalog().items()
-        ]
-    )
+    """The installed voices, each with how fast it is on this machine: ``realtime_factor``
+    (synthesis time / audio duration, the median of its last jobs; null until it has
+    been measured), ``expected_realtime_factor`` (that, or the measured default of its
+    engine) and ``slow`` (the expected factor is above 0.8: it cannot keep up with
+    playback, so a chapter read with it has pauses)."""
+    return JSONResponse(JOBS.voice_listing())
 
 
 @app.get("/healthz")
@@ -216,6 +225,10 @@ async def voice_status(job_id: str):
             "voice": job.voice,
             "audio_url": audio_url(job.id) if job.status == "done" else None,
             "error": job.error,
+            # The service's own estimate: the whole job, and what is left of it (the
+            # jobs of the same engine ahead of it included while it is queued).
+            "estimated_ms": job.estimated_ms,
+            "remaining_ms": JOBS.eta_ms(job),
         }
     )
 
@@ -287,29 +300,70 @@ async def speak(req: SpeakRequest):
     if submission is None:
         raise HTTPException(status_code=429, detail="queue_full")
     job, _ = submission
-    for _ in range(600):
-        s = JOBS.status(job.id)
-        if s is None:
-            raise HTTPException(status_code=500, detail="job vanished")
-        if s.status == "error":
-            raise HTTPException(status_code=500, detail="synthesis failed")
-        if s.status == "stopped":
-            raise HTTPException(status_code=410, detail="job was stopped")
-        if s.status == "done":
-            return Response(
-                content=s.wav,
-                media_type="audio/wav",
-                headers={
-                    "Cache-Control": "no-store",
-                    "X-Duration-Ms": str(s.duration_ms),
-                    "X-Voice": voice,
-                    "X-Engine": s.engine,
-                    "X-Sample-Rate": str(s.sample_rate),
-                },
-            )
-        await asyncio.sleep(0.25 if s.engine == "piper" else 0.5)
-    JOBS.stop(job.id)
-    raise HTTPException(status_code=504, detail="synthesis timed out")
+    # The wait follows the job's own estimate (queue included): a flat 300 s for XTTS
+    # was a third of what a long text needed and nearly all a cold start used (263 s).
+    eta_ms = JOBS.eta_ms(job)
+    limit_s = speak_timeout_s(eta_ms)
+    try:
+        await asyncio.wait_for(job.done_event.wait(), timeout=limit_s)
+    except asyncio.TimeoutError:
+        JOBS.stop(job.id)
+        return _speak_timed_out(job, eta_ms, limit_s)
+    s = JOBS.status(job.id)
+    if s is None:
+        raise HTTPException(status_code=500, detail="job vanished")
+    if s.status == "error":
+        raise HTTPException(status_code=500, detail="synthesis failed")
+    if s.status == "stopped":
+        raise HTTPException(status_code=410, detail="job was stopped")
+    return Response(
+        content=s.wav,
+        media_type="audio/wav",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Duration-Ms": str(s.duration_ms),
+            "X-Voice": voice,
+            "X-Engine": s.engine,
+            "X-Sample-Rate": str(s.sample_rate),
+        },
+    )
+
+
+def _seconds(x: float) -> str:
+    return f"{x:.0f}" if x >= 10 else f"{x:g}"
+
+
+def _speak_timed_out(job, eta_ms: int, limit_s: float) -> JSONResponse:
+    """The 504 for a /speak request that ran out of time: which voice, what limit, how
+    long the service expected, and what to do about it."""
+    factor = JOBS.speeds.expected(job.voice, job.engine)
+    faster = JOBS.fastest_voice()
+    faster_ok = faster is not None and faster != job.voice and (
+        JOBS.speeds.expected(faster, VOICE_CATALOG[faster]["engine"]) < factor
+    )
+    _floor, ceiling = speak_timeout_bounds()
+    advice = (f"use a faster voice ({faster}), " if faster_ok else "") + (
+        f"send a shorter text, or raise {SPEAK_TIMEOUT_MAX_ENV} "
+        f"(now {_seconds(ceiling)} s, the most /speak ever waits)"
+    )
+    message = (
+        f"The voice {job.voice} did not finish within {_seconds(limit_s)} s, so /speak stopped it. "
+        f"On this machine that voice takes about {factor:g}x as long as the speech it makes "
+        f"(estimate for this text: {_seconds(eta_ms / 1000)} s). To have this read: {advice}."
+    )
+    return JSONResponse(
+        status_code=504,
+        content={
+            "detail": message,
+            "error": "synthesis_timed_out",
+            "voice": job.voice,
+            "engine": job.engine,
+            "limit_s": round(limit_s, 2),
+            "estimated_s": round(eta_ms / 1000, 2),
+            "expected_realtime_factor": round(factor, 3),
+            "faster_voice": faster if faster_ok else None,
+        },
+    )
 
 
 def main():

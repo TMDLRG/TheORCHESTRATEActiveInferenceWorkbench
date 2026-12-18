@@ -10,17 +10,22 @@ defmodule WorkbenchWeb.SpeechController do
 
     * `POST /speech/submit` `{text, voice?, rate?}` -> `{job_id, status, queued_behind,
       estimated_ms, voice}` (the service's `/voice/submit`),
-    * `POST /speech/audio/:job_id` -> `202 {status}` while the job is queued or
-      synthesizing, the `audio/wav` once it is done (`/voice/status`, `/voice/play`);
-      `410` stopped, `404` unknown or expired, `502` synthesis failed,
+    * `POST /speech/audio/:job_id` -> `202 {status, remaining_ms?}` while the job is
+      queued or synthesizing (`remaining_ms` is the service's own estimate of the time
+      left, which the page shows when a slow voice keeps it waiting), the `audio/wav`
+      once it is done (`/voice/status`, `/voice/play`); `410` stopped, `404` unknown or
+      expired, `502` synthesis failed,
     * `POST /speech/stop/:job_id` -> stops a job the page will not play any more
       (`/voice/stop`).
 
   Also:
 
-    * `GET /speech/voices` -> list of voices (JSON; needs the session cookie),
+    * `GET /speech/voices` -> list of voices (JSON; needs the session cookie), each with
+      how fast it is on this machine: `realtime_factor` (null until measured),
+      `expected_realtime_factor` and `slow` (cannot keep up with playback),
     * `POST /speech/speak` `{text, voice?, rate?}` -> one short text, synthesized while
-      the request waits, returned as WAV.
+      the request waits, returned as WAV.  This request waits 30 s: a voice that needs
+      longer (XTTS on a CPU takes minutes) is answered `504` with what to do instead.
 
   The POSTs are JSON-only behind `WorkbenchWeb.Plugs.ApiGuard` (own origin + session
   cookie) and rate limited per owner (#93). `submit` and `speak` start synthesis and
@@ -182,11 +187,20 @@ defmodule WorkbenchWeb.SpeechController do
     case upstream_request(:get, "/voice/status/" <> id) do
       {:ok, 200, _headers, resp} ->
         case Jason.decode(resp) do
-          {:ok, %{"status" => "done"}} -> forward_wav(conn, id)
-          {:ok, %{"status" => s}} when s in ["queued", "synthesizing"] -> pending(conn, s)
-          {:ok, %{"status" => "stopped"}} -> reply(conn, 410, "the job was stopped")
-          {:ok, %{"status" => "error"}} -> reply(conn, 502, "synthesis failed")
-          _ -> reply(conn, 502, "unexpected answer from the voice service")
+          {:ok, %{"status" => "done"}} ->
+            forward_wav(conn, id)
+
+          {:ok, %{"status" => s} = job} when s in ["queued", "synthesizing"] ->
+            pending(conn, s, job["remaining_ms"])
+
+          {:ok, %{"status" => "stopped"}} ->
+            reply(conn, 410, "the job was stopped")
+
+          {:ok, %{"status" => "error"}} ->
+            reply(conn, 502, "synthesis failed")
+
+          _ ->
+            reply(conn, 502, "unexpected answer from the voice service")
         end
 
       {:ok, 404, _headers, _resp} ->
@@ -234,7 +248,16 @@ defmodule WorkbenchWeb.SpeechController do
     end
   end
 
-  defp pending(conn, status), do: conn |> put_status(202) |> json(%{status: status})
+  # `remaining_ms` is the service's own estimate of the time left; passed on only when it
+  # gave a plain number.
+  defp pending(conn, status, remaining_ms \\ nil) do
+    body =
+      if is_integer(remaining_ms) and remaining_ms >= 0,
+        do: %{status: status, remaining_ms: remaining_ms},
+        else: %{status: status}
+
+    conn |> put_status(202) |> json(body)
+  end
 
   defp reply(conn, status, message), do: conn |> put_status(status) |> json(%{error: message})
 
@@ -263,6 +286,15 @@ defmodule WorkbenchWeb.SpeechController do
         7712
 
     "http://#{host}:#{port}#{path}"
+  end
+
+  # How long one upstream request is waited for (`config :workbench_web,
+  # :voice_http_timeout_ms` overrides it; the tests shorten it).
+  defp timeout_ms, do: Application.get_env(:workbench_web, :voice_http_timeout_ms, @timeout_ms)
+
+  defp limit_seconds do
+    ms = timeout_ms()
+    if rem(ms, 1000) == 0, do: div(ms, 1000), else: ms / 1000
   end
 
   defp ensure_inets do
@@ -303,7 +335,7 @@ defmodule WorkbenchWeb.SpeechController do
         :post -> {url, headers, ~c"application/json", body || ""}
       end
 
-    opts = [timeout: @timeout_ms, connect_timeout: 2_000]
+    opts = [timeout: timeout_ms(), connect_timeout: 2_000]
 
     case :httpc.request(method, request, opts, body_format: :binary) do
       {:ok, {{_, status, _}, resp_headers, resp_body}} -> {:ok, status, resp_headers, resp_body}
@@ -321,7 +353,7 @@ defmodule WorkbenchWeb.SpeechController do
         :post -> {String.to_charlist(url), headers, ~c"application/json", body || ""}
       end
 
-    opts = [timeout: @timeout_ms, connect_timeout: 2_000]
+    opts = [timeout: timeout_ms(), connect_timeout: 2_000]
 
     case :httpc.request(method, request, opts, body_format: :binary) do
       {:ok, {{_, status, _}, _resp_headers, resp_body}} ->
@@ -351,7 +383,7 @@ defmodule WorkbenchWeb.SpeechController do
         :post -> {String.to_charlist(url), headers, ~c"application/json", body || ""}
       end
 
-    opts = [timeout: @timeout_ms, connect_timeout: 2_000]
+    opts = [timeout: timeout_ms(), connect_timeout: 2_000]
 
     case :httpc.request(method, request, opts, body_format: :binary) do
       {:ok, {{_, 200, _}, resp_headers, audio}} ->
@@ -362,8 +394,28 @@ defmodule WorkbenchWeb.SpeechController do
         |> put_resp_header("cache-control", "no-store")
         |> send_resp(200, audio)
 
+      # The service ran out of its own time for this voice: its answer says which limit
+      # and what to do.
+      {:ok, {{_, 504, _}, _resp_headers, resp_body}} ->
+        pass_through(conn, 504, resp_body)
+
       {:ok, {{_, status, _}, _resp_headers, resp_body}} ->
         conn |> put_status(status) |> send_resp(status, resp_body)
+
+      # This request gave up waiting; the service may still be at work on it.
+      {:error, :timeout} ->
+        conn
+        |> put_status(504)
+        |> json(%{
+          error: "synthesis_timed_out",
+          limit_s: limit_seconds(),
+          detail:
+            "The voice did not finish within #{limit_seconds()} s, the longest this " <>
+              "request waits. A voice that is slower than real time on this machine (XTTS on a " <>
+              "CPU takes minutes for a sentence) cannot answer one request: use a Piper voice, " <>
+              "or send the text as a job (POST /speech/submit, then POST /speech/audio/:job_id), " <>
+              "which waits for it as long as it takes."
+        })
 
       {:error, err} ->
         conn
