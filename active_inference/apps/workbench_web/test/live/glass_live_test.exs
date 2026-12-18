@@ -5,6 +5,9 @@ defmodule WorkbenchWeb.GlassLiveTest do
   Covers the three entry points (/glass, /glass/agent/:id, /glass/signal/:id)
   plus the timeline-scrub state reconstruction and BEAM-restart durability
   path. Every signal must be traceable back to its Spec in ≤ 4 hops (G-4).
+
+  Glass shows a browser only its own agents (the Studio owner rule), so these
+  pages are opened by the browser that owns the agents (`owner_conn/0`).
   """
 
   use WorldModels.MnesiaCase, async: false
@@ -13,12 +16,16 @@ defmodule WorkbenchWeb.GlassLiveTest do
 
   alias AgentPlane.BundleBuilder
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Episode
+  alias WorkbenchWeb.{Episode, RunOwners}
   alias WorldModels.{AgentRegistry, Event, EventLog, Spec}
   alias WorldModels.EventLog.Setup
   alias WorldPlane.Worlds
 
   @endpoint WorkbenchWeb.Endpoint
+
+  @owner "owner-glass-live-0123456789abcdef"
+
+  defp owner_conn, do: Plug.Test.init_test_session(build_conn(), %{"owner_id" => @owner})
 
   setup _ do
     :ok = Setup.ensure_schema!()
@@ -30,7 +37,7 @@ defmodule WorkbenchWeb.GlassLiveTest do
     test "mount renders both live-process table and registered-spec table" do
       agent_id = run_and_keep_history("spec-glass-t1", "agent-glass-t1")
 
-      {:ok, _view, html} = live(build_conn(), "/glass")
+      {:ok, _view, html} = live(owner_conn(), "/glass")
 
       assert html =~ "Glass Engine"
       assert html =~ agent_id
@@ -42,7 +49,7 @@ defmodule WorkbenchWeb.GlassLiveTest do
     test "beliefs, policy_posterior, last_f, last_g all appear" do
       agent_id = run_and_keep_history("spec-glass-t2", "agent-glass-t2")
 
-      {:ok, _view, html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, _view, html} = live(owner_conn(), "/glass/agent/#{agent_id}")
 
       assert html =~ "policy_posterior"
       assert html =~ "last_f" or html =~ "F vector"
@@ -68,8 +75,9 @@ defmodule WorkbenchWeb.GlassLiveTest do
         )
 
       :ok = AgentRegistry.attach_live(agent_id, "spec-glass-t3")
+      :ok = RunOwners.claim_agent(agent_id, @owner)
 
-      {:ok, view, _html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, view, _html} = live(owner_conn(), "/glass/agent/#{agent_id}")
 
       # Publish a fresh action event on the bus (simulating Episode).
       event =
@@ -101,7 +109,7 @@ defmodule WorkbenchWeb.GlassLiveTest do
       events = EventLog.query(agent_id: agent_id, type: "agent.action_emitted", limit: 1)
       assert [event | _] = events
 
-      {:ok, _view, html} = live(build_conn(), "/glass/signal/#{event.id}")
+      {:ok, _view, html} = live(owner_conn(), "/glass/signal/#{event.id}")
 
       assert html =~ "eq_4_14_policy_posterior"
       # Verbatim source text must appear on the detail page (the Span Card).
@@ -173,7 +181,7 @@ defmodule WorkbenchWeb.GlassLiveTest do
           5_000
         )
 
-      {:ok, _view, html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, _view, html} = live(owner_conn(), "/glass/agent/#{agent_id}")
 
       # The live-agent row is ram_copies — gone. But spec + events
       # survived (disc_copies), so Glass can still trace.
@@ -238,6 +246,7 @@ defmodule WorkbenchWeb.GlassLiveTest do
       )
 
     :ok = AgentRegistry.attach_live(agent_id, spec_id)
+    :ok = RunOwners.claim_agent(agent_id, @owner)
 
     drain = fn d ->
       case Episode.step(pid) do

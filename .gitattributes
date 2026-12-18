@@ -8,3 +8,6 @@ Dockerfile text eol=lf
 *.exs text eol=lf
 *.heex text eol=lf
 *.eex text eol=lf
+# Vendored browser libraries are kept byte for byte: the page pins their sha384
+# (integrity="..."), so a CRLF checkout would make the browser refuse them.
+active_inference/apps/workbench_web/priv/static/assets/vendor/** -text

@@ -164,7 +164,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     {"/equations/<id>", "One equation with symbols + deps"},
     {"/models", "Model-family taxonomy"},
     {"/world", "Maze playground"},
-    {"/glass", "Signal river (every agent)"},
+    {"/glass", "Signal river (this browser's agents)"},
     {"/glass/agent/<agent_id>", "Per-agent trace"},
     {"/guide", "Guide hub"},
     {"/guide/<topic>", "blocks|cookbook|studio|jido|orchestrate|level-up|…"}

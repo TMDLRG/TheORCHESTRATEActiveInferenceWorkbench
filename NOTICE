@@ -69,6 +69,17 @@ Elixir/OTP (Apache-2.0), Phoenix and Phoenix LiveView (MIT), litegraph.js
 the Hex packages listed in active_inference/mix.lock retain their own
 licenses. Run `mix hex.info <package>` for the license of a given package.
 
+Vendored browser files (copied unchanged, served by the app):
+  * Phoenix and Phoenix LiveView browser clients (MIT), from the locked Hex
+    packages: active_inference/apps/workbench_web/priv/static/assets/
+    phoenix.min.js and phoenix_live_view.min.js.
+  * litegraph.js 0.7.18 (MIT, Copyright (C) 2013 by Javi Agenjo), from the npm
+    package https://registry.npmjs.org/litegraph.js/-/litegraph.js-0.7.18.tgz
+    (upstream https://github.com/jagenjo/litegraph.js):
+    active_inference/apps/workbench_web/priv/static/assets/vendor/litegraph/
+    litegraph.core.min.js and litegraph.css, with the package's LICENSE and a
+    README.md recording the version and sha384 of each file.
+
 --------------------------------------------------------------------------
 4. Not redistributed
 --------------------------------------------------------------------------

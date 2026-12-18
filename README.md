@@ -244,7 +244,7 @@ Once `mix phx.server` is running, open <http://localhost:4000>. Start here:
 | **Builder** | `/builder/new` | Compose a generative model on the canvas |
 | **Labs** | `/labs` | Open dedicated Workbench labs or run a saved spec × a maze |
 | **Studio** | `/studio` | Long-lived agents with full lifecycle + world attachment |
-| **Glass** | `/glass` | Inspect any agent's signal river with equation traces |
+| **Glass** | `/glass` | Inspect your own agents' signal river (those this browser started) with equation traces |
 
 ### Key routes reference
 

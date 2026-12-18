@@ -318,6 +318,8 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
     # Issue #87: the creator owns the run (chip + /studio/run/:id); released on stop.
     :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
+    # ... and its agent, whose trace Glass shows only to this browser.
+    :ok = WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id])
 
     if connected?(socket), do: Bus.subscribe_agent(agent_id)
 

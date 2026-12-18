@@ -451,7 +451,7 @@ defmodule WorkbenchWeb.Qwen.PageContext do
 
     related = [
       link("/studio/agents/#{seg(agent_id)}", "Studio panel", :studio_agent),
-      link("/glass", "All agents", :glass)
+      link("/glass", "Your agents", :glass)
     ]
 
     base

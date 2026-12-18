@@ -358,6 +358,8 @@ defmodule WorkbenchWeb.WorldLive.Index do
 
     # So that Qwen may look at this browser's own run (issue #287).
     :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
+    # Glass shows the agent's trace only to this browser.
+    :ok = WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id])
 
     if connected?(socket) do
       Bus.subscribe_agent(agent_id)

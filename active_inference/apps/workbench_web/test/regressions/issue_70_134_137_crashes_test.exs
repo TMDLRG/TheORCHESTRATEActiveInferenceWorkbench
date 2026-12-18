@@ -22,7 +22,21 @@ defmodule WorkbenchWeb.Regressions.Issue70And134And137Test do
   end
 
   test "#70 span card renders for an event with a minimal provenance" do
+    # Glass shows a signal only to the owner of its agent (the Studio owner rule).
+    owner = "owner-i70-span-0123456789abcdef"
+    :ok = WorkbenchWeb.RunOwners.claim_agent("agent-i70-min", owner)
+    conn = fn -> Plug.Test.init_test_session(build_conn(), %{"owner_id" => owner}) end
+
+    # An agent id and nothing else: no equation, spec or family to resolve.
     event =
+      Event.new(%{
+        type: "runtime.agent_started",
+        provenance: %{agent_id: "agent-i70-min"},
+        data: %{}
+      })
+
+    # No agent id either: owned by nobody, so not shown -- but still no crash.
+    bare =
       Event.new(%{
         type: "runtime.agent_started",
         provenance: %{trace_id: "t", span_id: "s"},
@@ -30,10 +44,16 @@ defmodule WorkbenchWeb.Regressions.Issue70And134And137Test do
       })
 
     :ok = EventLog.append(event)
+    :ok = EventLog.append(bare)
     EventLog.Writer.flush()
 
-    {:ok, _view, html} = live(build_conn(), "/glass/signal/#{event.id}")
+    {:ok, _view, html} = live(conn.(), "/glass/signal/#{event.id}")
     assert html =~ "runtime.agent_started"
+    assert html =~ "No equation_id on this event"
+    assert html =~ "No spec on this event"
+
+    {:ok, _view, html} = live(conn.(), "/glass/signal/#{bare.id}")
+    assert html =~ "Signal not found"
     refute html =~ "open agent"
   end
 
