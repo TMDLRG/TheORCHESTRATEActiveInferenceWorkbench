@@ -30,7 +30,7 @@
   },
   "audiences": {
     "kid": "Sometimes you can work the answer out in one go. Thinking it over again doesn't change it.",
-    "real": "The perceive action sweeps until the beliefs stop changing, at most n_iters times. On the default exact path that is after the first sweep; a mean-field sweep would need a few.",
+    "real": "The perceive action sweeps until the beliefs stop changing, at most n_iters times. On the default exact path that is after the first sweep. A mean-field sweep often needs more than four passes; the run reports how many it used and flags a sweep that hit the limit before converging (\"stopped at the pass limit; not converged\").",
     "equation": "Exact path: q(s_0) = softmax(ln D + ln A[o]) in one pass, so Delta F_k = 0 for k > 1. Mean-field: Delta F_k shrinks from sweep to sweep.",
     "derivation": "Mean-field coordinate ascent on F monotonically decreases F. Standard VB convergence arguments (Bishop 2006, Ch 10) bound per-iteration improvement by a constant factor."
   },
@@ -39,7 +39,7 @@
   "session_refs": ["low-road/s2"],
   "labs": ["forge"],
   "orchestrate": {
-    "objective": "Show that 2-3 sweep iterations capture most of the variational gain.",
+    "objective": "Ask: how many sweep iterations does each inference path need before F stops improving? (On the exact path, one; on the mean-field path, often more than four.)",
     "role": "Convergence-budget tutor; practical calibration for n_iters.",
     "context": "tiny_open_goal, uniform prior over tiles (runtime d_prior = uniform), observe one obs, log Delta F over n_iters in {1..8}."
   },

@@ -12,6 +12,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **The free-energy score is now reported with an exact bound next to it** (#50). The engine keeps its floored logarithms (the SPM convention) for F, so F could sit far below -ln p(o): a prior of 1e-300 scored 36.84 where the bound is 690.78. `choose_action` now also returns `f_exact`, computed with exact logarithms; it is reported only and never scores a policy. The pages label F "F (floored)". A habit prior smaller than 1e-16 is now used as given (`DiscreteTime.log_habit/1`), and the KL action returns `:infinity` for distributions with disjoint support.
+
+- **Plan no longer re-infers what Perceive already inferred** (#146). On the mean-field path Plan swept the beliefs again with a limit of 4 passes, so its beliefs differed from Perceive's in every one of 400 test models. The limit is now 64 passes; Perceive records whether its sweep converged, and Plan reuses those beliefs when nothing changed. A sweep that stops at the limit is flagged `converged?: false`. The default exact path is unchanged.
+
+- **The continuous filter weighs the measured rate by its own precision** (#58). The velocity estimate settled at half the measured rate whatever `pi_f` was, and it flipped sign forever at `pi_f` 40, 120 and 200. `AgentPlane.Skills.GeneralizedFilter` now has a precision `pi_s1` for the rate (default `pi_s * dt^2 / 2`, the noise of a one-step difference; pass `pi_s1: pi_s` if the noise is smooth), takes enough sub-steps to stay stable, and refuses a step that needs more than 10,000 with a `Jido.Error.ValidationError`. Every number in the three `continuous-*` recipes changed; at the default the velocity estimate stays near 0.
+
+- **Bird Meadow's Complex and Resonant birds run about five times faster** (#141). Each Jido action ran in its own task, which copied the agent's state (138 MB on an 8x8 meadow) both ways. `AgentPlane.HaltOnError` now runs actions in the agent's process: one bird's tick went from about 8.7 s to 1.8 s.
+
+- **Bird Meadow, Birdsong and the cue task refuse models too large to run** (#91), before building them, as the maze builder already did.
+
+- **Event-log entries survive a crash of the writer** (#72). Entries waited in the writer's memory and were lost when it stopped. They now wait in an ETS table owned by `WorldModels.EventLog.Buffer` until Mnesia has them, and `flush` reports entries dropped at the queue limit as `{:error, {:dropped, n}}`.
+
+- **Dependencies with security advisories** (#104): `mint` 1.12.1 and `phoenix_live_view` 1.2.18. `mix hex.audit` passes, and CI no longer ignores its result.
+
+- **`mix q` passes again and runs in CI** (#78). Six compiler warnings in test files stopped it. CI now runs `mix q` and `mix cookbook.validate`. A new `.gitattributes` keeps Elixir sources at LF, so the format check also passes in a Windows checkout. On Elixir 1.18 with OTP 28 the build stopped at regexes kept in module attributes (`cookbook/loader.ex`, `markdown_helper.ex`); they are now functions, and a test fails on any module attribute that holds a regex.
+
+- **The release gate checks every 12-word window** (#118). It kept one window in four and caught about a quarter of a copied passage; it now catches all of it. It also fails on licence wording that contradicts NOTICE (#319); README, BRANDING, Credits and the local guides now use NOTICE's terms. Whether the book material may be used this way is recorded as an open question in `BOOK_SOURCES.md`.
+
+- **Printed page numbers no longer appear in the book extracts** (#34): 11 (chapter 1), 23 (chapter 2) and 181 (chapter 9).
+
+- **The eight concept-building modules are linked from `/guide/labs`** (#47) and are served from a fresh checkout.
+
+- **The predictive-coding recipes say which prior mode they use** (#59, new `runtime.pc_prior`), and the frog-pond recipes model the cue at the world's 75% reliability (#66).
+
+- **Documentation that disagreed with the code** (#26, #117): curriculum and equation counts, the voice service's setup, Mnesia tables, ports, the capture checklist's session address, and three tests that used `Process.sleep`.
+
+- **The Meadow comparison tests say what they test** (#178). The v2 experiment and experiment two are labelled informational; the bound that passed when the random walk did better is gone.
+
+- **Scripts run from any folder** (#77): the shorts slide script, the upload and planning notes, the Qwen runbook and the stdio voice connector's `.mcp.json`.
+
+- **The Qwen smoke test checks all five endpoints and fails on any** (#80); `stop_qwen.ps1` stops only its own server unless `-All` is given, and neither it nor `stop_suite.ps1` ends another program that Windows has given a recorded process number. The launcher reports a part that failed to start under "NOT running" (#180).
+
+- **The stdio voice connector's transcript page always needs its token** (#129). With `VOICE_UI_TOKEN` unset, any local program could read the transcripts and audio. A token is now generated once and kept in `<data dir>/ui_token` with owner-only permissions; `--url` prints a sign-in link and `--open` opens it. The HTTP service's `speak_status` now estimates the time left from the engine that runs the job (#81); it used Piper's estimate for XTTS jobs.
+
+- **Bird Meadow offers only the tiers whose preferred song matters** (#14). In the Complex and Resonant models nothing a bird does changes what it expects to hear, so the preferred song made no difference to what they did; the page no longer offers them (they stay in the code). Simple, Complex and Resonant birds now have 6 actions, with one song of their own instead of all four. Simple birds hold still less often (0.60 to 0.37 at the first step in silence), so seeded Simple runs differ from earlier ones. Convergent birds are unchanged.
+
+- **The L5 hierarchical example says what runs** (#65). Labs and Studio run its lower level as one agent; the meta level is a design that is drawn but not executed. The three knobs that changed nothing (`sector_count`, `macro_horizon`, `micro_horizon`) are gone; a saved spec that still has them loads and compiles to the same model. The `preference` wire from meta to sub is labelled "drawn, not executed" on the canvas, in the Builder's lists and on `/guide/blocks`.
+
 - **A new host gets its tutors on the first start.** The seeder uploaded the book chapters before LibreChat's RAG service was listening, every upload failed, and no agents or prompts were created. It now waits for the service (at most 300 seconds, `LC_RAG_WAIT_SECONDS`). If upload still fails, agents, prompts and learner access are created anyway, the launcher says `CHAPTER SEARCH IS MISSING` and why, and `seed.py` exits 1. `verify_suite.py` now checks chapter search.
   - `scripts/RELEASE_RUNBOOK.md` section 2 now sets a local embedding model. LibreChat's example sets none, so the RAG service sent the chapter text to OpenAI, which refused the placeholder key. On a host set up without it, add the two `EMBEDDINGS_` lines to `Qwen3.6/librechat/.env`, recreate `rag_api` and run `tools/librechat_seed/seed.py` again.
 

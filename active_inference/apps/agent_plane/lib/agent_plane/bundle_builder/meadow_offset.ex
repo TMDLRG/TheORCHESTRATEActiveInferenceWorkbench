@@ -77,6 +77,15 @@ defmodule AgentPlane.BundleBuilder.MeadowOffset do
 
     states = offset_states(width, height)
     actions = actions(preferred)
+    # Issue #91: bound the whole planning workload before building A and B.
+    :ok =
+      AgentPlane.BundleBuilder.check_model_budget!(
+        actions,
+        depth,
+        Keyword.get(opts, :horizon, depth),
+        length(states)
+      )
+
     # Singing and staying leave the offset alone, so they share one matrix.
     unmoved = transition(states, width, height, :stay)
 

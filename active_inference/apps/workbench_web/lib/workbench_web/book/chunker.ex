@@ -212,7 +212,7 @@ defmodule WorkbenchWeb.Book.Chunker do
   def clean(text) do
     text
     |> split_lines()
-    |> scrub_page_furniture([])
+    |> scrub_page_furniture([], nil)
     |> Enum.join("\n")
     |> replace_glyphs()
     |> join_soft_hyphens()
@@ -224,28 +224,38 @@ defmodule WorkbenchWeb.Book.Chunker do
   end
 
   # Drops watermark lines, bare page numbers, `Chapter N` and recto running
-  # headers (with the page number printed under them).
-  defp scrub_page_furniture([], acc), do: Enum.reverse(acc)
+  # headers (with the page number printed under them). `last_even` is the last
+  # even-page marker (`\fNN`) seen, so the recto page under a running header is
+  # known to be `last_even + 1`.
+  defp scrub_page_furniture([], acc, _last_even), do: Enum.reverse(acc)
 
-  defp scrub_page_furniture([line | rest], acc) do
+  defp scrub_page_furniture([line | rest], acc, last_even) do
     plain = norm(line)
 
     cond do
       watermark?(line) ->
-        scrub_page_furniture(rest, acc)
+        scrub_page_furniture(rest, acc, last_even)
 
       Regex.match?(~r/^\f?(\d{1,3}|[ivxlc]+|[IVXLC]+)$/, String.trim(line)) and
           String.starts_with?(line, "\f") ->
-        scrub_page_furniture(rest, acc)
+        scrub_page_furniture(rest, acc, even_page(line) || last_even)
 
       Regex.match?(~r/^Chapter\s+\d+$/, plain) ->
-        scrub_page_furniture(rest, acc)
+        scrub_page_furniture(rest, acc, last_even)
 
       String.starts_with?(line, "\f") and running_header?(plain) ->
-        scrub_page_furniture(drop_page_number(rest), acc)
+        recto = if last_even, do: last_even + 1
+        scrub_page_furniture(drop_page_number(rest, recto), acc, last_even)
 
       true ->
-        scrub_page_furniture(rest, [line | acc])
+        scrub_page_furniture(rest, [line | acc], last_even)
+    end
+  end
+
+  defp even_page(line) do
+    case Regex.run(~r/^\f(\d{1,3})\s*$/, line) do
+      [_, n] -> String.to_integer(n)
+      _ -> nil
     end
   end
 
@@ -254,9 +264,22 @@ defmodule WorkbenchWeb.Book.Chunker do
     Enum.any?(@running_headers, &String.starts_with?(key, &1))
   end
 
-  # Skip blank lines, then one bare page number (the number printed under a
-  # recto running header).
-  defp drop_page_number(rest) do
+  # The number printed under a recto running header. Usually it is the first
+  # non-blank line after the header; on some pages a list bullet or figure labels
+  # come first (#34: pages 11, 23 and 181 were left in the text). When the page is
+  # known, drop the first line on the same page (before the next watermark) that is
+  # exactly that number; otherwise skip blank lines and drop one bare number.
+  defp drop_page_number(rest, recto) when is_integer(recto) do
+    target = Integer.to_string(recto)
+    {page, after_page} = Enum.split_while(rest, &(not watermark?(&1)))
+
+    case Enum.find_index(page, &(String.trim(&1) == target)) do
+      nil -> drop_page_number(rest, nil)
+      i -> List.delete_at(page, i) ++ after_page
+    end
+  end
+
+  defp drop_page_number(rest, nil) do
     {blanks, tail} = Enum.split_while(rest, &(String.trim(&1) == ""))
 
     case tail do

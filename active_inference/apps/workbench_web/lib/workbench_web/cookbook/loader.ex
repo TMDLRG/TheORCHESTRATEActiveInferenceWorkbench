@@ -410,22 +410,28 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   # Phrases that described behaviour the runtime does NOT implement. A recipe
   # that brings one back fails `mix cookbook.validate`; to teach the feature,
   # implement it first.
-  @unsupported_claims [
-    # Any mention, unless the text says "not forward-backward": listing whole phrases
-    # let "using the bundle's forward-backward sweep" through.
-    {~r/(?<!not )forward[- ]?backward|smoothing effect|retrospectively sharpen/i,
-     "perception is a filter; there is no backward message (issue #156)"},
-    {~r/recursive lookahead|best next-step policy given|conditioned on the imagined obs|commit in \{|execute k actions before replanning|min_\{pi_\{t\+1\}\}/i,
-     "SophisticatedPlan is deep policy enumeration with an optional beam: no recursion over imagined observations, no commit-k (issue #157)"},
-    {~r/C = softmax\(logits\)|bundle\.c = softmax\(/i,
-     "the stored C is log softmax(logits) (issue #158)"},
-    {~r/epistemic \(info-gain\) and pragmatic \(preference\) columns/i,
-     "the engine reports risk and ambiguity columns; ambiguity is not information gain (issue #158)"},
-    {~r/prune policies with q\(pi\) < 1e-3|Skip expansion when q\(pi\)/i,
-     "the beam ranks prefixes by expected free energy, not by policy probability (issue #157)"},
-    {~r/prefixes (by|with the lowest) (single-step )?ambiguity|ranks prefixes by ambiguity/i,
-     "the beam ranks prefixes by expected free energy, not by ambiguity (issue #316)"}
-  ]
+  #
+  # A function, not a module attribute: Elixir 1.18 on OTP 28 cannot inject a compiled
+  # regex held in an attribute into a function body, so the module did not compile there
+  # (issue #78).
+  defp unsupported_claims do
+    [
+      # Any mention, unless the text says "not forward-backward": listing whole phrases
+      # let "using the bundle's forward-backward sweep" through.
+      {~r/(?<!not )forward[- ]?backward|smoothing effect|retrospectively sharpen/i,
+       "perception is a filter; there is no backward message (issue #156)"},
+      {~r/recursive lookahead|best next-step policy given|conditioned on the imagined obs|commit in \{|execute k actions before replanning|min_\{pi_\{t\+1\}\}/i,
+       "SophisticatedPlan is deep policy enumeration with an optional beam: no recursion over imagined observations, no commit-k (issue #157)"},
+      {~r/C = softmax\(logits\)|bundle\.c = softmax\(/i,
+       "the stored C is log softmax(logits) (issue #158)"},
+      {~r/epistemic \(info-gain\) and pragmatic \(preference\) columns/i,
+       "the engine reports risk and ambiguity columns; ambiguity is not information gain (issue #158)"},
+      {~r/prune policies with q\(pi\) < 1e-3|Skip expansion when q\(pi\)/i,
+       "the beam ranks prefixes by expected free energy, not by policy probability (issue #157)"},
+      {~r/prefixes (by|with the lowest) (single-step )?ambiguity|ranks prefixes by ambiguity/i,
+       "the beam ranks prefixes by expected free energy, not by ambiguity (issue #316)"}
+    ]
+  end
 
   @doc """
   Problems with what a recipe's teaching text *claims* the runtime does (issues
@@ -435,7 +441,7 @@ defmodule WorkbenchWeb.Cookbook.Loader do
   @spec claim_errors(map()) :: [String.t()]
   def claim_errors(recipe) do
     text = recipe |> collect_strings() |> Enum.join("\n")
-    for {re, why} <- @unsupported_claims, Regex.match?(re, text), do: why
+    for {re, why} <- unsupported_claims(), Regex.match?(re, text), do: why
   end
 
   defp collect_strings(v) when is_binary(v), do: [v]

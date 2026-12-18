@@ -90,6 +90,22 @@ defmodule WorkbenchWeb.GuideLive.Labs do
     }
   ]
 
+  # The eight concept-building modules (#47: they were served but linked from no page).
+  @cbt_modules [
+    {1, "Surprise", "cbt_module_01_surprise.html"},
+    {2, "The wall", "cbt_module_02_the_wall.html"},
+    {3, "A belief is a position", "cbt_module_03_belief_position.html"},
+    {4, "Free energy", "cbt_module_04_free_energy.html"},
+    {5, "The landscape", "cbt_module_05_the_landscape.html"},
+    {6, "The floor you cannot cross", "cbt_module_06_the_floor.html"},
+    {7, "Minimize free energy", "cbt_module_07_minimize_f.html"},
+    {8, "Scale to a brain", "cbt_module_08_scale_to_a_brain.html"}
+  ]
+
+  @doc "The CBT modules listed on this page: `{number, title, file}`."
+  @spec cbt_modules() :: [{pos_integer(), String.t(), String.t()}]
+  def cbt_modules, do: @cbt_modules
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
@@ -97,6 +113,7 @@ defmodule WorkbenchWeb.GuideLive.Labs do
        page_title: "Labs guide",
        workbench_labs: @workbench_labs,
        labs: @labs,
+       cbt_modules: @cbt_modules,
        qwen_page_type: :guide,
        qwen_page_key: "labs",
        qwen_page_title: "Labs guide"
@@ -157,6 +174,19 @@ defmodule WorkbenchWeb.GuideLive.Labs do
         </div>
       <% end %>
     </div>
+
+    <h2>Concept-building modules (CBT 1-8)</h2>
+    <p style="color:#9cb0d6;max-width:900px;">
+      Eight short standalone modules that build free energy up from surprise, one step
+      per module. Each has a plain thread plus optional boxes for the four registers
+      (picture it, try it by hand, go deeper, see it in the running system). They run
+      in the browser, with no account and no network.
+    </p>
+    <ol style="font-size:14px;">
+      <%= for {n, title, file} <- @cbt_modules do %>
+        <li value={n}><a href={"/learninglabs/" <> file}>Module <%= n %>: <%= title %></a></li>
+      <% end %>
+    </ol>
 
     <p>
       <.link navigate={~p"/learn"} class="btn primary">Open Learn hub &rarr;</.link>

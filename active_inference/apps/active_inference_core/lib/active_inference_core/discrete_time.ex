@@ -202,9 +202,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
   def inference_tol, do: @inference_tol
 
   # One shared iteration CAP for every inference path (Perceive and Plan /
-  # SophisticatedPlan), issue #146. With the Gauss-Seidel sweep and `:tol` the
-  # cap is almost never reached; it only bounds pathological models.
-  @inference_max_iters 4
+  # SophisticatedPlan), issue #146. The default exact path stops on `:tol` after one or
+  # two passes, so the cap only matters on the optional mean-field path, where four
+  # passes often did not converge. 64 passes still miss the fixed point in about 1% of
+  # random 3-state models; such a sweep is flagged (`sweep_state_beliefs_with_stats/8`).
+  @inference_max_iters 64
 
   @doc "Shared cap on state-sweep passes used by Perceive and Plan (issue #146)."
   @spec inference_max_iters() :: pos_integer()
@@ -242,6 +244,40 @@ defmodule ActiveInferenceCore.DiscreteTime do
         d,
         n_iters \\ 3,
         opts \\ []
+      ) do
+    beliefs
+    |> sweep_state_beliefs_with_stats(policies, b_per_action, a, obs_history, d, n_iters, opts)
+    |> elem(0)
+  end
+
+  @doc """
+  `sweep_state_beliefs/8` that also says how the sweep ended (issue #146):
+  `%{passes: n, converged?: boolean, max_delta: float | nil}`. `converged?` is true
+  when a pass changed no belief by more than `:tol` (the step size, not the distance
+  to the fixed point); false when the cap was reached first, or when no `:tol` was
+  given. The beliefs are exactly those `sweep_state_beliefs/8` returns.
+  """
+  @spec sweep_state_beliefs_with_stats(
+          %{non_neg_integer() => belief()},
+          [[atom]],
+          map(),
+          M.mat(),
+          [M.vec()],
+          M.vec(),
+          non_neg_integer(),
+          keyword()
+        ) ::
+          {%{non_neg_integer() => belief()},
+           %{passes: non_neg_integer(), converged?: boolean(), max_delta: float() | nil}}
+  def sweep_state_beliefs_with_stats(
+        beliefs,
+        policies,
+        b_per_action,
+        a,
+        obs_history,
+        d,
+        n_iters,
+        opts
       ) do
     with_span(
       :sweep_state_beliefs,
@@ -304,8 +340,9 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # `:tol` exactly `n_iters` passes run (back-compatible). `//1` keeps
     # n_iters = 0 from becoming the descending range [1, 0] (issue #28 item 4).
     tol = Keyword.get(opts, :tol)
+    stats0 = %{passes: 0, converged?: false, max_delta: nil}
 
-    Enum.reduce_while(1..n_iters//1, beliefs, fn _, acc ->
+    Enum.reduce_while(1..n_iters//1, {beliefs, stats0}, fn _, {acc, stats} ->
       next =
         policies
         |> Enum.with_index()
@@ -315,8 +352,36 @@ defmodule ActiveInferenceCore.DiscreteTime do
           Map.put(acc2, pi, new_chain)
         end)
 
-      if tol && max_belief_change(acc, next) <= tol, do: {:halt, next}, else: {:cont, next}
+      stats = %{stats | passes: stats.passes + 1}
+
+      if tol do
+        delta = max_belief_change(acc, next)
+        stats = %{stats | max_delta: delta}
+
+        if delta <= tol,
+          do: {:halt, {next, %{stats | converged?: true}}},
+          else: {:cont, {next, stats}}
+      else
+        {:cont, {next, stats}}
+      end
     end)
+  end
+
+  @doc """
+  Fingerprint of everything a state sweep reads (issue #146): A and B (after
+  precision), the learned log-likelihood, the prior, policies, horizon, the precision
+  vector, the inference path and the latest observation. Not C: the chains do not
+  depend on it. Perceive stamps its sweep with it; Plan scores Perceive's chains
+  as they are only when its own fingerprint matches.
+  """
+  @spec inference_fingerprint(map(), M.mat() | nil, M.vec(), [M.vec()]) :: non_neg_integer()
+  def inference_fingerprint(model, ln_a, prior, obs_history) do
+    :erlang.phash2(
+      {model.a, model.b, ln_a, prior, model.policies, Map.get(model, :horizon),
+       Map.get(model, :precision_vector), Map.get(model, :inference_path, inference_path()),
+       List.last(obs_history)},
+      4_294_967_296
+    )
   end
 
   # Sparse representation of ln B (issue #141). `M.log_eps` floors ln 0 at the constant
@@ -681,6 +746,121 @@ defmodule ActiveInferenceCore.DiscreteTime do
     end)
   end
 
+  @doc """
+  F_exact: the same functional as `variational_free_energy/7`, with every log exact
+  (`Math.log_exact/1`) instead of floored at 1e-16 (issue #50). Report-only: it never
+  enters the policy posterior, G or any decision.
+
+  For any belief q it equals KL[q || p(s|o)] - ln p(o), so it is never below
+  -ln p(o) on the default (exact) path, whatever posterior the engine reached. An exact
+  zero contributes the finite stand-in ln 0 = -744.44. On the mean-field path the
+  transition term is the expected log (ln B)s, so where B has exact zeros that
+  stand-in appears there too; the floored F (the objective) is what the update minimises.
+
+  Options as for `variational_free_energy/7`; `:ll0_exact` passes a precomputed exact
+  tau = 0 likelihood message.
+  """
+  @spec variational_free_energy_exact(
+          belief(),
+          [atom],
+          map(),
+          M.mat(),
+          [M.vec()],
+          M.vec(),
+          keyword()
+        ) ::
+          float()
+  def variational_free_energy_exact(chain, policy, b_per_action, a, obs_history, d, opts \\ []) do
+    with_span(
+      :variational_free_energy_exact,
+      6,
+      fn ->
+        do_variational_free_energy_exact(chain, policy, b_per_action, a, obs_history, d, opts)
+      end,
+      Keyword.get(opts, :provenance)
+    )
+  end
+
+  defp do_variational_free_energy_exact(chain, policy, b_per_action, a, obs_history, d, opts) do
+    last_obs = List.last(obs_history)
+    path = Keyword.get(opts, :inference_path, inference_path())
+
+    ll0 =
+      Keyword.get(opts, :ll0_exact) ||
+        case last_obs do
+          nil ->
+            nil
+
+          o ->
+            likelihood_message_exact(
+              a,
+              Keyword.get(opts, :ln_a),
+              o,
+              Keyword.get(opts, :precision_vector)
+            )
+        end
+
+    chain
+    |> Enum.with_index()
+    |> Enum.reduce(0.0, fn {s_tau, tau}, acc ->
+      log_likelihood =
+        if tau == 0 and ll0 != nil, do: ll0, else: List.duplicate(0.0, length(s_tau))
+
+      log_prior =
+        if tau == 0 do
+          M.log_exact(d)
+        else
+          action = policy_action(policy, tau - 1)
+          b = Map.fetch!(b_per_action, action)
+          s_prev = Enum.at(chain, tau - 1)
+
+          if path == :marginal_message_passing do
+            # B s_prev as the floored F computes it (sparse rows, shared with the
+            # planner's cache), so F_exact adds no dense projection per policy.
+            rows =
+              case Keyword.get(opts, :b_rows) do
+                nil -> sparse_rows(b)
+                cached -> Map.fetch!(cached, action)
+              end
+
+            M.log_exact(rows_mv(rows, s_prev))
+          else
+            M.matvec(M.log_exact_mat(b), s_prev)
+          end
+        end
+
+      acc + M.dot(s_tau, M.sub(M.log_exact(s_tau), M.add(log_likelihood, log_prior)))
+    end)
+  end
+
+  # `likelihood_message/4` with exact logs (issue #50); a learned log-likelihood is used
+  # as it is.
+  defp likelihood_message_exact(a, ln_a, obs, precision) do
+    case one_hot_index(obs) do
+      {i, x} ->
+        row = if ln_a, do: Enum.at(ln_a, i), else: M.log_exact(Enum.at(a, i))
+        w = x * precision_at(precision, i)
+        if w == 1.0, do: row, else: M.scale(row, w)
+
+      nil ->
+        weighted =
+          if precision,
+            do: Enum.zip_with(obs, precision, &(&1 * &2)),
+            else: obs
+
+        M.matvec(M.transpose(ln_a || M.log_exact_mat(a)), weighted)
+    end
+  end
+
+  @doc """
+  ln E for the habit prior over policies (issue #50): exact, so E = 1e-30 acts as
+  1e-30 (it used to be floored to 1e-16). E is a prior over policies, not a cost.
+  Policies with E = 0 are excluded by the callers. Shared by `policy_posterior/4` and
+  `AgentPlane.Actions.SophisticatedPlan`.
+  """
+  @spec log_habit(M.vec()) :: M.vec()
+  def log_habit(e) when is_list(e), do: M.log_exact(e)
+
   # ---------------------------------------------------------------------------
   # Expected free energy — eq. 4.10 / B.30
   # ---------------------------------------------------------------------------
@@ -933,7 +1113,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
     log_e =
       case e_vec do
         nil -> List.duplicate(0.0, length(f_vec))
-        list -> M.log_eps(list)
+        list -> log_habit(list)
       end
 
     neg_f = Enum.map(f_vec, &(-&1))
@@ -1082,18 +1262,35 @@ defmodule ActiveInferenceCore.DiscreteTime do
       }
   """
   @spec choose_action(map(), %{non_neg_integer() => belief()}, [M.vec()], integer()) :: map()
-  def choose_action(bundle, beliefs, obs_history, t_now) do
+  def choose_action(bundle, beliefs, obs_history, t_now),
+    do: choose_action(bundle, beliefs, obs_history, t_now, [])
+
+  @doc """
+  `choose_action/4` with options (issue #146):
+
+    * `warm: :resweep` (the default) -- sweep the incoming chains as before.
+    * `warm: {:scored_as_is, stamp}` -- score the incoming chains WITHOUT a further
+      sweep. Callers pass it only when the chains are Perceive's, for this very model
+      and observation, and that sweep converged (`stamp.converged?`); see
+      `AgentPlane.Actions.Plan`. Ignored on a cold start (no chains).
+
+  The result's `:telemetry` says which ran (`sweep: %{mode, passes, converged?}`), and
+  `:f_exact` carries the report-only F_exact per policy (issue #50).
+  """
+  @spec choose_action(map(), %{non_neg_integer() => belief()}, [M.vec()], integer(), keyword()) ::
+          map()
+  def choose_action(bundle, beliefs, obs_history, t_now, opts) do
     with_span(
       :choose_action,
       4,
       fn ->
-        do_choose_action(bundle, beliefs, obs_history, t_now)
+        do_choose_action(bundle, beliefs, obs_history, t_now, opts)
       end,
       provenance_of(bundle)
     )
   end
 
-  defp do_choose_action(bundle, beliefs, obs_history, t_now) do
+  defp do_choose_action(bundle, beliefs, obs_history, t_now, opts) do
     # Fold sensory (γ_A) and transition (γ_B) precision into A and B once,
     # here, so every downstream step — fresh_beliefs, the VMP sweep, F and
     # G — sees a single consistent precision-weighted generative model.
@@ -1133,22 +1330,33 @@ defmodule ActiveInferenceCore.DiscreteTime do
 
     # Issue #146: cold starts use the SAME cap as Perceive (inference_max_iters/0);
     # warm starts get a 3-pass continuation. Either way :tol ends it after one pass
-    # when Perceive already converged.
-    beliefs =
-      sweep_state_beliefs(
-        beliefs,
-        policies,
-        b_per_action,
-        a,
-        obs_history,
-        d,
-        if(cold?, do: @inference_max_iters, else: 3),
-        ln_a: ln_a,
-        precision_vector: Map.get(bundle, :precision_vector),
-        provenance: provenance_of(bundle),
-        inference_path: Map.get(bundle, :inference_path, inference_path()),
-        tol: @inference_tol
-      )
+    # when Perceive already converged. A caller holding Perceive's converged stamp for
+    # this exact model (`warm: {:scored_as_is, stamp}`) skips the continuation, so Plan
+    # scores the very belief Perceive produced.
+    {beliefs, sweep} =
+      case Keyword.get(opts, :warm, :resweep) do
+        {:scored_as_is, %{converged?: true}} when not cold? ->
+          {beliefs, %{mode: :scored_as_is, passes: 0, converged?: true}}
+
+        _ ->
+          {swept, stats} =
+            sweep_state_beliefs_with_stats(
+              beliefs,
+              policies,
+              b_per_action,
+              a,
+              obs_history,
+              d,
+              if(cold?, do: @inference_max_iters, else: 3),
+              ln_a: ln_a,
+              precision_vector: Map.get(bundle, :precision_vector),
+              provenance: provenance_of(bundle),
+              inference_path: Map.get(bundle, :inference_path, inference_path()),
+              tol: @inference_tol
+            )
+
+          {swept, %{mode: :resweep, passes: stats.passes, converged?: stats.converged?}}
+      end
 
     # Receding-horizon: chain[0] is "now" (swept with the latest obs),
     # chain[1..H] are pure predictions. EFE therefore scores everything
@@ -1207,6 +1415,33 @@ defmodule ActiveInferenceCore.DiscreteTime do
           inference_path: path,
           b_rows: b_rows,
           sparse_log_b: sparse_log_b,
+          precision_vector: Map.get(bundle, :precision_vector)
+        )
+      end)
+
+    # Issue #50: F_exact, report-only (never enters the policy posterior below).
+    ll0_exact =
+      case List.last(obs_history) do
+        nil -> nil
+        o -> likelihood_message_exact(a, ln_a, o, Map.get(bundle, :precision_vector))
+      end
+
+    f_exact_vec =
+      policies
+      |> Enum.with_index()
+      |> Enum.map(fn {policy, pi} ->
+        variational_free_energy_exact(
+          Map.fetch!(beliefs, pi),
+          policy,
+          b_per_action,
+          a,
+          obs_history,
+          d,
+          ln_a: ln_a,
+          ll0_exact: ll0_exact,
+          provenance: provenance,
+          inference_path: path,
+          b_rows: b_rows,
           precision_vector: Map.get(bundle, :precision_vector)
         )
       end)
@@ -1328,6 +1563,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       action: action,
       policy_posterior: pi_post,
       f: f_vec,
+      f_exact: f_exact_vec,
       g: g_vec,
       efe_per_policy: efe_per_policy,
       beliefs: beliefs,
@@ -1340,6 +1576,7 @@ defmodule ActiveInferenceCore.DiscreteTime do
       action_marginal: action_marginal,
       telemetry: %{
         policies: policies,
+        sweep: sweep,
         best_policy_index: best_idx,
         selected_action: action,
         best_policy_chain: best_chain

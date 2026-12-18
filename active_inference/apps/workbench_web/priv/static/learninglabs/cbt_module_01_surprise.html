@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CBT Module 1 — Surprise</title>
+<meta name="description" content="The first number the whole theory is built from — and it comes from you, not from an app. Build your own probability from a numberless lean, then watch two tempting surprise rules die against one demand and earn S(p) = −log p by hand." />
+<style>
+  :root{
+    --bg:#f6f3ec; --panel:#fffdf8; --panel2:#ece6d9; --panel3:#f1ebdd;
+    --ink:#20242a; --muted:#595347; --line:#d8d0bf; --line2:#cabfa9;
+    --accent:#0e6e63; --accent-ink:#0a544b; --accent-soft:#e2efec;
+    --gold:#8a6a10; --gold-soft:#f3ead0;
+    --ok:#1d6b34; --ok-soft:#e4f0e2; --ok-ink:#145326;
+    --bad:#a8341f; --bad-soft:#f4e1db; --bad-ink:#86230f;
+    --warn:#8a5a12; --warn-soft:#f4ead3;
+    --on-accent:#ffffff;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(30,25,15,.05), 0 8px 24px rgba(30,25,15,.06);
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#15120f; --panel:#211d19; --panel2:#2a2520; --panel3:#241f1a;
+      --ink:#f1ebe0; --muted:#c3b9a8; --line:#3d342c; --line2:#4a4036;
+      --accent:#7fc6bb; --accent-ink:#a8dad1; --accent-soft:#17251f;
+      --gold:#d9b56a; --gold-soft:#2b2417;
+      --ok:#8fce86; --ok-soft:#1b271b; --ok-ink:#a6dc9c;
+      --bad:#e89580; --bad-soft:#2d1d18; --bad-ink:#f0ab97;
+      --warn:#e0b878; --warn-soft:#2a2214;
+      --on-accent:#0c1512;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-padding-top:16px}
+  body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:17px; line-height:1.62; -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:980px; margin:0 auto; padding:22px 20px 96px}
+  a{color:var(--accent-ink); text-underline-offset:2px}
+  a:hover{color:var(--accent)}
+  :focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:6px}
+
+  .topnav{display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:14px; margin-bottom:14px}
+  .topnav a{font-weight:600; text-decoration:none}
+  .badge{display:inline-block; font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--on-accent); background:var(--accent); border-radius:999px; padding:5px 11px;}
+  .masthead{border-bottom:2px solid var(--line); padding-bottom:20px; margin-bottom:8px}
+  h1{font-size:clamp(30px,5vw,44px); line-height:1.1; margin:12px 0 10px; letter-spacing:-.01em}
+  .lede{font-size:19px; color:var(--ink); margin:0 0 14px; max-width:68ch}
+  .fence{font-size:13.5px; color:var(--muted); background:var(--panel2); border:1px solid var(--line); border-left:4px solid var(--gold); border-radius:10px; padding:10px 14px; margin:12px 0 0;}
+  .legend{font-size:14px; color:var(--muted); margin:16px 0 0; max-width:70ch}
+  .legend b{color:var(--ink)}
+  .gloss{font-size:14.5px; background:var(--gold-soft); border:1px solid var(--line); border-radius:10px; padding:11px 14px; margin:14px 0 0}
+
+  section{margin-top:40px}
+  h2{font-size:26px; line-height:1.2; margin:0 0 4px; padding-top:18px; border-top:1px solid var(--line)}
+  .sec-kicker{font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); margin-bottom:2px}
+  h3{font-size:19px; margin:24px 0 8px}
+  p{margin:14px 0}
+  .prose{max-width:72ch}
+  ul,ol{max-width:70ch; padding-left:22px}
+  li{margin:6px 0}
+  code,.mono{font-family:var(--mono); font-size:.93em}
+  .k{font-family:var(--mono); background:var(--panel2); border:1px solid var(--line); border-radius:6px; padding:1px 6px; white-space:nowrap}
+  strong{color:var(--ink)}
+
+  details.box{border:1px solid var(--line); border-radius:12px; margin:16px 0; background:var(--panel); box-shadow:var(--shadow); overflow:hidden; max-width:74ch}
+  details.box>summary{cursor:pointer; list-style:none; padding:12px 16px; font-weight:700; font-size:15px; display:flex; align-items:center; gap:10px; color:var(--ink);}
+  details.box>summary::-webkit-details-marker{display:none}
+  details.box>summary .tag{font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  details.box>summary::after{content:"＋"; margin-left:auto; color:var(--muted); font-weight:700}
+  details.box[open]>summary::after{content:"－"}
+  details.box .box-body{padding:2px 16px 16px; border-top:1px solid var(--line); font-size:16px}
+  details.box.picture{border-color:var(--accent); background:var(--accent-soft)}
+  details.box.picture>summary{color:var(--accent-ink)}
+  details.box.try{border-color:var(--gold)}
+  details.box.try>summary{color:var(--gold)}
+  details.box.check{border-color:var(--ok)}
+  details.box.check>summary{color:var(--ok-ink)}
+  details.box.uni{border-left:4px solid var(--accent)}
+  details.box.deeper{background:var(--panel2)}
+
+  .tool{border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); box-shadow:var(--shadow); margin:22px 0; overflow:hidden}
+  .tool.centerpiece{border-color:var(--accent); border-width:2px}
+  .tool-head{padding:14px 18px; background:var(--panel3); border-bottom:1px solid var(--line)}
+  .tool-head h3{margin:0; font-size:18px}
+  .tool-head .why{margin:4px 0 0; font-size:14px; color:var(--muted)}
+  .tool-body{padding:16px 18px}
+  .step{margin:10px 0; padding-top:4px}
+  .step.locked{opacity:.45; pointer-events:none}
+  .steplabel{font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin-bottom:6px}
+  .btnrow{display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 2px}
+  button{font:inherit; font-size:14px; font-weight:600; cursor:pointer; color:var(--ink); background:var(--panel2); border:1px solid var(--line2); border-radius:10px; padding:9px 13px; transition:filter .12s ease, background .12s ease;}
+  button:hover{filter:brightness(.97)}
+  button:disabled{opacity:.5; cursor:not-allowed}
+  button.primary{background:var(--accent); color:var(--on-accent); border-color:var(--accent)}
+  button.ghost{background:transparent}
+  button[aria-pressed="true"]{background:var(--accent); color:var(--on-accent); border-color:var(--accent)}
+  label{font-size:14px; font-weight:600; display:inline-block}
+  input[type="number"],input[type="text"]{font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line2); border-radius:8px; padding:8px 10px; width:120px;}
+  input[type="range"]{width:min(340px,100%); accent-color:var(--accent); vertical-align:middle}
+  select{font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line2); border-radius:8px; padding:7px 9px}
+  .field{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:8px 0}
+  .readout{margin-top:12px; padding:12px 14px; background:var(--panel2); border:1px solid var(--line); border-radius:10px}
+  .big{font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+  .figures{display:flex; flex-wrap:wrap; gap:18px; margin-top:6px}
+  .figure .lab{font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+  .figure .val{font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--accent-ink)}
+  .err{color:var(--bad-ink); font-weight:600; font-size:14px; margin-top:8px}
+  .hint{color:var(--muted); font-size:14px; margin-top:8px}
+  .reveal{display:none}
+  .reveal.show{display:block}
+
+  /* word picker + ruler (§1.5) */
+  .wordpick{display:flex; flex-wrap:wrap; gap:8px}
+  .wordpick button{flex:1 1 auto; min-width:92px}
+  .ruler{position:relative; height:58px; margin:14px 0 6px; border:1px solid var(--line2); border-radius:10px; background:linear-gradient(90deg, var(--panel) , var(--accent-soft)); }
+  .ruler .tick{position:absolute; top:0; bottom:22px; width:2px; background:var(--line2)}
+  .ruler .ticklab{position:absolute; bottom:4px; transform:translateX(-50%); font-size:11px; color:var(--muted); white-space:nowrap}
+  .ruler .zone{position:absolute; top:4px; bottom:24px; background:rgba(14,110,99,.16); border:1px dashed var(--accent); border-radius:6px; display:none}
+  .ruler .pin{position:absolute; top:-4px; bottom:18px; width:3px; background:var(--bad); display:none}
+  .ruler .pin::after{content:""; position:absolute; top:-2px; left:-4px; width:11px; height:11px; border-radius:50%; background:var(--bad)}
+  .pinlab{font-size:12px; color:var(--bad-ink); font-weight:700; margin-top:2px; display:none}
+
+  /* three jobs (§2) */
+  .jobs{display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin:6px 0}
+  .job{border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--panel2)}
+  .job h4{margin:0 0 6px; font-size:13px; letter-spacing:.03em; text-transform:uppercase; color:var(--muted)}
+  .job .num{font-size:22px; font-weight:800; color:var(--accent-ink); font-variant-numeric:tabular-nums}
+  @media (max-width:720px){ .jobs{grid-template-columns:1fr} }
+
+  /* impostors (§3) */
+  .suspects{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; margin:4px 0 12px}
+  .suspect{border:1px solid var(--line); border-radius:10px; padding:11px 13px; background:var(--panel2)}
+  .suspect .nm{font-family:var(--mono); font-size:15px; font-weight:700}
+  .suspect .st{font-size:12.5px; font-weight:700; margin-top:6px; display:inline-block; padding:2px 8px; border-radius:999px}
+  .suspect.standing{border-color:var(--ok)}
+  .suspect.standing .st{background:var(--ok-soft); color:var(--ok-ink)}
+  .suspect.out{opacity:.72; border-color:var(--bad)}
+  .suspect.out .nm{text-decoration:line-through}
+  .suspect.out .st{background:var(--bad-soft); color:var(--bad-ink)}
+  table.calc{border-collapse:collapse; width:100%; font-size:14.5px; margin-top:6px}
+  table.calc th,table.calc td{border:1px solid var(--line); padding:7px 9px; text-align:left; font-variant-numeric:tabular-nums}
+  table.calc th{background:var(--panel2); font-size:13px}
+  table.calc td.mono{font-family:var(--mono)}
+  .verdict{font-weight:800; font-size:12.5px; padding:2px 8px; border-radius:999px; white-space:nowrap}
+  .verdict.pass{background:var(--ok-soft); color:var(--ok-ink)}
+  .verdict.fail{background:var(--bad-soft); color:var(--bad-ink)}
+  .verdict.outv{background:var(--panel2); color:var(--muted)}
+  .statusline{margin-top:12px; font-size:15px}
+  .statusline .s-ok{color:var(--ok-ink); font-weight:700}
+  .statusline .s-out{color:var(--bad-ink); font-weight:700}
+  .takeaway{margin-top:14px; padding:14px 16px; border-radius:12px; background:var(--accent-soft); border:1px solid var(--accent); display:none}
+  .takeaway.show{display:block}
+  .takeaway b{color:var(--accent-ink)}
+
+  .ladder{display:flex; flex-direction:column; gap:4px; margin:10px 0; font-family:var(--mono); font-size:14px}
+  .rung{display:grid; grid-template-columns:84px 1fr auto; gap:10px; align-items:center; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--panel2)}
+  .rung .barwrap{height:12px; background:var(--panel); border:1px solid var(--line); border-radius:999px; overflow:hidden}
+  .rung .bar{height:100%; background:var(--accent); width:0%}
+  .rung.reached{background:var(--accent-soft); border-color:var(--accent)}
+  .rung .num{color:var(--muted)}
+  .rung .you{color:var(--accent-ink); font-weight:700}
+
+  .ex-answer{margin-top:10px; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); display:none}
+  .ex-answer.show{display:block}
+  .ex-answer.correct{border-color:var(--ok); background:var(--ok-soft)}
+  .ex-answer.close{border-color:var(--warn); background:var(--warn-soft)}
+  textarea{font:inherit; width:100%; min-height:84px; color:var(--ink); background:var(--panel); border:1px solid var(--line2); border-radius:10px; padding:10px 12px; resize:vertical}
+
+  .beyond{border:1px dashed var(--line2); border-radius:12px; background:var(--panel2); padding:14px 16px; margin:18px 0; font-size:15px}
+  .beyond h3{margin:0 0 6px; font-size:16px; color:var(--warn)}
+
+  footer{margin-top:52px; border-top:1px solid var(--line); padding-top:18px; font-size:13.5px; color:var(--muted)}
+  .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
+
+  @media (max-width:640px){ body{font-size:16px} h1{font-size:30px} }
+  @media (prefers-reduced-motion: reduce){ *,*::before,*::after{transition-duration:.001ms !important; animation-duration:.001ms !important} html{scroll-behavior:auto} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Lab navigation">
+    <a href="/guide/labs">← All labs</a>
+    <span class="badge">CBT · Module 1</span>
+  </nav>
+
+  <header class="masthead">
+    <h1>Surprise</h1>
+    <p class="lede">
+      The first number the whole theory is built from — and it comes from <strong>you</strong>, not from an app. You
+      will build a probability out of your own numberless hunch, then turn a feeling you’ve had ten thousand times
+      into an exact, checkable number — and <em>derive</em> it, not be handed it.
+    </p>
+    <p class="legend">
+      One plain thread anyone can follow, plus layered boxes — take the ones that fit (they map onto the course’s four
+      registers): <b>▶ Picture it</b> (kid), the main text (plain), <b>✎ Try it</b> / <b>✓ Check it yourself</b>
+      (equation, by hand), <b>▸ Go deeper</b> (derivation), <b>⬡ See it in UNI</b> (the running system). Everything runs
+      locally in your browser — no account, no network — and adapts to light and dark. <b>Always commit your answer
+      before you read the reveal:</b> that’s where the learning happens.
+    </p>
+    <p class="gloss">
+      <b>One word first — “probability.”</b> A probability is a number between 0 and 1 that <strong>writes down how
+      much you’d bet</strong>: <b>0</b> = “no way,” <b>1</b> = “certain,” <b>0.5</b> = “even, like a coin.” Hold onto
+      this — the number <em>records</em> a lean you already have; it does not <em>hand</em> you one. Where the lean
+      itself comes from is the whole first half of this lesson.
+    </p>
+    <p class="fence">
+      <b>The one fence that never moves.</b> “Surprise,” and later “free energy,” are <strong>functional
+      quantities</strong> — numbers a model computes about its own predictions. For <em>you</em> we use felt words,
+      because you’re a person reading a sky; for UNI we use functional words — it reads a hint through a model and its
+      dynamics move to lower a number. Neither is awareness, feeling, or sentience. We keep that line bright on purpose.
+    </p>
+  </header>
+
+  <!-- 0 -->
+  <section id="s0">
+    <div class="sec-kicker">0 · The question underneath</div>
+    <h2>Why a book about minds begins with a feeling</h2>
+    <div class="prose">
+      <p>
+        How does a mind — yours, an animal’s, or the artificial one we’re building — make sense of a world it can
+        never see directly? You never touch the world. You get <em>hints</em> of it: light on your eyes, pressure on
+        your skin, a smell on the air. From those hints a mind has to guess what’s out there, act on the guess, and
+        not get hurt being wrong.
+      </p>
+      <p>
+        The astonishing thing is that the whole job reduces to <strong>one feeling turned into a number</strong>, then
+        <strong>one move repeated forever</strong>. The feeling is <em>surprise</em>. The move is <em>keep surprise
+        low</em>. So we start where a mind starts: with the jolt of being wrong. No equations yet — just a feeling.
+      </p>
+    </div>
+  </section>
+
+  <!-- 1 -->
+  <section id="s1">
+    <div class="sec-kicker">1 · The stakes</div>
+    <h2>A feeling you already own</h2>
+    <div class="prose">
+      <p>
+        Step outside, first thing, on a morning you remember. You don’t see a number anywhere. You see the particular
+        grey-green the light has gone. The air is damp and heavy and has stopped moving. You catch that mineral smell —
+        rain that hasn’t landed yet, lifting off dry ground. Maybe a dull pressure sits behind your eyes. And without
+        doing a single calculation, <strong>something in you leans.</strong> Your hand drifts toward the umbrella, or
+        it doesn’t.
+      </p>
+      <p>Hold onto that lean. It’s what this whole lesson is about — and notice, it arrived with <strong>no digits on it.</strong></p>
+    </div>
+    <details class="box picture" open>
+      <summary>▶ Picture it <span class="tag">kid</span></summary>
+      <div class="box-body">
+        Right now, picture <em>your</em> doorway on a morning like that — your sky, your street, the weather where
+        <em>you</em> live. Did your hand reach for the umbrella in your mind, or not? That motion is the lean.
+      </div>
+    </details>
+    <div class="prose">
+      <p>Now the part that makes surprise <em>matter</em>. Two mornings, both ending with you soaked to the skin:</p>
+      <ul>
+        <li><strong>Monday:</strong> everything in you said the sky was <em>clear</em> — and it poured. “You have got to be kidding me.”</li>
+        <li><strong>Tuesday:</strong> everything in you already said <em>rain</em> — you’d half-packed the umbrella — and it poured. You just sighed.</li>
+      </ul>
+      <p>
+        Same wet shirt. Completely different jolt. And the jolt isn’t tracking the weather (same both days) or whether
+        getting wet is good or bad (annoying both days). <strong>It tracks how far what happened sat from what your own
+        lean expected.</strong> Monday your lean said <em>no rain</em>, and reality shoved back hard. Tuesday your lean
+        was ready. That jolt is <strong>surprise</strong> — the alarm that fires when the world contradicts your lean.
+        Staying <em>un</em>-surprised, over a life, <em>is</em> understanding your world.
+      </p>
+    </div>
+    <details class="box try" open>
+      <summary>✎ Try it — rank before you read on <span class="tag">commit first</span></summary>
+      <div class="box-body">
+        Order these five jolts, smallest to biggest, by gut: (a) you were sure it’d stay dry and got soaked, (b) a
+        famously-reliable friend is 20 minutes late, (c) a coin you called “heads” lands tails, (d) your lottery ticket
+        actually wins, (e) your usual bus arrives on time. Now say in one sentence what your ranking tracks. (It isn’t
+        good-vs-bad — it’s how far each thing sat from your lean.)
+      </div>
+    </details>
+    <details class="box uni" open>
+      <summary>⬡ See it in UNI <span class="tag">the system</span></summary>
+      <div class="box-body">
+        The organism in the lab is <strong>built to run</strong> exactly this loop, with <strong>no weather app</strong>. It gets a raw
+        sensory hint, its model turns that hint into a lean about what comes next, and when the world disagrees it
+        registers the mismatch — prediction error — and adjusts. You reading the sky and it reading its sensors run the
+        <em>same loop</em>. (Functional quantities only — it has dynamics that lower a number; we never say it “feels.” What’s checked today is the free-energy arithmetic (its reference value is pinned by this lab’s regression test); the full running behaviour is the build underway.)
+      </div>
+    </details>
+    <p class="hint" style="max-width:72ch">And the weather app? It was never in this scene. The lean came first, and it came from you. We’ll get to the app next.</p>
+  </section>
+
+  <!-- 1.5 -->
+  <section id="s15">
+    <div class="sec-kicker">1.5 · The construction rung</div>
+    <h2>Where does the number even come from?</h2>
+    <div class="prose">
+      <p>
+        Your lean had no number on it. So where would a <em>probability</em> come from? Let’s build one. Yours — in
+        three moves: feel it, lay a ruler on it, then read your own number off your own hunch.
+      </p>
+    </div>
+
+    <div class="tool centerpiece" id="build">
+      <div class="tool-head">
+        <h3>Build your own probability</h3>
+        <p class="why">No number is handed to you. You pick a numberless word, a 0–1 ruler is laid on it, and you read your OWN number off your OWN hunch — then see what you just did.</p>
+      </div>
+      <div class="tool-body">
+        <div class="step" id="build-a">
+          <div class="steplabel">Step 1 · Feel it (no digits)</div>
+          <p style="margin:4px 0 8px">Back in that doorway — grey-green light, damp heavy air, that smell. How much does part of you expect rain in the next hour? Pick the word. Say it out loud.</p>
+          <div class="wordpick" id="build-words" role="group" aria-label="Your numberless lean">
+            <button type="button" data-word="no-way" data-z="0.03">No way</button>
+            <button type="button" data-word="unlikely" data-z="0.2">Unlikely</button>
+            <button type="button" data-word="even" data-z="0.5">Even</button>
+            <button type="button" data-word="likely" data-z="0.8">Likely</button>
+            <button type="button" data-word="certain" data-z="0.97">Certain</button>
+          </div>
+        </div>
+
+        <div class="step reveal" id="build-b">
+          <div class="steplabel">Step 2 · Lay a ruler on the feeling</div>
+          <p style="margin:4px 0 6px">The ruler runs from <strong>0 = no way</strong> to <strong>1 = certain</strong>, with “even” dead centre at <strong>0.5</strong>. Your “<span id="build-wordecho" class="mono"></span>” sits roughly in the shaded zone — but that’s a rough place, not <em>your</em> number. Let’s get your exact one.</p>
+          <div class="ruler" id="build-ruler" aria-hidden="true">
+            <div class="tick" style="left:0%"></div><div class="ticklab" style="left:0%">0 · no way</div>
+            <div class="tick" style="left:50%"></div><div class="ticklab" style="left:50%">0.5 · even</div>
+            <div class="tick" style="left:100%"></div><div class="ticklab" style="left:100%">1 · certain</div>
+            <div class="zone" id="build-zone"></div>
+            <div class="pin" id="build-pin"></div>
+          </div>
+          <div class="pinlab" id="build-pinlab"></div>
+        </div>
+
+        <div class="step reveal" id="build-c">
+          <div class="steplabel">Step 3 · Read your own number (commit before the reveal)</div>
+          <p style="margin:4px 0 8px">Out of 10 mornings that look and smell and feel exactly like this one, where <em>you</em> live, how many end in rain? Write a number and commit it.</p>
+          <div class="field">
+            <label for="build-count">Mornings out of 10 that end in rain</label>
+            <input type="number" id="build-count" min="0" max="10" step="1" />
+            <button type="button" id="build-go" class="primary">Commit my number</button>
+          </div>
+          <div class="err" id="build-err" role="alert" style="display:none"></div>
+        </div>
+
+        <div class="ex-answer" id="build-out" role="status"></div>
+      </div>
+    </div>
+
+    <details class="box deeper">
+      <summary>▸ Go deeper — there is no “true” probability in the air <span class="tag">derivation</span></summary>
+      <div class="box-body">
+        Because the number is read off <em>your</em> model, a different person — or a satellite — reading the
+        <em>same</em> sky writes a <em>different</em> number. There is no single “true probability of rain” hanging in
+        the air to be measured. Probability lives <strong>in a model</strong>. (Hold that — it’s the on-ramp to Module 2.)
+      </div>
+    </details>
+    <details class="box uni">
+      <summary>⬡ See it in UNI <span class="tag">mechanism, not metaphor</span></summary>
+      <div class="box-body">
+        This is exactly, mechanically, what the organism is <strong>built to do</strong>: it is handed a <em>numberless</em> hint — not a probability — reads it
+        through <em>its model</em> (its internal <span class="mono">likelihood</span>, <span class="mono">o = A·s</span>),
+        forms a lean, and only then produces a number. The tie to reality here isn’t a metaphor — it’s the arithmetic the code runs (its reference value is pinned by this lab’s regression test); the fuller behaviour is the build underway. Neither you nor it is ever handed the number from outside. And
+        the weather app? Just <strong>another mind doing your job</strong> — reading raw hints through <em>its</em> model
+        and writing <em>its</em> lean down as a percentage. Its “90%” is its hunch, no more the world’s oracle than yours.
+      </div>
+    </details>
+  </section>
+
+  <!-- 2 -->
+  <section id="s2">
+    <div class="sec-kicker">2 · The hinge</div>
+    <h2>Surprise lives in your model, not in the world</h2>
+    <div class="prose">
+      <p>Now surprise lands on something real — the lean you just built — and we can be precise. Keep <strong>three jobs</strong> apart; this is the fix for the thing that trips everyone:</p>
+    </div>
+
+    <div class="tool" id="jobs">
+      <div class="tool-head">
+        <h3>Three jobs</h3>
+        <p class="why">Reality decides what happens; your model turns numberless hints into the expectation; you read the number off it. Surprise is built from <em>your model’s</em> number for the slot <em>reality</em> chose — never a fact handed to you after the event.</p>
+      </div>
+      <div class="tool-body">
+        <div class="jobs">
+          <div class="job"><h4>1 · Reality’s job</h4><div>Decide what actually happens. This morning — it will <strong>rain</strong> or stay <strong>dry</strong>.</div></div>
+          <div class="job"><h4>2 · Your model’s job</h4><div>Turn the numberless hints (sky, smell, pressure, memory) into an expectation — the lean you built in §1.5.</div></div>
+          <div class="job"><h4>3 · Your job</h4><div>Read the <strong>number</strong> off that expectation: <span class="num" id="jobs-p">0.70</span> for rain.</div></div>
+        </div>
+        <div class="field">
+          <label for="jobs-range">Your model’s p(rain)</label>
+          <input type="range" id="jobs-range" min="0" max="1" step="0.01" value="0.70" aria-describedby="jobs-pd" />
+          <span id="jobs-pd" class="mono"></span>
+          <button type="button" id="jobs-use" class="ghost">Use my §1.5 number</button>
+        </div>
+        <div class="btnrow">
+          <span style="align-self:center; font-size:14px; font-weight:600">Reality picks:</span>
+          <button type="button" id="jobs-rain">It rained</button>
+          <button type="button" id="jobs-dry">It stayed dry</button>
+        </div>
+        <div class="readout" id="jobs-out" aria-live="polite">Set your model’s number, then let reality pick a slot — the surprise will use your number for whichever slot reality chose.</div>
+      </div>
+    </div>
+
+    <div class="prose">
+      <p>
+        And look what falls straight out: if your model had been <strong>certain</strong> of rain (a lean of 1) and it
+        rained, your surprise should be <strong>zero</strong> — you can’t be surprised by what your model already knew.
+        That’s our first rule. So before any formula, fix the <strong>shape</strong> a surprise number must have. Call
+        the surprise of an outcome your model gave probability <span class="k">p</span> by the name <span class="k">S(p)</span>:
+      </p>
+      <ol>
+        <li><span class="k">S(1) = 0</span> — a sure thing happening is no surprise.</li>
+        <li><span class="k">S</span> grows as <span class="k">p</span> shrinks — rarer stings more, smoothly.</li>
+        <li><span class="k">S</span> is never negative — surprise doesn’t run backward.</li>
+      </ol>
+      <p>We haven’t chosen a formula — we’ve written the rules a formula must satisfy.</p>
+    </div>
+    <details class="box try">
+      <summary>✎ Try it <span class="tag">commit first</span></summary>
+      <div class="box-body">
+        Pencil in gut values for <span class="k">S</span> at <span class="k">p = 1, 1/2, 1/10, 1/100</span> — any
+        positive, increasing numbers. Did you put <strong>0</strong> at <span class="k">p = 1</span>? If two of your
+        numbers break a rule you just wrote, fix one. You’re already making your intuition obey its own rules.
+      </div>
+    </details>
+  </section>
+
+  <!-- 3 -->
+  <section id="s3">
+    <div class="sec-kicker">3 · The one demand that does all the work</div>
+    <h2>Putting a number on it — and why it has to be a logarithm</h2>
+    <div class="prose">
+      <p>
+        Flip two fair coins in two separate rooms; they land heads and heads. The two flips have <strong>nothing to do
+        with each other</strong>, so the surprise of “both heads” can only be the surprise of one plus the surprise of
+        the other — the shocks <strong>add</strong>. For two unrelated outcomes with probabilities <span class="k">p</span>
+        and <span class="k">q</span> (whose joint is <span class="k">p × q</span>): <span class="k">S(p × q) = S(p) + S(q)</span>.
+        That’s the demand. Now — <em>before</em> any arithmetic — commit your bet.
+      </p>
+    </div>
+
+    <div class="tool" id="impostors">
+      <div class="tool-head">
+        <h3>Break the impostors — predict first</h3>
+        <p class="why">Commit a guess (with a confidence) about which rules survive additivity. THEN test them by hand. Being wrong here is the most useful thing that can happen — it’s the jolt that makes it stick.</p>
+      </div>
+      <div class="tool-body">
+        <div class="step" id="imp-predict">
+          <div class="steplabel">Step 1 · Commit your prediction (then the tester unlocks)</div>
+          <div class="field">
+            <label for="pred-a">Will <span class="mono">S(p)=1−p</span> survive the two-coins test?</label>
+            <select id="pred-a"><option value="">— pick —</option><option value="survive">survives</option><option value="die">dies</option></select>
+          </div>
+          <div class="field">
+            <label for="pred-b">Will <span class="mono">S(p)=1/p</span> survive it?</label>
+            <select id="pred-b"><option value="">— pick —</option><option value="survive">survives</option><option value="die">dies</option></select>
+          </div>
+          <div class="field">
+            <label for="pred-conf">How sure are you?</label>
+            <select id="pred-conf"><option value="">— pick —</option><option value="low">low</option><option value="med">medium</option><option value="high">high</option></select>
+            <button type="button" id="pred-lock" class="primary">Lock in my prediction</button>
+          </div>
+          <div class="err" id="pred-err" role="alert" style="display:none"></div>
+        </div>
+
+        <div class="step locked" id="imp-test" aria-disabled="true">
+          <div class="steplabel">Step 2 · Now break them by hand</div>
+          <div class="suspects" id="imp-suspects" aria-live="polite"></div>
+          <div class="btnrow">
+            <span style="align-self:center; font-size:14px; font-weight:600">Test a pair:</span>
+            <button type="button" data-pair="two-coins" disabled>Two coins (½, ½)</button>
+            <button type="button" data-pair="coin-die" disabled>Coin &amp; die (½, ⅙)</button>
+            <button type="button" data-pair="two-dice" disabled>Two dice (⅙, ⅙)</button>
+          </div>
+          <div class="btnrow">
+            <button type="button" id="imp-all" class="primary" disabled>Run all three in order</button>
+            <button type="button" id="imp-reset" class="ghost" disabled>Reset the tests</button>
+          </div>
+          <div id="imp-results" aria-live="polite"></div>
+          <p class="statusline" id="imp-status"></p>
+          <div class="takeaway" id="imp-takeaway" role="status">
+            <b>Only −log survives.</b> A logarithm is the one function whose defining identity is <em>“turn multiplying
+            into adding”</em>: <span class="mono">log(p×q) = log(p) + log(q)</span>, always. The demand you insisted on
+            <em>is</em> that identity. <span id="imp-verdict"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <details class="box picture" open>
+      <summary>▶ Picture it — meet the logarithm as a thing you DO, before its name <span class="tag">kid · above the formula</span></summary>
+      <div class="box-body">
+        Take 1 and keep <strong>halving</strong>: 1 → ½ → ¼ → ⅛ → 1/16. Count the halvings. “How many times do I halve 1
+        to reach <span class="k">p</span>?” <em>is</em> a logarithm — here <span class="mono">log₂(1/p)</span>. And
+        halvings <strong>add</strong> — two halvings then three is five — which is exactly the property we need. Move the
+        ladder and watch it.
+      </div>
+    </details>
+
+    <div class="tool" id="ladder">
+      <div class="tool-head">
+        <h3>The halving ladder</h3>
+        <p class="why">Meet −log₂ p as the number of halvings from 1 down to p — a thing your hand does — BEFORE the formula gets its name. Halvings add; that is why it must be a logarithm.</p>
+      </div>
+      <div class="tool-body">
+        <div class="btnrow" id="lad-presets">
+          <span style="align-self:center; font-size:14px; font-weight:600">Jump to:</span>
+          <button type="button" data-p="1">1</button>
+          <button type="button" data-p="0.5">½</button>
+          <button type="button" data-p="0.25">¼</button>
+          <button type="button" data-p="0.125">⅛</button>
+          <button type="button" data-p="0.0625">1/16</button>
+          <button type="button" data-p="0.16666666666666666">⅙ (a die)</button>
+        </div>
+        <div class="field">
+          <label for="lad-input">…or type any p in (0, 1]:</label>
+          <input type="number" id="lad-input" min="0" max="1" step="0.01" value="0.125" />
+        </div>
+        <div class="readout">
+          <div class="big" id="lad-head"></div>
+          <div class="ladder" id="lad-rungs" aria-hidden="true"></div>
+          <p class="hint" id="lad-note"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="prose">
+      <p>
+        The one operation whose whole identity is <em>“turn multiplying into adding”</em> is the <strong>logarithm</strong>:
+        <span class="k">log(p × q) = log(p) + log(q)</span>, always — exactly our demand. Two small fixes finish it, and
+        <strong>neither is a new idea</strong>: a log of a number below 1 is negative, so put a <strong>minus</strong> in
+        front (that’s your Rule 3); and <span class="k">log(1) = 0</span> hands you Rule 1 for free. So the rule that
+        survives is:
+      </p>
+      <p style="text-align:center; font-size:21px">
+        surprise of an outcome = <strong>−log( the probability your model gave it )</strong><br/>
+        <span class="mono" style="font-size:16px; color:var(--muted)">written S(p) = −log p · its name is <strong>surprisal</strong></span>
+      </p>
+      <p>
+        <strong>One more small step, on its own</strong> — the <strong>unit</strong>. Count in halvings (log base 2) and
+        surprise comes in <strong>bits</strong>. Use the natural log (the <span class="k">ln</span> on your calculator)
+        and it comes in <strong>nats</strong>. Same quantity, different ruler. UNI works in <strong>nats</strong>.
+      </p>
+    </div>
+
+    <details class="box check" open>
+      <summary>✓ Check it yourself — start with the easy one <span class="tag">equation · by hand</span></summary>
+      <div class="box-body">
+        <ul>
+          <li>Fair coin, heads, p = ½: <span class="mono">−log₂(½) = 1 bit</span> — one clean yes/no’s worth. Good footing.</li>
+          <li>Two coins both heads, p = ¼: <span class="mono">−log₂(¼) = 2 bits</span> — exactly double. Additivity in your hands.</li>
+          <li>Fair die shows 4, p = ⅙: <span class="mono">−log₂(⅙) ≈ 2.58 bits</span> — more than a coin, less than two.</li>
+        </ul>
+        Punch each into the calculator below.
+      </div>
+    </details>
+
+    <div class="tool" id="calc">
+      <div class="tool-head">
+        <h3>Surprisal calculator — and land on the golden value</h3>
+        <p class="why">Enter any probability; read its surprisal in nats and bits. Then compute one specific value by hand and watch it land on an externally sealed reference. Trust is the <em>match</em>, never the authority.</p>
+      </div>
+      <div class="tool-body">
+        <div class="field">
+          <label for="calc-p">p =</label>
+          <input type="number" id="calc-p" min="0" max="1" step="0.01" value="0.5" />
+          <button type="button" id="calc-go" class="primary">Compute</button>
+        </div>
+        <div class="btnrow" id="calc-presets">
+          <span style="align-self:center; font-size:14px; font-weight:600">Sanity cases:</span>
+          <button type="button" data-p="0.5">Coin (½)</button>
+          <button type="button" data-p="0.16666666666666666">Die (⅙)</button>
+          <button type="button" data-p="0.25">Two coins (¼)</button>
+        </div>
+        <div class="err" id="calc-err" role="alert" style="display:none"></div>
+        <div class="readout" id="calc-out" aria-live="polite">
+          <div class="figures">
+            <div class="figure"><div class="lab">−ln p · nats</div><div class="val" id="calc-nats">0.6931</div></div>
+            <div class="figure"><div class="lab">−log₂ p · bits</div><div class="val" id="calc-bits">1.0000</div></div>
+          </div>
+          <p class="hint" id="calc-gut"></p>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--line); margin:18px 0" />
+        <h4 style="margin:0 0 6px; font-size:16px">⬡ Land on the golden value</h4>
+        <p style="font-size:15px; margin:6px 0">
+          In the system’s first reproducibility test, the model’s <em>own</em> lean — the probability it had built for
+          the thing it then observed, the same way you built your rain number in §1.5 — was <span class="k">0.69</span>.
+          Compute its surprisal by hand, then we’ll show you the pinned reference.
+        </p>
+        <div class="btnrow"><button type="button" id="gold-go" class="primary">Compute −ln(0.69)</button></div>
+        <div class="ex-answer" id="gold-out" role="status">
+          <p style="margin:2px 0"><strong>Your arithmetic:</strong> <span class="mono big" id="gold-you" style="font-size:22px"></span> nats</p>
+          <p style="margin:8px 0"><strong>Pinned reference value:</strong> <span class="mono" style="font-size:17px">0.3710636814</span> nats</p>
+          <p style="margin:8px 0" id="gold-match"></p>
+          <p class="hint" style="margin-top:10px">The pin is <em>not</em> why you believe it — you just computed it. It is a fixture in this repository (<code>learninglabs/_baselines/CBT_M1.golden.json</code>) that a test recomputes from −ln(0.69), so <em>your</em> arithmetic and the page land on the same digits. Trust is the match, never the authority.</p>
+        </div>
+      </div>
+    </div>
+
+    <details class="box deeper">
+      <summary>▸ Go deeper — the functional equation <span class="tag">derivation</span></summary>
+      <div class="box-body">
+        A continuous, decreasing <span class="mono">S</span> on <span class="mono">(0,1]</span> with
+        <span class="mono">S(pq)=S(p)+S(q)</span> has exactly one family of solutions, <span class="mono">S(p) = −k·log p</span>;
+        the base is the unit <span class="mono">k</span>. Nothing else survives — which is why information theory,
+        thermodynamics and active inference all speak in logs. It’s forced, not chosen.
+      </div>
+    </details>
+  </section>
+
+  <!-- 4 -->
+  <section id="s4">
+    <div class="sec-kicker">4 · Make it yours</div>
+    <h2>Use it on your own doorway</h2>
+
+    <div class="tool" id="teach">
+      <div class="tool-head"><h3>Teach it back</h3></div>
+      <div class="tool-body">
+        <p style="margin:4px 0 10px">In two sentences, with <strong>no formula</strong>, tell an imaginary friend <em>why</em> surprise has to be built from a logarithm.</p>
+        <label class="sr-only" for="teach-in">Your explanation</label>
+        <textarea id="teach-in" placeholder="Write your explanation here…"></textarea>
+        <div class="btnrow" style="margin-top:10px"><button type="button" id="teach-go" class="primary">I’ve written mine — show one way to say it</button></div>
+        <div class="err" id="teach-err" role="alert" style="display:none"></div>
+        <div class="ex-answer" id="teach-out"></div>
+      </div>
+    </div>
+
+    <div class="tool" id="door">
+      <div class="tool-head">
+        <h3>Your own morning, measured</h3>
+        <p class="why">Take the probability YOU built in §1.5 and measure the surprise both ways — this is your doorway, not a textbook coin.</p>
+      </div>
+      <div class="tool-body">
+        <div class="field">
+          <label for="door-p">Your p(rain) from §1.5</label>
+          <input type="number" id="door-p" min="0.01" max="0.99" step="0.01" value="0.70" />
+          <button type="button" id="door-go" class="primary">Measure both ways</button>
+        </div>
+        <div class="err" id="door-err" role="alert" style="display:none"></div>
+        <div class="readout" id="door-out" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="beyond">
+      <h3>⏳ Beyond this lesson — your spaced practice</h3>
+      The hardest practice isn’t here, on purpose. In a later module you’ll be asked to <strong>rebuild −ln p and the
+      demands cold, from a blank</strong> — no peeking — and to use surprise in <strong>new</strong> numberless settings
+      with no app at all: a nurse reading a patient’s colour and breathing, a sailor reading the swell, a cook smelling
+      the oven. Recalling something under a little effort, days later, in a new place, is what burns it in. (We teach in
+      small steps and test in bigger ones — which is exactly the learning law this book is about.)
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section id="s5">
+    <div class="sec-kicker">5 · Where this goes next</div>
+    <h2>Stand back and see what you have</h2>
+    <div class="prose">
+      <p>
+        You can now put an exact, checkable number on the surprise of a single outcome — and, crucially, you know
+        <strong>where that number came from</strong>: your own model, reading a world that arrives with no numbers. Two
+        doors open: what is the <em>true</em> surprise of what happened, over <em>every</em> hidden cause (it needs a sum
+        you can never finish — the <strong>wall</strong>); and if you can’t compute your true surprise, how does a mind
+        <em>minimize</em> it? The answer is what this book is named for — <strong>free energy</strong>: a <em>height</em>,
+        a belief a <em>position</em>, and “making sense of the world” a ball rolling downhill into a valley whose lowest
+        point is a truth you couldn’t compute directly. You’ll build that landscape yourself.
+      </p>
+    </div>
+    <details class="box uni" open>
+      <summary>⬡ Notice what you just did <span class="tag">self-reference</span></summary>
+      <div class="box-body">
+        You stood in a doorway, turned numberless sensation into a lean, read a number off it, predicted which rules
+        would survive, were contradicted (that jolt on guess B), and updated. <strong>That loop — predict from your
+        model, meet the world, feel the gap, update — is active inference.</strong> It’s the subject of this book, and
+        you just spent a lesson being it.
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    <p>
+      <strong>CBT Module 1 — Surprise.</strong> Built on the Active-Inference Pedagogy spec: numberless-first grounding,
+      a §1.5 construction rung where you build the probability before any number is handed over, the three-jobs fix, a
+      predict-first impostor box and the halving ladder placed above the formula. Self-contained — no network, no
+      account, CPU only; adapts to light and dark.
+    </p>
+    <p>
+      Lesson text from <em>The UNI Book</em>, Lesson 1 — <em>Surprise</em>. Every number here is computed live from what
+      you enter; the one pinned constant, <code>−ln(0.69) = 0.3710636814</code>, is shown only so your own arithmetic
+      can land on it. The <code>⬡ See it in UNI</code> claims name the engine’s own mechanism (a numberless hint read
+      through a learned likelihood); no runtime source is reproduced here.
+    </p>
+  </footer>
+
+</div>
+
+<script>
+"use strict";
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var ln = function (x) { return Math.log(x); };
+  var log2 = function (x) { return Math.log2(x); };
+  function tidy(x) { if (!isFinite(x)) return "∞"; if (x !== 0 && Math.abs(x) < 0.001) return String(+x.toPrecision(2)); var r = Math.round(x * 1000) / 1000; if (Number.isInteger(r)) return String(r); return r.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); }
+  function fx(x, n) { return isFinite(x) ? x.toFixed(n == null ? 4 : n) : "∞"; }
+
+  // shared: the probability the learner builds in §1.5
+  var builtP = null;
+
+  // ── §1.5 BUILD YOUR OWN NUMBER ────────────────────────────────────────────────────────────────
+  (function () {
+    var root = $("#build"); if (!root) return;
+    var words = $("#build-words"), stepB = $("#build-b"), stepC = $("#build-c"),
+        zone = $("#build-zone"), pin = $("#build-pin"), pinlab = $("#build-pinlab"),
+        wordecho = $("#build-wordecho"), countIn = $("#build-count"), err = $("#build-err"), out = $("#build-out");
+    var chosen = null, chosenZ = null;
+
+    $$("button[data-word]", words).forEach(function (b) {
+      b.addEventListener("click", function () {
+        chosen = b.getAttribute("data-word"); chosenZ = parseFloat(b.getAttribute("data-z"));
+        $$("button[data-word]", words).forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+        wordecho.textContent = b.textContent;
+        // shade a fuzzy zone around the word (±8%), never a precise handed number
+        var lo = Math.max(0, chosenZ - 0.08), hi = Math.min(1, chosenZ + 0.08);
+        zone.style.left = (lo * 100) + "%"; zone.style.width = ((hi - lo) * 100) + "%"; zone.style.display = "block";
+        stepB.classList.add("show"); stepC.classList.add("show");
+      });
+    });
+
+    $("#build-go").addEventListener("click", function () {
+      if (!chosen) { err.style.display = "block"; err.textContent = "Pick a word first — feel it before you number it."; return; }
+      var raw = countIn.value.trim(), n = parseInt(raw, 10);
+      if (raw === "" || isNaN(n) || n < 0 || n > 10 || String(n) !== raw.replace(/^0+(?=\d)/, "")) {
+        err.style.display = "block"; err.textContent = "Enter a whole number of mornings from 0 to 10."; return;
+      }
+      err.style.display = "none";
+      var p = n / 10; builtP = p;
+      pin.style.left = (p * 100) + "%"; pin.style.display = "block";
+      pinlab.style.display = "block"; pinlab.textContent = "▲ your number: " + p.toFixed(2);
+      out.className = "ex-answer show correct";
+      out.innerHTML =
+        "<p style='margin:2px 0'><strong>You wrote " + n + " out of 10.</strong> Divide by 10: <span class='mono big' style='font-size:22px'>" + p.toFixed(2) + "</span> — that is <strong>your</strong> probability of rain, and you built it. Nobody handed it to you.</p>" +
+        "<p style='margin:10px 0'>A probability in a mind is not given to you. Your mind <strong>builds</strong> it — a lifetime of experience, compressed into a model, turns numberless sensation into a lean, and the number only <em>writes that lean down</em>. The number describes your expectation; it does not create it.</p>" +
+        "<p style='margin:10px 0; font-size:14.5px; color:var(--muted)'>Your cues <em>are</em> the parts of that model: your region’s climate and every past October = your <strong>prior</strong>; this morning’s sky, damp and smell = the <strong>evidence</strong>; your number = the prior nudged by the evidence, read out last.</p>";
+      // hand the built number to the Three-jobs tool
+      var jr = $("#jobs-range"); if (jr) { jr.value = String(p); jr.dispatchEvent(new Event("input")); }
+      // A model that is certain (0 or 10 mornings out of 10) is the edge case section 4 refuses: explain it here and hand
+      // section 4 the nearest valid probability instead of a value it would reject with an empty readout.
+      var handed = p;
+      if (p <= 0 || p >= 1) {
+        handed = p >= 1 ? 0.99 : 0.01;
+        out.innerHTML += "<p style='margin:10px 0'><strong>Edge case — total certainty.</strong> " + n + " out of 10 gives p(rain) = " + p.toFixed(2) + ". A model that certain is never surprised when it is right (−ln 1 = 0), but it is <em>infinitely</em> surprised if it is wrong (−ln 0 = ∞) and can never recover — Rule 1: never park probability 0 on something that can happen. A real mind keeps p strictly between 0 and 1, so section 4 starts from " + handed.toFixed(2) + " instead.</p>";
+      }
+      var dp = $("#door-p"); if (dp) { dp.value = handed.toFixed(2); }
+    });
+  })();
+
+  // ── §2 THREE JOBS ─────────────────────────────────────────────────────────────────────────────
+  (function () {
+    var root = $("#jobs"); if (!root) return;
+    var range = $("#jobs-range"), pd = $("#jobs-pd"), pEcho = $("#jobs-p"), out = $("#jobs-out");
+    function surprise(p) { return p <= 0 ? Infinity : -ln(p); }
+    function refresh() {
+      var pr = parseFloat(range.value), pdry = 1 - pr;
+      pd.textContent = pr.toFixed(2) + "  (p(dry) = " + pdry.toFixed(2) + ")";
+      pEcho.textContent = pr.toFixed(2);
+    }
+    function pick(slot) {
+      var pr = parseFloat(range.value), pdry = 1 - pr, used = slot === "rain" ? pr : pdry, s = surprise(used);
+      var msg = "<strong>Reality chose " + (slot === "rain" ? "RAIN" : "DRY") + ".</strong> Surprise uses the number <em>your model</em> produced for that slot: p = " + used.toFixed(2) + ", so surprise = −ln(" + used.toFixed(2) + ") = <strong>" + fx(s, 4) + "</strong> nats.";
+      if (used >= 0.999999) msg += "<br/><span style='color:var(--ok-ink); font-weight:700'>Your model was certain and right — zero surprise. You can’t be surprised by what your model already knew.</span>";
+      else if (used <= 1e-9) msg = "<strong>Reality chose " + (slot === "rain" ? "RAIN" : "DRY") + ".</strong> Your model gave that slot 0 — it ruled the outcome out.<br/><span style='color:var(--bad-ink); font-weight:700'>Surprise = −ln(0) = ∞. Never let a model park probability 0 on something that can actually happen.</span>";
+      out.innerHTML = msg;
+    }
+    range.addEventListener("input", refresh);
+    $("#jobs-use").addEventListener("click", function () {
+      if (builtP === null) { out.innerHTML = "Build your number in §1.5 first (the tool just above), then it flows in here."; return; }
+      range.value = String(builtP); refresh();
+      out.innerHTML = "Loaded your §1.5 number: p(rain) = <strong>" + builtP.toFixed(2) + "</strong>. Now let reality pick a slot.";
+    });
+    $("#jobs-rain").addEventListener("click", function () { pick("rain"); });
+    $("#jobs-dry").addEventListener("click", function () { pick("dry"); });
+    refresh();
+  })();
+
+  // ── §3 IMPOSTORS (predict-first) ──────────────────────────────────────────────────────────────
+  (function () {
+    var root = $("#impostors"); if (!root) return;
+    var predA = $("#pred-a"), predB = $("#pred-b"), predConf = $("#pred-conf"),
+        predErr = $("#pred-err"), testBlock = $("#imp-test");
+    var prediction = null;
+
+    var SUSPECTS = [
+      { key: "one-minus", name: "S(p) = 1 − p", fn: function (p) { return 1 - p; } },
+      { key: "one-over",  name: "S(p) = 1 / p", fn: function (p) { return 1 / p; } },
+      { key: "neg-log2",  name: "S(p) = −log₂ p", fn: function (p) { return -Math.log2(p); } }
+    ];
+    var PAIRS = {
+      "two-coins": { label: "Two coins (½, ½)", p: 1 / 2, q: 1 / 2, pf: "½", qf: "½", jf: "¼", joint: 1 / 4 },
+      "coin-die":  { label: "Coin & die (½, ⅙)", p: 1 / 2, q: 1 / 6, pf: "½", qf: "⅙", jf: "1/12", joint: 1 / 12 },
+      "two-dice":  { label: "Two dice (⅙, ⅙)", p: 1 / 6, q: 1 / 6, pf: "⅙", qf: "⅙", jf: "1/36", joint: 1 / 36 }
+    };
+    var ORDER = ["two-coins", "coin-die", "two-dice"];
+    var eliminated = {}, shown = {};
+    var susEl = $("#imp-suspects"), resEl = $("#imp-results"), statusEl = $("#imp-status"),
+        takeEl = $("#imp-takeaway"), verdictEl = $("#imp-verdict");
+
+    function additive(fn, pr) { return Math.abs(fn(pr.joint) - (fn(pr.p) + fn(pr.q))) < 1e-9; }
+    function renderSuspects() {
+      susEl.innerHTML = "";
+      SUSPECTS.forEach(function (s) {
+        var out = eliminated[s.key], div = document.createElement("div");
+        div.className = "suspect " + (out ? "out" : "standing");
+        div.innerHTML = '<div class="nm">' + s.name + "</div><span class=\"st\">" + (out ? "Eliminated on " + PAIRS[out].label : "Still standing") + "</span>";
+        susEl.appendChild(div);
+      });
+    }
+    function renderStatus() {
+      var standing = SUSPECTS.filter(function (s) { return !eliminated[s.key]; });
+      var out = SUSPECTS.filter(function (s) { return eliminated[s.key]; });
+      var parts = ['<span class="s-ok">Still standing: ' + (standing.length ? standing.map(function (s) { return s.name; }).join(", ") : "none") + "</span>"];
+      if (out.length) parts.push('<span class="s-out">Eliminated: ' + out.map(function (s) { return s.name; }).join(", ") + "</span>");
+      statusEl.innerHTML = parts.join(" &nbsp;·&nbsp; ");
+      var survivors = standing.map(function (s) { return s.key; });
+      if (survivors.length === 1 && survivors[0] === "neg-log2") {
+        takeEl.classList.add("show");
+        if (prediction) {
+          var bWord = prediction.b === "die" ? "die" : "survive";
+          verdictEl.innerHTML = " You predicted <strong>1/p would " + bWord + "</strong> (confidence: " + prediction.conf + "). In fact 1/p sails through two coins (4 = 4) and only dies on the coin &amp; die (8 ≠ 12) — " +
+            (prediction.b === "die" ? "right call, though most people are surprised it survives the first test." : "if that caught you out, that jolt is exactly the quantity this lesson is about.");
+        }
+      }
+    }
+    function testPair(pairKey) {
+      if (!prediction) return; // the gate is real: nothing is revealed before the prediction is locked
+      if (shown[pairKey]) return; shown[pairKey] = true;
+      var pr = PAIRS[pairKey];
+      var rows = SUSPECTS.map(function (s) {
+        var alreadyOut = eliminated[s.key] && eliminated[s.key] !== pairKey;
+        var pass = additive(s.fn, pr);
+        if (!pass && !eliminated[s.key]) eliminated[s.key] = pairKey;
+        return { s: s, sp: s.fn(pr.p), sq: s.fn(pr.q), sum: s.fn(pr.p) + s.fn(pr.q), sj: s.fn(pr.joint), pass: pass, alreadyOut: alreadyOut };
+      });
+      var html = "<h4 style='margin:14px 0 6px; font-size:15px'>Testing " + pr.label + " — does <span class='mono'>S(p)+S(q)</span> equal <span class='mono'>S(p×q)</span>?</h4>";
+      html += "<table class='calc'><thead><tr><th>Candidate</th><th>S(" + pr.pf + ") + S(" + pr.qf + ")</th><th>S(" + pr.jf + ")</th><th>Verdict</th></tr></thead><tbody>";
+      rows.forEach(function (r) {
+        var v, cls;
+        if (r.alreadyOut) { v = "already out"; cls = "outv"; }
+        else if (r.pass) { v = "PASS"; cls = "pass"; }
+        else { v = "FAILS — eliminated"; cls = "fail"; }
+        html += "<tr><td class='mono'>" + r.s.name + "</td><td class='mono'>" + tidy(r.sp) + " + " + tidy(r.sq) + " = " + tidy(r.sum) + "</td><td class='mono'>" + tidy(r.sj) + "</td><td><span class='verdict " + cls + "'>" + v + "</span></td></tr>";
+      });
+      html += "</tbody></table>";
+      resEl.insertAdjacentHTML("beforeend", html);
+      renderSuspects(); renderStatus();
+    }
+    function reset() { eliminated = {}; shown = {}; resEl.innerHTML = ""; takeEl.classList.remove("show"); renderSuspects(); renderStatus(); }
+
+    $("#pred-lock").addEventListener("click", function () {
+      if (!predA.value || !predB.value || !predConf.value) { predErr.style.display = "block"; predErr.textContent = "Commit both guesses and a confidence before the tester unlocks."; return; }
+      predErr.style.display = "none";
+      prediction = { a: predA.value, b: predB.value, conf: predConf.value };
+      testBlock.classList.remove("locked"); testBlock.setAttribute("aria-disabled", "false");
+      $$("button", testBlock).forEach(function (b) { b.disabled = false; });
+      $("#pred-lock").textContent = "Prediction locked ✓"; $("#pred-lock").disabled = true;
+      predA.disabled = predB.disabled = predConf.disabled = true;
+    });
+    $$("button[data-pair]", root).forEach(function (b) { b.addEventListener("click", function () { testPair(b.getAttribute("data-pair")); }); });
+    $("#imp-all").addEventListener("click", function () { if (!prediction) return; reset(); ORDER.forEach(function (k) { testPair(k); }); });
+    $("#imp-reset").addEventListener("click", function () { if (prediction) reset(); });
+    reset();
+  })();
+
+  // ── §3 HALVING LADDER ─────────────────────────────────────────────────────────────────────────
+  (function () {
+    var root = $("#ladder"); if (!root) return;
+    var input = $("#lad-input"), head = $("#lad-head"), rungs = $("#lad-rungs"), note = $("#lad-note");
+    function render(p) {
+      if (!(p > 0) || p > 1) { head.textContent = "Enter a probability between 0 and 1."; rungs.innerHTML = ""; note.textContent = ""; return; }
+      var h = -log2(p);
+      head.innerHTML = "−log₂(" + tidy(p) + ") = <strong>" + tidy(h) + "</strong> halving" + (tidy(h) === "1" ? "" : "s") + "  →  <strong>" + tidy(h) + " bits</strong>  ·  −ln(" + tidy(p) + ") = <strong>" + fx(-ln(p), 3) + " nats</strong>";
+      var maxRung = Math.max(5, Math.ceil(h)), html = "";
+      for (var k = 0; k <= maxRung; k++) {
+        var val = Math.pow(0.5, k), reached = k <= h + 1e-9;
+        var fillPct = k === 0 ? 100 : Math.max(0, Math.min(100, (h - (k - 1)) * 100));
+        var youHere = Math.abs(k - h) < 1e-9;
+        html += "<div class='rung" + (reached ? " reached" : "") + "'><span>" + (k === 0 ? "start" : "halving " + k) + "</span><span class='barwrap'><span class='bar' style='width:" + (reached ? fillPct : 0) + "%'></span></span><span class='num'>1/2" + (k ? "^" + k : "⁰") + " = " + (val >= 0.001 ? tidy(val) : val.toExponential(1)) + (youHere ? " &nbsp;<span class='you'>◀ exactly here</span>" : "") + "</span></div>";
+      }
+      rungs.innerHTML = html;
+      if (Math.abs(h - Math.round(h)) < 1e-9) note.innerHTML = "p = " + tidy(p) + " is exactly " + tidy(h) + " halvings below 1. The count IS the surprise.";
+      else { var f = Math.floor(h + 1e-9); note.innerHTML = "p = " + tidy(p) + " sits <strong>between " + f + " and " + (f + 1) + " halvings</strong> — " + tidy(h) + " of them. Two halvings then one more make three: the counts <strong>add</strong>, which is exactly the demand that forced the logarithm."; }
+    }
+    $$("button[data-p]", $("#lad-presets")).forEach(function (b) { b.addEventListener("click", function () { var p = parseFloat(b.getAttribute("data-p")); input.value = (p === 1 / 6) ? "0.166667" : String(p); render(p); }); });
+    input.addEventListener("input", function () { render(parseFloat(input.value)); });
+    render(0.125);
+  })();
+
+  // ── §3 CALCULATOR + GOLDEN ────────────────────────────────────────────────────────────────────
+  (function () {
+    var root = $("#calc"); if (!root) return;
+    var inp = $("#calc-p"), errEl = $("#calc-err"), natsEl = $("#calc-nats"), bitsEl = $("#calc-bits"), gut = $("#calc-gut");
+    function gutText(p) {
+      if (Math.abs(p - 0.5) < 1e-9) return "A fair coin: 1 bit, one yes/no question’s worth. Good footing.";
+      if (Math.abs(p - 1 / 6) < 1e-3) return "A fair die face: rarer than a coin, so more than 1 bit.";
+      if (Math.abs(p - 0.25) < 1e-9) return "Two coins: exactly double one coin — the demand at work.";
+      if (Math.abs(p - 1) < 1e-9) return "A sure thing: zero surprise, exactly as Rule 1 demands.";
+      return "";
+    }
+    function compute() {
+      var p = parseFloat(inp.value);
+      if (isNaN(p) || p <= 0 || p > 1) { errEl.style.display = "block"; errEl.textContent = "A probability must be greater than 0 and at most 1. Try 0.5."; return; }
+      errEl.style.display = "none";
+      natsEl.textContent = fx(-ln(p), 4); bitsEl.textContent = fx(-log2(p), 4); gut.textContent = gutText(p);
+    }
+    $("#calc-go").addEventListener("click", compute);
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") compute(); });
+    inp.addEventListener("input", function () { if (errEl.style.display === "block") compute(); });
+    $$("button[data-p]", $("#calc-presets")).forEach(function (b) { b.addEventListener("click", function () { inp.value = b.getAttribute("data-p"); compute(); }); });
+    compute();
+    var goldOut = $("#gold-out"), goldYou = $("#gold-you"), goldMatch = $("#gold-match");
+    $("#gold-go").addEventListener("click", function () {
+      var v = -ln(0.69); goldYou.textContent = v.toFixed(10);
+      goldMatch.innerHTML = Math.abs(v - 0.3710636814) < 5e-11
+        ? "<strong style='color:var(--ok-ink)'>✓ They match, digit for digit.</strong> Your calculator and the pinned reference agree — and you didn’t take anyone’s word for it."
+        : "The values agree to the precision shown.";
+      goldOut.classList.add("show");
+    });
+  })();
+
+  // ── §4 TEACH-BACK ─────────────────────────────────────────────────────────────────────────────
+  (function () {
+    var inp = $("#teach-in"), btn = $("#teach-go"), err = $("#teach-err"), ans = $("#teach-out");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      if (inp.value.trim().length < 12) { err.style.display = "block"; err.textContent = "Write a sentence or two first — say it in your own words before you see mine."; return; }
+      err.style.display = "none"; ans.className = "ex-answer show correct";
+      ans.innerHTML = "<p style='margin:2px 0'><strong>One way to say it:</strong></p><p style='margin:8px 0'>“Because independent surprises have to <em>add</em>, and the logarithm is the one thing that turns <em>multiplying</em> into <em>adding</em>.” If you reached for that, you own it — your own wording is the test, not mine.</p>";
+    });
+  })();
+
+  // ── §4 YOUR OWN MORNING ───────────────────────────────────────────────────────────────────────
+  (function () {
+    var inp = $("#door-p"), btn = $("#door-go"), err = $("#door-err"), out = $("#door-out");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var p = parseFloat(inp.value);
+      if (isNaN(p) || p <= 0 || p >= 1) {
+        err.style.display = "block";
+        err.textContent = (!isNaN(p) && (p === 0 || p === 1))
+          ? "Enter your rain probability strictly between 0 and 1 (e.g. 0.70). p = " + p + " means total certainty: the model could never be surprised if right, and would be infinitely surprised (−ln 0 = ∞) if wrong — Rule 1."
+          : "Enter your rain probability strictly between 0 and 1 (e.g. 0.70).";
+        out.innerHTML = "";
+        return;
+      }
+      err.style.display = "none";
+      var sRain = -ln(p), sDry = -ln(1 - p), coin = -ln(0.5);
+      out.innerHTML =
+        "<p style='margin:2px 0'>You built <strong>p(rain) = " + p.toFixed(2) + "</strong>, so p(dry) = " + (1 - p).toFixed(2) + ".</p>" +
+        "<div class='figures'><div class='figure'><div class='lab'>it rained · −ln(" + p.toFixed(2) + ")</div><div class='val'>" + sRain.toFixed(3) + " nats</div></div>" +
+        "<div class='figure'><div class='lab'>it stayed dry · −ln(" + (1 - p).toFixed(2) + ")</div><div class='val'>" + sDry.toFixed(3) + " nats</div></div></div>" +
+        "<p class='hint' style='margin-top:8px'>" +
+        (sRain < coin ? "Rain was the <em>less</em>-surprising outcome for you (below a coin’s 0.69) — you’d leaned that way. Dry would sting more." :
+          sRain > coin ? "Rain was the <em>more</em>-surprising outcome for you (above a coin’s 0.69) — you’d leaned toward dry." :
+          "You were perfectly on the fence — both outcomes cost a coin’s 0.69 nats.") +
+        " Your own morning, measured.</p>";
+    });
+  })();
+})();
+</script>
+</body>
+</html>

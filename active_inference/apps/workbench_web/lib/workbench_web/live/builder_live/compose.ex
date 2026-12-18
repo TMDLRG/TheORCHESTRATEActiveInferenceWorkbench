@@ -631,16 +631,33 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
     ]
   end
 
-  # Trim the node-types registry down to the in/out shape the JS hook needs.
+  # Trim the node-types registry down to the in/out shape the JS hook needs, plus the
+  # port labels the canvas shows in place of a port's name (issue #65: the meta -> sub
+  # `preference` wire is drawn, not executed).
   defp topology_node_types_for_js do
     Topology.node_types()
-    |> Enum.into(%{}, fn {type, %{ports: ports}} ->
+    |> Enum.into(%{}, fn {type, %{ports: ports} = spec} ->
+      labels = Map.get(spec, :port_labels, %{})
+
       {type,
        %{
          in: Map.new(Map.get(ports, :in, %{}), fn {k, v} -> {k, to_string(v)} end),
-         out: Map.new(Map.get(ports, :out, %{}), fn {k, v} -> {k, to_string(v)} end)
+         out: Map.new(Map.get(ports, :out, %{}), fn {k, v} -> {k, to_string(v)} end),
+         labels: %{in: Map.get(labels, :in, %{}), out: Map.get(labels, :out, %{})}
        }}
     end)
+  end
+
+  # A port as the lists show it: "block · label" (the label is the port's name unless
+  # the node type gives one).
+  defp port_text(nodes, node_id, dir, port) do
+    label =
+      case Enum.find(nodes, &(&1.id == node_id)) do
+        %{type: type} -> Topology.port_label(type, dir, port)
+        nil -> port
+      end
+
+    "#{node_name(nodes, node_id)} · #{label}"
   end
 
   # -- Render ----------------------------------------------------------------
@@ -813,7 +830,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
           </ul>
           <ul :if={@topology.edges != []} aria-label="Wires" class="wires">
             <li :for={{e, i} <- Enum.with_index(@topology.edges)}>
-              <% wire = "#{node_name(@topology.nodes, e.from_node)} · #{e.from_port} → #{node_name(@topology.nodes, e.to_node)} · #{e.to_port}" %>
+              <% wire = "#{port_text(@topology.nodes, e.from_node, :out, e.from_port)} → #{port_text(@topology.nodes, e.to_node, :in, e.to_port)}" %>
               <code class="inline"><%= wire %></code>
               <button type="button" class="btn" phx-click="delete_edge" phx-value-index={i}
                       aria-label={"Remove wire " <> wire}>✕</button>
@@ -823,13 +840,13 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
             <div>
               <label for="wire-from">Connect blocks: from output</label>
               <select id="wire-from" name="from">
-                <option :for={{v, {node, port}} <- @outs} value={v}><%= node_name(@topology.nodes, node) %> · <%= port %></option>
+                <option :for={{v, {node, port}} <- @outs} value={v}><%= port_text(@topology.nodes, node, :out, port) %></option>
               </select>
             </div>
             <div>
               <label for="wire-to">to input</label>
               <select id="wire-to" name="to">
-                <option :for={{v, {node, port}} <- @ins} value={v}><%= node_name(@topology.nodes, node) %> · <%= port %></option>
+                <option :for={{v, {node, port}} <- @ins} value={v}><%= port_text(@topology.nodes, node, :in, port) %></option>
               </select>
             </div>
             <button class="btn">Connect</button>

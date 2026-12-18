@@ -328,21 +328,14 @@ defmodule WorldModels.Seeds.Examples do
     %{base | nodes: nodes, edges: edges}
   end
 
+  # Issue #65: Labs and Studio compile this to one flat agent (the sub-agent). The meta
+  # block and its `preference` wire are a drawing of the two-level design; the
+  # `sector_count` / `macro_horizon` / `micro_horizon` knobs changed nothing and are gone.
   defp l5_topology do
     %{
       nodes: [
-        %{
-          id: "n_meta",
-          type: "meta_agent",
-          params: %{"sector_count" => 4, "macro_horizon" => 3},
-          position: %{x: 60, y: 80}
-        },
-        %{
-          id: "n_sub",
-          type: "sub_agent",
-          params: %{"micro_horizon" => 2},
-          position: %{x: 420, y: 80}
-        },
+        %{id: "n_meta", type: "meta_agent", params: %{}, position: %{x: 60, y: 80}},
+        %{id: "n_sub", type: "sub_agent", params: %{}, position: %{x: 420, y: 80}},
         %{id: "n_sub_asm", type: "bundle_assembler", params: %{}, position: %{x: 260, y: 260}},
         %{
           id: "n_sub_a",

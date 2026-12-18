@@ -205,11 +205,11 @@ Follow this exactly. Each step works; deviations have cost the project time befo
 ### 3.1 Setup (one-time per session)
 
 - Phoenix Workbench running at `http://localhost:4000` (for any screenshot or lab-clip shorts).
-- Chrome at `C:/Program Files/Google/Chrome/Application/chrome.exe`.
-- ffmpeg at `C:/Users/mpolz/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-8.0-full_build/bin/ffmpeg.exe`.
+- Chrome or Chromium (`CHROME`, default: the first on `PATH`).
+- ffmpeg (`FF`, default: `ffmpeg` on `PATH`).
 - Docker container `tts-sidecar` up (Piper voices on `linkedin-orchestrate-campaign_shared-audio` volume).
 - Docker container `orchestrate-api` up (YouTube uploader).
-- Alba Piper model present at host `C:\Users\mpolz\Documents\ORCHESTRATE Publish\linkedin-orchestrate-campaign\models\tts\en_GB-alba-medium.onnx(.json)`.
+- Alba Piper model (`en_GB-alba-medium.onnx` + `.json`) present in the publishing service's `models/tts` folder on the host (outside this repository).
 
 ### 3.2 Per-short steps
 
@@ -249,8 +249,9 @@ Use `_base.css` classes (`.slide`, `.kicker`, `.headline`, `.sub`, `.split`, `.e
 
 **Step 4 — Render to PNG (1 min).**
 ```bash
-CHROME="/c/Program Files/Google/Chrome/Application/chrome.exe"
-DIR="C:/Users/mpolz/Documents/WorldModels/blog-assets/shorts/NN/slides"
+CHROME="${CHROME:-$(command -v google-chrome chrome chromium 2>/dev/null | head -1)}"
+DIR="$PWD/blog-assets/shorts/NN/slides"            # run from the repository root
+command -v cygpath >/dev/null && DIR="$(cygpath -m "$DIR")"   # Windows (Git Bash): C:/... form for Chrome
 for html in blog-assets/shorts/NN/slides/slide-*.html; do
   name=$(basename "$html" .html)
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars \
@@ -290,7 +291,7 @@ MSYS_NO_PATHCONV=1 "$FF" -y -i video.mp4 -i narration.mp3 \
 
 **Step 6 — Copy to media mount (10s).**
 ```bash
-MEDIA="/c/Users/mpolz/Documents/ORCHESTRATE Publish/linkedin-orchestrate-campaign/content/media"
+MEDIA="${MEDIA:?set MEDIA to the publishing service content/media folder}"   # outside this repository
 mkdir -p "$MEDIA/shorts/NN"
 cp blog-assets/shorts/NN/short-NN.mp4 "$MEDIA/shorts/NN/short-NN.mp4"
 ```

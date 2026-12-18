@@ -63,12 +63,12 @@ defmodule WorkbenchWeb.GuideLive.Blocks do
                 <td><%= b.description %></td>
                 <td>
                   <%= for {port, type} <- b.inputs do %>
-                    <span class="tag general"><%= port %>:<%= type %></span>
+                    <span class="tag general"><%= Topology.port_label(b.id, :in, port) %>:<%= type %></span>
                   <% end %>
                 </td>
                 <td>
                   <%= for {port, type} <- b.outputs do %>
-                    <span class="tag verified"><%= port %>:<%= type %></span>
+                    <span class="tag verified"><%= Topology.port_label(b.id, :out, port) %>:<%= type %></span>
                   <% end %>
                 </td>
               </tr>

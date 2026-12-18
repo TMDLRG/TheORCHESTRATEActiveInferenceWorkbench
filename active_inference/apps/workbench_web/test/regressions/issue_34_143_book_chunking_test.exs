@@ -111,6 +111,37 @@ defmodule WorkbenchWeb.Regressions.Issue34143BookChunkingTest do
       end
     end
 
+    # #34 leftover: a recto page number printed after a list bullet or figure labels
+    # stayed in the text (pages 11, 23 and 181). Recto pages are odd; a figure label
+    # can equal a page number too, but not one that occurs once, is odd and lies in
+    # the chapter's own page range.
+    test "no printed page number is left in a chapter", %{manifest: m} do
+      for ch <- Chapters.all(), ch.num > 0 do
+        [first, last] = m["chapters"][to_string(ch.num)]["page_range"]
+
+        for f <- [
+              Path.join([@root, "chapters", chapter_file(ch)]),
+              Path.join(@public, chapter_file(ch))
+            ] do
+          left =
+            f
+            |> File.read!()
+            |> String.split(~r/\r?\n/)
+            |> Enum.map(&String.trim/1)
+            |> Enum.filter(&Regex.match?(~r/^\d{1,3}$/, &1))
+            |> Enum.frequencies()
+            |> Enum.filter(fn {n, count} ->
+              p = String.to_integer(n)
+              count == 1 and rem(p, 2) == 1 and p in first..last
+            end)
+            |> Enum.map(&elem(&1, 0))
+
+          assert left == [],
+                 "#{Path.relative_to(f, @root)}: page number(s) #{inspect(left)} left in the text"
+        end
+      end
+    end
+
     test "page ranges are strictly monotone (chapters 6 and 7 no longer share a range)" do
       ranges = for ch <- Chapters.all(), ch.num > 0, do: ch.page_range
 
@@ -152,6 +183,54 @@ defmodule WorkbenchWeb.Regressions.Issue34143BookChunkingTest do
       refute out =~ "Chapter 2"
       refute out =~ ~r/^17$/m
       assert out =~ "next page text\n\nmore text"
+    end
+
+    test "clean/1 drops the recto page number after a list bullet or figure labels (#34)" do
+      bullet =
+        Enum.join(
+          [
+            "text",
+            "\f10",
+            "end of page",
+            "Downloaded from http://x",
+            "\fOverview",
+            "",
+            "•",
+            "",
+            "11",
+            "",
+            "item"
+          ],
+          "\n"
+        )
+
+      out = Chunker.clean(bullet)
+      refute out =~ ~r/^11$/m
+      assert out =~ ~r/^•$/m
+
+      # Figure labels around the number are text: only the page number goes.
+      labels =
+        Enum.join(
+          [
+            "text",
+            "\f180",
+            "page",
+            "Downloaded from http://x",
+            "\fModel-Based Data Analysis",
+            "",
+            "1",
+            "",
+            "181",
+            "",
+            "2"
+          ],
+          "\n"
+        )
+
+      out = Chunker.clean(labels)
+      refute out =~ ~r/^181$/m
+      assert out =~ ~r/^1$/m
+      assert out =~ ~r/^2$/m
     end
 
     test "clean/1 maps pi/tau glyph bytes and rejects nothing silently" do

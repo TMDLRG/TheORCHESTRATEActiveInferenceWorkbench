@@ -91,8 +91,9 @@ defmodule WorldPlane.Worlds do
   end
 
   # Phase D — an 11×11 maze logically partitioned into 2×2 sectors
-  # (each ≈5×5 tiles). L5's meta-agent reasons at sector granularity;
-  # its sub-agent reasons at tile granularity. Structurally still a
+  # (each ≈5×5 tiles). L5's meta level is design-only (issue #65): it
+  # would reason at sector granularity; the sub-agent that Labs and
+  # Studio run reasons at tile granularity. Structurally still a
   # Maze.t() so the existing Engine runs it unchanged.
   def hierarchical_maze do
     Maze.from_rows(

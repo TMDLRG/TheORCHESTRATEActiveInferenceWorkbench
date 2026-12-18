@@ -216,7 +216,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
                     "status": "queued" if queued_behind > 0 else "synthesizing",
                     "queued_behind": queued_behind,
                     "engine": job.engine,
-                    "estimated_ms": estimate_ms(text, job.engine),
+                    "estimated_ms": job.estimated_ms,
                     "audio_url": None,
                     "voice": canonicalize(voice),
                 }
@@ -233,7 +233,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
         elapsed_ms = int((now - anchor) * 1000) if anchor else 0
         remaining_ms = 0
         if job.status == "synthesizing":
-            remaining_ms = max(0, estimate_ms(job.text) - elapsed_ms)
+            # The job's own (engine-specific) estimate, not Piper's (#81).
+            estimated = job.estimated_ms or estimate_ms(job.text, job.engine)
+            remaining_ms = max(0, estimated - elapsed_ms)
         return [
             _json(
                 {

@@ -213,7 +213,7 @@ defmodule WorldModels.Archetypes do
         id: "continuous_generalized_filter",
         name: "Continuous-time generalized filter",
         description:
-          "Predictive-coding hierarchy with generalized coordinates. Registry-only; continuous math not yet implemented.",
+          "Predictive-coding hierarchy with generalized coordinates. Not in the builder yet (no blocks); the one-state filter runs as AgentPlane.Skills.GeneralizedFilter in the continuous-* recipes.",
         family_id: "Continuous-time Generative Model (generalized filtering)",
         primary_equation_ids: [
           "eq_8_1_continuous_generative_model",

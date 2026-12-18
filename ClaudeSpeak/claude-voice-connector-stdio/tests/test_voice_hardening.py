@@ -73,22 +73,26 @@ def test_delete_entry_removes_row_and_wav(tmp_path):
 
 
 def test_request_allowed_rejects_foreign_host_and_origin():
-    ok = {"Host": "localhost:5858"}
-    assert request_allowed(ok, 5858)
-    assert not request_allowed({"Host": "attacker.example"}, 5858)
-    assert not request_allowed({"Host": "attacker.example:5858"}, 5858)
-    assert not request_allowed({"Host": "localhost:5858", "Origin": "https://evil.example"}, 5858)
-    assert request_allowed({"Host": "127.0.0.1:5858", "Origin": "http://127.0.0.1:5858"}, 5858)
+    tok = {"Authorization": "Bearer tok"}
+    ok = {"Host": "localhost:5858", **tok}
+    assert request_allowed(ok, 5858, "tok")
+    assert not request_allowed({"Host": "attacker.example", **tok}, 5858, "tok")
+    assert not request_allowed({"Host": "attacker.example:5858", **tok}, 5858, "tok")
+    assert not request_allowed({"Host": "localhost:5858", "Origin": "https://evil.example", **tok}, 5858, "tok")
+    assert request_allowed({"Host": "127.0.0.1:5858", "Origin": "http://127.0.0.1:5858", **tok}, 5858, "tok")
 
 
-def test_request_allowed_honours_ui_token(monkeypatch):
-    monkeypatch.setenv("VOICE_UI_TOKEN", "tok")
-    assert not request_allowed({"Host": "localhost"}, 80)
-    assert request_allowed({"Host": "localhost", "Authorization": "Bearer tok"}, 80)
+def test_request_allowed_needs_the_token():
+    assert not request_allowed({"Host": "localhost"}, 80, "tok")
+    assert not request_allowed({"Host": "localhost", "Authorization": "Bearer nope"}, 80, "tok")
+    assert request_allowed({"Host": "localhost", "Authorization": "Bearer tok"}, 80, "tok")
+    # No token at all is not "open": it lets nothing through (#129).
+    assert not request_allowed({"Host": "localhost"}, 80, None)
+    assert not request_allowed({"Host": "localhost", "Authorization": "Bearer "}, 80, "")
 
 
-def _get(url, host=None, method="GET"):
-    req = urllib.request.Request(url, method=method)
+def _get(url, host=None, method="GET", headers=None):
+    req = urllib.request.Request(url, method=method, headers=dict(headers or {}))
     if host:
         req.add_header("Host", host)
     try:
@@ -110,11 +114,14 @@ def test_ui_server_blocks_dns_rebinding_and_serves_localhost(tmp_path):
         assert status == 403 and b"SECRET" not in body
         status, _ = _get(f"{base}/api/transcripts/{eid}/audio", host="attacker.example")
         assert status == 403
-        status, body = _get(f"{base}/api/transcripts")
+        tok = {"Authorization": f"Bearer {ui.token}"}
+        status, body = _get(f"{base}/api/transcripts", host="attacker.example", headers=tok)
+        assert status == 403 and b"SECRET" not in body  # the token does not lift the Host check
+        status, body = _get(f"{base}/api/transcripts", headers=tok)
         assert status == 200 and b"SECRET" in body
-        # DELETE endpoint: rebinding blocked, local call works.
-        assert _get(f"{base}/api/transcripts/{eid}", host="attacker.example", method="DELETE")[0] == 403
-        assert _get(f"{base}/api/transcripts/{eid}", method="DELETE")[0] == 200
+        # DELETE endpoint: rebinding blocked, local call with the token works.
+        assert _get(f"{base}/api/transcripts/{eid}", host="attacker.example", method="DELETE", headers=tok)[0] == 403
+        assert _get(f"{base}/api/transcripts/{eid}", method="DELETE", headers=tok)[0] == 200
         assert store.count() == 0
     finally:
         ui.stop()
@@ -420,9 +427,10 @@ def test_ui_delete_with_a_malformed_id_gets_404(tmp_path):
     ui.start()
     try:
         base = f"http://127.0.0.1:{ui._httpd.server_port}/api/transcripts"
+        tok = {"Authorization": f"Bearer {ui.token}"}
         # superscript two passes str.isdigit(); the long one overflows SQLite
         for bad in ("%C2%B2", "9" * 30):
-            assert _get(f"{base}/{bad}", method="DELETE")[0] == 404
+            assert _get(f"{base}/{bad}", method="DELETE", headers=tok)[0] == 404
     finally:
         ui.stop()
 
@@ -507,3 +515,137 @@ def test_cancelled_speak_never_writes_its_pending_chunk(monkeypatch, how):
     assert events[-1]["type"] == "stopped"
     assert 1 not in buffered, f"stale audio from the cancelled request: {len(buffered)} samples"
     assert len(buffered) == (10 if how == "supersede" else 0)
+
+
+# ------------------------------------------------------------------ #129 re-check: no token by default
+
+
+def _ui(tmp_path, text="SECRET: my bank PIN is 1234"):
+    store = TranscriptStore(tmp_path / "data", max_entries=0)
+    eid = store.add_entry(text, "v", "", _pcm(), 22050, 1)
+    ui = TranscriptUIServer(store, host="127.0.0.1", port=0)
+    ui.start()
+    return store, eid, ui
+
+
+def test_ui_without_voice_ui_token_refuses_other_local_processes(tmp_path, monkeypatch):
+    """With no VOICE_UI_TOKEN (the default) any local process could read every
+    transcript and WAV over loopback. Now a token is generated and required."""
+    monkeypatch.delenv("VOICE_UI_TOKEN", raising=False)
+    store, eid, ui = _ui(tmp_path)
+    try:
+        base = f"http://127.0.0.1:{ui._httpd.server_port}"
+        for path, method in [("/api/transcripts", "GET"), (f"/api/transcripts/{eid}/audio", "GET"),
+                             ("/api/health", "GET"), (f"/api/transcripts/{eid}", "DELETE")]:
+            status, body = _get(base + path, method=method)
+            assert status == 403 and b"SECRET" not in body, (path, status)
+        assert store.count() == 1
+        status, page = _get(base + "/")
+        assert status == 200 and b'action="/login"' in page and b"SECRET" not in page
+
+        token_file = store.data_dir / "ui_token"
+        token = token_file.read_text().strip()
+        assert token == ui.token and len(token) >= 32
+        if sys.platform != "win32":
+            assert stat.S_IMODE(os.stat(token_file).st_mode) == 0o600
+        tok = {"Authorization": f"Bearer {token}"}
+        status, body = _get(base + "/api/transcripts", headers=tok)
+        assert status == 200 and b"SECRET" in body
+        assert _get(f"{base}/api/transcripts/{eid}/audio", headers=tok)[0] == 200
+    finally:
+        ui.stop()
+
+
+def test_ui_sign_in_link_sets_the_cookie_and_leaves_the_address_bar(tmp_path, monkeypatch):
+    import http.client
+
+    monkeypatch.delenv("VOICE_UI_TOKEN", raising=False)
+    store, eid, ui = _ui(tmp_path)
+    try:
+        port = ui._httpd.server_port
+
+        def call(path, headers={}):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("GET", path, headers=headers)
+            r = c.getresponse()
+            return r.status, r.getheader("Location"), r.getheader("Set-Cookie"), r.read()
+
+        status, _, cookie, page = call("/?token=" + "x" * 43)
+        assert status == 403 and cookie is None and b"SECRET" not in page
+        status, location, cookie, _ = call(f"/?token={ui.token}")
+        assert status == 303 and location == "/"
+        assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
+        jar = {"Cookie": cookie.split(";")[0]}
+        status, _, _, body = call("/api/transcripts", jar)
+        assert status == 200 and b"SECRET" in body
+        assert call(f"/api/transcripts/{eid}/audio", jar)[0] == 200
+        status, _, _, page = call("/", jar)
+        assert status == 200 and b"Spoken History" in page
+        # The cookie does not lift the DNS-rebinding check.
+        assert call("/api/transcripts", {**jar, "Host": "attacker.example"})[0] == 403
+        assert call(f"/?token={ui.token}", {"Host": "attacker.example"})[0] == 403
+    finally:
+        ui.stop()
+
+
+def test_ui_token_survives_restarts_and_voice_ui_token_overrides_it(tmp_path, monkeypatch):
+    monkeypatch.delenv("VOICE_UI_TOKEN", raising=False)
+    store, _, ui = _ui(tmp_path)
+    first = ui.token
+    ui.stop()
+    ui = TranscriptUIServer(store, host="127.0.0.1", port=0)
+    ui.start()
+    try:
+        assert ui.token == first  # the browser cookie and sign-in link keep working
+    finally:
+        ui.stop()
+
+    monkeypatch.setenv("VOICE_UI_TOKEN", "mine-0123456789")
+    ui = TranscriptUIServer(store, host="127.0.0.1", port=0)
+    ui.start()
+    try:
+        base = f"http://127.0.0.1:{ui._httpd.server_port}/api/transcripts"
+        assert ui.token == "mine-0123456789"
+        assert _get(base, headers={"Authorization": f"Bearer {first}"})[0] == 403
+        assert _get(base, headers={"Authorization": "Bearer mine-0123456789"})[0] == 200
+    finally:
+        ui.stop()
+
+
+def test_ui_stays_off_when_no_token_can_be_kept(tmp_path, monkeypatch):
+    """Fail closed: if the token file cannot be written the UI does not serve at all."""
+    monkeypatch.delenv("VOICE_UI_TOKEN", raising=False)
+    store = TranscriptStore(tmp_path / "data", max_entries=0)
+    (store.data_dir / "ui_token").mkdir()  # cannot be read as, or replaced by, a file
+    ui = TranscriptUIServer(store, host="127.0.0.1", port=0)
+    ui.start()
+    try:
+        assert ui._httpd is None and ui.token is None
+    finally:
+        ui.stop()
+
+
+def test_ui_sign_in_link_command(tmp_path, monkeypatch, capsys):
+    from claude_voice_connector import ui_server
+
+    monkeypatch.delenv("VOICE_UI_TOKEN", raising=False)
+    assert ui_server.main(["--data-dir", str(tmp_path / "none")]) == 1
+    assert "No token yet" in capsys.readouterr().err
+
+    store, _, ui = _ui(tmp_path)
+    ui.stop()
+    assert ui_server.main(["--data-dir", str(store.data_dir), "--port", "5999"]) == 0
+    assert capsys.readouterr().out.strip() == f"http://127.0.0.1:5999/?token={ui.token}"
+
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    assert ui_server.main(["--data-dir", str(store.data_dir), "--open"]) == 0
+    page = store.data_dir / "ui_sign_in.html"
+    assert opened == [page.resolve().as_uri()]  # the token is in the 0600 file, not on a command line
+    assert ui.token in page.read_text() and ui.token not in opened[0]
+    if sys.platform != "win32":
+        assert stat.S_IMODE(os.stat(page).st_mode) == 0o600
+
+    monkeypatch.setenv("VOICE_UI_TOKEN", "mine-0123456789")
+    assert ui_server.main(["--data-dir", str(store.data_dir)]) == 0
+    assert capsys.readouterr().out.strip().endswith("?token=mine-0123456789")

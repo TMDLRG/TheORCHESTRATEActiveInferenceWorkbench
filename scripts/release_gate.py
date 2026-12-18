@@ -7,13 +7,19 @@ Fails (exit 1) when a release candidate would ship material it must not:
 2. a tracked file, whatever its extension, contains a verbatim run of >= SHINGLE
    words that also appears in a protected (commercial) Polzin book. Matching is
    done against salted-free SHA-1 *fingerprints* stored in
-   ``scripts/release_gate_fingerprints.txt`` -- hashes of 12-word windows, never
-   the prose itself, so the list is itself copyright-safe. PDF, e-book, office
+   ``scripts/release_gate_fingerprints.txt`` -- 64-bit hashes of EVERY 12-word
+   window of the books (#118: keeping one window in four caught a copied 12-word
+   run only a quarter of the time), never the prose itself, so the list is itself
+   copyright-safe. PDF, e-book, office
    and archive files cannot be read this way, so tracking one is a failure
    unless it is listed in ALLOWED_DOCUMENTS. The licensed Active Inference
    extracts under ``priv/book`` must carry a NOTICE.md;
 3. attribution is missing: ``NOTICE`` at the root and ``NOTICE.md`` beside the
-   committed extracts, and the Dockerfile must copy LICENSE + NOTICE.
+   committed extracts, and the Dockerfile must copy LICENSE + NOTICE;
+4. the licence wording is inconsistent (#118, #319): NOTICE says the excerpts are
+   MODIFIED from the publisher's layout, so no tracked document or app page may
+   call them "verbatim excerpts", "derivative extracts" or "compliant
+   derivatives", and the licence notes may not call them "unmodified".
 
 Usage:
     python scripts/release_gate.py                     # run the gate
@@ -30,7 +36,9 @@ import sys
 from pathlib import Path
 
 SHINGLE = 12
-SAMPLE_MOD = 4  # keep windows whose hash % 4 == 0 (deterministic winnowing-lite)
+# Every window is kept. 64-bit hashes keep chance matches away: about 1e6 windows in
+# the repository against about 1e5 fingerprints is ~1e-8 expected false matches.
+DIGEST_BYTES = 8
 REPO = Path(__file__).resolve().parents[1]
 FINGERPRINTS = REPO / "scripts" / "release_gate_fingerprints.txt"
 
@@ -67,23 +75,46 @@ EXEMPT_PREFIXES = (
 
 _WORD = re.compile(r"[a-z0-9']+")
 
+# Licence wording (#118, #319). The book excerpts are modified (layout), so these
+# descriptions contradict NOTICE wherever they appear in docs or app pages.
+WORDING_EXT = {".md", ".ex", ".exs", ".heex", ".eex", ".html", ".txt", ".yaml", ".yml"}
+WORDING_FORBIDDEN = re.compile(r"verbatim (derivative )?excerpts?|derivative extracts?|compliant derivatives?", re.I)
+# Files that state what the book material is; "unmodified" may not describe it there.
+LICENCE_NOTES = ("NOTICE", "BOOK_SOURCES.md", "BRANDING.md", "README.md", "docs/BOOK_AUDIO_PROVENANCE.md",
+                 "active_inference/apps/workbench_web/priv/book/NOTICE.md",
+                 "active_inference/apps/workbench_web/priv/static/book/NOTICE.md")
+# Text that quotes the forbidden words on purpose: this gate and the tests of it.
+WORDING_EXEMPT = ("scripts/release_gate.py", "scripts/tests/", "docs/workbench_inventory/")
+
 
 def _words(text: str) -> list[str]:
     return _WORD.findall(text.lower())
 
 
-def _digest(words: list[str]) -> int:
-    return int.from_bytes(hashlib.sha1(" ".join(words).encode()).digest()[:4], "big")
+def _digest(words: list[str]) -> str:
+    return hashlib.sha1(" ".join(words).encode()).digest()[:DIGEST_BYTES].hex()
 
 
 def fingerprints_of(text: str) -> set[str]:
     ws = _words(text)
-    out = set()
-    for i in range(0, max(len(ws) - SHINGLE + 1, 0)):
-        h = _digest(ws[i : i + SHINGLE])
-        if h % SAMPLE_MOD == 0:
-            out.add(f"{h:08x}")
-    return out
+    return {_digest(ws[i : i + SHINGLE]) for i in range(0, max(len(ws) - SHINGLE + 1, 0))}
+
+
+def wording_problems(rel: str, text: str) -> list[str]:
+    """Licence-wording faults in one tracked file (empty list = fine)."""
+    if rel.startswith(WORDING_EXEMPT) or "/test/" in rel or LICENSED_EXCERPT.fullmatch(rel):
+        return []
+    name = Path(rel).name
+    if Path(rel).suffix.lower() not in WORDING_EXT and name not in ("NOTICE", ".gitignore"):
+        return []
+    problems = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = WORDING_FORBIDDEN.search(line)
+        if m:
+            problems.append(f"{rel}:{n}: calls the book material \"{m.group(0)}\"; NOTICE says the excerpts are modified")
+        if rel in LICENCE_NOTES and re.search(r"\bunmodified\b", line, re.I):
+            problems.append(f"{rel}:{n}: calls the book material \"unmodified\"; NOTICE says the excerpts are modified")
+    return problems
 
 
 def load_fingerprints(path: Path = FINGERPRINTS) -> set[str]:
@@ -128,7 +159,10 @@ def check(root: Path = REPO, fingerprints: set[str] | None = None) -> list[str]:
             if rel not in ALLOWED_DOCUMENTS:
                 problems.append(f"{rel}: document or archive that cannot be checked for book text")
             continue
-        text = readable_text(rel, data) if fps and not LICENSED_EXCERPT.fullmatch(rel) else None
+        text = readable_text(rel, data)
+        problems.extend(wording_problems(rel, text or ""))
+        if not fps or LICENSED_EXCERPT.fullmatch(rel):
+            continue
         hits = fingerprints_of(text) & fps if text else set()
         if hits:
             problems.append(f"{rel}: {len(hits)} verbatim 12-word window(s) match a protected book")
@@ -138,6 +172,8 @@ def check(root: Path = REPO, fingerprints: set[str] | None = None) -> list[str]:
         problems.append("NOTICE is missing at the repository root")
     elif "CC BY-NC-ND" not in notice.read_text(encoding="utf-8", errors="ignore"):
         problems.append("NOTICE does not carry the CC BY-NC-ND attribution")
+    elif book_material(files) and "MODIFIED" not in notice.read_text(encoding="utf-8", errors="ignore"):
+        problems.append("NOTICE does not say that the book excerpts are MODIFIED from the publisher's layout")
     book_dirs = [d for d in ("priv/book", "priv/static/book") if any(f.startswith(f"active_inference/apps/workbench_web/{d}/") for f in files)]
     for d in book_dirs:
         if f"active_inference/apps/workbench_web/{d}/NOTICE.md" not in files:
@@ -150,14 +186,19 @@ def check(root: Path = REPO, fingerprints: set[str] | None = None) -> list[str]:
     return problems
 
 
+def book_material(files: list[str]) -> bool:
+    return any(LICENSED_EXCERPT.fullmatch(f) for f in files)
+
+
 def build_fingerprints(sources: list[Path], out: Path = FINGERPRINTS) -> int:
     fps: set[str] = set()
     for src in sources:
         fps |= fingerprints_of(src.read_text(encoding="utf-8", errors="ignore"))
     header = (
-        "# Release-gate fingerprints: 32-bit hashes of 12-word windows from the\n"
-        "# protected Polzin books (sampled 1/4). Hashes only, no prose.\n"
+        "# Release-gate fingerprints: 64-bit hashes (first 8 bytes of SHA-1) of every\n"
+        "# 12-word window of the protected Polzin books. Hashes only, no prose.\n"
         "# Regenerate: python scripts/release_gate.py --build-fingerprints <book.txt>...\n"
+        "# (a PDF book: extract its text first, e.g. with PyMuPDF and with pdftotext, and pass both)\n"
     )
     out.write_text(header + "\n".join(sorted(fps)) + "\n", encoding="utf-8", newline="\n")
     return len(fps)

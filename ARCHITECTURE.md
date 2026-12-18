@@ -152,13 +152,15 @@ Topics: `events:global`, `events:agent:<id>`, `events:world:<id>`, `events:spec:
 
 ## 5. Persistence (Mnesia)
 
-Three Mnesia tables, all managed by [`WorldModels.EventLog.Setup`](active_inference/apps/world_models/lib/world_models/event_log/setup.ex):
+Five Mnesia tables, all created by [`WorldModels.EventLog.Setup`](active_inference/apps/world_models/lib/world_models/event_log/setup.ex):
 
 | Table | Type | Copies | Purpose |
 |---|---|---|---|
 | `:world_models_events` | `ordered_set` | `disc_copies` | Append-only event log; key `{ts_usec, id}`; indices on `:agent_id`, `:type` |
 | `:world_models_specs` | `set` | `disc_copies` | Content-addressed spec registry; indices on `:archetype_id`, `:family_id`, `:hash` |
 | `:world_models_live_agents` | `set` | `ram_copies` | Ephemeral `agent_id → pid` map; index on `:spec_id` |
+| `:agent_plane_instances` | `set` | `disc_copies` | Studio agent lifecycle (live / stopped / archived / trashed); indices on `:state`, `:spec_id` |
+| event-log index (`WorldModels.EventLog.Index.table/0`) | `ordered_set` | `disc_copies` | Agent / equation secondary index of the event log (issue #336) |
 
 Auto-start controlled by `:world_models, :auto_start_event_log` (default `true`; tests override).
 

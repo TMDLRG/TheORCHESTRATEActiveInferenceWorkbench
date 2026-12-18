@@ -20,6 +20,14 @@ client = OpenAI(base_url=base, api_key="EMPTY")
 
 print(f"== Base URL: {base}")
 
+
+def require(ok: bool, message: str) -> None:
+    """A check that also holds under `python -O`, which drops every `assert` (#80)."""
+    if not ok:
+        print(f"FAIL: {message}")
+        sys.exit(1)
+
+
 models = client.models.list()
 model_ids = [m.id for m in models.data]
 print(f"== /v1/models: {model_ids}")
@@ -47,8 +55,8 @@ content, reasoning = chat(
 )
 print(f"[reasoning_content {len(reasoning)} chars]: {reasoning[:200]}...")
 print(f"[content]: {content}")
-assert reasoning, "reasoning mode did not populate reasoning_content"
-assert "391" in content or "391" in reasoning, "missing answer 391"
+require(bool(reasoning), "reasoning mode did not populate reasoning_content")
+require("391" in content or "391" in reasoning, "missing answer 391")
 print("PASS: reasoning produced reasoning_content + answer 391")
 
 print("\n== Reasoning OFF ==")
@@ -61,8 +69,8 @@ content, reasoning = chat(
 )
 print(f"[reasoning_content {len(reasoning)} chars]: {reasoning[:200] if reasoning else '(empty)'}")
 print(f"[content]: {content}")
-assert not reasoning, f"direct mode leaked reasoning_content: {reasoning[:200]}"
-assert "paris" in content.lower(), "wrong direct answer"
+require(not reasoning, f"direct mode leaked reasoning_content: {reasoning[:200]}")
+require("paris" in content.lower(), "wrong direct answer")
 print("PASS: direct mode with no reasoning_content, answered Paris")
 
 proof = ROOT / "logs" / "api-proof.py.txt"

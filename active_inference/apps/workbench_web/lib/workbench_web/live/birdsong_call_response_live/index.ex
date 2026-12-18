@@ -376,7 +376,7 @@ defmodule WorkbenchWeb.BirdsongCallResponseLive.Index do
           <h2>Policy Quantities</h2>
           <table>
             <thead>
-              <tr><th>#</th><th>Policy</th><th>q(pi)</th><th>F</th><th>G</th></tr>
+              <tr><th>#</th><th>Policy</th><th>q(pi)</th><th title="F scores policies; probabilities below 1e-16 are floored. F_exact (always at least -ln p(o)) is kept in the agent state as last_f_exact.">F <small>(floored)</small></th><th>G</th></tr>
             </thead>
             <tbody>
               <%= for row <- top_policy_rows(@snapshot) do %>

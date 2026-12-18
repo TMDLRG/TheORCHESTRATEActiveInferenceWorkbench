@@ -30,3 +30,26 @@ test('build.sh derives the repo root and fails clearly without a browser/ffmpeg'
   assert.notStrictEqual(r.status, 0);
   assert.match(r.stdout + r.stderr, /set CHROME|set FF/);
 });
+
+// #77 leftover: make_slides.sh and shorts/upload_batch.md still hard-coded one user's
+// folder, and LINKEDIN_PLAN.md said the MP4s were in the repository.
+const tracked = (pattern) => {
+  const r = spawnSync('git', ['ls-files', pattern], { cwd: REPO, encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+};
+
+test('no shorts/blog-assets script or shorts doc hard-codes a user folder', () => {
+  const files = [...tracked('shorts/*.sh'), ...tracked('blog-assets/*.sh'), ...tracked('shorts/*.md')];
+  assert.ok(files.length >= 5, `found ${files.length} files`);
+  const offenders = files.filter((f) => /\/c\/Users\/|C:[\\/]Users[\\/]|\/home\/\w+\//.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
+  assert.deepStrictEqual(offenders, []);
+});
+
+test('the LinkedIn docs do not say the MP4s are in the repository', () => {
+  assert.deepStrictEqual(tracked('*.mp4'), []);
+  for (const f of ['shorts/LINKEDIN_PLAN.md', 'shorts/LINKEDIN_PROMPT.md']) {
+    const src = fs.readFileSync(path.join(REPO, f), 'utf8');
+    assert.doesNotMatch(src, /sitting in the repo|in the repo\. Nothing to generate/i, f);
+  }
+  assert.match(fs.readFileSync(path.join(REPO, 'shorts/LINKEDIN_PLAN.md'), 'utf8'), /NOT in this repository/);
+});

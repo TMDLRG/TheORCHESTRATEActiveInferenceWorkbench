@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import http.server
+import json
 import os
 import shutil
 import socket
@@ -110,9 +111,20 @@ def test_start_qwen_reports_missing_binary_without_windows_assumptions(qwen):
     assert "llama-server" in r.stdout and "powershell" not in (r.stdout + r.stderr).lower()
 
 
-def test_download_model_script_handles_both_venv_layouts():
-    text = (REPO / "Qwen3.6/scripts/download_model.sh").read_text()
-    assert "venv/bin/activate" in text and "venv/Scripts/activate" in text
+@pytest.mark.parametrize("layout", ["bin", "Scripts"])
+def test_download_model_script_handles_both_venv_layouts(qwen, tmp_path, layout):
+    """venv/bin on Linux and macOS, venv/Scripts on Windows; uv and hf are stubs (#80)."""
+    (qwen / "venv" / layout).mkdir(parents=True)
+    (qwen / "venv" / layout / "activate").write_text(f'echo "activated venv/{layout}"\n', newline="\n")
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for tool in ("uv", "hf"):
+        (stubs / tool).write_text(f'#!/usr/bin/env bash\necho "{tool} $*"\n', newline="\n")
+        (stubs / tool).chmod(0o755)
+    r = run_bash([str(qwen / "scripts" / "download_model.sh")], env={"PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"activated venv/{layout}" in r.stdout
+    assert "hf download ggml-org/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-Q8_0.gguf" in r.stdout
 
 
 def test_test_qwen_api_exits_nonzero_against_a_dead_port(qwen):
@@ -120,6 +132,92 @@ def test_test_qwen_api_exits_nonzero_against_a_dead_port(qwen):
     r = run_bash([str(qwen / "scripts" / "test_qwen_api.sh")],
                  env={"HOST": f"http://127.0.0.1:{free_port()}"}, timeout=120)
     assert r.returncode != 0
+
+
+class FakeQwenAPI(http.server.BaseHTTPRequestHandler):
+    """A llama-server API. `inverted`: reasoning on answers without reasoning and reasoning off
+    with reasoning_content. `models_500`: GET /v1/models fails. Both are faults the smoke test
+    must report (#80)."""
+    inverted = False
+    models_500 = False
+
+    def _send(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.models_500:
+            return self._send(500, {"error": "models broken"})
+        self._send(200, {"object": "list", "data": [{"id": "Qwen3.6-35B-A3B-Q8_0", "object": "model"}]})
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        thinking = req["chat_template_kwargs"]["enable_thinking"] != self.inverted
+        answer = "391" if "17 * 23" in req["messages"][0]["content"] else "Paris"
+        msg = {"role": "assistant", "content": answer}
+        if thinking:
+            msg["reasoning_content"] = "17 * 23 = 340 + 51 = 391"
+        self._send(200, {"object": "chat.completion", "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}]})
+
+    def log_message(self, *a):
+        pass
+
+
+def fake_qwen_api(**faults):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("Q", (FakeQwenAPI,), faults))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@pytest.mark.parametrize("faults, failing", [
+    ({"inverted": True, "models_500": True}, ["GET /v1/models", "reasoning mode", "direct mode"]),
+    ({"inverted": True}, ["reasoning mode", "direct mode"]),
+    ({"models_500": True}, ["GET /v1/models"]),
+], ids=["inverted-and-models-500", "inverted", "models-500"])
+def test_test_qwen_api_fails_each_wrong_answer(qwen, faults, failing):
+    """It read the whole log for reasoning_content, so a server with the reasoning modes
+    swapped and a broken /v1/models passed (#80)."""
+    srv = fake_qwen_api(**faults)
+    try:
+        r = run_bash([str(qwen / "scripts" / "test_qwen_api.sh")], env={"HOST": f"http://127.0.0.1:{srv.server_port}"})
+    finally:
+        srv.shutdown()
+    fails = [line for line in r.stdout.splitlines() if line.startswith("FAIL")]
+    assert r.returncode == 1, r.stdout + r.stderr
+    for what in failing:
+        assert any(what in line for line in fails), (what, fails)
+
+
+def test_test_qwen_api_passes_a_correct_server(qwen):
+    srv = fake_qwen_api()
+    try:
+        r = run_bash([str(qwen / "scripts" / "test_qwen_api.sh")], env={"HOST": f"http://127.0.0.1:{srv.server_port}"})
+    finally:
+        srv.shutdown()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sum(line.startswith("PASS") for line in r.stdout.splitlines()) == 5, r.stdout
+    assert "FAIL" not in r.stdout
+
+
+@pytest.mark.parametrize("optimize", [[], ["-O"]], ids=["python", "python-O"])
+def test_test_qwen_api_py_fails_swapped_reasoning_modes_even_under_O(qwen, optimize):
+    """`python -O` drops every assert: the Python smoke test then passed this server."""
+    pytest.importorskip("openai")
+    import subprocess
+
+    srv = fake_qwen_api(inverted=True)
+    try:
+        r = subprocess.run([sys.executable, *optimize, str(qwen / "scripts" / "test_qwen_api.py")],
+                           env={**os.environ, "QWEN_BASE_URL": f"http://127.0.0.1:{srv.server_port}/v1"},
+                           capture_output=True, text=True, timeout=120)
+    finally:
+        srv.shutdown()
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "PASS: reasoning" not in r.stdout, r.stdout
 
 
 def test_restart_all_uses_the_workshop_overlay():

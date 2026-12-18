@@ -3,7 +3,7 @@
 ## One-command restart
 
 ```powershell
-cd C:\Users\mpolz\Documents\Qwen3.6
+cd <repository root>\Qwen3.6
 .\scripts\restart_all.ps1
 ```
 
@@ -50,7 +50,7 @@ bash scripts/start_qwen.sh
 ## Stop
 
 ```powershell
-.\scripts\stop_qwen.ps1
+.\scripts\stop_qwen.ps1        # stops only the server it started (.qwen_pid); -All stops every llama-server
 cd librechat
 docker compose -p librechat down
 ```
@@ -62,14 +62,18 @@ docker compose -p librechat down
 bash scripts/test_qwen_api.sh
 
 # Direct API (Python SDK): asserts both modes
-source venv/Scripts/activate
+source venv/bin/activate          # Windows (Git Bash): source venv/Scripts/activate
 python scripts/test_qwen_api.py
 ```
 
-Expected PASS lines:
+Expected output (exit 0); any FAIL line makes it exit 1 (#80):
 ```
-PASS: reasoning response populated reasoning_content
+PASS: GET /v1/models answered 200 with a model list
+PASS: reasoning mode returned its reasoning (reasoning_content or <think>)
+PASS: reasoning mode answered 391
+PASS: direct mode returned no reasoning
 PASS: direct mode returned 'Paris'
+Smoke test passed: 5 of 5 checks
 ```
 
 Python SDK version:

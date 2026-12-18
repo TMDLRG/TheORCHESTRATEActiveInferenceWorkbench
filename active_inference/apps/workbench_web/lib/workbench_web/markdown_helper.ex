@@ -112,11 +112,12 @@ defmodule WorkbenchWeb.MarkdownHelper do
 
   # -- tables (issue #121) ----------------------------------------------------
 
-  @table_sep ~r/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+  # A function, not a module attribute, so it compiles on Elixir 1.18 with OTP 28 (#78).
+  defp table_sep, do: ~r/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 
   defp table_start?(line, [sep | _]) do
     String.contains?(line, "|") and String.starts_with?(String.trim(line), "|") and
-      Regex.match?(@table_sep, sep) and String.contains?(sep, "-")
+      Regex.match?(table_sep(), sep) and String.contains?(sep, "-")
   end
 
   defp table_start?(_line, _rest), do: false

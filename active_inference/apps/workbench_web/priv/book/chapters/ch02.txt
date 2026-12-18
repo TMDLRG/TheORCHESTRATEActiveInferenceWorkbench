@@ -373,8 +373,6 @@ x
 Inferred
 state
 
-23
-
 y
 
 Observation

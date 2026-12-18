@@ -101,7 +101,8 @@ defmodule WorkbenchWeb.Regressions.UberHelpHardeningTest do
         spawn_monitor(fn ->
           {:ok, _} = RateLimit.acquire(:cc_test, o, opts)
           send(parent, :held)
-          Process.sleep(:infinity)
+          # Hold on until killed (no Process.sleep in tests, #26).
+          receive do: (:never_sent -> :ok)
         end)
 
       assert_receive :held

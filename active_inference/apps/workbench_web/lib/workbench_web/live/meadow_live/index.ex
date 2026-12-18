@@ -5,7 +5,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
   Lets the user:
     1. Pick a meadow size (4×4 or 8×8).
     2. Click on a tile to place a bird with the currently-selected
-       tier (Simple / Complex / Resonant) and preferred token.
+       tier (Convergent / Simple) and preferred token. Complex and Resonant
+       birds ignore the preferred song and are not offered (#14).
     3. Press "Start" — the meadow + episode boot, the page begins
        ticking, and live state (positions, actions, song ripples,
        per-bird telemetry) renders.
@@ -40,8 +41,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
      |> assign(:tick_ms, @tick_interval_ms)
      |> assign(:status, :idle)
      |> assign(:flash_msg, nil)
-     # Step is run in a Task so the LiveView stays responsive while heavy
-     # tiers (Complex/Resonant ×N birds) compute. `step_task` carries the
+     # Step is run in a Task so the LiveView stays responsive while a tick
+     # computes (several birds on the 8×8 meadow). `step_task` carries the
      # %Task{} when an inference is in flight; `computing_at_ms` lets the
      # ticker render a live "Computing tick N… (Xs)" indicator.
      |> assign(:step_task, nil)
@@ -67,8 +68,10 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     end
   end
 
+  # #14: Complex and Resonant are not offered (their preferred song changes nothing they
+  # do), so an event naming them is ignored like any other unknown tier.
   def handle_event("select_tier", %{"tier" => t}, socket) do
-    case WorkbenchWeb.SafeAtom.pick(t, [:convergent, :simple, :complex, :resonant]) do
+    case WorkbenchWeb.SafeAtom.pick(t, [:convergent, :simple]) do
       nil -> {:noreply, socket}
       tier -> {:noreply, assign(socket, :tier, tier)}
     end
@@ -410,12 +413,6 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     case bird.tier do
       :convergent -> Meadow.convergent(opts)
       :simple -> Meadow.simple(opts)
-      # Complex/Resonant default to depth=2 which can exceed the Jido per-action
-      # 60s timeout under the LiveView's tick cadence. Force depth=1 in the UI
-      # so the page remains responsive; users wanting deeper planning can call
-      # the bundle constructors directly from IEx.
-      :complex -> Meadow.complex(opts ++ [policy_depth: 1])
-      :resonant -> Meadow.resonant(opts ++ [policy_depth: 1])
     end
   end
 
@@ -456,7 +453,7 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
         <fieldset>
           <legend>Bird tier</legend>
-          <%= for {atom, label} <- [{:convergent, "Convergent (default — models where a partner is)"}, {:simple, "Simple"}, {:complex, "Complex"}, {:resonant, "Resonant"}] do %>
+          <%= for {atom, label} <- [{:convergent, "Convergent (default — models where a partner is)"}, {:simple, "Simple"}] do %>
             <label>
               <input type="radio" name="tier" value={atom}
                 checked={@tier == atom}
@@ -468,7 +465,9 @@ defmodule WorkbenchWeb.MeadowLive.Index do
           <% end %>
           <p class="meadow-tier-note">
             Only <strong>Convergent</strong> birds model where a partner is: its direction and
-            distance. Each sings only the song it prefers.
+            distance. Every bird has one song, the token its preference (C) favours hearing.
+            Singing changes nothing the bird's model predicts, so it is chosen exactly as often
+            as staying put. A bird does not sing in order to hear its song.
           </p>
           <p class="meadow-tier-note">
             <strong>With a shared song, birds stayed slightly closer.</strong> A shared song
@@ -489,8 +488,23 @@ defmodule WorkbenchWeb.MeadowLive.Index do
           </p>
           <p class="meadow-tier-note">
             An earlier comparison shown here could not have found a difference: every bird
-            then sang all four songs equally often. Simple, Complex and Resonant birds also
-            move, but not because they have located a partner.
+            then sang all four songs equally often. <strong>Simple</strong> birds also move, but
+            not because they have located a partner. A Simple bird's model places the four songs
+            at four fixed spots, one per quadrant, and it steps toward the spot of its own song.
+            The real meadow has no such spots; every song comes from another bird.
+          </p>
+          <p class="meadow-tier-note">
+            <strong>Complex</strong> and <strong>Resonant</strong> birds are no longer offered.
+            In their models nothing a bird does changes what it expects to hear, so the preferred
+            song made no difference to their action probabilities. They remain in the code for
+            experiments; a redesign is an open decision.
+          </p>
+          <p class="meadow-tier-note">
+            Simple birds now have 6 actions, not 9. Staying and singing are the only ways to
+            hold still, so Simple birds move more. In silence, the chance of holding still at the
+            first step fell from 0.60 to 0.37 (a t1 bird away from walls; 0.54–0.60 to 0.32–0.37
+            across the four songs, by a wall or not). Runs with a fixed seed differ from earlier
+            runs.
           </p>
         </fieldset>
 

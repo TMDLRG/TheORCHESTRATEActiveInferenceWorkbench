@@ -600,6 +600,9 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   # -- View helpers ---------------------------------------------------------
 
+  # Issue #65: Labs and Studio run the L5 example's lower level only, as one flat agent.
+  @l5_label "Example — L5 Hierarchical (design; runs one level)"
+
   defp spec_label(%{id: id, archetype_id: arch}) do
     friendly =
       cond do
@@ -607,7 +610,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
         String.starts_with?(id, "example-l2") -> "Example — L2 Epistemic explorer"
         String.starts_with?(id, "example-l3") -> "Example — L3 Sophisticated planner"
         String.starts_with?(id, "example-l4") -> "Example — L4 Dirichlet learner"
-        String.starts_with?(id, "example-l5") -> "Example — L5 Hierarchical"
+        String.starts_with?(id, "example-l5") -> @l5_label
         slug = RecipeSpec.slug(id) -> "Recipe — " <> slug
         true -> id
       end

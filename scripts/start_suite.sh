@@ -16,6 +16,8 @@
 #
 # Each backend's PID / container is tracked so we can tear down cleanly.
 # The script is idempotent: if a service is already up, it won't be restarted.
+# Only Phoenix is required. A part that does not start is reported, the launcher
+# goes on, and the list at the end shows it under "NOT running" (#180).
 # ============================================================================
 set -Eeuo pipefail
 
@@ -41,8 +43,10 @@ ensure_voice_token "$STATE_DIR"
 cyan ">> [1/4] Starting Qwen 3.6…"
 QWEN_URL="http://127.0.0.1:$QWEN_PORT/v1/models"
 qwen_now="$(qwen_state "$QWEN_URL" "${QWEN_API_KEY:-}")"
+qwen_up=0
 if [[ "$qwen_now" == "running" ]]; then
   green "  ✓ Qwen already running on :$QWEN_PORT"
+  qwen_up=1
 elif [[ "$qwen_now" == "needs_key" ]]; then
   # A keyed llama-server is already there; starting another one would fight it for
   # the port and 36 GB of RAM (#281). Tell the operator instead.
@@ -68,7 +72,11 @@ else
       QWEN_URL="http://127.0.0.1:$QWEN_PORT/v1/models"
     fi
     yellow "  … Qwen starting (see $LOG_DIR/qwen.log). Loading 36 GB weights may take ~2 minutes."
-    wait_until_up "Qwen" "$QWEN_URL" 240 200 "$qwen_wrapper" "${QWEN_API_KEY:-}" || { red "  Qwen did not start (tail of $LOG_DIR/qwen.log):"; tail -n 5 "$LOG_DIR/qwen.log" 2>/dev/null || true; red "  Suite continues but uber-help will be offline."; }
+    if wait_until_up "Qwen" "$QWEN_URL" 240 200 "$qwen_wrapper" "${QWEN_API_KEY:-}"; then
+      qwen_up=1
+    else
+      red "  Qwen did not start (tail of $LOG_DIR/qwen.log):"; tail -n 5 "$LOG_DIR/qwen.log" 2>/dev/null || true; red "  Suite continues but uber-help will be offline."
+    fi
   else
     yellow "  Qwen start script not found at Qwen3.6/scripts/start_qwen.sh — skipping."
   fi
@@ -88,24 +96,70 @@ fi
 #    rag_api + voice (Piper TTS over HTTP :7712 + MCP SSE :7711).
 # ---------------------------------------------------------------------------
 cyan ">> [2/4] Starting LibreChat Docker stack (includes voice service)…"
+LC_DIR="$ROOT/Qwen3.6/librechat"
+LC_LOG="$LOG_DIR/librechat.log"
+SPEAK_URL="http://127.0.0.1:$SPEAK_PORT/healthz"
+MCP_URL="http://127.0.0.1:$SPEECH_MCP_PORT/sse"
+librechat_up=0 speak_up=0 mcp_up=0 have_compose=0 started_stack=0
+if command -v docker >/dev/null 2>&1 && [[ -f "$LC_DIR/docker-compose.yml" ]]; then
+  have_compose=1
+  # The overlay publishes the voice ports from these variables (#227).
+  export SPEAK_PORT SPEECH_MCP_PORT
+  librechat_files "$LC_DIR"
+fi
+
+# Says why, then the launcher goes on: the workbench does not need this stack (#180).
+compose_failed() {
+  red "  ✗ docker compose up failed: $1 (tail of $LC_LOG):"
+  tail -n 10 "$LC_LOG" | sed 's/^/    /'
+  yellow "  Going on without it; the workbench does not need it. Full log: $LC_LOG"
+}
+
 if [[ "$(up_http "http://127.0.0.1:$LIBRECHAT_PORT/")" == "200" ]]; then
   green "  ✓ LibreChat already running on :$LIBRECHAT_PORT"
-else
-  if command -v docker >/dev/null 2>&1 && [[ -f "$ROOT/Qwen3.6/librechat/docker-compose.yml" ]]; then
-    # The overlay publishes the voice ports from these variables (#227).
-    export SPEAK_PORT SPEECH_MCP_PORT
-    LC_DIR="$ROOT/Qwen3.6/librechat"
-    librechat_files "$LC_DIR"
-    if ! { prepare_librechat "$LC_DIR" "$QWEN_PORT" && ( cd "$LC_DIR" && docker compose "${LIBRECHAT_FILES[@]}" up -d ); } > "$LOG_DIR/librechat.log" 2>&1; then
-      red "  ✗ docker compose up failed. The chat and voice stack did not start (tail of $LOG_DIR/librechat.log):"
-      tail -n 10 "$LOG_DIR/librechat.log"
-      exit 1
+  librechat_up=1
+elif (( have_compose )); then
+  if { prepare_librechat "$LC_DIR" "$QWEN_PORT" && ( cd "$LC_DIR" && docker compose "${LIBRECHAT_FILES[@]}" up -d ); } > "$LC_LOG" 2>&1; then
+    started_stack=1
+    if wait_until_up "LibreChat" "http://127.0.0.1:$LIBRECHAT_PORT/" 120; then
+      librechat_up=1
+    else
+      red "  LibreChat startup timed out; full chat tab will show offline page. Its own log: docker logs LibreChat"
     fi
-    wait_until_up "LibreChat" "http://127.0.0.1:$LIBRECHAT_PORT/" 120 || red "  LibreChat startup timed out; full chat tab will show offline page. Its own log: docker logs LibreChat"
-    wait_until_up "Speech HTTP (voice container)" "http://127.0.0.1:$SPEAK_PORT/healthz" 30 200 "" "${VOICE_API_TOKEN:-}" || yellow "  voice HTTP slow to start — Phoenix Narrator falls back to Web Speech."
-    wait_until_up "Speech MCP  (voice container)" "http://127.0.0.1:$SPEECH_MCP_PORT/sse" 30 200 "" "${VOICE_API_TOKEN:-}" || yellow "  voice MCP slow to start — LibreChat speak~voice tool will attach late."
   else
-    yellow "  Docker or compose file missing — skipping LibreChat."
+    compose_failed "the chat and voice stack did not start"
+  fi
+else
+  yellow "  Docker or compose file missing — skipping LibreChat."
+fi
+
+# The voice service is a container of the same stack and can be down while LibreChat is up,
+# so it is checked in every case, and started when it is missing (#180).
+if (( started_stack )); then
+  if wait_until_up "Speech HTTP (voice container)" "$SPEAK_URL" 30 200 "" "$VOICE_API_TOKEN"; then speak_up=1
+  else yellow "  voice HTTP slow to start — Phoenix Narrator falls back to Web Speech."; fi
+  if wait_until_up "Speech MCP  (voice container)" "$MCP_URL" 30 200 "" "$VOICE_API_TOKEN"; then mcp_up=1
+  else yellow "  voice MCP slow to start — LibreChat speak~voice tool will attach late."; fi
+else
+  speak_code="$(up_http "$SPEAK_URL" "${SUITE_PROBE_TIMEOUT:-3}" "$VOICE_API_TOKEN")"
+  mcp_code="$(up_http "$MCP_URL" "${SUITE_PROBE_TIMEOUT:-3}" "$VOICE_API_TOKEN")"
+  [[ "$speak_code" == 200 ]] && speak_up=1
+  [[ "$mcp_code" == 200 ]] && mcp_up=1
+  if (( speak_up && mcp_up )); then
+    green "  ✓ voice service already running (:$SPEAK_PORT, :$SPEECH_MCP_PORT)"
+  elif (( librechat_up )); then
+    yellow "  ⚠ LibreChat is up, but the voice service is not (HTTP :$SPEAK_PORT/healthz → $speak_code, MCP :$SPEECH_MCP_PORT/sse → $mcp_code)."
+    if (( have_compose )); then
+      yellow "  … starting it: docker compose up -d voice (log: $LC_LOG)"
+      if ( cd "$LC_DIR" && docker compose "${LIBRECHAT_FILES[@]}" up -d voice ) >> "$LC_LOG" 2>&1; then
+        wait_until_up "Speech HTTP (voice container)" "$SPEAK_URL" 30 200 "" "$VOICE_API_TOKEN" && speak_up=1
+        wait_until_up "Speech MCP  (voice container)" "$MCP_URL" 30 200 "" "$VOICE_API_TOKEN" && mcp_up=1
+      else
+        compose_failed "the voice service did not start"
+      fi
+    else
+      yellow "  Docker or compose file missing, so it cannot be started from here."
+    fi
   fi
 fi
 
@@ -152,12 +206,22 @@ echo
 green "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 green " Active Inference Masterclass is live."
 green "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-cyan "  Learn hub         : http://127.0.0.1:$PHOENIX_PORT/learn"
-cyan "  Workbench         : http://127.0.0.1:$PHOENIX_PORT/"
-cyan "  Full chat         : http://127.0.0.1:$LIBRECHAT_PORT/"
-cyan "  Qwen API          : http://127.0.0.1:$QWEN_PORT/v1/models"
-cyan "  Speech TTS (HTTP) : http://127.0.0.1:$SPEAK_PORT/healthz"
-cyan "  Speech MCP (SSE)  : http://127.0.0.1:$SPEECH_MCP_PORT/sse"
+# Only what answered is listed as live (#180).
+not_running=()
+service() {  # service UP LABEL URL
+  if [[ "$1" == 1 ]]; then cyan "  $2 : $3"; else not_running+=("  $2 : $3"); fi
+}
+service 1 "Learn hub        " "http://127.0.0.1:$PHOENIX_PORT/learn"
+service 1 "Workbench        " "http://127.0.0.1:$PHOENIX_PORT/"
+service "$librechat_up" "Full chat        " "http://127.0.0.1:$LIBRECHAT_PORT/"
+service "$qwen_up" "Qwen API         " "http://127.0.0.1:$QWEN_PORT/v1/models"
+service "$speak_up" "Speech TTS (HTTP)" "http://127.0.0.1:$SPEAK_PORT/healthz"
+service "$mcp_up" "Speech MCP (SSE) " "http://127.0.0.1:$SPEECH_MCP_PORT/sse"
+if (( ${#not_running[@]} )); then
+  echo
+  yellow " NOT running (see the messages above):"
+  for line in "${not_running[@]}"; do yellow "$line"; done
+fi
 echo
 cyan "  Logs              : $LOG_DIR/"
 cyan "  Stop              : $ROOT/scripts/stop_suite.sh"

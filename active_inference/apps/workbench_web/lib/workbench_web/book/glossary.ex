@@ -69,7 +69,10 @@ defmodule WorkbenchWeb.Book.Glossary do
       name: "variational free energy (F)",
       kid: "How surprised you'd be, but easier to compute.",
       adult:
-        "F[q] = E_q[ln q(s) − ln p(o,s)] — an upper bound on the negative log-evidence −ln p(o).",
+        "F[q] = E_q[ln q(s) − ln p(o,s)] — an upper bound on the negative log-evidence −ln p(o). " <>
+          "In this engine the bound is guaranteed for F_exact. The F that scores policies floors " <>
+          "probabilities at 1e-16, so it can fall below −ln p(o) when a probability under 1e-16 " <>
+          "carries the evidence.",
       phd:
         "Negative ELBO; minimised in q to tighten the bound, minimised in parameters θ to maximise marginal likelihood."
     },

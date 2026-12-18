@@ -232,7 +232,7 @@ defmodule WorkbenchWeb.Regressions.Issue320Test do
       {:ok, bundle, _} = SpecCompiler.compile(spec, maze)
 
       belief = fn cue ->
-        channels =
+        _channels =
           Map.new([:wall_north, :wall_south, :wall_east, :wall_west], &{&1, :open})
           |> Map.merge(%{goal_cue: cue, tile: :empty, wall_hit: :clear})
 

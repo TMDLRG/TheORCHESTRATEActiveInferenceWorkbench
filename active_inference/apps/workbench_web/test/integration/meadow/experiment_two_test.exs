@@ -56,7 +56,9 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
 
   @tag :slow_experiment
   @tag timeout: 600_000
-  test "two ConvergentBirds in mutual hearing range produce measurable singing co-occurrence" do
+  # Informational (issue #178): MI >= 0 holds for any run, so it is a harness check, not
+  # evidence of co-occurrence; the run prints the measured MI and asserts no effect.
+  test "two ConvergentBirds: singing co-occurrence measured (informational, no effect asserted)" do
     %{seeds: n_seeds, ticks: n_ticks} = scale()
 
     results =
@@ -77,8 +79,8 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
     IO.puts("  bird A sang count per seed:  #{Enum.join(n_a_sangs, ", ")}")
     IO.puts("  bird B sang count per seed:  #{Enum.join(n_b_sangs, ", ")}")
 
-    # At smoke scale we just confirm the measure produces a valid number for
-    # every seed and that birds DID sing (no degenerate runs).
+    # Harness checks only: the measure is a valid number for every seed and the birds
+    # DID sing (no degenerate runs). Neither says anything about co-occurrence.
     Enum.each(mi_observed, fn mi ->
       assert is_float(mi)
       assert mi >= -1.0e-6, "MI must be non-negative; got #{mi}"

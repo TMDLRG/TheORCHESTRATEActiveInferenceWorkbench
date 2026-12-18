@@ -14,12 +14,13 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
       assert bundle.dims.n_states == 16
       assert bundle.dims.tier == :simple
 
-      # Action vocabulary is the canonical 9.
-      assert bundle.actions == Meadow.meadow_actions()
-      assert length(bundle.actions) == 9
+      # #14: the bird's six actions (stay, four moves, its own song), not the world's nine.
+      assert bundle.actions == Meadow.bird_actions(:t1)
+      assert bundle.actions == [:stay, :move_north, :move_south, :move_east, :move_west, :sing_t1]
+      assert length(Meadow.meadow_actions()) == 9
 
       # Policies are depth-1 sequences of single actions by default.
-      assert length(bundle.policies) == 9
+      assert length(bundle.policies) == 6
       assert Enum.all?(bundle.policies, &(length(&1) == 1))
 
       # A is n_obs × n_states, columns sum to 1.
@@ -97,8 +98,8 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
 
       assert_in_delta Enum.sum(bundle.d), 1.0, 1.0e-6
 
-      # Default policy_depth == 2 for Complex.
-      assert length(bundle.policies) == 9 * 9
+      # Default policy_depth == 2 for Complex; six actions since #14.
+      assert length(bundle.policies) == 6 * 6
     end
 
     test "D weakly biases partner_token toward the bird's preferred token" do

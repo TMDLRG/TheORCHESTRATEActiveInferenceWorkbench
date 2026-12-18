@@ -170,6 +170,48 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert doc("OPS.md") =~ "30 s default"
   end
 
+  # #141: agent actions without their own timeout run in the calling process; OPS.md
+  # must not say Meadow actions still get Jido's per-attempt timeout.
+  # #26: the honesty manifest cited a test file by a path that did not resolve and
+  # called tested work "scaffolded".
+  test "every file the verification manifest cites as evidence exists (#26)" do
+    umbrella = Path.join(@repo, "active_inference")
+
+    paths =
+      for entry <- WorkbenchWeb.Docs.VerificationManifest.all(),
+          path <- Regex.scan(~r/[\w.\/{},-]+\.(?:exs|ex)\b/, entry.evidence) |> List.flatten(),
+          expanded <- expand_braces(path),
+          do: expanded
+
+    assert length(paths) >= 10
+    assert Enum.reject(paths, &File.exists?(Path.join(umbrella, &1))) == []
+
+    dirichlet =
+      Enum.find(WorkbenchWeb.Docs.VerificationManifest.all(), &(&1.id == "dirichlet-learning"))
+
+    assert dirichlet.status == :verified
+  end
+
+  defp expand_braces(path) do
+    case Regex.run(~r/^(.*)\{([^}]*)\}(.*)$/, path) do
+      [_, pre, alts, post] -> for alt <- String.split(alts, ","), do: pre <> alt <> post
+      nil -> [path]
+    end
+  end
+
+  test "OPS.md says Meadow actions run in the calling process (#141)" do
+    halt =
+      File.read!(
+        Path.join(@repo, "active_inference/apps/agent_plane/lib/agent_plane/halt_on_error.ex")
+      )
+
+    assert halt =~ "Keyword.put_new(opts || [], :timeout, 0)"
+
+    ops = doc("OPS.md")
+    assert ops =~ "runs each action in the calling process"
+    refute ops =~ "so each action gets the Jido default of 30 s per attempt"
+  end
+
   test "DELIVERABLE.md counts match the code (#176)" do
     actions =
       Path.join(@repo, "active_inference/apps/agent_plane/lib/agent_plane/actions/*.ex")
@@ -190,5 +232,62 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert readme =~ "mode: :pure"
     refute readme =~ "- **Verified**:"
     refute readme =~ "(verified / scaffolded / uncertain)"
+  end
+
+  # ---- #65 / #14: the L5 levels and the Meadow tiers ---------------------------
+
+  # T65d (docs/decisions/audit-65-l5-relabel.md): Labs and Studio run the L5 example as
+  # one flat agent, so no text may say the meta level's policy sets the sub-agent's
+  # preference, and the sector-level model (AgentPlane.SectorModel) exists as a library.
+  # Functions, not module attributes, so the file compiles on Elixir 1.18 with OTP 28 (#78).
+  defp coupling, do: ~r/polic(y|ies)\s+(posterior\s+)?(sets?|becomes?)\b[^.]{0,60}preference/i
+  defp no_sector_model, do: ~r/no sector-level generative model/i
+
+  test "no block, catalogue entry, recipe or port label claims a coupling that does not run (#65)" do
+    alias WorldModels.Spec.{BlockSchema, Topology}
+
+    blocks =
+      for {type, s} <- BlockSchema.all(),
+          do:
+            {"block_schema #{type}",
+             Enum.map_join([s | s.fields], " ", &(&1[:description] || ""))}
+
+    node_types = for {type, t} <- Topology.node_types(), do: {"topology #{type}", t.description}
+
+    catalogue =
+      for e <- WorkbenchWeb.GuideLive.ExampleCatalog.all(),
+          do:
+            {"catalogue #{e.slug}",
+             Enum.join([e.tagline, e.world_note, e.teaches | e.blocks], " ")}
+
+    recipes =
+      for r <- WorkbenchWeb.Cookbook.Loader.list(), do: {"recipe #{r["slug"]}", Jason.encode!(r)}
+
+    for {where, text} <- blocks ++ node_types ++ catalogue ++ recipes do
+      refute text =~ coupling(), where
+      refute text =~ no_sector_model(), where
+    end
+
+    ports =
+      for {type, t} <- Topology.node_types(),
+          {dir, ports} <- t.ports,
+          port <- Map.keys(ports),
+          do: {type, dir, port, Topology.port_label(type, dir, port)}
+
+    for {type, dir, port, label} <- ports do
+      refute label =~ coupling(), "#{type} #{dir} #{port}"
+    end
+
+    assert {"meta_agent", :out, "preference", "preference (drawn, not executed)"} in ports
+    assert {"sub_agent", :in, "preference", "preference (drawn, not executed)"} in ports
+  end
+
+  test "OPS.md has the L5 note RUNTIME_GAPS.md points to, and no longer says the Meadow page builds Complex birds (#65, #14)" do
+    assert doc("RUNTIME_GAPS.md") =~ "the L5 note in `OPS.md`"
+    ops = doc("OPS.md")
+    assert ops =~ "L5 hierarchical example"
+    assert ops =~ "`AgentPlane.SectorModel`"
+    assert ops =~ "design-only"
+    refute ops =~ "what the page builds"
   end
 end
