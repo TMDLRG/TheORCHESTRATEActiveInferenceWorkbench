@@ -47,13 +47,13 @@ None directly. Routed signals carry their own `trace_id` / `span_id` set by Jido
 
 ## Dependencies
 
-- **Inbound**: [`../workbench_web/`](../workbench_web/) (planned use in example L5).
+- **Inbound**: [`../workbench_web/`](../workbench_web/). No shipped example uses it: example L5 is one agent with a two-level model and does not use this runtime.
 - **Outbound (Hex)**: `:jido` (path), `:jido_signal` (transitive).
 - **Outbound (umbrella)**: `:agent_plane`, `:shared_contracts`, `:world_models`.
 
 ## Verification status
 
-- `:scaffolded` — supervisor + broker compile and pass smoke tests; example L5 (hierarchical composition) is the end-to-end consumer.
+- `:scaffolded` — supervisor + broker compile and pass smoke tests. There is no end-to-end consumer: example L5 does not use this runtime.
 - `:uncertain` — multi-agent coordination primitives beyond routing (aggregation, fan-out) not yet exercised.
 
 ## Related

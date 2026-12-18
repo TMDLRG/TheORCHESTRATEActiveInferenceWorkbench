@@ -52,6 +52,9 @@ class Job:
     started_at: Optional[float] = None
     finished_at: Optional[float] = None
     error: Optional[str] = None
+    # This job's own synthesis estimate (its engine's), fixed at submit time: the
+    # speak response and speak_status's remaining_ms both use it (#81).
+    estimated_ms: int = 0
     # Set by stop(): synthesis threads poll it between sentences (#280).
     cancel: threading.Event = field(default_factory=threading.Event, repr=False)
     stop_event: Optional[asyncio.Event] = field(default=None, repr=False)
@@ -250,6 +253,7 @@ class JobStore:
             voice=key,
             rate=rate,
             engine=engine,
+            estimated_ms=estimate_ms(text, engine),
         )
         job.stop_event = asyncio.Event()
         self._jobs[job.id] = job
@@ -309,10 +313,11 @@ class JobStore:
 JOBS = JobStore()
 
 
-def estimate_ms(text: str, engine: str = "piper") -> int:
-    """Rough synthesis-duration estimate.
+def estimate_ms(text: str, engine: str) -> int:
+    """Rough synthesis-duration estimate for ``engine``.
 
-    Piper is near real-time; XTTS on CPU is much slower."""
+    Piper is near real-time; XTTS on CPU is much slower.  ``engine`` has no
+    default: a Piper default once reported XTTS jobs at a quarter of their time (#81)."""
     base_ms = max(500, len(text) * 50)
     return base_ms * 4 if engine == "xtts" else base_ms
 

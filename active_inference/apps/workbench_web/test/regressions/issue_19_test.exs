@@ -29,7 +29,7 @@ defmodule WorkbenchWeb.Regressions.Issue19Test do
   end
 
   describe "ChatProxy (/chat)" do
-    test "raw query string payload is neutralised in JS and href", %{conn: conn} do
+    test "raw query string payload is neutralised in JS and href", %{conn: _conn} do
       conn =
         Plug.Test.conn(:get, "/chat")
         |> Map.put(:query_string, "x=" <> @payload <> "&y=\"</script><script>alert(2)</script>")

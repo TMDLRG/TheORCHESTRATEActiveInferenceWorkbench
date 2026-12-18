@@ -8,7 +8,8 @@ ships:
 
 1. A **source-traced equation registry** of 33 records spanning Chapters 2,
    3, 4, 7, 8 and Appendix B, each with verbatim source form, normalized
-   LaTeX, symbol glossary, model-family tag, and verification status.
+   LaTeX, model-family tag and verification status; 25 of the 33 also carry a
+   symbol glossary (the other 8 have an empty `symbols` list).
 2. A **model taxonomy** with 8 model-family records, each grounded in the
    equation ids above and annotated for MVP suitability.
 3. A **two-plane architecture** separating `world_plane` (generative
@@ -17,7 +18,7 @@ ships:
 4. A **native JIDO agent** (`AgentPlane.ActiveInferenceAgent`) implementing
    discrete-time POMDP active inference. The core loop is three JIDO actions
    (`Perceive`, `Plan`, `Act`; eq. 4.13 / 4.14 / B.9); the agent plane now
-   ships 12 action modules in total.
+   ships 13 action modules in total.
 5. A **Phoenix LiveView UI** for equation browsing, model taxonomy, and
    an interactive maze episode with live telemetry.
 6. An **MVP** with 7 prebuilt worlds; the agent reliably reaches the goal on
@@ -277,7 +278,7 @@ issue tracker, and equation-level status lives in the registry
   verification metadata.
 - Model taxonomy (8 families).
 - Two-plane architecture with mix.exs-enforced separation.
-- Native JIDO agent + 12 action modules (Perceive, Plan, Act, Step, ...). By default (`mode: :pure`) the UI paths apply these actions to a pure agent struct via `cmd/2`; `:supervised` / `:attached` run a real `Jido.AgentServer`.
+- Native JIDO agent + 13 action modules (Perceive, Plan, Act, Step, ...). By default (`mode: :pure`) the UI paths apply these actions to a pure agent struct via `cmd/2`; `:supervised` / `:attached` run a real `Jido.AgentServer`.
 - Maze world engine with 7 prebuilt worlds.
 - Blanket-configurable observation and action channels.
 - Phoenix LiveView workbench with equation browser, model browser, and

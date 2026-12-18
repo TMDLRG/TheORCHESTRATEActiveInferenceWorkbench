@@ -43,6 +43,16 @@ defmodule WorkbenchWeb.Regressions.IntegrationQa2RecipeClaimsTest do
       refute e.tagline <> e.world_note =~ ~r/solves|miscalibrated|wrong A/, e.slug
     end
 
-    assert List.last(catalogue).world_note =~ "run one flat agent"
+    # L5: one agent with a two-level model, or, while that has not shipped
+    # (`WorldModels.Spec.TwoLevelRelease`), the design that runs one flat agent.
+    l5 = List.last(catalogue)
+
+    if WorldModels.Spec.TwoLevelRelease.two_level?() do
+      assert l5.name == "Two-level agent"
+      assert l5.world_note =~ "The region map is given, not learned."
+      refute l5.world_note =~ "run one flat agent"
+    else
+      assert l5.world_note =~ "run one flat agent"
+    end
   end
 end

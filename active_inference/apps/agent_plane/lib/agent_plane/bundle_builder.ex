@@ -114,13 +114,14 @@ defmodule AgentPlane.BundleBuilder do
     # Issues #90/#91: bound the whole model BEFORE any A/B allocation (B alone is
     # n_states^2 per action, and a vocabulary that grows with UI toggles used to
     # reach the guard only after hundreds of MB were built).
-    :ok =
-      check_model_budget!(
-        blanket.action_vocabulary,
-        Keyword.get(opts, :policy_depth, horizon),
-        horizon,
-        n_states * if(cue_task, do: 2, else: 1)
-      )
+    model_states = n_states * if(cue_task, do: 2, else: 1)
+    policy_depth = Keyword.get(opts, :policy_depth, horizon)
+    :ok = check_model_budget!(blanket.action_vocabulary, policy_depth, horizon, model_states)
+
+    # Issue #91, second part: the caps above bound memory, not time. A maze's depth and
+    # horizon come from a visitor (/world, Labs, Studio, the Builder), so one decision is
+    # bounded too. Checked after the memory caps, whose errors stay as they were.
+    :ok = check_step_work!(blanket.action_vocabulary, policy_depth, horizon, model_states)
 
     # Issue #28 §6: reject inputs that used to produce a silently wrong model
     # (a uniform D for start_idx 99, P(goal)=9e-4 with a +4 logit C for
@@ -560,6 +561,130 @@ defmodule AgentPlane.BundleBuilder do
     end
 
     :ok
+  end
+
+  # -- Time: the step-work budget (issue #91, second part) ----------------------
+  #
+  # Weights of `step_work/4`, in units that were about one microsecond when measured
+  # (18 December 2026; docs/decisions/audit-91-step-work-budget.md has the table). They
+  # were fitted so that the estimate was never below a measured step and never more than
+  # twice one. The budget is "about ten seconds" in those units, and sits just above the
+  # heaviest model that ships: the L2 example (4 actions, depth 5, horizon 5) on the
+  # 11x11 maze, 9,771,397 units.
+  @work_per_policy 6
+  @work_policy_square_divisor 45
+  @work_per_belief_entry 6
+  @work_per_distinct_entry 32
+  @max_step_work 10_000_000
+
+  @doc """
+  The most `step_work/4` a maze model may cost: #{@max_step_work} units, about ten
+  seconds per decision on the machine and load it was measured on.
+  """
+  @spec max_step_work() :: pos_integer()
+  def max_step_work, do: @max_step_work
+
+  @doc """
+  Estimated work of one decision (the Perceive, Plan and Act of one step) of a maze
+  model with `n_actions` actions, in units of about one microsecond on the measuring
+  machine (issue #91). With `policies = n_actions^depth`:
+
+      #{@work_per_policy} * policies + policies^2 / #{@work_policy_square_divisor}
+      + #{@work_per_belief_entry} * policies * (horizon + 1) * n_states
+      + #{@work_per_distinct_entry} * distinct * n_states
+
+  The third term is the belief tables that every sweep and free-energy pass walks (the
+  number `check_model_budget!/4` caps). `distinct` counts the predicted beliefs that can
+  differ: policies that share their first `tau` actions share the belief at step `tau`,
+  so there are `n_actions^min(tau, depth)` of them at step `tau`. Each costs one product
+  with the likelihood A. The squared term was measured, not derived: 16,384 policies
+  cost about six times what 4,096 did.
+
+  An estimate, not a timing: it knows nothing of the machine or its load, and assumes
+  the maze's own sparse transitions (a custom dense B costs more per step).
+  """
+  @spec step_work(non_neg_integer(), pos_integer(), pos_integer(), pos_integer()) ::
+          non_neg_integer()
+  def step_work(n_actions, depth, horizon, n_states)
+      when is_integer(n_actions) and n_actions >= 0 and is_integer(depth) and depth >= 1 and
+             is_integer(horizon) and horizon >= 1 and is_integer(n_states) and n_states >= 1 do
+    k = max(n_actions, 1)
+    policies = Integer.pow(k, depth)
+    shared = min(depth, horizon)
+
+    distinct =
+      Enum.reduce(1..shared, 0, &(Integer.pow(k, &1) + &2)) + (horizon - shared) * policies
+
+    @work_per_policy * policies + div(policies * policies, @work_policy_square_divisor) +
+      @work_per_belief_entry * policies * (horizon + 1) * n_states +
+      @work_per_distinct_entry * distinct * n_states
+  end
+
+  @doc """
+  Bound the time of one decision, not only its memory (issue #91).
+
+  Runs `check_policy_space!/2`, then raises `ArgumentError` when `step_work/4` exceeds
+  `max_step_work/0`. The message names a policy depth and a horizon that fit. Returns
+  `:ok` otherwise.
+
+  Called by `for_maze/1` (and so by the two-level builder, which builds its lower level
+  with it) and by `AgentPlane.Actions.SophisticatedPlan` for an exhaustive search: the
+  places a visitor's depth and horizon reach. The Bird Meadow, birdsong and cue-task
+  builders do not call it; their sizes are fixed by their pages and they keep
+  `check_model_budget!/4` alone.
+  """
+  @spec check_step_work!([atom], integer(), integer(), integer()) :: :ok
+  def check_step_work!(actions, depth, horizon, n_states)
+      when is_list(actions) and is_integer(depth) and is_integer(horizon) and
+             is_integer(n_states) do
+    :ok = check_policy_space!(actions, depth)
+
+    if horizon < 1 do
+      raise ArgumentError, "horizon must be >= 1, got #{horizon}"
+    end
+
+    k = length(actions)
+    work = step_work(k, depth, horizon, max(n_states, 1))
+
+    if work > @max_step_work do
+      raise ArgumentError,
+            "planning work for #{Integer.pow(max(k, 1), depth)} policies x horizon #{horizon} " <>
+              "on #{n_states} states is about #{Float.round(work / @max_step_work, 1)} times " <>
+              "what one decision may cost (a budget of about 10 s per decision on the " <>
+              "machine it was measured on). " <> lower_advice(k, depth, horizon, max(n_states, 1))
+    end
+
+    :ok
+  end
+
+  # What to lower: the largest smaller depth that fits at this horizon, and the largest
+  # smaller horizon that fits at this depth.
+  defp lower_advice(k, depth, horizon, n_states) do
+    fits? = fn d, h -> step_work(k, d, h, n_states) <= @max_step_work end
+    depth_fit = Enum.find((depth - 1)..1//-1, &fits?.(&1, horizon))
+    horizon_fit = if fits?.(depth, 1), do: largest_fit(1, horizon - 1, &fits?.(depth, &1))
+
+    options =
+      for {name, value} <- [policy_depth: depth_fit, horizon: horizon_fit],
+          value != nil,
+          do: "#{name} to #{value} or less"
+
+    case options do
+      [] ->
+        "Use a smaller maze or fewer actions."
+
+      _ ->
+        "Lower " <>
+          Enum.join(options, ", or ") <> ". A smaller maze or fewer actions also lowers it."
+    end
+  end
+
+  # Largest value in lo..hi that fits; `lo` fits and work grows with the value.
+  defp largest_fit(lo, hi, _fits?) when lo >= hi, do: lo
+
+  defp largest_fit(lo, hi, fits?) do
+    mid = div(lo + hi + 1, 2)
+    if fits?.(mid), do: largest_fit(mid, hi, fits?), else: largest_fit(lo, mid - 1, fits?)
   end
 
   @doc """

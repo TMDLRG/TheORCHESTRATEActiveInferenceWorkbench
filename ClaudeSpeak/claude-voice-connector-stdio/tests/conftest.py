@@ -9,6 +9,19 @@ import pytest
 src_path = Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(src_path))
 
+# A machine without PortAudio (headless CI) cannot import sounddevice, and the
+# package imports it. No test opens a real device, so substitute an inert module.
+try:
+    import sounddevice  # noqa: F401
+except Exception:  # pragma: no cover - environment dependent
+    import types
+
+    _sd = types.ModuleType("sounddevice")
+    _sd.OutputStream = object
+    _sd.query_devices = lambda *a, **k: []
+    _sd.PortAudioError = RuntimeError
+    sys.modules["sounddevice"] = _sd
+
 
 @pytest.fixture
 def sample_ssml():

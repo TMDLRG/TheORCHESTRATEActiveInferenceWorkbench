@@ -377,7 +377,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     summary =
       case topic do
         :blocks ->
-          "The block catalogue lists every Jido Action, Skill, and Agent the Builder can drop on the canvas. Each block has typed ports; the Inspector round-trips params through Zoi validation."
+          "The block catalogue lists every Jido Action, Skill, and Agent the Builder can drop on the canvas. Each block has typed ports; the Inspector checks params against each block's schema on the server."
 
         :cookbook ->
           "51 recipes span Perception, Planning, Learning, Preferences, Sophisticated Plan, Continuous Time, Hierarchical, Multimodal, Predictive Coding, and Bayes. Recipes in the Perceive/Plan/Act loop have Builder, Labs and Studio buttons; predictive-coding and continuous-time ones are worked examples."
@@ -390,7 +390,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
           "Labs is the stable runner: fresh agent+world per click. Snapshot-tested; never regresses."
 
         :learning ->
-          "10-chapter curriculum with 39 sessions across 4 paths (kid/real/equation/derivation). Each session has path-specific narration, excerpt, glossary, labs, quiz."
+          "A preface and 10 chapters in 39 sessions, across 4 paths (kid/real/equation/derivation). Each session has path-specific narration, excerpt, glossary, labs, quiz."
 
         :jido ->
           "Jido v2.2.0 is the pure-Elixir agent framework. 26 curated topics in knowledgebase/jido/; see guide/jido for the primer."

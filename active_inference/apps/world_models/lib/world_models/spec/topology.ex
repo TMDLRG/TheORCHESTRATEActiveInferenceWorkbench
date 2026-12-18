@@ -31,6 +31,8 @@ defmodule WorldModels.Spec.Topology do
           required(:to_port) => String.t()
         }
 
+  alias WorldModels.Spec.TwoLevelRelease
+
   @type t :: %{
           required(:nodes) => [node_spec()],
           required(:edges) => [edge_spec()],
@@ -167,21 +169,58 @@ defmodule WorldModels.Spec.Topology do
 
     # -- Phase E — composition / hierarchical agents ------------------------
 
+    # The two blocks of the two-level example (L5). Their type ids stay, for saved specs.
+    # What they are said to be, their display names and their port labels depend on
+    # whether the two-level agent has shipped (`WorldModels.Spec.TwoLevelRelease`): the
+    # wire from the upper block's `preference` to the lower block's is then executed
+    # (the spec compiles to one agent with a two-level model); before that it is drawn,
+    # not executed, and the spec compiles to one flat agent (issue #65).
     "meta_agent" => %{
-      description: "Hierarchical meta-agent whose policy becomes the sub-agent's preference",
-      ports: %{in: %{"obs" => :obs}, out: %{"preference" => :vector_c}}
+      description: TwoLevelRelease.text(:upper_block),
+      label: TwoLevelRelease.text(:upper_name),
+      ports: %{in: %{"obs" => :obs}, out: %{"preference" => :vector_c}},
+      port_labels:
+        Map.reject(
+          %{
+            in: %{"obs" => TwoLevelRelease.text(:upper_in_port)},
+            out: %{"preference" => TwoLevelRelease.text(:upper_out_port)}
+          },
+          fn {_dir, labels} -> labels |> Map.values() |> Enum.all?(&is_nil/1) end
+        )
     },
     "sub_agent" => %{
-      description: "Hierarchical sub-agent receiving preferences from a meta",
+      description: TwoLevelRelease.text(:lower_block),
+      label: TwoLevelRelease.text(:lower_name),
       ports: %{
         in: %{"bundle" => :bundle, "preference" => :vector_c, "obs" => :obs},
         out: %{"action" => :action}
-      }
+      },
+      port_labels: %{in: %{"preference" => TwoLevelRelease.text(:lower_in_port)}}
     }
   }
 
   @spec node_types() :: %{String.t() => map()}
   def node_types, do: @node_types
+
+  @doc """
+  The label of a port: its name, or what the node type says about it (`:port_labels`).
+  The ports of the two-level example's blocks are labelled by what passes through them,
+  or as drawn, not executed, while the two-level agent has not shipped
+  (`WorldModels.Spec.TwoLevelRelease`, issue #65).
+  """
+  @spec port_label(String.t(), :in | :out, String.t()) :: String.t()
+  def port_label(type, dir, port) do
+    get_in(@node_types, [type, :port_labels, dir, port]) || port
+  end
+
+  @doc """
+  The name a block type is shown by beside its id, or nil when it has none: the
+  two-level example's `meta_agent` and `sub_agent` are shown as "upper level" and
+  "lower level" once the two-level agent has shipped. The type id itself never changes
+  (saved specs hold it).
+  """
+  @spec type_label(String.t()) :: String.t() | nil
+  def type_label(type), do: get_in(@node_types, [type, :label])
 
   # Inputs a node cannot work without. Ports fed by the world (`obs`) or with a
   # compiler default (`C` on the assembler, `preference` on a sub-agent) are

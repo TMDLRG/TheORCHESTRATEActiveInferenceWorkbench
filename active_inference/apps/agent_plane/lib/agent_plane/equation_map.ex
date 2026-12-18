@@ -25,8 +25,15 @@ defmodule AgentPlane.EquationMap do
     {DiscreteTime, :sweep_state_beliefs, 6} => "eq_4_13_state_belief_update",
     {DiscreteTime, :sweep_state_beliefs, 7} => "eq_4_13_state_belief_update",
     {DiscreteTime, :sweep_state_beliefs, 8} => "eq_4_13_state_belief_update",
+    # Issue #146: the same sweep, also saying how it ended.
+    {DiscreteTime, :sweep_state_beliefs_with_stats, 6} => "eq_4_13_state_belief_update",
+    {DiscreteTime, :sweep_state_beliefs_with_stats, 7} => "eq_4_13_state_belief_update",
+    {DiscreteTime, :sweep_state_beliefs_with_stats, 8} => "eq_4_13_state_belief_update",
     {DiscreteTime, :variational_free_energy, 6} => "eq_4_11_vfe_linear_algebra",
     {DiscreteTime, :variational_free_energy, 7} => "eq_4_11_vfe_linear_algebra",
+    # Issue #50: the same functional with exact logs (report-only).
+    {DiscreteTime, :variational_free_energy_exact, 6} => "eq_4_11_vfe_linear_algebra",
+    {DiscreteTime, :variational_free_energy_exact, 7} => "eq_4_11_vfe_linear_algebra",
     {DiscreteTime, :expected_free_energy, 3} => "eq_4_10_efe_linear_algebra",
     {DiscreteTime, :expected_free_energy, 4} => "eq_4_10_efe_linear_algebra",
     {DiscreteTime, :expected_free_energy, 5} => "eq_4_10_efe_linear_algebra",
@@ -37,6 +44,9 @@ defmodule AgentPlane.EquationMap do
     {DiscreteTime, :policy_posterior, 3} => "eq_4_14_policy_posterior",
     {DiscreteTime, :policy_posterior, 4} => "eq_4_14_policy_posterior",
     {DiscreteTime, :choose_action, 4} => "eq_4_14_policy_posterior",
+    {DiscreteTime, :choose_action, 5} => "eq_4_14_policy_posterior",
+    # Issue #50: ln E, the habit term of the policy posterior.
+    {DiscreteTime, :log_habit, 1} => "eq_4_14_policy_posterior",
     {DiscreteTime, :marginal_over_policies, 3} => "eq_4_14_policy_posterior",
     {DiscreteTime, :fresh_beliefs, 1} => "eq_4_6_pomdp_prior_over_states",
     {DiscreteTime, :rollout_forward, 4} => "eq_4_6_pomdp_prior_over_states",

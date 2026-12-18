@@ -40,12 +40,18 @@ function Stop-ProcessTree([int]$processId) {
 }
 
 # The pid file stays while the process does, so that a failed stop can be retried.
-function Stop-Pidfile([string]$label, [string]$file) {
+# $names: the programs this pid file can belong to. Windows soon gives a number to another
+# program; a pid file left by a crash or a reboot must not end that program (same fault as
+# stop_qwen.ps1, #80), so anything else is left running and the stale file removed.
+function Stop-Pidfile([string]$label, [string]$file, [string[]]$names) {
   if (-not (Test-Path $file)) { return }
   $raw = (Get-Content $file -Raw -ErrorAction SilentlyContinue).Trim()
   $targetId = 0
   [void][int]::TryParse($raw, [ref]$targetId)
-  if ($targetId -gt 0 -and (Get-Process -Id $targetId -ErrorAction SilentlyContinue)) {
+  $proc = if ($targetId -gt 0) { Get-Process -Id $targetId -ErrorAction SilentlyContinue }
+  if ($proc -and ($names -notcontains $proc.ProcessName)) {
+    Write-Host "  $label pid=$targetId is now '$($proc.ProcessName)', not $($names -join '/'): left running" -ForegroundColor Yellow
+  } elseif ($proc) {
     if (-not (Stop-ProcessTree $targetId)) {
       Write-Host "  FAILED to stop $label (pid=$targetId); keeping $file" -ForegroundColor Red
       $script:failed = $true
@@ -98,12 +104,15 @@ function Stop-Port([int]$port, [string]$name) {
 }
 
 # llama-server PID lives in Qwen3.6 (written by start_qwen.ps1), not scripts/.suite/qwen.pid
-Stop-Pidfile "Qwen llama-server" (Join-Path $qwenRoot ".qwen_pid")
-Stop-Pidfile "Phoenix helper"     (Join-Path $state "phoenix.pid")
-Stop-Pidfile "Qwen helper shell" (Join-Path $state "qwen.pid")
-Stop-Pidfile "Speech HTTP"       (Join-Path $state "speech_http.pid")
-Stop-Pidfile "Speech MCP"        (Join-Path $state "speech_mcp.pid")
-Stop-Pidfile "ClaudeSpeak"       (Join-Path $state "claudespeak.pid")
+# Each with the program start_suite.ps1 / start_qwen.ps1 records in it (the last three are
+# from older launchers, which ran the voice services with Python).
+$python = @("python", "pythonw", "py")
+Stop-Pidfile "Qwen llama-server" (Join-Path $qwenRoot ".qwen_pid") @("llama-server")
+Stop-Pidfile "Phoenix helper"     (Join-Path $state "phoenix.pid") @("cmd")
+Stop-Pidfile "Qwen helper shell" (Join-Path $state "qwen.pid") @("powershell", "pwsh")
+Stop-Pidfile "Speech HTTP"       (Join-Path $state "speech_http.pid") $python
+Stop-Pidfile "Speech MCP"        (Join-Path $state "speech_mcp.pid") $python
+Stop-Pidfile "ClaudeSpeak"       (Join-Path $state "claudespeak.pid") $python
 
 # Stop Docker-published services first; killing :3080 on the host can hit Docker's proxy before containers stop.
 $libreDir = Join-Path $root "Qwen3.6\librechat"

@@ -26,12 +26,12 @@ The five examples form the L1–L5 capability gradient (from [`../../../../../RE
 | L2 | `example-l2-epistemic-explorer` | `forked_paths` | `pomdp_maze` + epistemic_preference |
 | L3 | `example-l3-sophisticated-planner` | `deceptive_dead_end` | `pomdp_maze` + sophisticated_planner |
 | L4 | `example-l4-dirichlet-learner` | `corridor_turns` | `dirichlet_pomdp` |
-| L5 | `example-l5-hierarchical-composition` | `hierarchical_maze` | (multi-agent via composition_runtime) |
+| L5 | `example-l5-hierarchical-composition` | `hierarchical_maze` | one agent with a two-level model (`meta_agent` wired into `sub_agent`); not multi-agent, and it does not use composition_runtime |
 
 ## Verification status
 
 - `:verified` — seeds run on every boot; LabsLive and BuilderLive both assume they ran (tests rely on this).
-- `:scaffolded` — L5 hierarchical composition is wired at the archetype level; full multi-agent runtime not end-to-end tested.
+- `:verified` — L5 compiles to one agent with a two-level model and runs end to end; its experiment passed on 18 December 2026 (`docs/decisions/l5-two-level-model.md`, section 8.5). It is not a multi-agent example.
 
 ## Related
 

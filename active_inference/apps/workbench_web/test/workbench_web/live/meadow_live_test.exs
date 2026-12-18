@@ -21,14 +21,16 @@ defmodule WorkbenchWeb.MeadowLiveTest do
     {:ok, conn: conn}
   end
 
-  test "page mounts and shows all four tier options", %{conn: conn} do
+  # The 8x8 meadow (the default) offers Convergent, Simple and Complex; Resonant is
+  # offered on the 4x4 only (`MeadowLive.Index.offered_tiers/1`).
+  test "page mounts and shows the default meadow's tier options", %{conn: conn} do
     {:ok, view, html} = live(conn, "/labs/meadow")
 
     assert html =~ "Bird Meadow"
     assert html =~ "Convergent"
     assert html =~ "Simple"
-    assert html =~ "Complex"
-    assert html =~ "Resonant"
+    assert has_element?(view, "input[name=tier][value=complex]")
+    refute has_element?(view, "input[name=tier][value=resonant]")
     assert html =~ "Bird Meadow 4×4"
     assert html =~ "Bird Meadow 8×8"
 

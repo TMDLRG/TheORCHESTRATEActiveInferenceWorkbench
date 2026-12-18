@@ -37,7 +37,9 @@ function Get-Process {
     return [pscustomobject]@{ Id = @BEAM_PID@ }
   }
   if ($global:Dead -contains $Id) { return }
-  [pscustomobject]@{ Id = $Id; ProcessName = $(if ("$Id" -eq $env:FAKE_PROXY_PID) { "com.docker.backend" } else { "beam" }) }
+  # phoenix.pid holds the pid of the `cmd` that start_suite.ps1 starts; the script checks that name (#80).
+  $name = if ("$Id" -eq $env:FAKE_PROXY_PID) { "com.docker.backend" } elseif ("$Id" -eq "@PHOENIX_PID@") { "cmd" } else { "beam" }
+  [pscustomobject]@{ Id = $Id; ProcessName = $name }
 }
 function Wait-Process { [CmdletBinding()] param([int]$Id, [int]$Timeout) }
 function Stop-Process { [CmdletBinding()] param([int]$Id, [switch]$Force) Add-Call "stop-process $Id" }
@@ -92,6 +94,7 @@ def run_stop(tmp_path, *flags, stacks=False, env=None, ok=True):
     harness = tmp_path / "harness.ps1"
     harness.write_text(
         HARNESS.replace("@BEAM_PID@", str(BEAM_PID))
+        .replace("@PHOENIX_PID@", str(PHOENIX_PID))
         .replace("@LISTENERS@", "; ".join(f"{port} = {pid}" for port, pid in LISTENERS.items()))
         .replace("@PORTS@", " ".join(f"-{name} {port}" for name, port in PORTS.items()))
     )

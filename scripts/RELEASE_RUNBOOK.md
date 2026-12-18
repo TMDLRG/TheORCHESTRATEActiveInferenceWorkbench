@@ -4,6 +4,7 @@ Use this after merging to `master` or tagging a release. Aligns with [LIBRECHAT_
 
 ## 1. Pin the revision
 
+- Before tagging, run the copyright release gate from the repo root: `python scripts/release_gate.py`. Tag only if it prints `release gate: OK` and exits 0. If it prints a line that starts with `RELEASE GATE FAIL`, do not tag.
 - Create an annotated tag (example: `v2026.04.19`) and record the commit SHA in release notes.
 
 ## 2. Sync configuration

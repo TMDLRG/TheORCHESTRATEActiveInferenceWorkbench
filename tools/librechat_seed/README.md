@@ -26,6 +26,12 @@ Post-deploy checks: **`python tools/librechat_seed/verify_suite.py`** (see `scri
 
 `priv/librechat/agents.json` is **gitignored** (generated per machine). `agents.json.example` is an empty `{}` placeholder; run `seed.py` to populate.
 
+`scripts/.suite/state/librechat.admin.json` holds the admin password and a login token, so only
+the user who ran the seeder may read it: on Linux and macOS the file has mode 0600 in a directory
+with mode 0700, and on Windows `icacls` removes inherited access from the file and its directory
+and grants access to the current user only (the seeder stops with an error when that fails).
+The test that reads the Windows access list runs only on Windows; CI runs on Linux and skips it.
+
 ## Usage
 
 ```

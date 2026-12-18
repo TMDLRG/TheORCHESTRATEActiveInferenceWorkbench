@@ -48,6 +48,20 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
 
   Either outcome is publishable. Honesty wins.
 
+  ## What this test asserts (issue #178)
+
+  Nothing about the hypothesis. It is an informational run of the OLD direction-only
+  model, which the December 2026 study found does not approach its partner
+  (`docs/decisions/bird-meadow-approach.md`, section 1). It used to assert
+  "Active Inference is at most 2 tiles worse than a random walk" and call that the
+  one hard claim: a recorded run with AI median 9.0 against random 7.0 passed it. That
+  bound is not an effect, so it is gone; the test checks the harness only and prints
+  the outcome as an observation. The effect claims for the current ConvergentBird are
+  tested by `experiment_one_test.exs` (pre-registered gates, 200 seeds, tagged
+  `:slow_experiment`) and, in every CI run, by
+  `apps/agent_plane/test/regressions/meadow_approach_preferred_test.exs` (the
+  single-decision falsifier fixed for that model).
+
   ## Scale parameters
 
   Tagged `:slow_experiment`. Smoke (default): 5 seeds × 30 ticks × 3 arms.
@@ -74,7 +88,7 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
 
   @tag :slow_experiment
   @tag timeout: 1_800_000
-  test "three-arm comparison: Active Inference vs GreedyLoudest vs random walk" do
+  test "three-arm comparison, informational (asserts the harness, not the hypothesis)" do
     %{seeds: n_seeds, ticks: n_ticks} = scale()
 
     arms = [:active_inference, :greedy_loudest, :random_walk]
@@ -149,14 +163,15 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
       assert s.median_final >= 0 and s.median_final <= 14, "#{arm}: median #{s.median_final}"
     end)
 
-    # The one hard claim: with every random draw controlled (per-seed `:rng_seed`
-    # for the AI arm's policy sampling, `:rand.seed` for the random arm) the
-    # result is reproducible, so "Active Inference performs worse than a random
-    # walk by more than 2 tiles" is a real, repeatable failure -- not noise.
-    # Nothing is printed as a finding unless this holds.
-    assert a1.median_final <= a3.median_final + 2.0,
-           "Active Inference performed worse than random walk by more than 2 tiles. " <>
-             "AI: #{a1.median_final}, Random: #{a3.median_final}. Bundle structure may be broken."
+    # Every draw is controlled (per-seed `:rng_seed` for the AI arm's policy sampling,
+    # `:rand.seed` for the random arm), so the run is reproducible; the smoke test below
+    # checks that. No effect is asserted (see the moduledoc, issue #178).
+    if a1.median_final > a3.median_final do
+      IO.puts(
+        "    NOTE: the random walk ended closer than Active Inference " <>
+          "(#{a3.median_final} vs #{a1.median_final}); this model is not expected to approach."
+      )
+    end
 
     publishable_finding =
       cond do

@@ -149,7 +149,9 @@ defmodule WorkbenchWeb.DocsClaimsTest do
   test "ComplexBird shapes quoted in OPS.md are the real ones (#177)" do
     # Building the 8x8 bundle takes ~20 s; its state count follows the same
     # n_pos * tokens * presence formula the builder uses.
-    bundle = AgentPlane.BundleBuilder.Meadow.complex(width: 4, height: 4, preferred_token: :t1)
+    bundle =
+      AgentPlane.BundleBuilder.Meadow.complex_position(width: 4, height: 4, preferred_token: :t1)
+
     assert bundle.dims.n_states == 160
     assert length(bundle.a) == bundle.dims.n_obs
     per_pos = div(bundle.dims.n_states, 16)
@@ -168,6 +170,48 @@ defmodule WorkbenchWeb.DocsClaimsTest do
 
     assert exec =~ "@default_timeout 30_000"
     assert doc("OPS.md") =~ "30 s default"
+  end
+
+  # #141: agent actions without their own timeout run in the calling process; OPS.md
+  # must not say Meadow actions still get Jido's per-attempt timeout.
+  # #26: the honesty manifest cited a test file by a path that did not resolve and
+  # called tested work "scaffolded".
+  test "every file the verification manifest cites as evidence exists (#26)" do
+    umbrella = Path.join(@repo, "active_inference")
+
+    paths =
+      for entry <- WorkbenchWeb.Docs.VerificationManifest.all(),
+          path <- Regex.scan(~r/[\w.\/{},-]+\.(?:exs|ex)\b/, entry.evidence) |> List.flatten(),
+          expanded <- expand_braces(path),
+          do: expanded
+
+    assert length(paths) >= 10
+    assert Enum.reject(paths, &File.exists?(Path.join(umbrella, &1))) == []
+
+    dirichlet =
+      Enum.find(WorkbenchWeb.Docs.VerificationManifest.all(), &(&1.id == "dirichlet-learning"))
+
+    assert dirichlet.status == :verified
+  end
+
+  defp expand_braces(path) do
+    case Regex.run(~r/^(.*)\{([^}]*)\}(.*)$/, path) do
+      [_, pre, alts, post] -> for alt <- String.split(alts, ","), do: pre <> alt <> post
+      nil -> [path]
+    end
+  end
+
+  test "OPS.md says Meadow actions run in the calling process (#141)" do
+    halt =
+      File.read!(
+        Path.join(@repo, "active_inference/apps/agent_plane/lib/agent_plane/halt_on_error.ex")
+      )
+
+    assert halt =~ "Keyword.put_new(opts || [], :timeout, 0)"
+
+    ops = doc("OPS.md")
+    assert ops =~ "runs each action in the calling process"
+    refute ops =~ "so each action gets the Jido default of 30 s per attempt"
   end
 
   test "DELIVERABLE.md counts match the code (#176)" do
@@ -190,5 +234,294 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert readme =~ "mode: :pure"
     refute readme =~ "- **Verified**:"
     refute readme =~ "(verified / scaffolded / uncertain)"
+  end
+
+  # ---- #65 / #14: the L5 levels and the Meadow tiers ---------------------------
+
+  # T65d (docs/decisions/audit-65-l5-relabel.md): no text may say the meta level's
+  # POLICY sets the sub-agent's preference. That holds for both settings of
+  # `WorldModels.Spec.TwoLevelRelease`: when the two levels run, what goes down is the
+  # upper level's prediction of the next region, used as a preference, not its policy.
+  # Functions, not module attributes, so the file compiles on Elixir 1.18 with OTP 28 (#78).
+  defp coupling, do: ~r/polic(y|ies)\s+(posterior\s+)?(sets?|becomes?)\b[^.]{0,60}preference/i
+  defp no_sector_model, do: ~r/no sector-level generative model/i
+
+  test "no block, catalogue entry, recipe or port label claims a coupling that does not run (#65)" do
+    alias WorldModels.Spec.{BlockSchema, Topology}
+
+    blocks =
+      for {type, s} <- BlockSchema.all(),
+          do:
+            {"block_schema #{type}",
+             Enum.map_join([s | s.fields], " ", &(&1[:description] || ""))}
+
+    node_types = for {type, t} <- Topology.node_types(), do: {"topology #{type}", t.description}
+
+    catalogue =
+      for e <- WorkbenchWeb.GuideLive.ExampleCatalog.all(),
+          do:
+            {"catalogue #{e.slug}",
+             Enum.join([e.tagline, e.world_note, e.teaches | e.blocks], " ")}
+
+    recipes =
+      for r <- WorkbenchWeb.Cookbook.Loader.list(), do: {"recipe #{r["slug"]}", Jason.encode!(r)}
+
+    for {where, text} <- blocks ++ node_types ++ catalogue ++ recipes do
+      refute text =~ coupling(), where
+      refute text =~ no_sector_model(), where
+    end
+
+    ports =
+      for {type, t} <- Topology.node_types(),
+          {dir, ports} <- t.ports,
+          port <- Map.keys(ports),
+          do: {type, dir, port, Topology.port_label(type, dir, port)}
+
+    for {type, dir, port, label} <- ports do
+      refute label =~ coupling(), "#{type} #{dir} #{port}"
+    end
+
+    if WorldModels.Spec.TwoLevelRelease.two_level?() do
+      assert {"meta_agent", :out, "preference",
+              "prediction of the next region (the lower level's preference)"} in ports
+
+      assert {"sub_agent", :in, "preference",
+              "preference for the next region (the upper level's prediction)"} in ports
+    else
+      assert {"meta_agent", :out, "preference", "preference (drawn, not executed)"} in ports
+      assert {"sub_agent", :in, "preference", "preference (drawn, not executed)"} in ports
+    end
+  end
+
+  test "OPS.md has the L5 note RUNTIME_GAPS.md points to, and no longer says the Meadow page builds Complex birds (#65, #14)" do
+    assert doc("RUNTIME_GAPS.md") =~ "the L5 note in `OPS.md`"
+    ops = doc("OPS.md")
+    assert ops =~ "L5 hierarchical example"
+    # The note describes both settings and names the one place that decides.
+    assert ops =~ "`WorldModels.Spec.TwoLevelRelease`"
+    assert ops =~ "design-only"
+    assert ops =~ "`AgentPlane.Actions.HierarchicalPlan`"
+    refute ops =~ "what the page builds"
+
+    # The sector model is removed; no document may still offer it.
+    for file <- ["OPS.md", "RUNTIME_GAPS.md", "README.md", "active_inference/README.md"] do
+      refute doc(file) =~ "SectorModel", file
+      refute doc(file) =~ "select_sector", file
+    end
+  end
+
+  # ---- the two-level L5 agent: what it may be called ---------------------------
+
+  # docs/decisions/l5-two-level-model.md, section 6 ("What learners see"): L5 is ONE
+  # agent with a two-level model. No page, recipe or document may call its levels agents
+  # or say they talk through signals, and none may call it a deep temporal model,
+  # hierarchical inference, or say that the upper level infers. The fence sentences of
+  # section 6 say exactly what it is not, in so many words; those are taken out before
+  # the search.
+  @fences [
+    "This is not the deep temporal model of Friston et al. (2017)",
+    "the upper level infers nothing of its own",
+    "It is not a separate agent",
+    "It is not a second agent",
+    "no signal passes between them",
+    "no signal passes between the levels"
+  ]
+
+  defp levels_as_agents,
+    do: ~r/\b(meta|sub|upper|lower|two|both|second|separate)[- ]agents?\b|multi-agent/i
+
+  defp banned do
+    [
+      {"calls the levels agents", levels_as_agents()},
+      {"says the levels talk through signals", ~r/signals?\b/i},
+      {"says \"deep temporal\"", ~r/deep temporal/i},
+      {"says \"hierarchical inference\"", ~r/hierarchical inference/i},
+      {"says \"the upper level infers\"", ~r/the upper level infers/i}
+    ]
+  end
+
+  # The two-level texts are what learners see only while the release switch is at
+  # :two_level; at :design_only these tests are skipped (and reported as skipped).
+  @two_level_only if WorldModels.Spec.TwoLevelRelease.two_level?(),
+                    do: false,
+                    else: "WorldModels.Spec.TwoLevelRelease is at :design_only"
+
+  defp fenced(text) do
+    text = String.replace(text, ~r/\s+/, " ")
+    Enum.reduce(@fences, text, &String.replace(&2, &1, ""))
+  end
+
+  # Everything a learner reads about L5, as {where, text}, under the current setting.
+  defp l5_texts do
+    alias WorldModels.Spec.{BlockSchema, Topology, TwoLevelRelease}
+
+    blocks =
+      for type <- ["meta_agent", "sub_agent"] do
+        t = Topology.node_types()[type]
+
+        labels =
+          for {dir, ports} <- t.ports,
+              port <- Map.keys(ports),
+              do: Topology.port_label(type, dir, port)
+
+        {"block #{type}",
+         Enum.join(
+           [BlockSchema.fetch(type).description, t.description, t[:label] || "" | labels],
+           " "
+         )}
+      end
+
+    entry = WorkbenchWeb.GuideLive.ExampleCatalog.fetch("l5-hierarchical-composition")
+
+    catalogue =
+      {"catalogue",
+       Enum.join([entry.name, entry.tagline, entry.world_note, entry.teaches | entry.blocks], " ")}
+
+    guide =
+      doc("active_inference/apps/workbench_web/lib/workbench_web/live/guide_live/examples.ex")
+      |> String.split("\n")
+      |> Enum.filter(&(&1 =~ "L5" and &1 =~ "two_level?()" and not (&1 =~ "not WorldModels")))
+      |> Enum.join(" ")
+
+    manifest =
+      WorkbenchWeb.Docs.VerificationManifest.all()
+      |> Enum.find(&(&1.id == "hierarchical-composition"))
+
+    # The part of the manifest note that is about L5 (the rest is about CompositionRuntime).
+    l5_note =
+      manifest.notes |> String.split(". ") |> Enum.filter(&(&1 =~ "L5")) |> Enum.join(". ")
+
+    [
+      catalogue,
+      {"guide/examples", guide},
+      {"Labs and Studio label", TwoLevelRelease.text(:run_label)},
+      {"palette group", TwoLevelRelease.text(:palette_group)},
+      {"verification note", l5_note}
+      | blocks
+    ]
+  end
+
+  test "the two-level texts are section 6's, word for word" do
+    alias WorldModels.Spec.TwoLevelRelease
+
+    assert TwoLevelRelease.text(:two_level, :upper_block) ==
+             "The upper level of one agent's two-level model: regions of the maze. It is not a separate agent: it receives no observation and sends no action to the maze. Its belief over regions is the lower level's belief over tiles, summed by region. It scores plans over regions and passes down its prediction of the next region."
+
+    assert TwoLevelRelease.text(:two_level, :lower_block) ==
+             "The lower level of the same agent: tiles, walls and moves. This is the level that observes the maze and acts. Wired to the upper block, it takes the upper level's prediction of the next region as a preference, added to its preference for the goal. Unwired, it runs alone as one flat agent."
+
+    for key <- [:upper_block, :lower_block] do
+      assert TwoLevelRelease.text(:two_level, :"#{key}_schema") ==
+               TwoLevelRelease.text(:two_level, key)
+    end
+
+    assert TwoLevelRelease.text(:two_level, :upper_name) == "upper level"
+    assert TwoLevelRelease.text(:two_level, :lower_name) == "lower level"
+
+    assert TwoLevelRelease.text(:two_level, :upper_out_port) ==
+             "prediction of the next region (the lower level's preference)"
+
+    assert TwoLevelRelease.text(:two_level, :lower_in_port) ==
+             "preference for the next region (the upper level's prediction)"
+
+    assert TwoLevelRelease.text(:two_level, :upper_in_port) ==
+             "obs (not used: the upper level receives no observation)"
+
+    assert TwoLevelRelease.text(:two_level, :palette_group) == "Two-level model"
+
+    assert TwoLevelRelease.text(:two_level, :run_label) ==
+             "Example — L5 Hierarchical (one agent, two levels)"
+
+    # The result sentences: the pass sentence, the flat-agent sentence, the map.
+    figures = %{h: 0.96, f0: 0.05, r: 0.2, fl: 0.99, fl1: 0.93}
+    note = WorkbenchWeb.L5Result.world_note(figures)
+
+    assert note =~
+             "On the 11×11 maze, within 60 moves, 200 runs: one agent whose model has two levels."
+
+    assert note =~
+             "With the upper level, plans of 3 moves reached the goal in 96% of runs; without it, 5%; with a random next region, 20%."
+
+    assert note =~
+             "A flat agent that looks 30 moves ahead reached the goal in 93% of runs at the same temperature (today's example, at temperature 2: 99%). It reaches the goal too."
+
+    assert String.ends_with?(note, "The region map is given, not learned.")
+    # Before the experiment has run there are no figures, and none are made up.
+    pending = WorkbenchWeb.L5Result.world_note(nil)
+    assert pending =~ "has not been run yet"
+    refute pending =~ "%"
+    assert String.ends_with?(pending, "The region map is given, not learned.")
+  end
+
+  @tag skip: @two_level_only
+  test "what learners see of L5 is section 6's: one agent, two levels" do
+    texts = Map.new(l5_texts())
+    catalogue = WorkbenchWeb.GuideLive.ExampleCatalog.fetch("l5-hierarchical-composition")
+
+    assert catalogue.name == "Two-level agent"
+
+    assert catalogue.tagline ==
+             "One agent, two levels of one model: the region level's prediction becomes the tile level's preference."
+
+    assert catalogue.teaches ==
+             "Two-level planning by active inference inside one agent: an upper level of the model over regions, a lower one over tiles. The upper level's prediction of the next region is used as the lower level's preference. Both levels run in one Jido action of one agent; no signal passes between them."
+
+    assert catalogue.world_note == WorkbenchWeb.L5Result.world_note()
+
+    assert texts["guide/examples"] =~
+             "<strong>L5 Two-level agent</strong> — one agent whose model has two levels; the region level's prediction sets the tile level's preference for the next region."
+
+    assert texts["verification note"] ==
+             "The L5 example is one agent with a two-level model; it does not use CompositionRuntime."
+
+    assert texts["Labs and Studio label"] == "Example — L5 Hierarchical (one agent, two levels)"
+  end
+
+  @tag skip: @two_level_only
+  test "nothing a learner reads calls L5's levels agents, says they talk through signals, or says more than section 6 allows" do
+    module_docs =
+      for module <- [AgentPlane.Actions.HierarchicalPlan, AgentPlane.BundleBuilder.TwoLevel] do
+        {:docs_v1, _, _, _, %{"en" => text}, _, _} = Code.fetch_docs(module)
+        {inspect(module), text}
+      end
+
+    # The L5 note of OPS.md, and every line of the READMEs and the gaps file that names L5.
+    ops = doc("OPS.md")
+    [_, rest] = String.split(ops, "### L5 hierarchical example", parts: 2)
+    [note | _] = String.split(rest, "\n---", parts: 2)
+
+    lines =
+      for file <- ["README.md", "active_inference/README.md", "RUNTIME_GAPS.md"],
+          line <- String.split(doc(file), "\n"),
+          line =~ ~r/\bL5\b/,
+          do: {"#{file}: #{String.slice(line, 0, 60)}", line}
+
+    recipes =
+      for r <- WorkbenchWeb.Cookbook.Loader.list(),
+          r["slug"] =~ "hierarchical",
+          do: {"recipe #{r["slug"]}", Jason.encode!(Map.drop(r, ["credits", "runtime"]))}
+
+    everything = l5_texts() ++ module_docs ++ [{"OPS.md L5 note", note}] ++ lines
+
+    for {where, text} <- everything, {what, pattern} <- banned() do
+      refute fenced(text) =~ pattern,
+             "#{where} #{what}: #{inspect(Regex.run(pattern, fenced(text)))}"
+    end
+
+    # The recipes are about the context-switch library, one agent too: they may not
+    # call anything a second agent either.
+    for {where, text} <- recipes do
+      refute text =~ levels_as_agents(), where
+      refute text =~ ~r/deep temporal|hierarchical inference|the upper level infers/i, where
+    end
+
+    # The fence sentences themselves are in the action's module doc.
+    {_, action_doc} = hd(module_docs)
+    flat = String.replace(action_doc, ~r/\s+/, " ")
+    assert flat =~ "This is not the deep temporal model of Friston et al. (2017)"
+    assert flat =~ "the upper level infers nothing of its own"
+
+    assert flat =~
+             "Here the only link downward is a preference and the only link upward is a sum."
   end
 end

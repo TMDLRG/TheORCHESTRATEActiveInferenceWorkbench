@@ -48,7 +48,8 @@ defmodule AgentPlane.Actions.Plan do
           bundle_with_prior,
           state.beliefs,
           state.obs_history,
-          state.t
+          state.t,
+          warm: warm_mode(state, bundle_with_prior, prior_d)
         )
       end)
 
@@ -57,11 +58,37 @@ defmodule AgentPlane.Actions.Plan do
        beliefs: result.beliefs,
        policy_posterior: result.policy_posterior,
        last_f: result.f,
+       # Issue #50: report-only F with exact logs (always >= -ln p(o)); never scores policies.
+       last_f_exact: result.f_exact,
        last_g: result.g,
        last_policy_best_idx: result.telemetry.best_policy_index,
        marginal_state_belief: result.marginal_state_belief,
        best_policy_chain: result.best_policy_chain,
        last_action: result.action
      }}
+  end
+
+  @doc """
+  How `choose_action/5` treats the incoming chains (issue #146): `{:scored_as_is, stamp}`
+  only when Perceive's stamp is for this tick (`t`, `prior_for_t`), its sweep converged,
+  and its fingerprint matches the model, prior and observation this Plan would sweep
+  with (C is not part of it); otherwise `:resweep`.
+  """
+  @spec warm_mode(map(), map(), [float()]) :: :resweep | {:scored_as_is, map()}
+  def warm_mode(state, bundle_with_prior, prior_d) do
+    with %{t: t, converged?: true, fingerprint: fp} = stamp <- Map.get(state, :inference_stamp),
+         true <- t == state.t and Map.get(state, :prior_for_t) == state.t,
+         model = DiscreteTime.apply_precision(bundle_with_prior),
+         ^fp <-
+           DiscreteTime.inference_fingerprint(
+             model,
+             DiscreteTime.inference_log_a(model),
+             prior_d,
+             state.obs_history
+           ) do
+      {:scored_as_is, stamp}
+    else
+      _ -> :resweep
+    end
   end
 end

@@ -1,0 +1,25 @@
+rows read: 276000
+complex same: M1 = 4.5092 over 200 runs
+complex different: M1 = 4.9403 over 200 runs
+complex random_walk: M1 = 4.9471 over 200 runs
+complex follower: M1 = 3.6936 over 200 runs
+complex valid: random_walk - follower: mean = 1.2535, one-sided p = 0.00005, n = 200
+complex C1: different - same: mean = 0.4311, one-sided p = 0.00015, n = 200
+complex C2: random_walk - same: mean = 0.4380, one-sided p = 0.00015, n = 200
+complex K same: 0.9951 over 397 birds that heard a song
+complex K different: 0.9974 over 392 birds that heard a song
+resonant same: Reply = 0.3198 (raw 0.3167, shifted -0.0032) over 60 runs
+resonant different: Reply = -0.0341 (raw -0.0286, shifted 0.0056) over 60 runs
+resonant no_raise: Reply = -0.0290 (raw -0.0291, shifted -0.0001) over 60 runs
+resonant any_song: Reply = -0.0556 (raw -0.0519, shifted 0.0037) over 60 runs
+resonant flat: Reply = 0.0670 (raw 0.0731, shifted 0.0062) over 60 runs
+resonant answerer: Reply = 0.3369 (raw 0.3228, shifted -0.0141) over 200 runs
+resonant walk4: Reply = 0.0046 (raw 0.0056, shifted 0.0010) over 200 runs
+resonant valid: answerer: mean = 0.3369, one-sided p = 0.00005, n = 200
+resonant valid: walk4 mean = 0.0046
+resonant S1: same: mean = 0.3198, one-sided p = 0.00005, n = 60
+resonant S2: same - no_raise: mean = 0.3488, one-sided p = 0.00005, n = 60
+resonant S3: same - different: mean = 0.3540, one-sided p = 0.00005, n = 60
+resonant S4: same - flat: mean = 0.2529, one-sided p = 0.00005, n = 60
+resonant U1: same - any_song: mean = 0.3755, one-sided p = 0.00005, n = 60
+exit 0

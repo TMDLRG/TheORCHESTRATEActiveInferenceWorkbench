@@ -270,8 +270,25 @@ defmodule Mix.Tasks.Cookbook.Validate do
     |> check_string(rt, "bundle")
     |> check_runnable(data)
     |> check_math(data)
+    |> check_pc_prior(rt)
     |> check_claims(data)
   end
+
+  # Issue #59: PredictiveCodingPass infers mu_2 unless `prior: true` holds it fixed, and
+  # the two modes have different fixed points. A recipe that runs it must say which.
+  defp check_pc_prior(errs, %{"actions_used" => actions} = rt) when is_list(actions) do
+    if "predictive_coding_pass" in actions do
+      case Map.fetch(rt, "pc_prior") do
+        {:ok, b} when is_boolean(b) -> errs
+        {:ok, bad} -> ["runtime.pc_prior must be true or false, got #{inspect(bad)}" | errs]
+        :error -> ["runtime.pc_prior missing (required with predictive_coding_pass)" | errs]
+      end
+    else
+      errs
+    end
+  end
+
+  defp check_pc_prior(errs, _), do: errs
 
   # Issue #37/#155-#158: teaching text that describes behaviour the runtime does
   # not have (smoothing, recursive search, commit-k, decay, ...) fails the build.

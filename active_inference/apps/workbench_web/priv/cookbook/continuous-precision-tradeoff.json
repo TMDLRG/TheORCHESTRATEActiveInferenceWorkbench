@@ -14,7 +14,7 @@
     "horizon": 300,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "High pi_s snaps x to noisy y; high pi_f smooths over noise but lags the signal. The crossover is visible in tracking MSE."
+    "expected_outcome": "High pi_s pulls x onto y, noise included. High pi_f holds the velocity estimate near f = 0, so x's swings shrink; it does not lag more. At the default pi_s1 the velocity estimate is already near 0, so pi_f changes x very little and x's lag not at all; with the smooth-noise option (pi_s1 = pi_s) x's swings shrink visibly at pi_s 1 and 5."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=continuous-precision-tradeoff",
@@ -23,16 +23,17 @@
   "math": {
     "latex": "\\text{MSE}(\\pi_s, \\pi_f) = \\frac{1}{T}\\sum_t (x_t - \\sin t)^2",
     "symbols": {
-      "pi_s": "sensor precision (trust the measurements)",
-      "pi_f": "dynamics precision (trust the model)",
+      "pi_s": "precision of the observation y",
+      "pi_f": "precision of the prior that v stays at f (f = 0, a free particle)",
+      "pi_s1": "precision of the measured rate ydot (y differenced over one step); default pi_s*dt^2/2",
       "MSE": "mean squared tracking error"
     }
   },
   "audiences": {
-    "kid": "Trust your eyes more: you follow the ball snappily. Trust your brain more: you don't over-react but you lag.",
-    "real": "Precision-tuning in continuous-time trades off responsiveness (pi_s) vs. smoothness (pi_f). Sweep both and pick the MSE floor.",
-    "equation": "MSE is a bathtub curve in log-precision space. Minimum depends on noise level and signal frequency.",
-    "derivation": "Steady-state Kalman-filter tradeoff. For a Gaussian signal with noise variance sigma^2 and signal bandwidth omega, optimal pi_s/pi_f ~ sigma^{-2} * omega^{-1} (Jazwinski 1970)."
+    "kid": "Turn up pi_s and the guess jumps to each new reading. Turn up pi_f and the guessed speed is held near zero, so the guess moves less.",
+    "real": "pi_s sets how hard x is pulled onto the noisy y; pi_f sets how hard the velocity estimate is held at f = 0. Sweep both and find the MSE floor.",
+    "equation": "MSE is a bathtub curve in pi_s: too low and x trails sin t, too high and x copies the noise. Its floor depends on the noise level and the signal frequency; at the default pi_s1, pi_f hardly moves it. The velocity estimate settles at (pi_s1*ydot + pi_f*f)/(pi_s1+pi_f). Before this fix it settled at half the measured rate, whatever pi_f was.",
+    "derivation": "Steady-state Kalman-filter tradeoff (Jazwinski 1970). With the velocity estimate near 0, as at the default pi_s1, x follows y through a low-pass with corner kappa*pi_s; the best corner balances the signal x misses against the noise it passes, so it moves with the noise variance sigma^2 and the signal frequency omega. pi_s1 defaults to pi_s*dt^2/2 (0.0125 at pi_s = 10, dt = 0.05; 0.00125 to 0.125 across this grid): ydot is y differenced over one step, and two readings with independent noise make that difference noisy (variance 2 sigma^2/dt^2). If the noise is smooth from one reading to the next, set pi_s1 = pi_s (\"assume smooth noise\"). Every number this grid shows changed with this fix (issue #58)."
   },
   "equation_refs": ["eq-8-1"],
   "figure_refs": [],
@@ -41,10 +42,11 @@
   "orchestrate": {
     "objective": "Find the precision setting with minimum MSE on the sinusoid tracker.",
     "role": "Continuous-time precision tutor.",
-    "context": "sinusoid_tracker; sweep (pi_s, pi_f) in {1, 5, 20, 100} x {0.5, 1, 5}; report MSE per cell."
+    "context": "sinusoid_tracker with its sensor noise (y = sin t + 0.1 N(0,1)), 300 steps at dt = 0.05; sweep (pi_s, pi_f) in {1, 5, 20, 100} x {0.5, 1, 5} with pi_s1 at its default; report MSE per cell."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 8.",
-    "Jazwinski (1970), Stochastic Processes and Filtering Theory."
+    "Jazwinski (1970), Stochastic Processes and Filtering Theory.",
+    "Buckley, Kim, McGregor & Seth (2017), The free energy principle for action and perception: a mathematical review, J. Math. Psychol."
   ]
 }

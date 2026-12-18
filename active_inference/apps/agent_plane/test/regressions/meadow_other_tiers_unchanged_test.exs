@@ -4,6 +4,12 @@ defmodule AgentPlane.Regressions.MeadowOtherTiersUnchangedTest do
   are the policy posteriors at commit 3421b4e after one observation (its own
   song, medium, from the east) on a 4x4 meadow; Complex and Resonant at depth 1.
   `convergent_bearing/1` is the old ConvergentBird under its new name.
+
+  #14 (gate T14-pin, `docs/decisions/audit-14-meadow-tiers.md`): Simple, Complex and
+  Resonant birds now plan over six actions (`:stay`, four moves, their own song), not
+  the world's nine. At depth 1 removing actions only renormalises the others, so the
+  expected 6-vectors are the 9-vector pins below restricted to those six actions and
+  renormalised, derived here at run time; they are never re-pinned from new output.
   """
   use ExUnit.Case, async: true
 
@@ -36,6 +42,12 @@ defmodule AgentPlane.Regressions.MeadowOtherTiersUnchangedTest do
     0.11911841580585865,
     0.11911841580585865
   ]
+  # The nine-action vocabulary the pins are indexed by (`Meadow.meadow_actions/0`).
+  @nine [:stay, :move_north, :move_south, :move_east, :move_west] ++
+          [:sing_t1, :sing_t2, :sing_t3, :sing_t4]
+  # A t1 bird's six actions since #14.
+  @six [:stay, :move_north, :move_south, :move_east, :move_west, :sing_t1]
+
   # Resonant starts in its explore context, so it equals Complex on the first tick.
   @complex [
     0.10737459291349688,
@@ -78,21 +90,34 @@ defmodule AgentPlane.Regressions.MeadowOtherTiersUnchangedTest do
     for {a, p} <- Enum.zip(actual, pinned), do: assert_in_delta(a, p, 1.0e-12)
   end
 
+  # HEAD's 9-vector restricted to the six actions of a t1 bird, renormalised.
+  defp restricted(pinned9) do
+    kept = for a <- @six, do: Enum.at(pinned9, Enum.find_index(@nine, &(&1 == a)))
+    total = Enum.sum(kept)
+    Enum.map(kept, &(&1 / total))
+  end
+
+  defp assert_restricted(bundle, pinned9) do
+    assert Meadow.meadow_actions() == @nine
+    assert bundle.actions == @six
+    assert_pinned(bundle, restricted(pinned9))
+  end
+
   test "the direction-only ConvergentBird" do
     assert_pinned(Meadow.convergent_bearing(@opts), @bearing)
   end
 
-  test "SimpleBird" do
-    assert_pinned(Meadow.simple(@opts), @simple)
+  test "SimpleBird: HEAD's posterior over its six actions (#14)" do
+    assert_restricted(Meadow.simple(@opts), @simple)
   end
 
   @tag timeout: 300_000
-  test "ComplexBird" do
-    assert_pinned(Meadow.complex(@opts ++ [policy_depth: 1]), @complex)
+  test "ComplexBird: HEAD's posterior over its six actions (#14)" do
+    assert_restricted(Meadow.complex_position(@opts ++ [policy_depth: 1]), @complex)
   end
 
   @tag timeout: 300_000
-  test "ResonantBird" do
-    assert_pinned(Meadow.resonant(@opts ++ [policy_depth: 1]), @complex)
+  test "ResonantBird: HEAD's posterior over its six actions (#14)" do
+    assert_restricted(Meadow.resonant_swap(@opts ++ [policy_depth: 1]), @complex)
   end
 end

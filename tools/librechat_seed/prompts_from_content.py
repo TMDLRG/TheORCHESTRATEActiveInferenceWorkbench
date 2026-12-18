@@ -11,8 +11,8 @@ Design:
 - One PromptGroup per chapter (with chapter-scoped prompts that can only point
   at that chapter's equations/sessions — keeps dropdown options manageable).
 - One PromptGroup per lab (coach prompts pre-filtered by lab).
-- One PromptGroup "Equations (all)" with a dropdown that spans the entire
-  31-item registry.
+- One PromptGroup "Equations (all N)" with a dropdown that spans the entire
+  registry (N is counted from the content, 33 in December 2026).
 - One PromptGroup "Concepts (glossary)" backed by the 79-term glossary.
 - One PromptGroup "Study Workflow".
 
@@ -149,10 +149,10 @@ Structure: exactly one next step (no menu) -> a 1-line reason that step will hel
             }
         )
 
-    # ---- Equations (all 31) ----------------------------------------------
+    # ---- Equations (all N): N is the registry's size, not a fixed number ----
     groups.append(
         {
-            "name": "Equations (all 31)",
+            "name": f"Equations (all {len(all_eq_ids)})",
             "category": "equations",
             "oneliner": "Every equation in the registry, selectable from a dropdown with provenance.",
             "prompts": [

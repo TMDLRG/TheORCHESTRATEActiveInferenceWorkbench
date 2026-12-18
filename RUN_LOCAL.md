@@ -20,7 +20,7 @@ The launcher boots four services in order, with a readiness check between each:
 | 3/4 | **LibreChat Docker stack** (+ MongoDB, pgvector, Meilisearch, rag_api) | 3080 | `http://127.0.0.1:3080/` |
 | 4/4 | **Phoenix Workbench** | 4000 | `http://127.0.0.1:4000/` |
 
-When everything is live, the launcher prints:
+When everything is live, the launcher prints the list below. A part that does not start (Qwen, the LibreChat stack, the voice service) is reported with the reason and the log to read; the launcher still starts Phoenix and lists that part under "NOT running" instead (#180). If LibreChat is already up but the voice service is not, it brings the voice service up again.
 
 ```
 =================================================
@@ -59,13 +59,13 @@ Cold start: first boot loads the Q8 weights (~2 minutes).  Subsequent starts are
 FastAPI wrapper over Piper TTS.  `POST /speak → audio/wav` bytes.  Used by the **Narrator** button on every session page (browser plays the returned WAV).  Falls back to the browser's Web Speech API if offline.
 
 ### Speech MCP (SSE) — `ClaudeSpeak/claude-voice-connector-http/mcp_sse_server.py`
-Pure ASGI MCP server exposing `speak`, `stop_speaking`, and `list_voices` over SSE at `/sse`.  LibreChat (running inside Docker) reaches it via `host.docker.internal:7711`.  Registered in `librechat.yaml` under `mcpServers.claude_speak`.
+Pure ASGI MCP server exposing `speak`, `stop_speaking`, and `list_voices` over SSE at `/sse`.  LibreChat (running inside Docker) reaches it as the `voice` service of `Qwen3.6/compose.librechat-workshop.yml`, at `http://voice:7711/sse`.  Registered in `librechat.yaml` (from `Qwen3.6/librechat.yaml.template`) under `mcpServers.voice`.
 
 ### LibreChat — `Qwen3.6/librechat/`
-Docker Compose stack: LibreChat Express app + MongoDB + pgvector + Meilisearch + rag_api.  Connected to Qwen as a custom OpenAI-compatible endpoint; MCP servers (orchestrate + claude_speak) are registered and tool-calling works end-to-end.
+Docker Compose stack: LibreChat Express app + MongoDB + pgvector + Meilisearch + rag_api.  Connected to Qwen as a custom OpenAI-compatible endpoint.  `Qwen3.6/librechat.yaml.template` registers one MCP server, `voice`; `Qwen3.6/RUNBOOK.md` records that LibreChat refuses the `orchestrate` server (`invalid_union`).  Nothing in this repository's tests or records shows the tutors' tool calls working end to end.  The seeding scripts have tests (`tools/librechat_seed/tests/`).  The chat tutors need Docker and a model, and they were not run in the December 2026 inventory.
 
 ### Phoenix Workbench — `active_inference/apps/workbench_web/`
-The learning-suite Phoenix app.  Hosts the 10-chapter curriculum, 39 sessions, 7 Learning Labs, progress tracker, and the embedded Qwen uber-help drawer.
+The learning-suite Phoenix app.  Hosts the curriculum (a preface and 10 chapters, 39 sessions), 7 Learning Labs, progress tracker, and the embedded Qwen uber-help drawer.
 
 ## Suite URLs
 
@@ -88,19 +88,21 @@ The launcher is tolerant — if a service isn't available, the UI still works:
 
 - **Qwen offline** → uber-help drawer shows a “Start Qwen: …” message.
 - **Speech HTTP offline** → Narrator falls back to browser Web Speech API.
-- **Speech MCP offline** → LibreChat shows `claude_speak` as disconnected; voice tools unavailable in the chat.
-- **LibreChat offline** → Full-chat link shows a styled offline page with a copy-paste `docker compose up` command.
+- **Speech MCP offline** → LibreChat shows `voice` as disconnected; voice tools unavailable in the chat.
+- **LibreChat offline** → Full-chat link opens `localhost:3080` in a new tab, and the browser shows its own connection error. There is no styled offline page.
 - **LibreChat without Docker** → launcher prints a yellow warning and continues.
 
 ## First-run setup (one-time)
 
 1. Clone the repo and the sub-repos at `Qwen3.6/` and `ClaudeSpeak/`.
 2. Install the Qwen model weights per `Qwen3.6/README.md`.
-3. Install ClaudeSpeak's venv:
+3. Optional, only to run the voice service without Docker (the suite runs it in the `voice` container) or to use the stdio connector from a local MCP client:
    ```bash
    cd ClaudeSpeak/claude-voice-connector-stdio
-   python -m venv venv && venv/Scripts/python.exe -m pip install -e .
-   venv/Scripts/python.exe -m pip install fastapi "uvicorn[standard]" pydantic "mcp>=1.9"
+   python -m venv .venv
+   # macOS/Linux: .venv/bin/python      Windows: .venv\Scripts\python.exe
+   .venv/bin/python -m pip install -e .
+   .venv/bin/python -m pip install -r ../claude-voice-connector-http/requirements.txt   # mcp>=1.9,<2
    ```
 4. Build the Phoenix deps:
    ```bash

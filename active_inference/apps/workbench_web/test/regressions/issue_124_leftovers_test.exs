@@ -58,7 +58,11 @@ defmodule WorkbenchWeb.Regressions.Issue124Test do
     end
 
     assert_raise ArgumentError, fn ->
-      ActionPacket.new(%{t: 0, action: action, agent_id: 123, blanket: b})
+      ActionPacket.new(%{t: 0, action: action, agent_id: opaque(123), blanket: b})
     end
   end
+
+  # Hide a deliberately wrong type from the compiler's type check, so the test can pass
+  # it at run time without a warning (`mix q` fails on warnings, #78).
+  defp opaque(term), do: :erlang.binary_to_term(:erlang.term_to_binary(term))
 end

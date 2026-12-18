@@ -143,8 +143,9 @@ defmodule AgentPlane.InstancesTest do
   describe "reconcile_orphans" do
     test "demotes :live rows whose pid is not alive" do
       dead_pid = spawn(fn -> :ok end)
-      # Give it a moment to die.
-      Process.sleep(20)
+      # Wait for it to die (event-driven, no sleep).
+      ref = Process.monitor(dead_pid)
+      assert_receive {:DOWN, ^ref, :process, ^dead_pid, _}
       refute Process.alive?(dead_pid)
 
       {:ok, _} = Instances.create(agent_id: "o1", spec_id: "s", state: :live, pid: dead_pid)

@@ -110,7 +110,7 @@ Single worker task drains QUEUE → sets status=synthesizing → calls Piper →
 
 New Docker image `workshop-voice` built from `ClaudeSpeak/claude-voice-connector-http/Dockerfile` (new file).  Image contents:
 - Base `python:3.11-slim`
-- `pip install piper-tts onnxruntime fastapi uvicorn starlette mcp>=1.9 sounddevice numpy`
+- `pip install piper-tts onnxruntime fastapi uvicorn starlette "mcp>=1.9,<2" sounddevice numpy` (mcp 2.x removed the `Server.list_tools` API the service uses; see `ClaudeSpeak/claude-voice-connector-http/requirements.txt`)
 - COPY the Piper ONNX models (or fetch at build time from the public rhasspy mirror)
 - Expose 7711 (MCP SSE) and 7712 (HTTP)
 - Entrypoint: `python -m workshop_voice.sse_server`

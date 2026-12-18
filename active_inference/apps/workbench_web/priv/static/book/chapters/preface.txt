@@ -25,8 +25,6 @@ existence. This might sound like a strong claim; however, it speaks to the
 fact that Active Inference inherits from a free energy principle that equates
 existence with self-evidencing and self-evidencing with an enactive sort of
 
-Preface
-
 inference. However, this book is not concerned with the physics of sentient
 systems. Its focus is on the implications of this physics for understanding
 how the brain works.
@@ -60,10 +58,6 @@ behavior of any experimental subject or creature—is the big challenge.
 This book tries to explain how to meet this challenge. The first part sets
 up the basic ideas and formalisms that are called on in the second part—to
 illustrate how they can be applied in practice. In short, this book is for
-
-Preface
-
-ix
 
 people who want to use Active Inference to simulate and model sentient
 behavior, in the service of either scientific inquiry or, possibly, artificial

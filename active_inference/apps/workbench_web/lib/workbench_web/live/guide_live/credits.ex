@@ -93,8 +93,9 @@ defmodule WorkbenchWeb.GuideLive.Credits do
       <p>
         Every shipped artifact <em>applies</em> the frameworks (the 11 ORCHESTRATE letters, the 6
         AI-UMM levels) but does not reproduce copyrighted book prose.  The Polzin book sources
-        are gitignored (see <code class="inline">BOOK_SOURCES.md</code>).  Derivative extracts
-        from the CC-licensed Active Inference book are committed with attribution.
+        are gitignored (see <code class="inline">BOOK_SOURCES.md</code>).  Excerpts of the
+        CC BY-NC-ND Active Inference book are committed with attribution: the authors' sentences
+        as written, with the page layout modified (see <code class="inline">NOTICE</code>).
       </p>
     </div>
     """

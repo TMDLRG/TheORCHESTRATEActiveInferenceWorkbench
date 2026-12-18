@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
+import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,12 +62,59 @@ def _read_state() -> Optional[AdminState]:
         return None
 
 
+_WINDOWS = os.name == "nt"
+_USER_SID: Optional[str] = None
+
+
+def _system32(tool: str, *args: str) -> subprocess.CompletedProcess:
+    """Run a Windows system tool by its full path (Git Bash has its own ``whoami`` on PATH)."""
+    exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / tool
+    return subprocess.run([str(exe), *args], capture_output=True, text=True, errors="replace", timeout=30)
+
+
+def _current_user_sid() -> str:
+    """The SID of the account running this process; an account *name* can be ambiguous."""
+    global _USER_SID
+    if _USER_SID is None:
+        out = _system32("whoami.exe", "/user", "/fo", "csv", "/nh")
+        found = re.search(r'"(S-1-\d+(?:-\d+)+)"\s*$', out.stdout)
+        if out.returncode != 0 or not found:
+            raise RuntimeError(f"`whoami /user` did not name the current Windows user (exit code {out.returncode})")
+        _USER_SID = found.group(1)
+    return _USER_SID
+
+
+def restrict_to_current_user(path: Path | str, rights: str) -> None:
+    """Windows: remove inherited access to ``path`` and grant ``rights`` to the current user only.
+
+    The counterpart of chmod 0600 / 0700, which cannot hide a file from other accounts on
+    Windows (#46). Same approach as ``Ensure-VoiceToken`` in scripts/lib/suite_common.ps1.
+    Raises RuntimeError when icacls cannot apply it, so that a secret is never left readable."""
+    try:
+        done = _system32("icacls.exe", str(path), "/inheritance:r", "/grant:r", f"*{_current_user_sid()}:{rights}")
+    except (OSError, subprocess.SubprocessError) as exc:
+        problem = f"{type(exc).__name__}: {exc}"
+    else:
+        problem = "" if done.returncode == 0 else (done.stderr or done.stdout).strip() or f"exit code {done.returncode}"
+    if problem:
+        raise RuntimeError(
+            f"Could not restrict {path} to the current Windows user with icacls: {problem}. "
+            "Stopping, because the LibreChat admin password must not be readable by other accounts."
+        )
+
+
 def atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
-    """Write ``text`` to ``path`` via tmp file + rename (never leaves a torn file)."""
+    """Write ``text`` to ``path`` via tmp file + rename (never leaves a torn file).
+
+    ``mode`` is applied with chmod. On Windows chmod cannot hide a file from other accounts,
+    so there an owner-only ``mode`` (no group or other bits) also restricts the file's ACL to
+    the current user, before the text is written into it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            if _WINDOWS and mode is not None and not mode & 0o077:
+                restrict_to_current_user(tmp, "(R,W,D)")  # D: the rename below, and the next replace
             fh.write(text)
         if mode is not None:
             try:
@@ -82,8 +131,13 @@ def atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
 
 
 def _write_state(state: AdminState) -> None:
-    """Persist admin credentials + JWT; owner-only (0600) because it holds a password."""
+    """Persist admin credentials + JWT; owner-only (0600) because it holds a password.
+
+    On Windows the file and its directory get an ACL for the current user only (icacls)."""
     atomic_write_text(STATE_FILE, json.dumps(state.as_dict(), indent=2), mode=0o600)
+    if _WINDOWS:
+        restrict_to_current_user(STATE_DIR, "(OI)(CI)(F)")  # the counterpart of 0700 below
+        return
     try:
         os.chmod(STATE_DIR, 0o700)  # holds a plaintext password + JWT
     except OSError:  # pragma: no cover - non-POSIX filesystems

@@ -18,9 +18,9 @@ These are enforced by the test suite and by `mix q`. Do not bypass them.
 
 ## Runtime baseline
 
-- Elixir `~> 1.18` (tested on 1.19.5)
-- Erlang/OTP `27+` (tested on OTP 28)
-- Contracts are currently plain maps/structs with `@type`/`@spec` (neither Zoi nor NimbleOptions is a dependency of this umbrella). If you introduce a schema library, add it to `mix.exs` in the same PR and update this rule.
+- Elixir `~> 1.18`. CI runs Elixir 1.18.4. Development and the December 2026 experiments used Elixir 1.20.4. On Elixir 1.19.5 the tests have passed only across several runs, never in one clean run. Elixir 1.20.5 has not been run.
+- Erlang/OTP `27+`. CI runs OTP 27.3. Development and the December 2026 experiments used OTP 29.
+- Contracts are plain maps/structs with `@type`/`@spec`. One exception: `AgentPlane.Actions.HierarchicalPlan` declares its parameters with a Zoi schema, so `zoi` is a declared dependency of `agent_plane`; the other actions use Jido's keyword schema. NimbleOptions is not used directly. If you introduce a schema library anywhere else, add it to that app's `mix.exs` in the same PR and update this rule.
 
 ## Before submitting a change
 

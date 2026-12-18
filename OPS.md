@@ -15,11 +15,19 @@ What works at the current scale:
 - The full LiveView UI at `/labs/meadow` for interactive demonstration.
 
 What does **not** work at the current scale:
-- ComplexBird at policy depth ≥ 2 on the meadow's 1000-dim observation space hits the Jido per-attempt action timeout (30 s default; ~60 s observed because a timed-out attempt is retried once). The integration test passes at depth 1; the call-response hypothesis at depth 2 is documented as unsolved without an Nx-backed math path.
+- The earlier ComplexBird (`complex_position/1`) at policy depth ≥ 2 on the meadow's 1000-dim observation space takes tens of seconds per step. Until #141 each action ran under Jido's per-attempt timeout (30 s default; ~60 s observed because a timed-out attempt is retried once); agent actions now run in the calling process without a per-action timeout (see 4.5), so such a step finishes, slowly, unless the caller stops waiting. The integration test passes at depth 1; the call-response hypothesis at depth 2 is documented as unsolved without an Nx-backed math path. It also cannot be tested with that model: the earlier Complex and Resonant birds ignore the preferred song, whatever the depth, and the Meadow page no longer offers them (#14, `active_inference/docs/decisions/audit-14-meadow-tiers.md`). The page offers rebuilt Complex and Resonant birds that do respond to the song; what their one experiment showed, and what it did not, is in `active_inference/docs/decisions/bird-meadow-complex-resonant.md` (section 8.4).
 - Long-horizon multi-bird simulations (>200 ticks across multiple seeds) exceed wall-clock budget on a developer machine and require either smaller alphabets or a substrate change.
 
 The README's first paragraph names this scope explicitly. If you find a claim in the codebase that contradicts this, it's a bug — file an issue.
 
+### L5 hierarchical example
+
+The L5 example ("Hierarchical composition" on the canvas) has an upper block, `meta_agent`, wired into a lower block, `sub_agent`. What that wire does is decided in one place, `WorldModels.Spec.TwoLevelRelease`:
+
+- **`:two_level`**: the wire is executed. The spec compiles to **one agent with a two-level model** (`AgentPlane.BundleBuilder.TwoLevel`), planned by one action, `AgentPlane.Actions.HierarchicalPlan`. On the 11×11 hierarchical maze that is 121 tile states, 64 plans of 3 moves with no look-ahead at the tile level, and an upper level over the maze's 18 regions (`WorldPlane.Regions`, groups of at most 3 tiles). The upper level's prediction of the next region is used as the lower level's preference. State is inferred once, at the tile level; the belief over regions is the tile belief summed by region. The maze reports the region through an optional observation channel, `:region`, which only such an agent's blanket carries. Limits: the agent is defined only while it is at least 0.99 sure which region it is in (below that the action fails with a typed error, in every run mode); mazes with a hidden context (the cue maze) are refused; so are learners, other planners and the other canvas settings listed in `WorkbenchWeb.SpecCompiler`, and a likelihood of more than 1,000,000 entries (64 × regions × tiles).
+- **`:design_only`**: the wire is drawn, not executed (#65). The spec compiles to **one flat agent**, its lower level: 121 states, 64 policies, horizon 3, `lookahead: 30`. The upper block is design-only.
+
+The setting is `:two_level`. The two-level model was to be shown to learners only if its experiment passed the gates set beforehand (W1 to W3 of `active_inference/docs/decisions/l5-two-level-model.md`). It ran once, on 18 December 2026, and passed all three: on the 11×11 maze, within 60 moves, the agent reached the goal in 200 of 200 runs with the upper level, 1 of 60 with it off and 2 of 60 with a random next region. A flat agent that looks 30 moves ahead reached the goal in 100 of 100 runs too, in fewer moves (median 16 against 21), so the two-level agent is not better at reaching the goal; it needs no deep look-ahead at the tile level. The run took 1 h 23 min at 13 workers on a busy 16-thread machine, about 3.6 s a move for the two-level agent and 4.5 s for the flat one. Section 8.5 of that document has the full record; the report and receipts are in `active_inference/docs/decisions/evidence/l5/`. An earlier two-level runner was reviewed and rejected because its coupling rewrote the base likelihood A instead of the preferences C (`active_inference/docs/decisions/audit-65-l5-relabel.md`, #65); the sector library it was built on is removed. `AgentPlane.Hierarchical` is something else: a library call (`switch_context/2`) that swaps one agent's preference vector between named contexts, driven by a loop of your own.
 ---
 
 ## 2. Deployment
@@ -35,7 +43,7 @@ mix test --exclude slow_experiment   # ~60s
 mix phx.server                       # → http://localhost:4000/labs/meadow
 ```
 
-The `PORT` env var is honoured (default 4000). Used in CI and when port 4000 is held by another instance.
+The `PORT` env var is honoured (default 4000); set it when port 4000 is held by another instance. CI does not use it: the test endpoint does not listen (`server: false`).
 
 ### Docker compose (full suite)
 
@@ -56,7 +64,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 | **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
 | **Beam planner** | A narrow beam can drop the policy the exhaustive planner would choose | Beam search is a heuristic. Its pruning scores policies as the exhaustive planner does only on the default exact inference path; under `:mean_field_vmp` it scores predictive rollouts instead of swept beliefs | Use the exhaustive planner or a wider beam when the choice matters |
-| **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3; increase only with explicit horizon configuration |
+| **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3. A maze model is refused when `AgentPlane.BundleBuilder.step_work/4` exceeds 10,000,000 (about 10 s per step on the measuring machine at moderate load; #91). With four actions the 11x11 maze takes depth 5 up to horizon 5 and depth 4 up to horizon 10; the 3x3 maze takes depth 7 up to horizon 3 |
 | **Mnesia disc tables on rename** | If you rename app atoms, on-disk tables get orphaned | Mnesia stores by atom; rename leaves old data | See ADR-001: rename strategy keeps Mnesia atoms unchanged |
 
 Each mitigation is enforced or documented in the codebase. None are silent.
@@ -105,13 +113,18 @@ This is **multi-week work**, tracked as `v2.1` and not part of the v1.x remediat
 | Configuration | Pure-Elixir tick | Status |
 |---|---|---|
 | ConvergentBird depth 1 (48 states on 4×4, 224 on 8×8) | about 0.05 s (4×4) or 0.5 s (8×8) per bird | ✅ Live demo, integration test, both pass |
-| ComplexBird depth 1, 4×4 meadow | seconds | ✅ Within Jido per-action timeout |
-| ComplexBird depth 2, 4×4 meadow | ~26 s | 🟡 Within the 30 s Jido per-attempt timeout (little margin), exceeds 5s comfort gate |
-| ComplexBird depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
+| Complex (rebuilt, `MeadowSong.complex/1`), depth 1, 8×8 meadow (448 states) | 0.85 s per bird alone, 0.60 s with 13 at once (one 16-core Windows PC under other load, 18 December 2026) | ✅ Offered on the 8×8 meadow |
+| Resonant (rebuilt, `MeadowSong.resonant/1`), depth 2, 4×4 meadow (288 states) | 0.35 s per bird alone, 0.65 s with 13 at once (same machine and day) | ✅ Offered on the 4×4 meadow. On 8×8 (1344 states) it was not timed and is not offered |
+| Earlier Complex / Resonant (`complex_position/1`, `resonant_swap/1`), depth 1, 4×4 meadow | well under a second | Off the page |
+| Earlier Complex / Resonant, depth 1, 8×8 meadow (640 states) | about 1.7-2 s per bird (one 16-core Windows PC, 17 December 2026; was about 8-9 s, and 24-28 s in the audit re-check, before actions stopped copying the 138 MB state, #141) | 🟡 Usable with one or two such birds; with three or more a tick passes the page's 5 s snapshot wait, so the grid updates less often |
+| Earlier Complex, depth 2, 4×4 meadow | ~26 s | 🟡 Within the 30 s Jido per-attempt timeout (little margin), exceeds 5s comfort gate |
+| Earlier Complex, depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
+
+The timings of the earlier Complex and Resonant models were measured with nine actions. Since #14 those birds have six (one song of their own), so depth 2 has 36 policies instead of 81; they have not been re-measured, and the page does not offer those models. The page offers the rebuilt tiers: Complex on the 8×8 meadow and Resonant on the 4×4 (`docs/decisions/bird-meadow-complex-resonant.md`). Their full experiment (1,500 runs, 276,000 bird-ticks) took 2 h 12 min at 13 runs at once.
 
 The 5s acceptance gate originally written into this OPS.md targets the `v2.1` redesigned Nx path, **not** the pure-Elixir reference. Which limit applies depends on the runner:
 
-- **Meadow** episodes call `cmd/2` without options, so each action gets the Jido default of 30 s per attempt and one retry. A ~26 s depth-2 step fits, with little margin.
+- **Meadow** episodes call `cmd/2` without options. `AgentPlane.HaltOnError` then runs each action in the calling process with no per-action timeout (#141: Jido's 30 s default ran it in a separate task and copied the whole agent state, 138 MB for an 8×8 Complex bird, there and back). The page waits up to 5 minutes for a step. The same holds for signals to a supervised `AgentServer`, where the caller's 28 s wait is the bound.
 - **Maze** episodes (Labs, Studio) give a whole step, all its actions together, a budget of 28 s (`config :workbench_web, :episode_step_budget_ms`) with no retry; signal calls to an `AgentServer` also default to 28 s. A 26 s step would leave about 2 s for everything else.
 
 Pure-Elixir therefore passes at 4×4 meadow scale, not with room to spare.
@@ -192,7 +205,7 @@ mix compile --warnings-as-errors
 mix test --exclude slow_experiment --exclude qwen_live --exclude flaky
 ```
 
-Acceptance: 0 failures on `apps/agent_plane/test/`, `apps/world_plane/test/`, `apps/active_inference_core/test/`, `apps/shared_contracts/test/`. The `apps/workbench_web/test/` LiveView assertions occasionally drift behind UI changes — see §7 for the maintenance discipline.
+Acceptance: 0 failures in all seven apps: `apps/active_inference_core/test/`, `apps/agent_plane/test/`, `apps/composition_runtime/test/`, `apps/shared_contracts/test/`, `apps/workbench_web/test/`, `apps/world_models/test/` and `apps/world_plane/test/`. The `apps/workbench_web/test/` LiveView assertions occasionally drift behind UI changes — see §7 for the maintenance discipline.
 
 The slow-tagged experiments (`mix test --include slow_experiment`) run at smoke scale by default (~5 minutes). Full-scale (`MEADOW_EXPERIMENT_SCALE=full`) runs in tens of minutes to hours and is gated to manual invocation.
 

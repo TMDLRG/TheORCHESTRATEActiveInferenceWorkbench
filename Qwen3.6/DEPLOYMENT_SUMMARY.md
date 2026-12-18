@@ -87,7 +87,7 @@ See `BLOCKER.md` for why the FP8 artifact itself can't run on this hardware and 
 
 ```powershell
 # From scratch (machine rebooted, nothing running)
-cd C:\Users\mpolz\Documents\Qwen3.6
+cd <repository root>\Qwen3.6
 .\scripts\restart_all.ps1
 # Browser → http://localhost:3080
 ```

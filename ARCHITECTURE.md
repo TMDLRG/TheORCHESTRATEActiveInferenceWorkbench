@@ -152,13 +152,15 @@ Topics: `events:global`, `events:agent:<id>`, `events:world:<id>`, `events:spec:
 
 ## 5. Persistence (Mnesia)
 
-Three Mnesia tables, all managed by [`WorldModels.EventLog.Setup`](active_inference/apps/world_models/lib/world_models/event_log/setup.ex):
+Five Mnesia tables, all created by [`WorldModels.EventLog.Setup`](active_inference/apps/world_models/lib/world_models/event_log/setup.ex):
 
 | Table | Type | Copies | Purpose |
 |---|---|---|---|
 | `:world_models_events` | `ordered_set` | `disc_copies` | Append-only event log; key `{ts_usec, id}`; indices on `:agent_id`, `:type` |
 | `:world_models_specs` | `set` | `disc_copies` | Content-addressed spec registry; indices on `:archetype_id`, `:family_id`, `:hash` |
 | `:world_models_live_agents` | `set` | `ram_copies` | Ephemeral `agent_id → pid` map; index on `:spec_id` |
+| `:agent_plane_instances` | `set` | `disc_copies` | Studio agent lifecycle (live / stopped / archived / trashed); indices on `:state`, `:spec_id` |
+| event-log index (`WorldModels.EventLog.Index.table/0`) | `ordered_set` | `disc_copies` | Agent / equation secondary index of the event log (issue #336) |
 
 Auto-start controlled by `:world_models, :auto_start_event_log` (default `true`; tests override).
 
@@ -170,8 +172,8 @@ ADR: [`active_inference/docs/decisions/canvas-library.md`](active_inference/docs
 
 ## 7. Runtime baseline
 
-- Elixir `~> 1.18` (tested 1.19.5), OTP `27+` (tested 28)
-- Phoenix 1.7.14, Phoenix LiveView 0.20.17, Phoenix.PubSub 2.1, Bandit 1.5
+- Elixir `~> 1.18`, OTP `27+`. CI runs Elixir 1.18.4 on OTP 27.3; development and the December 2026 experiments used Elixir 1.20.4 on OTP 29. On 1.19.5 the tests have passed only across several runs, never in one clean run.
+- Phoenix 1.7.26, Phoenix LiveView 1.2.18, Phoenix.PubSub 2.4, Bandit 1.16 (locked versions, `active_inference/mix.lock`)
 - Jido 2.2.0 (upstream reference at [`jido/`](jido/) as a git submodule)
 - Mnesia (built into OTP)
 - No Node.js / esbuild / Tailwind

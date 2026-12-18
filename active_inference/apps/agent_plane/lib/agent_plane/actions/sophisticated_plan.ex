@@ -61,9 +61,10 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     # `Enum.take` keep the WORST prefixes), whatever a direct caller sends.
     params = %{params | horizon: horizon, beam_width: max(params.beam_width, 1)}
 
-    # Issue #91: the same workload guard the builders use (depth and
-    # policies * (horizon + 1) * n_states), applied to the REQUESTED horizon
-    # before any enumeration. A beam search is bounded by its width instead.
+    # Issue #91: the same workload guards the maze builder uses (depth,
+    # policies * (horizon + 1) * n_states, and the step-work budget), applied to the
+    # REQUESTED horizon before any enumeration. A beam search is bounded by its width
+    # instead.
     case guard(state, params) do
       :ok -> do_run(params, state, horizon)
       {:error, _} = err -> err
@@ -85,7 +86,18 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
           n_states * max(params.beam_width, 1)
         )
       else
-        AgentPlane.BundleBuilder.check_model_budget!(
+        :ok =
+          AgentPlane.BundleBuilder.check_model_budget!(
+            actions,
+            params.horizon,
+            params.horizon,
+            n_states
+          )
+
+        # Time as well as memory (#91): an exhaustive search plans over
+        # |actions|^horizon policies at that horizon, the work of a maze model of
+        # that depth and horizon. (A beam's work is not estimated here.)
+        AgentPlane.BundleBuilder.check_step_work!(
           actions,
           params.horizon,
           params.horizon,
@@ -132,13 +144,22 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
         warm_start(state, bundle_override, policies)
       end)
 
+    # Issue #146: score Perceive's chains as they are only when they were reused
+    # unchanged (same policies) and Perceive's stamp matches this model; a
+    # re-enumerated or re-rolled map is always swept.
+    warm =
+      if start_beliefs === Map.get(state, :beliefs),
+        do: AgentPlane.Actions.Plan.warm_mode(state, bundle_override, prior_d),
+        else: :resweep
+
     result =
       Context.with_agent_context(state, fn ->
         DiscreteTime.choose_action(
           bundle_override,
           start_beliefs,
           state.obs_history,
-          state.t
+          state.t,
+          warm: warm
         )
       end)
 
@@ -147,6 +168,7 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
        beliefs: result.beliefs,
        policy_posterior: result.policy_posterior,
        last_f: result.f,
+       last_f_exact: result.f_exact,
        last_g: result.g,
        last_policy_best_idx: result.telemetry.best_policy_index,
        last_policies: policies,
@@ -346,7 +368,8 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     habit =
       case habit_for(bundle, Enum.map(nodes, & &1.prefix)) do
         nil -> Enum.map(nodes, fn _ -> 0.0 end)
-        e -> Math.log_eps(e)
+        # Issue #50: the same exact ln E as `DiscreteTime.policy_posterior/4`.
+        e -> DiscreteTime.log_habit(e)
       end
 
     Enum.zip_with(nodes, habit, fn node, ln_e -> gamma * efe(bundle, node) - ln_e end)

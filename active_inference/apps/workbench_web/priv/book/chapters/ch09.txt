@@ -328,7 +328,7 @@ distribution more or less peaky.
 Having set up the generative model (from the perspective of the rat),
 we can automatically solve the POMDP using the belief-update equations
 
-181
+1
 
 2
 

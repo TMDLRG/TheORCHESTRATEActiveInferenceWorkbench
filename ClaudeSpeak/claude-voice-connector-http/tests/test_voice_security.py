@@ -304,3 +304,40 @@ def test_stop_frees_the_worker_so_the_next_utterance_starts_now(monkeypatch):
 def test_sentence_splitter_keeps_text_and_cancellation_boundaries():
     assert jobs_mod._sentences("One. Two! Three?") == ["One.", "Two!", "Three?"]
     assert jobs_mod._sentences("no punctuation") == ["no punctuation"]
+
+
+# ---------------------------------------------------------------- #81 (comment) ETA per engine
+
+
+@pytest.mark.parametrize("voice, engine", [("piper_jenny", "piper"), ("xtts_female_warm", "xtts")])
+def test_speak_status_eta_uses_the_jobs_own_engine_estimate(monkeypatch, voice, engine):
+    """speak_status.remaining_ms used the Piper estimate for every job, so an XTTS job
+    (estimated four times longer) reported a quarter of its real remaining time."""
+    started, release = threading.Event(), threading.Event()
+
+    def run(self, job):
+        started.set()
+        release.wait(5)
+        return b"RIFFfake", 22050, 0
+
+    monkeypatch.setattr(JobStore, "_run_piper", run)
+    monkeypatch.setattr(JobStore, "_run_xtts", run)
+    monkeypatch.setattr(jobs_mod, "is_available", lambda key: True)  # XTTS is not installed in CI
+    monkeypatch.setattr(mcp_sse_server, "JOBS", JobStore())
+    text = "word " * 80
+
+    async def scenario():
+        sub = _json(await mcp_sse_server.call_tool("speak", {"text": text, "voice": voice}))
+        try:
+            assert await asyncio.to_thread(started.wait, 5), "the worker never started the job"
+            st = _json(await mcp_sse_server.call_tool("speak_status", {"job_id": sub["job_id"]}))
+        finally:
+            release.set()
+        return sub, st
+
+    sub, st = asyncio.run(scenario())
+    assert sub["engine"] == engine
+    assert sub["estimated_ms"] == jobs_mod.estimate_ms(text, engine)
+    assert st["status"] == "synthesizing"
+    # remaining = the job's own estimate minus the time it has been synthesizing
+    assert st["remaining_ms"] + st["elapsed_ms"] == sub["estimated_ms"], st

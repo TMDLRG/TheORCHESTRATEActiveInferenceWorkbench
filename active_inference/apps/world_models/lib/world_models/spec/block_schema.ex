@@ -100,7 +100,8 @@ defmodule WorldModels.Spec.BlockSchema do
           default: 8,
           min: 1,
           max: 64,
-          description: "Mean-field coordinate-ascent iterations per perception step."
+          description:
+            "Upper limit on eq-4.13 passes per perception step. The sweep stops once beliefs change by less than 1e-6. The default exact path stops after 1–2 passes."
         }
       ]
     },
@@ -333,19 +334,17 @@ defmodule WorldModels.Spec.BlockSchema do
         }
       ]
     },
+    # Issue #65: `sector_count`, `macro_horizon` and `micro_horizon` changed nothing (no
+    # page runs a second level), so they are gone. `validate/2` drops unknown keys, so a
+    # spec saved with them still validates. What the two blocks are said to be depends on
+    # whether the two-level agent has shipped: `WorldModels.Spec.TwoLevelRelease`.
     "meta_agent" => %{
-      description:
-        "Hierarchical meta-agent whose policy posterior sets the sub-agent's preference vector.",
-      fields: [
-        %{name: :sector_count, type: :integer, default: 4, min: 2, max: 64},
-        %{name: :macro_horizon, type: :integer, default: 3, min: 1, max: 10}
-      ]
+      description: WorldModels.Spec.TwoLevelRelease.text(:upper_block_schema),
+      fields: []
     },
     "sub_agent" => %{
-      description: "Hierarchical sub-agent receiving preferences from the meta.",
-      fields: [
-        %{name: :micro_horizon, type: :integer, default: 2, min: 1, max: 10}
-      ]
+      description: WorldModels.Spec.TwoLevelRelease.text(:lower_block_schema),
+      fields: []
     }
   }
 

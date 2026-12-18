@@ -291,7 +291,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
   defp do_create_episode(socket, spec, maze, bundle) do
     # The spec's own blanket (its channels / action vocabulary), and the
     # planner, perception and learner settings the compiler read off the canvas.
-    {:ok, blanket} = SpecCompiler.blanket(spec)
+    {:ok, blanket} = SpecCompiler.agent_blanket(spec, maze)
     goal_idx = SpecCompiler.goal_idx(maze)
     episode_opts = socket.assigns.compile_preview.episode_opts
 
@@ -600,6 +600,11 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
   # -- View helpers ---------------------------------------------------------
 
+  # What the L5 example is called depends on whether the two-level agent has shipped
+  # (`WorldModels.Spec.TwoLevelRelease`): "one agent, two levels", or, as since #65,
+  # "design; runs one level".
+  defp l5_label, do: WorldModels.Spec.TwoLevelRelease.text(:run_label)
+
   defp spec_label(%{id: id, archetype_id: arch}) do
     friendly =
       cond do
@@ -607,7 +612,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
         String.starts_with?(id, "example-l2") -> "Example — L2 Epistemic explorer"
         String.starts_with?(id, "example-l3") -> "Example — L3 Sophisticated planner"
         String.starts_with?(id, "example-l4") -> "Example — L4 Dirichlet learner"
-        String.starts_with?(id, "example-l5") -> "Example — L5 Hierarchical"
+        String.starts_with?(id, "example-l5") -> l5_label()
         slug = RecipeSpec.slug(id) -> "Recipe — " <> slug
         true -> id
       end
@@ -616,6 +621,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
   end
 
   defp planner_tag(:sophisticated), do: "verified"
+  defp planner_tag(:hierarchical), do: "discrete"
   defp planner_tag(:naive), do: "discrete"
   defp planner_tag(_), do: "uncertain"
 

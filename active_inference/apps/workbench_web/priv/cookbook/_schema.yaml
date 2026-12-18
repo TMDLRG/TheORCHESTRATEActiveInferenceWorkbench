@@ -37,6 +37,8 @@
 #                        the learners start from.
 #   dirichlet_decay:     optional (0, 1]; forgetting factor of the learners (1 = none)
 #   cue_reliability:     optional (0.2, 1); how far the model trusts the goal cue
+#   pc_prior:            required with predictive_coding_pass: true holds mu_2 fixed as a top-down
+#                        prior (PredictiveCodingPass prior: true); false infers mu_2 with mu_1 (#59)
 #   expected_outcome:    string
 # }
 #

@@ -68,8 +68,14 @@ defmodule AgentPlane.EquationMapTest do
     # cannot ship without an equation mapping (and its telemetry spans
     # therefore always carry an equation_id).
     test "every public DiscreteTime function name is mapped (derived, not hand-listed)" do
-      # Diagnostics that do not evaluate an equation.
-      non_equation = [:inference_path, :inference_tol, :inference_max_iters]
+      # Diagnostics that do not evaluate an equation (`inference_fingerprint/4`, issue
+      # #146, is a hash of the model, not an equation, and opens no telemetry span).
+      non_equation = [
+        :inference_path,
+        :inference_tol,
+        :inference_max_iters,
+        :inference_fingerprint
+      ]
 
       mapped_names =
         EquationMap.all() |> Map.keys() |> Enum.map(fn {_m, f, _a} -> f end) |> MapSet.new()
@@ -90,7 +96,12 @@ defmodule AgentPlane.EquationMapTest do
     # is not enough — every exported arity (default-argument variants included)
     # must resolve.
     test "every public DiscreteTime {function, arity} resolves (issue #96)" do
-      non_equation = [:inference_path, :inference_tol, :inference_max_iters]
+      non_equation = [
+        :inference_path,
+        :inference_tol,
+        :inference_max_iters,
+        :inference_fingerprint
+      ]
 
       for {name, arity} <- DiscreteTime.__info__(:functions), name not in non_equation do
         assert is_binary(EquationMap.lookup(DiscreteTime, name, arity)),

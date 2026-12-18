@@ -2,6 +2,9 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
   @moduledoc """
   Static catalogue for the five prebuilt Active Inference examples.
 
+  The fifth, L5, has two entries, of which one is shown: the two-level agent, or the
+  design that runs one level (`WorldModels.Spec.TwoLevelRelease` decides).
+
   Each entry is rendered both in the listing (`/guide/examples`) and the
   detail page (`/guide/examples/:slug`). The `:spec_id` field, when set,
   links to a seeded `WorldModels.Spec` — the Builder opens it read-only
@@ -121,36 +124,72 @@ defmodule WorkbenchWeb.GuideLive.ExampleCatalog do
         "eq_4_14_policy_posterior"
       ],
       spec_id: "example-l4-dirichlet-learner"
-    },
-    %{
-      slug: "l5-hierarchical-composition",
-      level: "L5",
-      name: "Hierarchical composition",
-      tagline: "The design of a meta-agent that sets the preference of a sub-agent.",
-      world: "hierarchical_maze",
-      world_note:
-        "11×11 maze logically partitioned into sectors. Labs and Studio run one flat agent of this spec, not the two levels. The second level exists as a library: `AgentPlane.Hierarchical` with a sector model, driven by your own loop.",
-      blocks: [
-        "meta_agent (archetype)",
-        "sub_agent (archetype)",
-        "wire: meta.preference → sub.preference (the topology seeded in seeds/examples.ex)"
-      ],
-      teaches:
-        "The shape of hierarchical active inference: an upper level over sectors, a lower one over tiles. Agents that are deployed together with `CompositionRuntime` talk through `Jido.Signal` routed by its broker, never through raw `send/2`.",
-      equations: [
-        "eq_4_13_state_belief_update",
-        "eq_4_14_policy_posterior"
-      ],
-      spec_id: "example-l5-hierarchical-composition"
     }
   ]
 
+  # L5 as it has been since #65: a design on the canvas, one flat agent in Labs and
+  # Studio. Used while `WorldModels.Spec.TwoLevelRelease` is at `:design_only`.
+  @l5_design_only %{
+    slug: "l5-hierarchical-composition",
+    level: "L5",
+    name: "Hierarchical composition",
+    tagline:
+      "A two-level design drawn on the canvas; Labs and Studio run only its lower level, as one flat agent.",
+    world: "hierarchical_maze",
+    world_note:
+      "11×11 maze. Labs and Studio run one flat agent of this spec, its lower level (planning horizon 3), not the two levels. A two-level model exists in the code (`AgentPlane.Actions.HierarchicalPlan`) but is not what runs here (`docs/decisions/l5-two-level-model.md`). `AgentPlane.Hierarchical.switch_context/2` is something else: a library call that swaps one agent's preference C between named contexts, driven by your own loop.",
+    blocks: [
+      "meta_agent (design-only)",
+      "sub_agent (design-only; what Labs and Studio run)",
+      "wire: meta.preference → sub.preference, drawn, not executed (the topology seeded in seeds/examples.ex)"
+    ],
+    teaches:
+      "The shape of hierarchical active inference: an upper level over regions, a lower one over tiles. Agents that are deployed together with `CompositionRuntime` talk through `Jido.Signal` routed by its broker, never through raw `send/2`.",
+    equations: [
+      "eq_4_13_state_belief_update",
+      "eq_4_14_policy_posterior"
+    ],
+    spec_id: "example-l5-hierarchical-composition"
+  }
+
+  # L5 as one agent with a two-level model, in the words of
+  # `docs/decisions/l5-two-level-model.md`, section 6 ("What learners see"). Used while
+  # `WorldModels.Spec.TwoLevelRelease` is at `:two_level`. The world note quotes the
+  # experiment's figures and is built when asked for (`WorkbenchWeb.L5Result`).
+  @l5_two_level %{
+    slug: "l5-hierarchical-composition",
+    level: "L5",
+    name: "Two-level agent",
+    tagline:
+      "One agent, two levels of one model: the region level's prediction becomes the tile level's preference.",
+    world: "hierarchical_maze",
+    blocks: [
+      "meta_agent (upper level)",
+      "sub_agent (lower level)",
+      "wire: the upper level's prediction of the next region → the lower level's preference (the topology seeded in seeds/examples.ex)"
+    ],
+    teaches:
+      "Two-level planning by active inference inside one agent: an upper level of the model over regions, a lower one over tiles. The upper level's prediction of the next region is used as the lower level's preference. Both levels run in one Jido action of one agent; no signal passes between them.",
+    equations: [
+      "eq_4_13_state_belief_update",
+      "eq_4_14_policy_posterior"
+    ],
+    spec_id: "example-l5-hierarchical-composition"
+  }
+
   @spec all() :: [map()]
-  def all, do: @examples
+  def all, do: @examples ++ [l5()]
 
   @spec fetch(String.t()) :: map() | nil
-  def fetch(slug), do: Enum.find(@examples, &(&1.slug == slug))
+  def fetch(slug), do: Enum.find(all(), &(&1.slug == slug))
 
   @spec slugs() :: [String.t()]
-  def slugs, do: Enum.map(@examples, & &1.slug)
+  def slugs, do: Enum.map(all(), & &1.slug)
+
+  # The L5 entry, by what `WorldModels.Spec.TwoLevelRelease` says runs.
+  defp l5 do
+    if WorldModels.Spec.TwoLevelRelease.two_level?(),
+      do: Map.put(@l5_two_level, :world_note, WorkbenchWeb.L5Result.world_note()),
+      else: @l5_design_only
+  end
 end

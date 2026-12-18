@@ -14,7 +14,8 @@
     "horizon": 1,
     "policy_depth": 1,
     "preference_strength": 0.0,
-    "expected_outcome": "High pi_1 pulls mu_1 tightly to y; high pi_2 locks mu_1 to mu_2 even if y disagrees. Attention is precision."
+    "pc_prior": true,
+    "expected_outcome": "With mu_2 held fixed as the prior (PredictiveCodingPass with prior: true): high pi_1 pulls mu_1 tightly to y; high pi_2 holds mu_1 near mu_2 even if y disagrees. Attention is precision. With prior: false both levels end at y whatever the precisions; only the speed changes."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=predictive-coding-precision-gates-error",
@@ -41,7 +42,7 @@
   "orchestrate": {
     "objective": "Show attention-as-precision in the 2-level predictive-coding unit.",
     "role": "Precision-as-attention tutor.",
-    "context": "PredictiveCodingPass with y=1; sweep (pi_1, pi_2) in {(10,1), (1,10)}."
+    "context": "PredictiveCodingPass with prior: true (mu_2 held fixed), y=1, mu_2=-1; sweep (pi_1, pi_2) in {(10,1), (1,10)} and compare the final mu_1."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 5.",

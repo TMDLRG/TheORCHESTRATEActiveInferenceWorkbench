@@ -55,7 +55,29 @@ defmodule WorkbenchWeb.Regressions.Issue42Test do
       BundleBuilder.enumerate_policies(actions, 10)
     end
 
-    # Depth the UI legitimately allows still works (4^7 = 16384).
+    # 4^7 = 16,384 policies fit the policy cap, so the enumerator still returns them.
     assert length(BundleBuilder.enumerate_policies(actions, 7)) == 16_384
+
+    # That does not make depth 7 a setting the page may plan with at any horizon. At
+    # horizon 10, which /world also accepts, one decision took 20 to 31 s (#91): the
+    # maze builder refuses it, and builds depth 7 on the 3x3 maze up to horizon 3.
+    maze = fn horizon ->
+      BundleBuilder.for_maze(
+        width: 3,
+        height: 3,
+        start_idx: 0,
+        goal_idx: 8,
+        walls: [],
+        blanket: %{action_vocabulary: actions},
+        horizon: horizon,
+        policy_depth: 7
+      )
+    end
+
+    assert_raise ArgumentError, ~r/planning work for 16384 policies x horizon 10/, fn ->
+      maze.(10)
+    end
+
+    assert length(maze.(3).policies) == 16_384
   end
 end

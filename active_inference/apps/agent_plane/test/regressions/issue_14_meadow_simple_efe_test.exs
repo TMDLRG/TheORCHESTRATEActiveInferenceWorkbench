@@ -133,7 +133,7 @@ defmodule AgentPlane.Regressions.Issue14MeadowConformanceTest do
     w = 4
     h = 4
     simple = Meadow.simple(width: w, height: h, preferred_token: :t1, policy_depth: 1)
-    complex = Meadow.complex(width: w, height: h, preferred_token: :t1, policy_depth: 1)
+    complex = Meadow.complex_position(width: w, height: h, preferred_token: :t1, policy_depth: 1)
     n_token = length(MeadowObsAdapter.token_values())
     actions = Blanket.meadow_default().action_vocabulary
     {:ok, world} = BirdMeadow.start_link(width: w, height: h)

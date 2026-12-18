@@ -28,7 +28,7 @@ defmodule WorkbenchWeb.GuideLive.Index do
     <h1>Workbench guide</h1>
     <p style="color:#9cb0d6;max-width:780px;">
       A hands-on primer. Everything here runs on pure Elixir/BEAM with native JIDO agents
-      — no LLMs, no external AI. Reasoning is done by Active Inference itself: policy
+      — the agents use no language model; the optional chat tutors and local model do. Reasoning is done by Active Inference itself: policy
       search, epistemic value, Dirichlet learning, hierarchical generative models.
     </p>
 
@@ -47,7 +47,7 @@ defmodule WorkbenchWeb.GuideLive.Index do
 
       <div class="card">
         <h2>Block catalogue</h2>
-        <p>Every block on the Builder palette with its Zoi-schema'd params and the book equations it implements.</p>
+        <p>Every block on the Builder palette with its schema-checked params and the book equations it implements.</p>
         <.link navigate={~p"/guide/blocks"} class="btn">Browse blocks →</.link>
       </div>
     </div>

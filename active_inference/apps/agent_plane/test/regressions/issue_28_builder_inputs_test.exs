@@ -76,7 +76,8 @@ defmodule AgentPlane.Regressions.Issue28BuilderInputsTest do
 
       good = List.duplicate(-:math.log(n), n)
 
-      assert {:ok, %{bundle: %{c: ^good}}} =
+      # Applied as a write to `bundle.c` alone (not the whole bundle for Jido to merge).
+      assert {:ok, %{}, [%Jido.Agent.StateOp.SetPath{path: [:bundle, :c], value: ^good}]} =
                SwapContext.run(%{c: good}, %{state: %{bundle: bundle}})
     end
   end

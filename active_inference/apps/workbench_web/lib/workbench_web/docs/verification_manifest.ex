@@ -57,8 +57,12 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
       area: "Native Jido.Agent + Jido.AgentServer integration",
       status: :verified,
       evidence:
-        "apps/agent_plane/test/jido_native_test.exs + integration/mvp_maze_supervised_test.exs",
-      notes: "Agents run as real Jido.AgentServer, not struct-based shims."
+        "apps/agent_plane/test/jido_native_test.exs + " <>
+          "apps/workbench_web/test/integration/mvp_maze_supervised_test.exs",
+      notes:
+        "The :supervised and :attached modes run a real Jido.AgentServer; the default " <>
+          "Labs/Studio/Meadow path runs the same actions through cmd/2 on the agent struct " <>
+          "(mode: :pure)."
     },
     %{
       id: "spec-content-addressing",
@@ -78,16 +82,20 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
     %{
       id: "dirichlet-learning",
       area: "Dirichlet A / B updates (eq. 7.10, B.10–B.12)",
-      status: :scaffolded,
-      evidence: "apps/agent_plane/lib/agent_plane/actions/dirichlet_update_{a,b}.ex; used by L4",
-      notes: "Integration wired; long-horizon convergence not yet verified."
+      status: :verified,
+      evidence:
+        "apps/agent_plane/test/actions/dirichlet_update_a_test.exs + " <>
+          "apps/agent_plane/test/actions/dirichlet_update_b_test.exs (CI audit anchors); used by L4",
+      notes: "State-dependent count updates are tested; long-horizon convergence is not verified."
     },
     %{
       id: "continuous-time-generalised-filtering",
       area: "Continuous-time generalised filtering (eq. 8.1, 8.2, B.42, B.47, B.48)",
       status: :scaffolded,
       evidence: "Registered in ActiveInferenceCore.Equations",
-      notes: "Registry + runtime hooks exist; no discrete-time implementation yet."
+      notes:
+        "AgentPlane.Skills.GeneralizedFilter + Actions.ContinuousStep run one hidden state with " <>
+          "two orders of motion (explicit Euler) on :sinusoid_tracker; not a general continuous-time engine."
     },
     %{
       id: "hybrid-models",
@@ -96,12 +104,25 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
       evidence: "Registered in ActiveInferenceCore.Models",
       notes: "Taxonomy entry; no runtime implementation."
     },
+    # What is said about L5 here depends on whether the two-level agent has shipped
+    # (`WorldModels.Spec.TwoLevelRelease`). Either way L5 is not a composition of agents.
     %{
       id: "hierarchical-composition",
-      area: "L5 hierarchical composition (multi-agent via CompositionRuntime)",
+      area:
+        if(WorldModels.Spec.TwoLevelRelease.two_level?(),
+          do: "Multi-agent composition (CompositionRuntime)",
+          else: "L5 hierarchical composition (multi-agent via CompositionRuntime)"
+        ),
       status: :scaffolded,
       evidence: "apps/composition_runtime/test/composition_runtime_test.exs (smoke)",
-      notes: "Signal broker routes; multi-agent orchestration patterns not fully exercised."
+      notes:
+        "Signal broker routes; multi-agent orchestration patterns not fully exercised. " <>
+          if(WorldModels.Spec.TwoLevelRelease.two_level?(),
+            do:
+              "The L5 example is one agent with a two-level model; it does not use CompositionRuntime.",
+            else:
+              "The L5 example's meta level is design-only: Labs and Studio run its sub-agent alone (#65)."
+          )
     },
     %{
       id: "docstring-coverage",
@@ -109,8 +130,8 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
       status: :scaffolded,
       evidence: "ExDoc output at doc/; WorkbenchWeb.Docs.ApiCatalog enumerates",
       notes:
-        "Backfilled incrementally during the documentation pass; see " <>
-          "apps/workbench_web/test/docs/api_catalog_test.exs (planned) for CI enforcement."
+        "Backfilled incrementally during the documentation pass; " <>
+          "apps/workbench_web/test/docs/api_catalog_test.exs checks the catalogue in CI."
     }
   ]
 

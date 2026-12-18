@@ -21,6 +21,9 @@ defmodule AgentPlane.ActiveInferenceAgent do
     * `:last_action` — last atom emitted, or `nil`.
     * `:telemetry` — list of per-step telemetry maps (most recent first).
     * `:goal_idx` — 0-based index the agent considers the goal (for UI).
+    * `:upper` — the upper level's state of a two-level agent
+      (`AgentPlane.Actions.HierarchicalPlan`): its message and when it last stepped.
+      `nil` for every other agent, in a new agent, and after a reset or a new episode.
 
   ## Actions
 
@@ -28,6 +31,9 @@ defmodule AgentPlane.ActiveInferenceAgent do
 
     * `AgentPlane.Actions.Perceive` — sweeps state beliefs (eq. 4.13 / B.5).
     * `AgentPlane.Actions.Plan` — computes F, G, π (eq. 4.14 / B.9).
+      A two-level bundle (`AgentPlane.BundleBuilder.TwoLevel`) plans with
+      `AgentPlane.Actions.HierarchicalPlan` instead, which runs the upper level's
+      step and then this same `Plan`.
     * `AgentPlane.Actions.Act` — selects action, returns `Directive.Emit`
       for the `SharedContracts.ActionPacket` signal.
 
@@ -66,6 +72,10 @@ defmodule AgentPlane.ActiveInferenceAgent do
       # when SophisticatedPlan re-enumerated it (nil: use `bundle.policies`).
       last_policies: [type: :any, default: nil],
       last_f: [type: {:list, :float}, default: []],
+      # Issue #50: F with exact logs, report-only (>= -ln p(o)); `last_f` scores policies.
+      last_f_exact: [type: {:list, :float}, default: []],
+      # Issue #146: Perceive's mean-field sweep stamp (%{t, passes, converged?, fingerprint}).
+      inference_stamp: [type: :any, default: nil],
       last_g: [type: {:list, :float}, default: []],
       marginal_state_belief: [type: {:list, :float}, default: []],
       # Issue #150: tau = 0 prior Perceive used this tick (and the t it is for).
@@ -74,6 +84,8 @@ defmodule AgentPlane.ActiveInferenceAgent do
       # Phase L — belief chain of the winning policy, for the trajectory overlay.
       best_policy_chain: [type: {:list, :any}, default: []],
       goal_idx: [type: :integer, default: 0],
+      # The upper level's state of a two-level agent (HierarchicalPlan); nil otherwise.
+      upper: [type: :any, default: nil],
       # Issue #84: run id of the last observation (provenance for equation spans).
       world_run_id: [type: {:or, [:string, nil]}, default: nil],
       telemetry: [type: {:list, :any}, default: []],
@@ -135,10 +147,13 @@ defmodule AgentPlane.ActiveInferenceAgent do
         last_action: nil,
         last_policy_best_idx: 0,
         last_f: [],
+        last_f_exact: [],
+        inference_stamp: nil,
         last_g: [],
         marginal_state_belief: bundle.d,
         best_policy_chain: [],
         goal_idx: goal_idx,
+        upper: nil,
         telemetry: [],
 
         # Plan §7.1 provenance — copy foreign keys from bundle so Glass
@@ -182,6 +197,7 @@ defmodule AgentPlane.ActiveInferenceAgent do
       {"active_inference.perceive", AgentPlane.Actions.Perceive},
       {"active_inference.plan", AgentPlane.Actions.Plan},
       {"active_inference.sophisticated_plan", AgentPlane.Actions.SophisticatedPlan},
+      {"active_inference.hierarchical_plan", AgentPlane.Actions.HierarchicalPlan},
       {"active_inference.act", AgentPlane.Actions.Act},
       {"active_inference.dirichlet_update_a", AgentPlane.Actions.DirichletUpdateA},
       {"active_inference.dirichlet_update_b", AgentPlane.Actions.DirichletUpdateB},

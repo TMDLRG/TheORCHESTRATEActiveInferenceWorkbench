@@ -333,7 +333,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
          :ok <- enabled(spec),
          :ok <-
            Topology.validate(SpecCompiler.required_topology(spec.topology, spec.archetype_id)),
-         {:ok, blanket} <- SpecCompiler.blanket(spec),
+         {:ok, blanket} <- SpecCompiler.agent_blanket(spec, maze),
          # Issue #71: the composition on the canvas is what runs (it used to be
          # a hard-coded 3x3 maze whatever the user had built).
          {:ok, bundle, _agent_opts} <- SpecCompiler.compile(spec, maze) do
@@ -626,21 +626,40 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
       {"Action loop (Perceive/Plan/Act)", ["perceive", "plan", "act", "sophisticated_planner"]},
       {"Learning", ["dirichlet_a_learner", "dirichlet_b_learner"]},
       {"Skills / workflows", ["skill", "workflow", "epistemic_preference"]},
-      {"Composition", ["meta_agent", "sub_agent"]},
+      # "Two-level model" once the two-level agent has shipped, "Composition" before.
+      {WorldModels.Spec.TwoLevelRelease.text(:palette_group), ["meta_agent", "sub_agent"]},
       {"Reference", ["archetype", "equation"]}
     ]
   end
 
-  # Trim the node-types registry down to the in/out shape the JS hook needs.
+  # Trim the node-types registry down to the in/out shape the JS hook needs, plus the
+  # port labels the canvas shows in place of a port's name and the name a block type is
+  # shown by (the two-level example's blocks; `WorldModels.Spec.TwoLevelRelease`).
   defp topology_node_types_for_js do
     Topology.node_types()
-    |> Enum.into(%{}, fn {type, %{ports: ports}} ->
+    |> Enum.into(%{}, fn {type, %{ports: ports} = spec} ->
+      labels = Map.get(spec, :port_labels, %{})
+
       {type,
        %{
          in: Map.new(Map.get(ports, :in, %{}), fn {k, v} -> {k, to_string(v)} end),
-         out: Map.new(Map.get(ports, :out, %{}), fn {k, v} -> {k, to_string(v)} end)
+         out: Map.new(Map.get(ports, :out, %{}), fn {k, v} -> {k, to_string(v)} end),
+         labels: %{in: Map.get(labels, :in, %{}), out: Map.get(labels, :out, %{})},
+         title: Map.get(spec, :label)
        }}
     end)
+  end
+
+  # A port as the lists show it: "block · label" (the label is the port's name unless
+  # the node type gives one).
+  defp port_text(nodes, node_id, dir, port) do
+    label =
+      case Enum.find(nodes, &(&1.id == node_id)) do
+        %{type: type} -> Topology.port_label(type, dir, port)
+        nil -> port
+      end
+
+    "#{node_name(nodes, node_id)} · #{label}"
   end
 
   # -- Render ----------------------------------------------------------------
@@ -718,6 +737,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
                  data-node-type={t}
                  title={(WorldModels.Spec.BlockSchema.fetch(t) || %{description: ""}).description}>
               <code class="inline"><%= t %></code>
+              <span :if={Topology.type_label(t)} class="block-name"><%= Topology.type_label(t) %></span>
               <button type="button" class="btn add" phx-click="add_node" phx-value-type={t}
                       aria-label={"Add #{t}"}>Add</button>
             </div>
@@ -813,7 +833,7 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
           </ul>
           <ul :if={@topology.edges != []} aria-label="Wires" class="wires">
             <li :for={{e, i} <- Enum.with_index(@topology.edges)}>
-              <% wire = "#{node_name(@topology.nodes, e.from_node)} · #{e.from_port} → #{node_name(@topology.nodes, e.to_node)} · #{e.to_port}" %>
+              <% wire = "#{port_text(@topology.nodes, e.from_node, :out, e.from_port)} → #{port_text(@topology.nodes, e.to_node, :in, e.to_port)}" %>
               <code class="inline"><%= wire %></code>
               <button type="button" class="btn" phx-click="delete_edge" phx-value-index={i}
                       aria-label={"Remove wire " <> wire}>✕</button>
@@ -823,13 +843,13 @@ defmodule WorkbenchWeb.BuilderLive.Compose do
             <div>
               <label for="wire-from">Connect blocks: from output</label>
               <select id="wire-from" name="from">
-                <option :for={{v, {node, port}} <- @outs} value={v}><%= node_name(@topology.nodes, node) %> · <%= port %></option>
+                <option :for={{v, {node, port}} <- @outs} value={v}><%= port_text(@topology.nodes, node, :out, port) %></option>
               </select>
             </div>
             <div>
               <label for="wire-to">to input</label>
               <select id="wire-to" name="to">
-                <option :for={{v, {node, port}} <- @ins} value={v}><%= node_name(@topology.nodes, node) %> · <%= port %></option>
+                <option :for={{v, {node, port}} <- @ins} value={v}><%= port_text(@topology.nodes, node, :in, port) %></option>
               </select>
             </div>
             <button class="btn">Connect</button>

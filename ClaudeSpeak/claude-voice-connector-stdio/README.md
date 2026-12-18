@@ -119,6 +119,51 @@ pip install pydub
 python -u -m claude_voice_connector.stdio_main
 ```
 
+### Spoken history (transcript UI)
+
+The MCP server (`claude_voice_connector.stdio_main`) keeps each finished utterance
+(its text and a WAV) in `~/.claude-voice-connector/`. Only the newest 1000 are
+kept (`VOICE_TRANSCRIPT_MAX_ENTRIES`). It also serves a history page on
+`http://127.0.0.1:5858`, which listens on loopback only.
+
+**The page always needs a token, from loopback too** (#129). Without one, any program
+or other user on the same computer could read every transcript and WAV.
+
+- By default the connector creates a random token the first time the page starts. It
+  keeps the token in `~/.claude-voice-connector/ui_token`, with mode 0600 on macOS/Linux.
+  On Windows that mode does nothing: the token, like the transcripts, gets the access
+  rights of that folder. Those are normally just you, SYSTEM and administrators. Check
+  them with `icacls %USERPROFILE%\.claude-voice-connector`.
+- To use your own token instead, set `VOICE_UI_TOKEN` in the connector's environment.
+- There is no setting that switches the token off.
+
+To open the page, run this with the connector's Python. Install the connector with
+`pip install -e .`, or run it from this folder with `PYTHONPATH=src`:
+
+```bash
+python -m claude_voice_connector.ui_server --open   # opens the sign-in link in your browser
+python -m claude_voice_connector.ui_server --url    # only prints the link
+```
+
+The link is `http://127.0.0.1:5858/?token=...`. It signs the browser in with an
+`HttpOnly`, `SameSite=Strict` cookie and then loads the page without the token in the
+address bar. `--open` puts the link in a private redirect file, so the token never
+appears on a command line. You can also open `http://127.0.0.1:5858` and paste the
+token into the form.
+
+Programs send it as `Authorization: Bearer <token>` or as `X-Voice-Token`. The API is:
+
+- `GET /api/transcripts` lists the transcripts.
+- `GET /api/transcripts/{id}/audio` returns one WAV.
+- `DELETE /api/transcripts/{id}` deletes one transcript and its WAV.
+
+Requests with a foreign `Host` or `Origin` get 403 even with the token (DNS rebinding).
+`VOICE_UI_ALLOWED_HOSTS` adds more host names.
+
+To issue a new token, delete `ui_token` and restart the connector. Old links and cookies
+then stop working. Browsers send a cookie to every port of `127.0.0.1`, so only visit
+local web pages you trust while you are signed in.
+
 ### Demo
 
 ```bash
@@ -379,7 +424,7 @@ pytest
 pytest --cov=claude_voice_connector
 
 # Run specific test file
-pytest tests/test_segmenter.py
+pytest tests/test_player_loopback.py
 ```
 
 ## Performance Targets

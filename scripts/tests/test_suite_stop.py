@@ -243,11 +243,17 @@ def test_restart_all_does_not_announce_a_librechat_that_did_not_start(stacks, na
     assert "was not stopped" in r.stdout + r.stderr
 
 
-def test_start_suite_says_why_the_stack_did_not_start(stacks):
+def test_start_suite_says_why_the_stack_did_not_start_and_goes_on(stacks):
+    """It says why, and still starts the workbench, which does not need the stack (#180)."""
     root, tmp, env = stacks
-    r = run_bash([str(root / "scripts" / "start_suite.sh")], env={**env, "FAKE_DOCKER": "refuses"})
-    assert r.returncode == 1
-    assert "docker compose up failed" in r.stdout and "required variable" in r.stdout
+    # Output goes to a file: the fake Phoenix must not hold the test's pipes open.
+    with open(tmp / "start.log", "w") as log:
+        r = subprocess.run([BASH, str(root / "scripts" / "start_suite.sh")],
+                           env={**os.environ, **env, "FAKE_DOCKER": "refuses"}, stdout=log, stderr=log, timeout=90)
+    out = (tmp / "start.log").read_text(errors="replace")
+    assert r.returncode == 0, out
+    assert "docker compose up failed" in out and "required variable" in out
+    assert (tmp / "mix.pid").exists(), "Phoenix was not started:\n" + out
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows launcher")

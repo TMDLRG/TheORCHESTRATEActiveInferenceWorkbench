@@ -11,7 +11,7 @@ You are resuming the Learn Arc Shorts upload pipeline. Everything has been pre-p
 ## Step 1 — Read the queue
 
 ```bash
-cd /c/Users/mpolz/Documents/WorldModels
+cd "$(git rev-parse --show-toplevel)"   # the repository root, wherever it is cloned
 cat shorts/queue.json | node -e "
 let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{
   const q=JSON.parse(d);

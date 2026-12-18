@@ -118,7 +118,9 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       emitter: "WorkbenchWeb.Episode",
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
       purpose: "Post-Plan F, G, and policy posterior.",
-      payload: "%{f: [float], g: [float], policy_posterior: [float], best_policy_index: int}"
+      payload:
+        "%{f: [float], g: [float], policy_posterior: [float], best_policy_index: int}; " <>
+          "for a two-level agent also upper: the upper level's state (its message, and whether it stepped)"
     },
     %{
       kind: :event_log,

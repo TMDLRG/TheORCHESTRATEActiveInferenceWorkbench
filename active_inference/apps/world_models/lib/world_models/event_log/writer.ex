@@ -5,9 +5,9 @@ defmodule WorldModels.EventLog.Writer do
   The hot path in heavy multi-bird Active Inference runs fires ~150
   `equation.evaluated` spans per `Plan` action; doing one
   `:mnesia.transaction/1` per event turned a 2-Resonant-bird Meadow
-  step into a 60–80s wait under dev-mode telemetry. This GenServer
-  accepts events via `cast`, queues them in-memory, and flushes the
-  queue as a single batched Mnesia transaction on either:
+  step into a 60–80s wait under dev-mode telemetry. `append/1`
+  puts each event in a buffer, and this GenServer flushes the buffer as
+  a single batched Mnesia transaction on either:
 
     * a 50 ms heartbeat (so even sparse events land within an audit
       window), or
@@ -16,18 +16,24 @@ defmodule WorldModels.EventLog.Writer do
 
   ## Durability contract (issue #72)
 
-    * A batch that fails to persist (Mnesia stopped, table locked, aborted
-      transaction) is **kept** and retried on the next heartbeat; it is never
-      silently discarded.
-    * `flush/0` returns `:ok` only when nothing is left queued; otherwise
-      `{:error, :persistence_unavailable}`.
-    * Memory is bounded. The retry queue holds at most `:writer_max_queue`
-      events (app env `:world_models`, default 50_000) and the process mailbox at
-      most `:writer_max_mailbox` (default 20_000). When a bound is exceeded the
-      overflow is **shed and counted** (`stats/0` → `:dropped`, plus a logged
-      warning) rather than growing without limit.
-    * On a hard BEAM crash we still lose at most the un-flushed batch (the
-      table is `disc_copies`, no per-write fsync).
+    * The buffer is an ETS table owned by `WorldModels.EventLog.Buffer`, not by
+      this process. If the writer is killed, the events waiting in it are still
+      there and the restarted writer persists them (they used to vanish, with no
+      record, while the next `flush/0` said `:ok`). `start_link/1` starts both
+      under a `:rest_for_one` supervisor.
+    * An event leaves the buffer only after the transaction that wrote it
+      committed. A batch that fails to persist (Mnesia stopped, table locked,
+      aborted transaction) stays and is retried on the next heartbeat.
+    * `flush/0` returns `:ok` only when nothing is left in the buffer and nothing
+      was shed since the last `flush/0`; otherwise
+      `{:error, :persistence_unavailable}` (events still waiting) or
+      `{:error, {:dropped, n}}` (n events shed since the last flush; reported once).
+    * Memory is bounded. The buffer holds at most `:writer_max_queue` events (app
+      env `:world_models`, default 50_000). Beyond that new events are **shed and
+      counted** (`stats/0` -> `:dropped`, plus a logged warning). `append/1` sends
+      no message per event, so the writer's mailbox cannot grow with the load.
+    * On a hard BEAM crash we still lose what was in the buffer (it is in
+      memory) and what was committed but not yet synced (`flush/0` syncs).
 
   Falls back to a direct synchronous write if the writer isn't started
   (e.g. tests that opt out via `:auto_start_event_log`).
@@ -38,44 +44,67 @@ defmodule WorldModels.EventLog.Writer do
   require Logger
 
   alias WorldModels.{Bus, Event}
-  alias WorldModels.EventLog.{Index, Setup}
+  alias WorldModels.EventLog.{Buffer, Index, Setup}
 
   @table Setup.table()
   @flush_interval_ms 50
   @flush_threshold 200
+  @batch 5_000
   @default_max_queue 50_000
-  @default_max_mailbox 20_000
   @counter_key {__MODULE__, :dropped}
 
-  @spec start_link(keyword()) :: GenServer.on_start()
-  def start_link(_opts) do
-    GenServer.start_link(__MODULE__, [], name: __MODULE__)
+  @doc """
+  Child spec: a `:rest_for_one` supervisor of `WorldModels.EventLog.Buffer` (owns
+  the buffer table) and this writer, so a writer restart keeps the buffer.
+  """
+  def child_spec(opts) do
+    %{id: __MODULE__, type: :supervisor, start: {__MODULE__, :start_link, [opts]}}
+  end
+
+  @doc "Start the buffer owner and the writer (see `child_spec/1`)."
+  @spec start_link(keyword()) :: Supervisor.on_start()
+  def start_link(opts \\ []) do
+    writer = %{
+      id: :writer,
+      start: {GenServer, :start_link, [__MODULE__, opts, [name: __MODULE__]]}
+    }
+
+    Supervisor.start_link([Buffer, writer],
+      strategy: :rest_for_one,
+      name: WorldModels.EventLog.WriterSup
+    )
   end
 
   @doc """
-  Enqueue an event for asynchronous batched persistence + bus broadcast.
-  Returns `:ok` immediately. Falls back to synchronous write if the
-  writer process is not running. If the writer's mailbox is at its bound the
-  event is shed and counted (see `stats/0`).
+  Buffer an event for asynchronous batched persistence + bus broadcast.
+  Returns `:ok` immediately. Falls back to a synchronous write if the buffer
+  does not exist (writer not started). If the buffer is at its bound the event
+  is shed and counted (see `stats/0`).
   """
   @spec append(Event.t()) :: :ok
   def append(%Event{} = e) do
-    case Process.whereis(__MODULE__) do
-      nil ->
-        sync_write(e)
+    if Buffer.ready?() do
+      if Buffer.size() >= max_queue() do
+        note_dropped(1)
+      else
+        size = Buffer.put(e)
+        if rem(size, @flush_threshold) == 0, do: kick()
+      end
 
-      pid ->
-        if mailbox_full?(pid), do: note_dropped(1), else: GenServer.cast(pid, {:append, e})
-        :ok
+      :ok
+    else
+      sync_write(e)
     end
   end
 
   @doc """
-  Force-flush the queue. Returns `:ok` only when every queued event has been
-  persisted and the transaction log synced to disk (it survives a hard crash), `{:error, :persistence_unavailable}` when some are still pending
-  (they stay queued and are retried).
+  Persist everything in the buffer. Returns `:ok` only when every buffered event
+  has been persisted, the transaction log synced to disk (it survives a hard
+  crash) and nothing was shed since the last call; `{:error, :persistence_unavailable}`
+  when some are still waiting (they stay buffered and are retried);
+  `{:error, {:dropped, n}}` when `n` events were shed since the last call.
   """
-  @spec flush() :: :ok | {:error, :persistence_unavailable}
+  @spec flush() :: :ok | {:error, :persistence_unavailable | {:dropped, pos_integer()}}
   def flush do
     case Process.whereis(__MODULE__) do
       nil -> :ok
@@ -85,13 +114,13 @@ defmodule WorldModels.EventLog.Writer do
 
   @doc """
   Writer counters: `:queued` (events awaiting persistence), `:dropped` (events
-  shed because a bound was exceeded, since the writer started) and `:failures`
-  (consecutive failed flushes).
+  shed because the buffer was full, since the writer was first started) and
+  `:failures` (consecutive failed flushes).
   """
   @spec stats() :: %{queued: non_neg_integer(), dropped: non_neg_integer(), failures: integer()}
   def stats do
     case Process.whereis(__MODULE__) do
-      nil -> %{queued: 0, dropped: dropped_count(), failures: 0}
+      nil -> %{queued: Buffer.size(), dropped: dropped_count(), failures: 0}
       _ -> GenServer.call(__MODULE__, :stats)
     end
   end
@@ -99,23 +128,17 @@ defmodule WorldModels.EventLog.Writer do
   @impl true
   def init(_) do
     Process.flag(:trap_exit, true)
-    :persistent_term.put(@counter_key, :counters.new(1, [:atomics]))
+
+    # The drop counter survives a writer restart (it used to be reset, so a restart
+    # forgot the losses too).
+    unless :persistent_term.get(@counter_key, nil),
+      do: :persistent_term.put(@counter_key, :counters.new(1, [:atomics]))
+
+    if Buffer.size() > 0,
+      do: Logger.info("EventLog writer started with #{Buffer.size()} buffered events to persist")
+
     schedule_flush()
-    {:ok, %{queue: [], count: 0, failures: 0}}
-  end
-
-  @impl true
-  def handle_cast({:append, event}, state) do
-    state = enqueue(state, event)
-
-    # While persistence is failing, wait for the heartbeat instead of running a
-    # doomed transaction on every cast.
-    if state.count >= @flush_threshold and state.failures == 0 do
-      {_result, state} = flush_state(state)
-      {:noreply, state}
-    else
-      {:noreply, state}
-    end
+    {:ok, %{failures: 0, reported_dropped: dropped_count()}}
   end
 
   @impl true
@@ -124,18 +147,31 @@ defmodule WorldModels.EventLog.Writer do
       # Issue #335: a committed transaction can still sit in disk_log buffers, so a hard
       # crash lost acknowledged events. `:ok` means the log is synced to disk. This also
       # covers batches the heartbeat already committed.
-      {:ok, state} -> {:reply, sync_log(), state}
-      {:error, state} -> {:reply, {:error, :persistence_unavailable}, state}
+      {:ok, state} ->
+        case dropped_count() - state.reported_dropped do
+          0 -> {:reply, sync_log(), state}
+          n -> {:reply, {:error, {:dropped, n}}, %{state | reported_dropped: dropped_count()}}
+        end
+
+      {:error, state} ->
+        {:reply, {:error, :persistence_unavailable}, state}
     end
   end
 
   def handle_call(:stats, _from, state) do
-    {:reply, %{queued: state.count, dropped: dropped_count(), failures: state.failures}, state}
+    {:reply, %{queued: Buffer.size(), dropped: dropped_count(), failures: state.failures}, state}
   end
 
   @impl true
   def handle_info(:flush, state) do
     schedule_flush()
+    {_result, state} = flush_state(state)
+    {:noreply, state}
+  end
+
+  # While persistence is failing, wait for the heartbeat instead of running a
+  # doomed transaction on every kick.
+  def handle_info(:kick, %{failures: 0} = state) do
     {_result, state} = flush_state(state)
     {:noreply, state}
   end
@@ -152,42 +188,45 @@ defmodule WorldModels.EventLog.Writer do
     Process.send_after(self(), :flush, @flush_interval_ms)
   end
 
-  defp enqueue(%{queue: queue, count: count} = state, event) do
-    max = max_queue()
-
-    if count >= max do
-      # Shed the oldest event (the tail of the reversed queue is the oldest).
-      note_dropped(1)
-      %{state | queue: [event | Enum.take(queue, max - 1)], count: max}
-    else
-      %{state | queue: [event | queue], count: count + 1}
+  defp kick do
+    case Process.whereis(__MODULE__) do
+      nil -> :ok
+      pid -> send(pid, :kick)
     end
   end
 
-  # Empty batch — no-op.
-  defp flush_state(%{queue: []} = state), do: {:ok, %{state | failures: 0}}
+  # Persist the buffer oldest first, in batches; an entry is deleted only after the
+  # transaction that wrote it has committed.
+  defp flush_state(state) do
+    case Buffer.oldest(@batch) do
+      [] ->
+        {:ok, %{state | failures: 0}}
 
-  defp flush_state(%{queue: reversed_events} = state) do
-    # Restore chronological order — append/1 prepends.
-    events = Enum.reverse(reversed_events)
+      entries ->
+        events = Enum.map(entries, &elem(&1, 1))
 
-    case persist(events) do
-      :ok ->
-        if state.failures > 0,
-          do: Logger.info("EventLog writer recovered; persisted #{state.count} queued events")
+        case persist(events) do
+          :ok ->
+            if state.failures > 0,
+              do:
+                Logger.info(
+                  "EventLog writer recovered; persisted #{length(events)} buffered events"
+                )
 
-        broadcast(events)
-        {:ok, %{state | queue: [], count: 0, failures: 0}}
+            Buffer.delete(entries)
+            broadcast(events)
+            flush_state(%{state | failures: 0})
 
-      {:error, reason} ->
-        if state.failures == 0 or rem(state.failures, 100) == 0 do
-          Logger.error(
-            "EventLog writer cannot persist #{state.count} events (#{inspect(reason)}); " <>
-              "keeping them queued for retry"
-          )
+          {:error, reason} ->
+            if state.failures == 0 or rem(state.failures, 100) == 0 do
+              Logger.error(
+                "EventLog writer cannot persist #{Buffer.size()} events (#{inspect(reason)}); " <>
+                  "keeping them buffered for retry"
+              )
+            end
+
+            {:error, %{state | failures: state.failures + 1}}
         end
-
-        {:error, %{state | failures: state.failures + 1}}
     end
   end
 
@@ -257,16 +296,6 @@ defmodule WorldModels.EventLog.Writer do
   # -- Bounds / counters ----------------------------------------------------
 
   defp max_queue, do: Application.get_env(:world_models, :writer_max_queue, @default_max_queue)
-
-  defp max_mailbox,
-    do: Application.get_env(:world_models, :writer_max_mailbox, @default_max_mailbox)
-
-  defp mailbox_full?(pid) do
-    case Process.info(pid, :message_queue_len) do
-      {:message_queue_len, n} -> n >= max_mailbox()
-      nil -> false
-    end
-  end
 
   defp note_dropped(n) do
     case :persistent_term.get(@counter_key, nil) do
