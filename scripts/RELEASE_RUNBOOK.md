@@ -59,6 +59,8 @@ mcpServers:
 
 `VOICE_ALLOW_INSECURE=1` disables the check for local development only.
 
+**Model key.** When Qwen runs with `QWEN_API_KEY` (start_qwen passes it to llama-server), export the same variable before `docker compose up`: the overlay hands it to LibreChat, and a `librechat.yaml` made from the template sends it (`apiKey: "${QWEN_API_KEY}"` on both Qwen endpoints). An older one has `apiKey: "none"` and gets 401 from a keyed server ("Upstream model error" in LibreChat).
+
 Stop with `./scripts/stop_suite.sh` (or `stop_suite.ps1`). It ends with `Suite stopped.` only if nothing of the suite still runs; otherwise it says what does and exits 1.
 
 ## 4. Bootstrap and seed LibreChat (Mongo)
