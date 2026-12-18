@@ -2,9 +2,9 @@ defmodule WorkbenchWeb.Regressions.UberHelpTimeoutTest do
   @moduledoc """
   A model server that is running but slower than the drawer's time limit was reported
   as not running. Seen on 18 December 2026 with the local Qwen 3.6 on a loaded
-  machine: the first question on a session page (1,771 prompt tokens) needed more
-  than the 45 s limit; the drawer said "qwen upstream unreachable" with the hint to
-  start Qwen, which was running. The same question asked again was answered in 21 s.
+  machine: a question on a session page (about 1,700 prompt tokens) needed more than
+  the 45 s limit; the drawer said "qwen upstream unreachable" with the hint to start
+  Qwen, which was running. One such question asked again was answered in 21 s.
 
   A timeout is now its own answer (504, "qwen timed out"); a server that does not
   accept the connection is still "unreachable".

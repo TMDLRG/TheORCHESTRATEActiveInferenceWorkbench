@@ -128,8 +128,8 @@ defmodule WorkbenchWeb.UberHelpController do
         |> json(%{
           error: "qwen timed out",
           hint:
-            "Qwen is running but did not answer within #{div(timeout, 1000)} s. Ask again: " <>
-              "on a slow machine the first question on a page takes the longest."
+            "Qwen is running but did not answer within #{div(timeout, 1000)} s: it may be " <>
+              "busy, or this computer too slow for it. Try again in a moment."
         })
 
       {:error, :unauthorized} ->
