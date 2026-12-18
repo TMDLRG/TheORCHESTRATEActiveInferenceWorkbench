@@ -1,6 +1,7 @@
 defmodule AgentPlane.Skills.ExpectedFreeEnergy do
   @moduledoc """
-  EFE decomposition (eq 2.6 / 4.9 / 4.10), for one belief slice:
+  EFE decomposition (eq 2.6 / 4.9 / 4.10) for one belief slice, with `C` the
+  `preference_c` input.
 
   `preference_c` is a **probability distribution** over observations
   (non-negative entries that sum to 1), not the log-preference vector the rest
@@ -11,6 +12,8 @@ defmodule AgentPlane.Skills.ExpectedFreeEnergy do
   (negative entries) or an unnormalised C is not a distribution, and `run/2`
   raises `ArgumentError` for it (`KLDivergence.compute/2`, issue #142) rather than
   return a meaningless risk (issue #11).
+
+  The decomposition:
 
       G(π) = E_q(s)[ H[P(o|s)] ] + KL[ q(o) ‖ C ]   (expected ambiguity + risk)
 
