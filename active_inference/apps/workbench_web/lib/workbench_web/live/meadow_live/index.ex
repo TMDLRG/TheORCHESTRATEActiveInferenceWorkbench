@@ -367,9 +367,11 @@ defmodule WorkbenchWeb.MeadowLive.Index do
     if Process.alive?(ep) do
       task =
         Task.async(fn ->
-          # 5-minute timeout — heavy multi-bird Resonant inference legitimately
-          # takes tens of seconds. The LiveView itself stays responsive because
-          # the call happens in a separate process.
+          # 5-minute timeout — heavy multi-bird inference legitimately takes
+          # seconds a tick (one depth-2 bird on the 4x4 meadow: 1.7 to 2.3 s on
+          # 18 December 2026, machine fully loaded; several birds take that each).
+          # The LiveView itself stays responsive because the call happens in a
+          # separate process.
           MeadowEpisode.step(ep, 300_000)
         end)
 

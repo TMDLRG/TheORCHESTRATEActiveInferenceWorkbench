@@ -14,9 +14,9 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
   The original plan named "call-response" as the target, requiring
   temporal anticipation of the partner's response. True call-response
   needs a partner-token-aware bundle (Complex/Resonant) at policy
-  depth ≥ 2, which takes tens of seconds a step (no per-action timeout
-  since #141) on 1000-dim observation matvecs in pure Elixir at experimental
-  scale. This experiment verifies the *measurement pipeline* (mutual
+  depth ≥ 2, which took tens of seconds a step before #141 (no per-action
+  timeout since then; one bird on the 4x4 meadow took about 2 s a tick on
+  18 December 2026, and the 8x8 at experimental scale was not re-timed). This experiment verifies the *measurement pipeline* (mutual
   information computation between lagged song-emission sequences) on
   ConvergentBird at depth 1, which fits comfortably in budget. The
   full-scale call-response claim with ComplexBird depth ≥ 2 is left
