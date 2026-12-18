@@ -23,11 +23,13 @@ defmodule WorkbenchWeb.CoreComponents do
   defp class_for(:general), do: "general"
   defp class_for(:verified_against_source_and_appendix), do: "verified"
   defp class_for(:verified_against_source), do: "verified"
+  defp class_for(:corrected_apparent_erratum), do: "uncertain"
   defp class_for(:extracted_uncertain), do: "uncertain"
   defp class_for(_), do: "general"
 
   defp to_label(:verified_against_source_and_appendix), do: "verified (ch+app)"
   defp to_label(:verified_against_source), do: "verified"
+  defp to_label(:corrected_apparent_erratum), do: "corrected (apparent erratum)"
   defp to_label(:extracted_uncertain), do: "uncertain"
   defp to_label(v) when is_atom(v), do: Atom.to_string(v)
   defp to_label(v), do: to_string(v)

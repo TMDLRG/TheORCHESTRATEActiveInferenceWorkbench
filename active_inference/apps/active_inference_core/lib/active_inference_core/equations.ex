@@ -11,6 +11,9 @@ defmodule ActiveInferenceCore.Equations do
   Each record preserves the equation **verbatim** from the source text (modulo
   Unicode rendering of combining marks and ligatures). A second `normalized_latex`
   form is provided for display, but the verbatim string is never overwritten.
+  Where `source_text_equation` carries a line or clause that the cited equation
+  does not print (for example the first-time-step `ln D` term, which comes from
+  eq. B.4), that line says where it comes from.
 
   ## Verification status
 
@@ -19,6 +22,10 @@ defmodule ActiveInferenceCore.Equations do
     * `:verified_against_source_and_appendix` — the chapter form and the
       Appendix-B form were both inspected and reconcile cleanly.
     * `:verified_against_source` — only the chapter form was inspected.
+    * `:corrected_apparent_erratum` — the book prints what appears to be a
+      typographical error; the printed form is kept in `source_text_equation`
+      (marked as printed) and `normalized_latex` holds the corrected form, with
+      the derivation in `verification_notes` (eq. B.47).
     * `:extracted_uncertain` — the text extraction left ambiguity
       (e.g., unicode glyph loss) and the record is flagged.
 
@@ -62,7 +69,7 @@ defmodule ActiveInferenceCore.Equations do
         id: "eq_2_1_bayes_rule",
         source_title: @source_title,
         chapter: "2 The Low Road to Active Inference",
-        section: "2.2 Bayesian Inference",
+        section: "2.2 Perception as Inference",
         equation_number: "2.1",
         source_text_equation: "P(x | y) = P(x)P(y | x) / P(y)",
         normalized_latex: "P(x \\mid y) \\;=\\; \\frac{P(x)\\,P(y \\mid x)}{P(y)}",
@@ -89,7 +96,7 @@ defmodule ActiveInferenceCore.Equations do
         id: "eq_2_2_marginal_likelihood",
         source_title: @source_title,
         chapter: "2 The Low Road to Active Inference",
-        section: "2.2 Bayesian Inference",
+        section: "2.2 Perception as Inference",
         equation_number: "2.2",
         source_text_equation: "P(y = jumps) = Σ_x P(x, y = jumps) = Σ_x P(x) P(y = jumps | x)",
         normalized_latex: "P(y) \\;=\\; \\sum_x P(x, y) \\;=\\; \\sum_x P(x)\\,P(y \\mid x)",
@@ -109,7 +116,7 @@ defmodule ActiveInferenceCore.Equations do
         id: "eq_2_3_kl_divergence",
         source_title: @source_title,
         chapter: "2 The Low Road to Active Inference",
-        section: "2.3 Bayesian Surprise",
+        section: "2.2 Perception as Inference",
         equation_number: "2.3",
         source_text_equation: "D_KL[Q(x) || P(x)] ≜ E_{Q(x)}[ ln Q(x) − ln P(x) ]",
         normalized_latex:
@@ -132,7 +139,7 @@ defmodule ActiveInferenceCore.Equations do
         id: "eq_2_5_variational_free_energy",
         source_title: @source_title,
         chapter: "2 The Low Road to Active Inference",
-        section: "2.6 Variational Free Energy",
+        section: "2.6 Minimizing Variational Free Energy",
         equation_number: "2.5",
         source_text_equation: """
         F[Q, y]  =  −E_{Q(x)}[ln P(y, x)]  −  H[Q(x)]           (Energy − Entropy)
@@ -178,7 +185,7 @@ defmodule ActiveInferenceCore.Equations do
         Q(x̃, ỹ | π)  ≜  Q(x̃|π) P(ỹ|x̃)
         """,
         normalized_latex: """
-        G(\\pi) = \\underbrace{-\\mathbb{E}_{Q(\\tilde x,\\tilde y\\mid\\pi)}[D_{KL}[Q(\\tilde x\\mid\\tilde y,\\pi)\\|Q(\\tilde x\\mid\\pi)]]}_{\\text{info gain}} - \\underbrace{\\mathbb{E}_{Q(\\tilde y\\mid\\pi)}[\\ln P(\\tilde y\\mid C)]}_{\\text{pragmatic value}}
+        G(\\pi) = -\\underbrace{\\mathbb{E}_{Q(\\tilde x,\\tilde y\\mid\\pi)}[D_{KL}[Q(\\tilde x\\mid\\tilde y,\\pi)\\|Q(\\tilde x\\mid\\pi)]]}_{\\text{information gain}} - \\underbrace{\\mathbb{E}_{Q(\\tilde y\\mid\\pi)}[\\ln P(\\tilde y\\mid C)]}_{\\text{pragmatic value}}
              = \\underbrace{\\mathbb{E}_{Q(\\tilde x\\mid\\pi)}[H[P(\\tilde y\\mid\\tilde x)]]}_{\\text{expected ambiguity}} + \\underbrace{D_{KL}[Q(\\tilde y\\mid\\pi)\\|P(\\tilde y\\mid C)]}_{\\text{risk (outcomes)}}
         """,
         symbols: [
@@ -194,7 +201,8 @@ defmodule ActiveInferenceCore.Equations do
           "Linear-algebraic form in eq. 4.10 and B.30 is what the agent plane actually evaluates.",
         dependencies: ["eq_2_5_variational_free_energy"],
         verification_status: :verified_against_source_and_appendix,
-        verification_notes: "Book lines 1545–1584. Reconciled with Appendix B eq. B.26–B.30."
+        verification_notes:
+          "Book lines 1545–1584. Reconciled with Appendix B eq. B.26–B.30. In the normalized form both minus signs of the first line sit outside the underbraces: information gain (an expected KL divergence) and pragmatic value are the quantities G subtracts, and information gain is non-negative."
       },
 
       # ---- Chapter 3: The High Road ----
@@ -202,7 +210,7 @@ defmodule ActiveInferenceCore.Equations do
         id: "eq_3_1_entropy_surprise",
         source_title: @source_title,
         chapter: "3 The High Road to Active Inference",
-        section: "3.3 Self-organization and surprise",
+        section: "3.3.1 Surprise Minimization as a Hamiltonian Principle of Least Action",
         equation_number: "3.1",
         source_text_equation: "H[P(y)] = E_{P(y)}[ℑ(y)] = −E_{P(y)}[ln P(y)]",
         normalized_latex:
@@ -270,9 +278,11 @@ defmodule ActiveInferenceCore.Equations do
         section: "4.4.1 Partially Observable Markov Decision Processes",
         equation_number: "4.6",
         source_text_equation: """
-        P(s̃|π) = P(s_1) Π_{τ=1}^{T-1} P(s_{τ+1} | s_τ, π)
+        P(s̃|π) = P(s_1) Π_{τ=1} P(s_{τ+1} | s_τ, π)
         P(s_1) = Cat(D)
         P(s_{τ+1} | s_τ, π) = Cat(B^π_τ)
+        (the book prints only the lower limit τ = 1; the upper limit T−1 in the
+        normalized form is the registry's addition, for a trajectory of T steps)
         """,
         normalized_latex: """
         P(\\tilde s\\mid\\pi) = P(s_1)\\prod_{\\tau=1}^{T-1} P(s_{\\tau+1}\\mid s_\\tau,\\pi),\\quad
@@ -288,7 +298,8 @@ defmodule ActiveInferenceCore.Equations do
         implementation_role: "Used to roll out state beliefs under each candidate policy.",
         dependencies: ["eq_4_5_pomdp_likelihood"],
         verification_status: :verified_against_source,
-        verification_notes: "Book lines 3304–3318."
+        verification_notes:
+          "Book lines 3304–3318. The product's upper limit T−1 is not printed; the registry adds it."
       },
       %Equation{
         id: "eq_4_7_policy_prior_and_efe",
@@ -300,15 +311,20 @@ defmodule ActiveInferenceCore.Equations do
         P(π) = Cat(π_0)
         π_0 = σ(−G)
         G_π = G(π) = −E_{Q̃}[D_KL[Q(s̃|õ,π) || Q(s̃|π)]] − E_{Q̃}[ln P(õ|C)]
-        Q(o_τ, s_τ | π) ≜ P(o_τ|s_τ) Q(s_τ|π)
+        Q̃(o_τ, s_τ | π) ≜ P(o_τ|s_τ) Q(s_τ|π)
         """,
         normalized_latex: """
         P(\\pi)=\\mathrm{Cat}(\\pi_0),\\quad \\pi_0=\\sigma(-G),\\quad
-        G(\\pi) = -\\mathbb{E}_{\\tilde Q}[D_{KL}[Q(\\tilde s\\mid\\tilde o,\\pi)\\|Q(\\tilde s\\mid\\pi)]] - \\mathbb{E}_{\\tilde Q}[\\ln P(\\tilde o\\mid C)]
+        G(\\pi) = -\\mathbb{E}_{\\tilde Q}[D_{KL}[Q(\\tilde s\\mid\\tilde o,\\pi)\\|Q(\\tilde s\\mid\\pi)]] - \\mathbb{E}_{\\tilde Q}[\\ln P(\\tilde o\\mid C)],\\quad
+        \\tilde Q(o_\\tau, s_\\tau\\mid\\pi) \\triangleq P(o_\\tau\\mid s_\\tau)\\,Q(s_\\tau\\mid\\pi)
         """,
         symbols: [
           %{name: "π", meaning: "policy index"},
-          %{name: "σ", meaning: "softmax (normalised exponential)"}
+          %{name: "σ", meaning: "softmax (normalised exponential)"},
+          %{
+            name: "Q̃",
+            meaning: "posterior predictive density over future outcomes and states under π"
+          }
         ],
         model_family: "Expected Free Energy",
         model_type: :discrete,
@@ -318,7 +334,7 @@ defmodule ActiveInferenceCore.Equations do
         dependencies: ["eq_2_6_expected_free_energy"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes:
-          "Book lines 3332–3343. Appendix B eq. B.7–B.9 gives the numerically-equivalent update."
+          "Book lines 3332–3343. Appendix B eq. B.7–B.9 gives the numerically-equivalent update. The last line defines the Q̃ that the two expectations are taken under (an earlier transcription dropped its tilde)."
       },
       %Equation{
         id: "eq_4_10_efe_linear_algebra",
@@ -366,13 +382,15 @@ defmodule ActiveInferenceCore.Equations do
         source_text_equation: """
         F = π · F
         F_π = Σ_τ F_{πτ}
-        F_{πτ} = s^π_τ · ( ln s^π_τ − ln A · o_τ − ln B^π_τ s^π_{τ−1} )     (τ ≥ 1)
-        F_{π0} = s^π_0 · ( ln s^π_0 − ln A · o_0 − ln D )                    (τ = 0: ln D replaces the transition term)
+        F_{πτ} = s^π_τ · ( ln s^π_τ − ln A · o_τ − ln B^π_τ s^π_{τ−1} )
+
+        Not printed in eq. 4.11; from eq. B.4, which numbers time from τ = 1:
+        F_{π1} = s^π_1 · ( ln s^π_1 − ln A · o_1 − ln D )     (first step: ln D replaces the transition term)
         """,
         normalized_latex: """
         F = \\pi\\cdot F,\\quad F_\\pi = \\sum_\\tau F_{\\pi\\tau},\\quad
-        F_{\\pi\\tau} = s^\\pi_\\tau\\cdot(\\ln s^\\pi_\\tau - \\ln A\\cdot o_\\tau - \\ln B^\\pi_\\tau s^\\pi_{\\tau-1})\\ (\\tau\\ge 1),\\quad
-        F_{\\pi 0} = s^\\pi_0\\cdot(\\ln s^\\pi_0 - \\ln A\\cdot o_0 - \\ln D)
+        F_{\\pi\\tau} = s^\\pi_\\tau\\cdot(\\ln s^\\pi_\\tau - \\ln A\\cdot o_\\tau - \\ln B^\\pi_\\tau s^\\pi_{\\tau-1});\\quad
+        \\text{eq. B.4, first step: } F_{\\pi 1} = s^\\pi_1\\cdot(\\ln s^\\pi_1 - \\ln A\\cdot o_1 - \\ln D)
         """,
         symbols: [
           %{name: "F", meaning: "variational free energy over policies"},
@@ -383,10 +401,11 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Operational form of F for discrete-time POMDPs.",
         implementation_role:
-          "Implemented as `ActiveInferenceCore.DiscreteTime.variational_free_energy/7`.",
+          "Implemented as `ActiveInferenceCore.DiscreteTime.variational_free_energy/7` (the code numbers the first step τ = 0). The transition term depends on the inference path: on `:mean_field_vmp` it is the expected log (ln B^π_τ) s^π_{τ−1} printed here; on the default `:marginal_message_passing` path it is ln(B^π_τ s^π_{τ−1}), and since every later slot there is exactly B s_{τ−1}, every term after the first is zero, so F_π reduces to the first-step term and is the same for every policy.",
         dependencies: ["eq_4_6_pomdp_prior_over_states", "eq_4_5_pomdp_likelihood"],
         verification_status: :verified_against_source_and_appendix,
-        verification_notes: "Book lines 3473–3480. Reconciled with Appendix B eq. B.4."
+        verification_notes:
+          "Book lines 3473–3480 (eq. 4.11 prints the three lines above). Reconciled with Appendix B eq. B.4, which also gives the first-step term with ln D (book lines 12619–12628); that line is labelled as coming from B.4."
       },
       %Equation{
         id: "eq_4_12_mean_field",
@@ -401,7 +420,7 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Mean-field assumption: factorise posterior over time-points.",
         implementation_role:
-          "Permits per-time-step updates in eq. 4.13 instead of full joint optimisation.",
+          "Permits per-time-step updates in eq. 4.13 instead of full joint optimisation. The engine uses this factorisation only on the `:mean_field_vmp` inference path; the default `:marginal_message_passing` path does exact forward filtering instead (s_0 = σ(ln D + ln A·o), s_τ = B s_{τ−1}; see `DiscreteTime.inference_path/0`).",
         dependencies: ["eq_4_11_vfe_linear_algebra"],
         verification_status: :verified_against_source,
         verification_notes: "Book lines 3484–3487."
@@ -416,14 +435,17 @@ defmodule ActiveInferenceCore.Equations do
         s^π_τ = σ(v^π_τ)
         v̇^π_τ = ε^π_τ ≜ −∇_s F_{πτ}
               = ln A·o_τ + ln B^π_τ s^π_{τ−1} + ln B^π_{τ+1} · s^π_{τ+1} − ln s^π_τ
-        (τ = 0: the past message ln B^π_τ s^π_{τ−1} is replaced by ln D)
+
+        Not printed in eq. 4.13 (nor in B.5); it follows from the first-step term of
+        eq. B.4 (time numbered from τ = 1): at the first step the past message
+        ln B^π_τ s^π_{τ−1} is replaced by ln D.
         """,
         normalized_latex: """
         \\begin{aligned}
         s^\\pi_\\tau &= \\sigma(v^\\pi_\\tau),\\\\
         \\dot v^\\pi_\\tau &= \\varepsilon^\\pi_\\tau \\triangleq -\\nabla_s F_{\\pi\\tau} \\\\
                            &= \\ln A\\cdot o_\\tau + \\ln B^\\pi_\\tau s^\\pi_{\\tau-1} + \\ln B^\\pi_{\\tau+1}\\cdot s^\\pi_{\\tau+1} - \\ln s^\\pi_\\tau \\\\
-        &\\text{at } \\tau=0:\\ \\ln B^\\pi_\\tau s^\\pi_{\\tau-1}\\to\\ln D
+        &\\text{first step (from eq. B.4, } \\tau=1\\text{):}\\ \\ln B^\\pi_\\tau s^\\pi_{\\tau-1}\\to\\ln D
         \\end{aligned}
         """,
         symbols: [
@@ -434,11 +456,11 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Gradient-descent message passing for state beliefs.",
         implementation_role:
-          "Implemented as `ActiveInferenceCore.DiscreteTime.update_state_beliefs/8` (and the per-policy sweep in `sweep_state_beliefs/8`).",
+          "Runs only on the `:mean_field_vmp` inference path, in the per-policy sweep of `ActiveInferenceCore.DiscreteTime.sweep_state_beliefs/8` (the code numbers the first step τ = 0). The engine's default path, `:marginal_message_passing`, does not run eq. 4.13: it does exact forward filtering, s_0 = σ(ln D + ln A·o) and s_τ = B s_{τ−1}, and on that path F_π is the same for every policy. The public single-step `update_state_beliefs/8` implements this update but is not called from library code (tests only).",
         dependencies: ["eq_4_11_vfe_linear_algebra", "eq_4_12_mean_field"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes:
-          "Book lines 3509–3515. Appendix B eq. B.5 gives the equivalent gradient formula."
+          "Book lines 3509–3515 (eq. 4.13 prints the update without a first-step clause). Appendix B eq. B.5 gives the equivalent gradient formula; the ln D replacement is labelled as coming from eq. B.4."
       },
       %Equation{
         id: "eq_4_14_policy_posterior",
@@ -462,6 +484,61 @@ defmodule ActiveInferenceCore.Equations do
         verification_status: :verified_against_source_and_appendix,
         verification_notes:
           "Book lines 3519–3521. Appendix B eq. B.9 agrees (the E habit vector is optional)."
+      },
+      %Equation{
+        id: "eq_4_19_laplace_quadratic_free_energy",
+        source_title: @source_title,
+        chapter: "4 The Generative Models of Active Inference",
+        section: "4.5.1 A Generative Model for Predictive Coding",
+        equation_number: "4.19",
+        source_text_equation: """
+        F[μ̃, ỹ] = −ln p(ỹ, μ̃_x, μ̃_v)
+                = ½ ε̃ · Π̃ ε̃
+                = ½ ( ε̃_y · Π̃_y ε̃_y + ε̃_x · Π̃_x ε̃_x + ε̃_v · Π̃_v ε̃_v )
+        ε̃ = [ ε̃_y ; ε̃_x ; ε̃_v ] = [ ỹ − g̃(μ̃_x, μ̃_v) ; Dμ̃_x − f̃(μ̃_x, μ̃_v) ; μ̃_v − η̃ ]
+        Π̃ = diag( Π̃_y , Π̃_x , Π̃_v )
+        """,
+        normalized_latex: """
+        \\begin{aligned}
+        F[\\tilde\\mu, \\tilde y] &= -\\ln p(\\tilde y, \\tilde\\mu_x, \\tilde\\mu_v)
+          = \\tfrac12\\,\\tilde\\varepsilon\\cdot\\tilde\\Pi\\tilde\\varepsilon
+          = \\tfrac12\\left(\\tilde\\varepsilon_y\\cdot\\tilde\\Pi_y\\tilde\\varepsilon_y + \\tilde\\varepsilon_x\\cdot\\tilde\\Pi_x\\tilde\\varepsilon_x + \\tilde\\varepsilon_v\\cdot\\tilde\\Pi_v\\tilde\\varepsilon_v\\right)\\\\
+        \\tilde\\varepsilon &= \\begin{bmatrix}\\tilde\\varepsilon_y\\\\ \\tilde\\varepsilon_x\\\\ \\tilde\\varepsilon_v\\end{bmatrix}
+          = \\begin{bmatrix}\\tilde y - \\tilde g(\\tilde\\mu_x,\\tilde\\mu_v)\\\\ D\\tilde\\mu_x - \\tilde f(\\tilde\\mu_x,\\tilde\\mu_v)\\\\ \\tilde\\mu_v - \\tilde\\eta\\end{bmatrix},\\qquad
+        \\tilde\\Pi = \\mathrm{diag}(\\tilde\\Pi_y, \\tilde\\Pi_x, \\tilde\\Pi_v)
+        \\end{aligned}
+        """,
+        symbols: [
+          %{
+            name: "μ̃_x, μ̃_v",
+            meaning:
+              "modes of the approximate posterior over hidden states and hidden causes, in generalised coordinates"
+          },
+          %{name: "ỹ", meaning: "sensory data in generalised coordinates"},
+          %{name: "ε̃_y", meaning: "sensory prediction error: ỹ − g̃(μ̃_x, μ̃_v)"},
+          %{name: "ε̃_x", meaning: "dynamics prediction error: Dμ̃_x − f̃(μ̃_x, μ̃_v)"},
+          %{name: "ε̃_v", meaning: "cause prediction error against the prior mean: μ̃_v − η̃"},
+          %{name: "Π̃_y, Π̃_x, Π̃_v", meaning: "generalised precisions of the three fluctuations"},
+          %{
+            name: "D",
+            meaning:
+              "derivative operator on generalised coordinates (a matrix with ones above the leading diagonal)"
+          },
+          %{name: "η̃", meaning: "prior mean of the hidden causes"}
+        ],
+        model_family: "Continuous-time Inference (Laplace approximation)",
+        model_type: :continuous,
+        conceptual_role:
+          "Free energy of the continuous-time generative model under the Laplace approximation: a sum of three precision-weighted squared prediction errors (sensory, dynamics, cause), up to terms constant in the posterior mode.",
+        implementation_role:
+          "Taught by the Free Energy Forge lab (`free_energy_forge_eq419.html`, which computes the three ½·Π·ε² terms) and chapter-8 session `s2_eq_4_19`. `AgentPlane.Actions.PredictiveCodingPass` evaluates a two-level, scalar, static reduction of it. No runtime solver for the full generalised-coordinates form.",
+        dependencies: [
+          "eq_8_1_continuous_generative_model",
+          "eq_B_42_laplace_free_energy_continuous"
+        ],
+        verification_status: :verified_against_source_and_appendix,
+        verification_notes:
+          "Book lines 3806–3858 (eq. 4.19, set up by eq. 4.17–4.18). Reconciled with Appendix B eq. B.42–B.44: substituting the generative model of B.43 into the Laplace free energy B.42 gives B.44, the same three quadratic terms with the same error definitions. Constants with respect to the posterior mode are omitted, as in the book. The tildes on F's own arguments are not legible in the text extraction; the registry writes them as in the rest of the equation."
       },
 
       # ---- Chapter 7: Discrete-time Active Inference ----
@@ -512,7 +589,7 @@ defmodule ActiveInferenceCore.Equations do
         conceptual_role:
           "Three equivalent forms: posterior predictive entropy − expected ambiguity, mutual information, Bayesian surprise.",
         implementation_role:
-          "Used by the UI telemetry to label the epistemic contribution of each policy.",
+          "No UI telemetry computes I(π). `AgentPlane.Skills.ExpectedFreeEnergy` returns the first form for one belief slice as `information_gain`. The engine's G (eq. 4.10 / B.30) contains −I(π) only implicitly: H·s^π_τ + o^π_τ·ln o^π_τ = −I(π) per time step.",
         dependencies: ["eq_4_10_efe_linear_algebra"],
         verification_status: :verified_against_source,
         verification_notes: "Book lines 6701–6729."
@@ -524,18 +601,25 @@ defmodule ActiveInferenceCore.Equations do
         section: "7.5 Learning and Novelty",
         equation_number: "7.10",
         source_text_equation: """
-        a = a + Σ_τ o_τ ⊗ s_τ        ([outcome][state] layout, A_ij = P(o=i | s=j))
-        E_Q[A_{ij}] ≈ a_{ij} / a_{0j}
-        E_Q[ln A_{ij}] = ψ(a_{ij}) − ψ(a_{0j})
-        a_{0j} ≜ Σ_k a_{kj}
+        𝐚 = a + Σ_τ o_τ ⊗ s_τ        ([outcome][state] layout, A_ij = P(o=i | s=j))
+        E_Q[A_{ij}] ≈ 𝐚_{ij} / 𝐚_{0j}
+        E_Q[ln A_{ij}] = ψ(𝐚_{ij}) − ψ(𝐚_{0j})
+        𝐚_{0j} ≜ Σ_k 𝐚_{kj}
+        (bold 𝐚 = posterior, plain a = prior concentration parameters; the outer
+        product is written in eq. B.12's factor order, see the verification notes)
         """,
         normalized_latex: """
-        a = a + \\sum_\\tau o_\\tau \\otimes s_\\tau,\\quad
-        \\mathbb{E}_Q[A_{ij}] \\approx a_{ij}/a_{0j},\\quad
-        \\mathbb{E}_Q[\\ln A_{ij}] = \\psi(a_{ij}) - \\psi(a_{0j})
+        \\mathbf{a} = a + \\sum_\\tau o_\\tau \\otimes s_\\tau,\\quad
+        \\mathbb{E}_Q[A_{ij}] \\approx \\mathbf{a}_{ij}/\\mathbf{a}_{0j},\\quad
+        \\mathbb{E}_Q[\\ln A_{ij}] = \\psi(\\mathbf{a}_{ij}) - \\psi(\\mathbf{a}_{0j}),\\quad
+        \\mathbf{a}_{0j} \\triangleq \\textstyle\\sum_k \\mathbf{a}_{kj}
         """,
         symbols: [
-          %{name: "a", meaning: "Dirichlet pseudo-counts for the A matrix"},
+          %{name: "a", meaning: "prior Dirichlet concentration parameters (pseudo-counts) for A"},
+          %{
+            name: "𝐚 (bold)",
+            meaning: "posterior Dirichlet concentration parameters for A, after the update"
+          },
           %{name: "ψ", meaning: "digamma function"}
         ],
         model_family: "Dirichlet Learning",
@@ -545,7 +629,8 @@ defmodule ActiveInferenceCore.Equations do
           "Implemented for A by `AgentPlane.Actions.DirichletUpdateA` (run from `Step` and the L4 spec when `learning_enabled`); B uses `DirichletUpdateB`.",
         dependencies: ["eq_4_5_pomdp_likelihood"],
         verification_status: :verified_against_source_and_appendix,
-        verification_notes: "Book lines 7086–7104; Appendix B eq. B.10–B.12."
+        verification_notes:
+          "Book lines 7086–7104; Appendix B eq. B.10–B.12. Eq. 7.10 as printed in chapter 7 has the outer product as s_τ ⊗ o_τ; the registry writes eq. B.12's order, o_τ ⊗ s_τ, which is the order that matches A_ij = P(o=i | s=j) (outcome rows, state columns) and `DirichletUpdateA`. The book sets the posterior concentration parameters in bold (𝐚) and the prior ones plain (a)."
       },
 
       # ---- Chapter 8: Continuous-time Active Inference ----
@@ -564,7 +649,7 @@ defmodule ActiveInferenceCore.Equations do
         """,
         symbols: [
           %{name: "x", meaning: "continuous hidden state"},
-          %{name: "v", meaning: "slow causes (play role of π in discrete case)"},
+          %{name: "v", meaning: "hidden cause: a static variable that parameterises the flow f"},
           %{name: "ω_{y,x}", meaning: "Gaussian fluctuations"}
         ],
         model_family: "Continuous-time Generative Model",
@@ -687,7 +772,7 @@ defmodule ActiveInferenceCore.Equations do
         conceptual_role:
           "Biologically-plausible gradient descent form of the state-belief update.",
         implementation_role:
-          "Implemented numerically in `ActiveInferenceCore.DiscreteTime.update_state_beliefs/8`.",
+          "Same update as eq. 4.13: it runs only on the `:mean_field_vmp` inference path (the sweep in `ActiveInferenceCore.DiscreteTime.sweep_state_beliefs/8`); the default `:marginal_message_passing` path does exact forward filtering instead. The single-step `update_state_beliefs/8` implements it but is not called from library code.",
         dependencies: ["eq_4_13_state_belief_update"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 12652–12659. Solves the same fixed-point as eq. 4.13."
@@ -716,7 +801,7 @@ defmodule ActiveInferenceCore.Equations do
         model_type: :discrete,
         conceptual_role: "Full form of the policy prior including a habitual bias term (E).",
         implementation_role:
-          "Implementation defaults `E = uniform`; the UI lets the user toggle habits on.",
+          "E defaults to uniform (bundle `e: nil`). A non-uniform E is set only in code: `AgentPlane.BundleBuilder.for_maze/1`'s `:habit_prior` option (one entry per policy) or `AgentPlane.BundleBuilder.CueTask`'s `:habit_action` / `:habit_strength`; no UI control sets it.",
         dependencies: ["eq_4_7_policy_prior_and_efe"],
         verification_status: :verified_against_source_and_appendix,
         verification_notes: "Book lines 12700–12708."
@@ -817,25 +902,35 @@ defmodule ActiveInferenceCore.Equations do
         id: "eq_B_40_bmr_gaussian",
         source_title: @source_title,
         chapter: "Appendix B: The Equations of Active Inference",
-        section: "B.2 Bayesian model reduction (Gaussian priors)",
+        section: "B.2.6 Bayesian Model Reduction",
         equation_number: "B.40",
         source_text_equation: """
         P(θ) = N(η, Σ)     P̃(θ) = N(η̃, Σ̃)     Q(θ) = N(μ, C)     Q̃(θ) = N(μ̃, C̃)
         C̃⁻¹ = P̃ = P + Π̃ − Π
         μ̃ = C̃ (P μ + Π̃ η̃ − Π η)
-        ΔF = (determinant term, not recoverable from the text extraction) + ½ (μᵀPμ + η̃ᵀΠ̃η̃ − ηᵀΠη − μ̃ᵀP̃μ̃)
+        ΔF = −½ ln |Π̃ P C̃ Σ| + ½ (μ · Pμ + η̃ · Π̃η̃ − η · Πη − μ̃ · P̃μ̃)
+        (direction: ΔF = F[P̃(θ)] − F[P(θ)], reduced minus full; see the verification notes)
         """,
         normalized_latex: """
-        \\tilde C^{-1} = \\tilde P = P + \\tilde\\Pi - \\Pi,\\quad
-        \\tilde\\mu = \\tilde C(P\\mu + \\tilde\\Pi\\tilde\\eta - \\Pi\\eta)
+        \\begin{aligned}
+        \\tilde C^{-1} &= \\tilde P = P + \\tilde\\Pi - \\Pi,\\qquad
+        \\tilde\\mu = \\tilde C(P\\mu + \\tilde\\Pi\\tilde\\eta - \\Pi\\eta)\\\\
+        \\Delta F &= F[\\tilde P(\\theta)] - F[P(\\theta)]
+          = -\\tfrac12\\ln|\\tilde\\Pi P\\tilde C\\Sigma| + \\tfrac12\\left(\\mu^\\top P\\mu + \\tilde\\eta^\\top\\tilde\\Pi\\tilde\\eta - \\eta^\\top\\Pi\\eta - \\tilde\\mu^\\top\\tilde P\\tilde\\mu\\right)
+        \\end{aligned}
         """,
         symbols: [
           %{
             name: "Π, Π̃",
-            meaning: "precisions (inverse covariances) of the full and reduced priors"
+            meaning: "precisions (inverse covariances) of the full and reduced priors (Σ⁻¹, Σ̃⁻¹)"
           },
           %{name: "P, P̃", meaning: "precisions of the full and reduced posteriors (C⁻¹, C̃⁻¹)"},
-          %{name: "η, η̃ / μ, μ̃", meaning: "prior and posterior means (full / reduced)"}
+          %{name: "η, η̃ / μ, μ̃", meaning: "prior and posterior means (full / reduced)"},
+          %{
+            name: "ΔF",
+            meaning:
+              "free energy under the reduced prior minus free energy under the full prior; negative favours the reduced model"
+          }
         ],
         model_family: "Bayesian Model Reduction",
         model_type: :hybrid,
@@ -843,20 +938,22 @@ defmodule ActiveInferenceCore.Equations do
           "Evidence and posterior under a reduced Gaussian prior, computed from the full model's posterior (mixed continuous/categorical models).",
         implementation_role: "Registry-only (no solver yet).",
         dependencies: ["eq_B_42_laplace_free_energy_continuous"],
-        verification_status: :extracted_uncertain,
+        verification_status: :verified_against_source,
         verification_notes:
-          "Checked against the book text (appendix B.2, eq. B.40). The posterior-precision and mean updates are as printed; the log-determinant argument of ΔF is garbled in the text extraction and is deliberately NOT transcribed here."
+          "Checked against the book text (appendix B.2.6, eq. B.40, book lines 13308–13327) and by derivation. Substituting the four Gaussians into eq. B.39 gives P̃ = P + Π̃ − Π and μ̃ = C̃(Pμ + Π̃η̃ − Πη) from the quadratic and linear terms, and ln E_Q[P̃(θ)/P(θ)] = ½ ln|Π̃ P C̃ Σ| − ½(μᵀPμ + η̃ᵀΠ̃η̃ − ηᵀΠη − μ̃ᵀP̃μ̃). B.39 sets F[P(θ)] − F[P̃(θ)] equal to that log expectation, so the printed ΔF, its negative, is F[P̃(θ)] − F[P(θ)]: reduced minus full. Eq. B.41 uses the same convention. The text extraction scrambles the layout of the log-determinant line, but its four factors are legible there and agree with the derivation (the order of the factors does not change the determinant)."
       },
       %Equation{
         id: "eq_B_41_bmr_dirichlet",
         source_title: @source_title,
         chapter: "Appendix B: The Equations of Active Inference",
-        section: "B.2 Bayesian model reduction (Dirichlet priors)",
+        section: "B.2.6 Bayesian Model Reduction",
         equation_number: "B.41",
         source_text_equation: """
         P(θ) = Dir(a)     P̃(θ) = Dir(ã)     Q(θ) = Dir(α)     Q̃(θ) = Dir(α̃)
         α̃ = α + ã − a
         ΔF = ln B(α) − ln B(α̃) + ln B(ã) − ln B(a)      (B = beta function)
+        (the book sets the posterior counts in bold a; written α here. ΔF is reduced
+        minus full, as in eq. B.40)
         """,
         normalized_latex: """
         \\tilde\\alpha = \\alpha + \\tilde a - a,\\quad
@@ -868,14 +965,14 @@ defmodule ActiveInferenceCore.Equations do
           %{name: "B(·)", meaning: "beta function"}
         ],
         model_family: "Bayesian Model Reduction",
-        model_type: :hybrid,
+        model_type: :discrete,
         conceptual_role:
-          "Free-energy change and reduced posterior counts when comparing Dirichlet priors (e.g. pruning entries of a likelihood matrix).",
+          "Free-energy change and reduced posterior counts when comparing Dirichlet priors in a categorical (POMDP) model, e.g. pruning entries of a likelihood matrix.",
         implementation_role: "Registry-only (no solver yet).",
         dependencies: ["eq_7_10_dirichlet_update"],
         verification_status: :verified_against_source,
         verification_notes:
-          "Checked against the book text (appendix B.2, eq. B.41): the counts update and the four-term ΔF with these signs are as printed; the tilde positions are lost in the text extraction and are taken from the standard Bayesian-model-reduction form."
+          "Checked against the book text (appendix B.2.6, eq. B.41, book lines 13340–13355): the counts update and the four-term ΔF with these signs are as printed. The book introduces this form for the purely categorical (POMDP) setting, hence model_type :discrete (B.40 is the one it ties to mixed models). The tilde positions are lost in the text extraction; they are fixed by derivation from eq. B.39: E_Q[P̃(θ)/P(θ)] = B(α̃)B(a) / (B(α)B(ã)), so ΔF = −ln E_Q[P̃/P] = ln B(α) − ln B(α̃) + ln B(ã) − ln B(a) = F[P̃(θ)] − F[P(θ)], reduced minus full, the same convention as B.40."
       },
       %Equation{
         id: "eq_B_47_predictive_coding_hierarchy",
@@ -884,24 +981,70 @@ defmodule ActiveInferenceCore.Equations do
         section: "B.3 (Active) Generalized Filtering",
         equation_number: "B.47",
         source_text_equation: """
-        μ̇_x^{(i)} − D μ̃_x^{(i)} = ∇_{μ̃_x} g̃ · Π̃^{(i-1)} ε̃^{(i-1)} − D · Π̃^{(i)} ε̃^{(i)} + ∇_{μ̃_x} f̃ · Π̃^{(i)} ε̃^{(i)}
-        μ̇_v^{(i)} − D μ̃_v^{(i)} = ∇_{μ̃_v} g̃ · Π̃^{(i-1)} ε̃^{(i-1)} + ∇_{μ̃_v} f̃ · Π̃^{(i)} ε̃^{(i)} + Π̃^{(i)} ε̃^{(i)}
+        AS PRINTED in the book. The last term of the μ̃_v line is printed with "+";
+        this appears to be a sign erratum (the derivation gives "−", see the notes),
+        and normalized_latex carries the corrected sign.
+
+        μ̃̇_x^{(i)} − D μ̃_x^{(i)} = ∇_{μ̃_x^{(i)}} g̃ · Π̃_v^{(i−1)} ε̃_v^{(i−1)} − D · Π̃_x^{(i)} ε̃_x^{(i)} + ∇_{μ̃_x^{(i)}} f̃^{(i)} · Π̃_x^{(i)} ε̃_x^{(i)}
+        μ̃̇_v^{(i)} − D μ̃_v^{(i)} = ∇_{μ̃_v^{(i)}} g̃^{(i)} · Π̃_v^{(i−1)} ε̃_v^{(i−1)} + ∇_{μ̃_v^{(i)}} f̃^{(i)} · Π̃_x^{(i)} ε̃_x^{(i)} + Π̃_v^{(i)} ε̃_v^{(i)}
+        ε̃_v^{(i)} ≜ μ̃_v^{(i)} − g̃^{(i+1)}(μ̃_x^{(i+1)}, μ̃_v^{(i+1)})
+        ε̃_x^{(i)} ≜ Dμ̃_x^{(i)} − f̃^{(i)}(μ̃_x^{(i)}, μ̃_v^{(i)})
         """,
         normalized_latex: """
         \\begin{aligned}
-        \\dot{\\tilde\\mu}^{(i)}_x - D\\tilde\\mu^{(i)}_x &= \\nabla_{\\tilde\\mu_x}\\tilde g\\,\\tilde\\Pi_v^{(i-1)}\\tilde\\varepsilon_v^{(i-1)} - D\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\nabla_{\\tilde\\mu_x}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} \\\\
-        \\dot{\\tilde\\mu}^{(i)}_v - D\\tilde\\mu^{(i)}_v &= \\nabla_{\\tilde\\mu_v}\\tilde g\\,\\tilde\\Pi_v^{(i-1)}\\tilde\\varepsilon_v^{(i-1)} + \\nabla_{\\tilde\\mu_v}\\tilde f\\,\\tilde\\Pi_x^{(i)}\\tilde\\varepsilon_x^{(i)} + \\tilde\\Pi_v^{(i)}\\tilde\\varepsilon_v^{(i)}
+        \\dot{\\tilde\\mu}^{(i)}_x - D\\tilde\\mu^{(i)}_x &= \\nabla_{\\tilde\\mu^{(i)}_x}\\tilde g^{(i)}\\cdot\\tilde\\Pi^{(i-1)}_v\\tilde\\varepsilon^{(i-1)}_v - D\\cdot\\tilde\\Pi^{(i)}_x\\tilde\\varepsilon^{(i)}_x + \\nabla_{\\tilde\\mu^{(i)}_x}\\tilde f^{(i)}\\cdot\\tilde\\Pi^{(i)}_x\\tilde\\varepsilon^{(i)}_x \\\\
+        \\dot{\\tilde\\mu}^{(i)}_v - D\\tilde\\mu^{(i)}_v &= \\nabla_{\\tilde\\mu^{(i)}_v}\\tilde g^{(i)}\\cdot\\tilde\\Pi^{(i-1)}_v\\tilde\\varepsilon^{(i-1)}_v + \\nabla_{\\tilde\\mu^{(i)}_v}\\tilde f^{(i)}\\cdot\\tilde\\Pi^{(i)}_x\\tilde\\varepsilon^{(i)}_x - \\tilde\\Pi^{(i)}_v\\tilde\\varepsilon^{(i)}_v \\\\
+        \\tilde\\varepsilon^{(i)}_v &\\triangleq \\tilde\\mu^{(i)}_v - \\tilde g^{(i+1)}(\\tilde\\mu^{(i+1)}_x,\\tilde\\mu^{(i+1)}_v),\\quad \\tilde\\varepsilon^{(i)}_x \\triangleq D\\tilde\\mu^{(i)}_x - \\tilde f^{(i)}(\\tilde\\mu^{(i)}_x,\\tilde\\mu^{(i)}_v)
         \\end{aligned}
         """,
-        symbols: [],
+        symbols: [
+          %{
+            name: "μ̃_x^{(i)}, μ̃_v^{(i)}",
+            meaning:
+              "posterior modes of the hidden states and hidden causes at level i, in generalised coordinates"
+          },
+          %{
+            name: "D",
+            meaning:
+              "derivative operator on generalised coordinates (a matrix with ones above the leading diagonal)"
+          },
+          %{
+            name: "ε̃_x^{(i)}",
+            meaning: "dynamics prediction error at level i: Dμ̃_x^{(i)} − f̃^{(i)}"
+          },
+          %{
+            name: "ε̃_v^{(i)}",
+            meaning:
+              "cause prediction error at level i: μ̃_v^{(i)} minus the prediction g̃^{(i+1)} from level i+1"
+          },
+          %{
+            name: "Π̃_x^{(i)}, Π̃_v^{(i)}",
+            meaning: "generalised precisions of the state and cause fluctuations at level i"
+          },
+          %{
+            name: "g̃^{(i)}, f̃^{(i)}",
+            meaning:
+              "level-i prediction of the level below, and level-i flow (equation of motion)"
+          },
+          %{
+            name: "(i−1)",
+            meaning:
+              "the level below; at the lowest level ε̃_v^{(0)} and Π̃_v^{(0)} are the sensory error ε̃_y and precision Π̃_y of eq. B.46"
+          }
+        ],
         model_family: "Hierarchical Predictive Coding",
         model_type: :continuous,
         conceptual_role:
           "Multi-level generalised filtering equations — the continuous-time perceptual dynamics.",
-        implementation_role: "Registry-only.",
-        dependencies: ["eq_B_42_laplace_free_energy_continuous"],
-        verification_status: :verified_against_source,
-        verification_notes: "Book lines 13548–13579."
+        implementation_role:
+          "Registry-only for the full form. `AgentPlane.Actions.PredictiveCodingPass` runs a two-level, scalar, static reduction (identity links, no generalised coordinates): its level-1 update is π1·(y − μ1) − π2·(μ1 − μ2), so the own-level cause error enters with the minus sign of the corrected μ̃_v line. The Laplace Tower lab descends the numerical gradient of its multi-level F, which gives the same sign.",
+        dependencies: [
+          "eq_B_42_laplace_free_energy_continuous",
+          "eq_4_19_laplace_quadratic_free_energy"
+        ],
+        verification_status: :corrected_apparent_erratum,
+        verification_notes:
+          "Book lines 13543–13582 (eq. B.47 and its two error definitions), checked against eq. B.44–B.46 (book lines 13451–13541) and eq. 4.19. Derivation: at level i the free energy holds ½ε̃_v^{(i−1)}·Π̃_v^{(i−1)}ε̃_v^{(i−1)} + ½ε̃_x^{(i)}·Π̃_x^{(i)}ε̃_x^{(i)} + ½ε̃_v^{(i)}·Π̃_v^{(i)}ε̃_v^{(i)}, with ε̃_v^{(i−1)} = μ̃_v^{(i−1)} − g̃^{(i)}(μ̃_x^{(i)}, μ̃_v^{(i)}), ε̃_x^{(i)} = Dμ̃_x^{(i)} − f̃^{(i)}(μ̃_x^{(i)}, μ̃_v^{(i)}) and ε̃_v^{(i)} = μ̃_v^{(i)} − g̃^{(i+1)}(μ̃_x^{(i+1)}, μ̃_v^{(i+1)}) (B.44 written for level i, with the lower level's v in the role of y). Because ∂ε̃_v^{(i)}/∂μ̃_v^{(i)} = I, the last term adds +Π̃_v^{(i)}ε̃_v^{(i)} to ∇_{μ̃_v}F, and the moving-frame descent μ̃̇ − Dμ̃ = −∇F (B.46) turns it into −Π̃_v^{(i)}ε̃_v^{(i)}. B.45 and B.46 print exactly this for one level (+Π̃_vε̃_v in the gradient, −Π̃_vε̃_v in the update); B.47 prints '+', which appears to be a typographical error. The other terms of both lines agree with the derivation as printed. normalized_latex also writes out the x/v subscripts and level superscripts, including the (i) on g̃ that the printed x line omits."
       },
       %Equation{
         id: "eq_B_48_continuous_action",

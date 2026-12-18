@@ -30,7 +30,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 
 ### Active Inference Workbench (Phoenix LiveView)
 
-- **Equation registry** — 33 equations from Parr/Pezzulo/Friston (2022), the ones the runtime and curriculum use (not a complete index of the book), with source trace, verification status (`verified_against_source`, `verified_against_source_and_appendix`, `extracted_uncertain`, `unavailable`), cross-references.
+- **Equation registry** — 34 equations from Parr/Pezzulo/Friston (2022), the ones the runtime and curriculum use (not a complete index of the book), with source trace, verification status (`verified_against_source`, `verified_against_source_and_appendix`, `corrected_apparent_erratum`, `extracted_uncertain`, `unavailable`), cross-references.
 - **Model taxonomy** — filterable registry of generative-model archetypes.
 - **Builder** (`/builder/new`) — Lego-style composition canvas with a schema-bound Inspector. Nodes, ports, and type checking come from the topology registry.
 - **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, starts an Episode that runs the agent's actions through `cmd/2` (`mode: :pure` by default, not a `Jido.AgentServer`), renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.

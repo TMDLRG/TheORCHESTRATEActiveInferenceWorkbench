@@ -72,7 +72,7 @@ defmodule WorkbenchWeb.GuideLive.Workbench do
     <div class="card">
       <h2>/equations -- the registry</h2>
       <p>
-        33 equations from Parr, Pezzulo &amp; Friston (2022) with source-traced LaTeX.  Filter by
+        <%= length(ActiveInferenceCore.Equations.all()) %> equations from Parr, Pezzulo &amp; Friston (2022) with source-traced LaTeX.  Filter by
         chapter, verification status, or family.  Open <.link navigate={~p"/equations"}>/equations</.link>.
       </p>
     </div>

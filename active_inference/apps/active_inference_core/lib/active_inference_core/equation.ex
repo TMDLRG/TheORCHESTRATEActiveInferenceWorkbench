@@ -6,7 +6,22 @@ defmodule ActiveInferenceCore.Equation do
   Every field is mandatory. `source_text_equation` is preserved verbatim
   (as best as Unicode text allows) from the book; `normalized_latex` is
   a rewritten form for rendering, but the original is kept so the reader
-  can audit fidelity.
+  can audit fidelity. Anything in `source_text_equation` that is not printed
+  in the book's equation itself is labelled there with where it comes from.
+
+  ## Verification status
+
+    * `:verified_against_source` — checked against the book's equation text.
+    * `:verified_against_source_and_appendix` — also checked against the
+      appendix derivation.
+    * `:corrected_apparent_erratum` — checked against the book, which prints
+      what appears to be a typographical error. `source_text_equation` keeps the
+      printed form (marked as printed), `normalized_latex` holds the corrected
+      form derived from the book's own neighbouring equations, and
+      `verification_notes` gives that derivation.
+    * `:extracted_uncertain` — extracted from the source but not independently
+      confirmed.
+    * `:unavailable` — no source available.
   """
 
   @enforce_keys [
@@ -33,6 +48,7 @@ defmodule ActiveInferenceCore.Equation do
   @type verification ::
           :verified_against_source
           | :verified_against_source_and_appendix
+          | :corrected_apparent_erratum
           | :extracted_uncertain
           | :unavailable
 

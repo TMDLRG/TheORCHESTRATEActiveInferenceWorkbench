@@ -62,8 +62,9 @@ defmodule WorkbenchWeb.LearningCatalog do
         levels: [:P3, :P4, :P5],
         tier: :L3,
         time_min: 10,
-        # The lab is about book eq. 4.19; the registry records its general form, B.42.
-        equations: ~w(eq_B_42_laplace_free_energy_continuous),
+        # The lab is book eq. 4.19; B.42 is the general Laplace form it specialises.
+        equations:
+          ~w(eq_4_19_laplace_quadratic_free_energy eq_B_42_laplace_free_energy_continuous),
         examples: [],
         follow_ups: ["laplace-tower", "atlas"]
       },

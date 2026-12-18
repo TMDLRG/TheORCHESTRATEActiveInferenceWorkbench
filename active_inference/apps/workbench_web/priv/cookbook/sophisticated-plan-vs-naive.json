@@ -34,7 +34,7 @@
     "equation": "Same G(pi); different policy sets: Plan uses the bundle's policies, SophisticatedPlan re-enumerates at horizon T.",
     "derivation": "More depth sees longer routes but costs |A|^T policies unless beamed, and a beam can miss the best policy. Neither planner dominates the other in general."
   },
-  "equation_refs": ["eq-b-22"],
+  "equation_refs": ["eq-b-30"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],

@@ -520,10 +520,12 @@ defmodule WorkbenchWeb.Book.Glossary do
       phd: "An epistemic observation; worth obtaining when G_epistemic > 0."
     },
     "policy-prior" => %{
-      name: "policy prior (E)",
+      name: "habit prior (E) in the policy prior",
       kid: "Your default plan — what you'd do without thinking.",
-      adult: "E = ln P(π); habit prior over policies.",
-      phd: "Amortised policy shortcut; modulates π via π ∝ exp(-γG - F + E)."
+      adult:
+        "E is a fixed vector of prior weights over policies (a habit or bias). It enters the policy prior through its log: P(π) = Cat(π₀) with π₀ = σ(ln E − G) (eq. B.7).",
+      phd:
+        "Amortised policy shortcut: π = σ(ln E − F − G) (eq. B.9); with a precision γ on G, π = σ(ln E − F − γG). E itself is not ln P(π)."
     },
     "accuracy" => %{
       name: "accuracy",
