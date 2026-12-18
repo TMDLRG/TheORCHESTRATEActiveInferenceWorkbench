@@ -1,15 +1,18 @@
 defmodule AgentPlane.Actions.SwapContext do
   @moduledoc """
   JIDO action: replace the agent's `bundle.c` (log-preference vector) with
-  a new vector and record which context label is now active.
+  a new vector.
 
-  Used by the Bird Meadow Resonant tier to swap between `:explore` and
-  `:duet` C-preferences without leaving the Jido-pure boundary. Calling
-  `MeadowEpisode` previously mutated `agent.state.bundle.c` directly,
-  which violated the cmd/2 purity contract documented in
-  `knowledgebase/jido/00-philosophy.md` ("StateOps are applied by the
-  strategy inside cmd/2 and never leave it"). Routing the swap through
-  this action restores compliance.
+  Written for the Resonant tier the Bird Meadow had until December 2026
+  (`AgentPlane.BundleBuilder.Meadow.resonant_swap/1`), which swaps between an
+  `:explore` and a `:duet` C without leaving the Jido-pure boundary: the change
+  is applied by the strategy inside `cmd/2`, not by the episode writing to
+  `agent.state.bundle.c`. No tier on the Meadow page uses it now.
+
+  Only `bundle.c` is written (a `Jido.Agent.StateOp.SetPath`). Returning the
+  whole bundle for Jido to merge into the state failed for any bundle that
+  holds a list of pairs, which the merge takes for a keyword list:
+  ConvergentBird's `dims.offsets` raised `ArgumentError` out of `cmd/2`.
   """
 
   use Jido.Action,
@@ -27,7 +30,7 @@ defmodule AgentPlane.Actions.SwapContext do
     # Issue #28 §3/§14: a wrong-length C used to be accepted and the EFE risk
     # term silently truncated. Check the swapped bundle like any other.
     case AgentPlane.BundleValidator.validate(new_bundle) do
-      :ok -> {:ok, %{bundle: new_bundle}}
+      :ok -> {:ok, %{}, [%Jido.Agent.StateOp.SetPath{path: [:bundle, :c], value: new_c}]}
       {:error, error} -> {:error, error}
     end
   end

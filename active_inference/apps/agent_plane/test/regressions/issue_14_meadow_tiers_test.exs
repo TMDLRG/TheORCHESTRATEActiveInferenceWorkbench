@@ -39,10 +39,10 @@ defmodule AgentPlane.Regressions.Issue14MeadowTiersTest do
   defp tier(:simple, t), do: Meadow.simple(width: 4, height: 4, preferred_token: t)
 
   defp tier(:complex, t),
-    do: Meadow.complex(width: 4, height: 4, preferred_token: t, policy_depth: 1)
+    do: Meadow.complex_position(width: 4, height: 4, preferred_token: t, policy_depth: 1)
 
   defp tier(:resonant, t),
-    do: Meadow.resonant(width: 4, height: 4, preferred_token: t, policy_depth: 1)
+    do: Meadow.resonant_swap(width: 4, height: 4, preferred_token: t, policy_depth: 1)
 
   defp packet({ws, amp, tok, brg}) do
     ObservationPacket.new(%{
@@ -162,7 +162,7 @@ defmodule AgentPlane.Regressions.Issue14MeadowTiersTest do
   # Proof (decision doc, section 2): hearing depends only on partner_token and
   # partner_present, whose transitions no action changes; C is over hearing only, so it
   # adds the same constant to every policy's expected free energy.
-  test "T14d: Complex and Resonant ignore the preferred song and Resonant's context (projected TV < 1e-12)" do
+  test "T14d: the earlier Complex and Resonant models (complex_position/1, resonant_swap/1) ignore the preferred song and the context (projected TV < 1e-12)" do
     for name <- [:complex, :resonant], {label, obs} <- @observations do
       d = tv(projected(tier(name, :t1), obs), projected(tier(name, :t4), obs))
       assert d < 1.0e-12, "#{name} #{label}: projected TV(t1, t4) = #{d}"

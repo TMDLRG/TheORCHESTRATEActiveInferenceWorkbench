@@ -79,11 +79,11 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
     end
   end
 
-  describe "Meadow.complex/1 bundle shape" do
+  describe "Meadow.complex_position/1 bundle shape (the Complex tier until December 2026)" do
     test "factor cardinalities and normalisation" do
-      bundle = Meadow.complex(width: 4, height: 4, preferred_token: :t1)
+      bundle = Meadow.complex_position(width: 4, height: 4, preferred_token: :t1)
 
-      assert bundle.dims.tier == :complex
+      assert bundle.dims.tier == :complex_position
       assert bundle.dims.n_pos == 16
       assert bundle.dims.n_token == 5
       assert bundle.dims.n_pres == 2
@@ -103,7 +103,7 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
     end
 
     test "D weakly biases partner_token toward the bird's preferred token" do
-      bundle = Meadow.complex(width: 4, height: 4, preferred_token: :t1)
+      bundle = Meadow.complex_position(width: 4, height: 4, preferred_token: :t1)
       d = bundle.d
       tokens = MeadowObsAdapter.token_values()
       n_token = length(tokens)
@@ -128,11 +128,11 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
     end
   end
 
-  describe "Meadow.resonant/1 bundle" do
+  describe "Meadow.resonant_swap/1 bundle (the Resonant tier until December 2026)" do
     test "extends Complex with resonant_meta context map" do
-      bundle = Meadow.resonant(width: 4, height: 4, preferred_token: :t1)
+      bundle = Meadow.resonant_swap(width: 4, height: 4, preferred_token: :t1)
 
-      assert bundle.dims.tier == :resonant
+      assert bundle.dims.tier == :resonant_swap
       assert is_map(bundle.resonant_meta)
       assert Map.has_key?(bundle.resonant_meta.contexts, :explore)
       assert Map.has_key?(bundle.resonant_meta.contexts, :duet)
@@ -193,11 +193,11 @@ defmodule AgentPlane.BundleBuilder.MeadowTest do
     end
 
     test "ComplexBird tick" do
-      assert_one_tick(Meadow.complex(width: 4, height: 4, preferred_token: :t1))
+      assert_one_tick(Meadow.complex_position(width: 4, height: 4, preferred_token: :t1))
     end
 
     test "ResonantBird tick" do
-      assert_one_tick(Meadow.resonant(width: 4, height: 4, preferred_token: :t1))
+      assert_one_tick(Meadow.resonant_swap(width: 4, height: 4, preferred_token: :t1))
     end
 
     test "ConvergentBird tick" do

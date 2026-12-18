@@ -113,11 +113,11 @@ defmodule AgentPlane.Regressions.MeadowOtherTiersUnchangedTest do
 
   @tag timeout: 300_000
   test "ComplexBird: HEAD's posterior over its six actions (#14)" do
-    assert_restricted(Meadow.complex(@opts ++ [policy_depth: 1]), @complex)
+    assert_restricted(Meadow.complex_position(@opts ++ [policy_depth: 1]), @complex)
   end
 
   @tag timeout: 300_000
   test "ResonantBird: HEAD's posterior over its six actions (#14)" do
-    assert_restricted(Meadow.resonant(@opts ++ [policy_depth: 1]), @complex)
+    assert_restricted(Meadow.resonant_swap(@opts ++ [policy_depth: 1]), @complex)
   end
 end

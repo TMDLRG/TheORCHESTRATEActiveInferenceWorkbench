@@ -1,48 +1,46 @@
 defmodule AgentPlane.BundleBuilder.Meadow do
   @moduledoc """
-  Bundle constructors for the three Bird Meadow tiers.
+  Bundle constructors for the Bird Meadow tiers.
 
   Each constructor produces a bundle of the same shape as
   `AgentPlane.BundleBuilder.for_maze/1` (so `ActiveInferenceAgent`
-  consumes them unchanged), with two meadow-specific additions:
+  consumes them unchanged), with an `:obs_adapter` that
+  `AgentPlane.Actions.Perceive` uses to project observation packets onto the
+  agent's flat observation vector.
 
-    * `:obs_adapter` — set to `AgentPlane.MeadowObsAdapter`. Picked up
-      by `AgentPlane.Actions.Perceive` to project observation packets
-      onto the agent's flat obs vector with the meadow encoding.
-    * `:resonant_meta` (Resonant only) — a small map describing how
-      the meta-level interaction-mode posterior gates the lower
-      bundle's C. The MeadowEpisode reads it and applies the context
-      swap before each Plan call.
+  ## Tiers
 
-  ## Tier table (incremental, falsifiable design)
+  | Tier | Builder | Hidden state | Plan depth | Offered on |
+  |---|---|---|---|---|
+  | Simple | `simple/1` | the bird's own position; four fixed song posts | 1 | both meadows |
+  | Convergent | `convergent/1` | the partner's offset (direction and distance) | 1 | both meadows |
+  | Complex | `complex/1` | offset, and whether the partner sings the song this bird prefers | 1 | 8x8 |
+  | Resonant | `resonant/1` | Complex's, plus a fixed belief about when the partner sings | 2 | 4x4 |
 
-  | Tier      | Hidden state                                            | A factor structure                                | Policy depth | What it adds vs. previous |
-  |-----------|---------------------------------------------------------|---------------------------------------------------|--------------|---------------------------|
-  | Simple    | `position` (W·H)                                        | wall_sig depends on s; hearing predicted from four fixed song posts (one per quadrant) | 1 | baseline pragmatic mover |
-  | Complex   | `position × partner_token (5) × partner_present (2)`     | + hearing depends on partner state                | 2            | partner-as-state inference |
-  | Resonant  | same as Complex                                          | same as Complex                                   | 2            | + context-swap C modulator |
+  Convergent is built by `AgentPlane.BundleBuilder.MeadowOffset`; Complex and
+  Resonant extend it and are built by `AgentPlane.BundleBuilder.MeadowSong`
+  (design and results: `docs/decisions/bird-meadow-complex-resonant.md`). The
+  tier names are labels kept from earlier versions, not descriptions.
 
-  All three reuse the audit-verified VFE / EFE math in
+  Every bird plans over six actions (`bird_actions/1`): `:stay`, four moves and
+  one song, the one it prefers. For Simple, Convergent and Complex birds singing
+  changes nothing the model predicts, so it is exactly as likely as `:stay`.
+
+  ## Earlier models, kept for reference
+
+    * `complex_position/1` and `resonant_swap/1` were the Complex and Resonant
+      tiers until December 2026. Their hidden state is `position x partner_token
+      x partner_present`, and the preferred song makes no difference to what
+      they do: hearing depends only on the partner factors, whose transitions no
+      action changes, so C over hearing adds the same constant to every policy's
+      expected free energy (`docs/decisions/audit-14-meadow-tiers.md`, section 2).
+      `resonant_swap/1` carries `:resonant_meta`, which
+      `WorkbenchWeb.Episode.MeadowEpisode` reads to swap C between two contexts.
+    * `convergent_bearing/1` is the direction-only ConvergentBird used until
+      December 2026.
+
+  All tiers reuse the audit-verified VFE / EFE math in
   `AgentPlane.Skills.{VariationalFreeEnergy, ExpectedFreeEnergy}`.
-
-  All three plan over a bird's six actions (`bird_actions/1`): `:stay`, four
-  moves and one song, the one it prefers (issue #14; before, they had the
-  world's nine actions and sang all four songs alike). Singing changes nothing
-  a bird's model predicts (`self_sang` is not modelled as a consequence of
-  acting), so it is exactly as likely as `:stay`.
-
-  Complex and Resonant birds ignore the preferred song: their hearing depends
-  only on the partner factors, whose transitions no action changes, so C over
-  hearing adds the same constant to every policy's expected free energy. The
-  Meadow page no longer offers them; they are kept for experiments
-  (`docs/decisions/audit-14-meadow-tiers.md`; a redesign is an open decision).
-
-  A fourth tier, ConvergentBird (`convergent/1`), has the partner's offset
-  (direction and distance) as its hidden state and one song of its own. It is
-  built by `AgentPlane.BundleBuilder.MeadowOffset` and is not on the ladder
-  above. It prefers stepping toward its song; a shared song kept two such birds
-  about half a tile closer on average (`docs/decisions/bird-meadow-approach.md`).
-  `convergent_bearing/1` is the earlier direction-only version.
   """
 
   alias ActiveInferenceCore.Math, as: M
@@ -135,8 +133,24 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   end
 
   @doc """
-  ComplexBird: factorised POMDP with `position × partner_token ×
-  partner_present` hidden state.
+  ComplexBird: the partner's offset, and whether the one song the partner sings
+  is the song this bird prefers. See `AgentPlane.BundleBuilder.MeadowSong`.
+  Offered on the 8x8 meadow.
+  """
+  @spec complex(keyword()) :: map()
+  def complex(opts), do: AgentPlane.BundleBuilder.MeadowSong.complex(opts)
+
+  @doc """
+  ResonantBird: ComplexBird's state plus one fixed belief about when the
+  partner sings. See `AgentPlane.BundleBuilder.MeadowSong`. Offered on the 4x4
+  meadow.
+  """
+  @spec resonant(keyword()) :: map()
+  def resonant(opts), do: AgentPlane.BundleBuilder.MeadowSong.resonant(opts)
+
+  @doc """
+  The Complex tier used until December 2026, kept for reference: a factorised
+  POMDP with `position × partner_token × partner_present` hidden state.
 
   Same opts as `simple/1` plus:
     * `:partner_persistence` (default 0.9) — diagonal of the
@@ -152,8 +166,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   action changes, so C over hearing adds the same constant to every policy's
   expected free energy (`docs/decisions/audit-14-meadow-tiers.md`, section 2).
   """
-  @spec complex(keyword()) :: map()
-  def complex(opts) do
+  @spec complex_position(keyword()) :: map()
+  def complex_position(opts) do
     width = Keyword.fetch!(opts, :width)
     height = Keyword.fetch!(opts, :height)
     preferred = Keyword.fetch!(opts, :preferred_token)
@@ -217,7 +231,7 @@ defmodule AgentPlane.BundleBuilder.Meadow do
         n_pos: n_pos,
         n_token: n_token,
         n_pres: n_pres,
-        tier: :complex
+        tier: :complex_position
       },
       obs_adapter: MeadowObsAdapter,
       precision_vector: nil,
@@ -231,12 +245,13 @@ defmodule AgentPlane.BundleBuilder.Meadow do
       family_id: @pomdp_family_name,
       primary_equation_ids: pomdp.source_basis,
       verification_status: :verified_against_source,
-      meadow_meta: %{tier: :complex, preferred_token: preferred}
+      meadow_meta: %{tier: :complex_position, preferred_token: preferred}
     }
   end
 
   @doc """
-  ResonantBird: structurally identical to ComplexBird but augmented
+  The Resonant tier used until December 2026, kept for reference:
+  `complex_position/1` augmented
   with a meta-level context modulator (`:resonant_meta`) that the
   meadow episode runner reads to swap the bird's C-preference between
   two modes:
@@ -255,7 +270,7 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   hearing and `self_sang` do not depend on anything the bird does, so
   either C adds the same constant to every policy's expected free energy).
 
-  Same opts as `complex/1` plus:
+  Same opts as `complex_position/1` plus:
     * `:duet_window` (default 8) — number of recent obs to summarise.
     * `:silence_threshold` (default 3) — minimum recent silent ticks
       needed to enter `:duet` mode.
@@ -277,9 +292,9 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   know the v1 implementation does mode arbitration, not hierarchical
   inference.
   """
-  @spec resonant(keyword()) :: map()
-  def resonant(opts) do
-    base = complex(opts)
+  @spec resonant_swap(keyword()) :: map()
+  def resonant_swap(opts) do
+    base = complex_position(opts)
     preferred = Keyword.fetch!(opts, :preferred_token)
     pref_strength = clamp_preference(Keyword.get(opts, :preference_strength, 4.0))
     duet_window = Keyword.get(opts, :duet_window, 8)
@@ -290,8 +305,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
     %{
       base
-      | dims: Map.put(base.dims, :tier, :resonant),
-        meadow_meta: Map.put(base.meadow_meta, :tier, :resonant),
+      | dims: Map.put(base.dims, :tier, :resonant_swap),
+        meadow_meta: Map.put(base.meadow_meta, :tier, :resonant_swap),
         c: explore_c
     }
     |> Map.put(:resonant_meta, %{
@@ -662,8 +677,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
 
   @doc """
   Duet-mode C: prefers SILENCE in the listener's hearing channel and
-  the listener emitting its own preferred token. In ResonantBird's model
-  it does not change the policy posterior (see `resonant/1`).
+  the listener emitting its own preferred token. In the `resonant_swap/1`
+  model it does not change the policy posterior.
   """
   @spec build_c_duet(atom(), float()) :: [float()]
   def build_c_duet(preferred_token, strength) do
@@ -694,8 +709,8 @@ defmodule AgentPlane.BundleBuilder.Meadow do
   depth 1 → 6, depth 2 → 36, depth 3 → 216, depth 4 → 1,296.
   (`convergent_bearing/1` keeps the world's 9 actions: 9, 81, 729, 6,561.)
 
-  ConvergentBird and SimpleBird use depth 1 by default, ComplexBird and
-  ResonantBird depth 2, with explicit `:policy_depth` overrides for
+  ConvergentBird, SimpleBird and ComplexBird use depth 1 by default,
+  ResonantBird and the two earlier models depth 2, with explicit `:policy_depth` overrides for
   experimental tuning. See [`AgentPlane.BundleBuilder.enumerate_policies/2`](`AgentPlane.BundleBuilder.enumerate_policies/2`)
   for the full scaling table and substrate constraints.
   """
@@ -855,7 +870,7 @@ defmodule AgentPlane.BundleBuilder.Meadow do
     end
   end
 
-  # ComplexBird A: hearing factors depend on (partner_token, partner_present).
+  # `complex_position/1` A: hearing factors depend on (partner_token, partner_present).
   defp build_a_complex(width, height, walls) do
     n_obs = MeadowObsAdapter.n_obs()
     n_pos = width * height
@@ -1000,7 +1015,7 @@ defmodule AgentPlane.BundleBuilder.Meadow do
     renormalise_columns(rows)
   end
 
-  # ComplexBird B: factorised over (position, partner_token, partner_present).
+  # `complex_position/1` B: factorised over (position, partner_token, partner_present).
   # Materialised as a flat n_states × n_states matrix per action.
   defp build_b_complex(width, height, walls, actions, persistence, token_drift) do
     n_pos = width * height

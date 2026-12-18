@@ -51,7 +51,7 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
   @tag :slow_experiment
   @tag timeout: 600_000
   test "ComplexBird depth-2 single tick: pure-Elixir baseline measurement" do
-    bundle = Meadow.complex(width: 4, height: 4, preferred_token: :t1, policy_depth: 2)
+    bundle = Meadow.complex_position(width: 4, height: 4, preferred_token: :t1, policy_depth: 2)
 
     obs = make_obs()
 

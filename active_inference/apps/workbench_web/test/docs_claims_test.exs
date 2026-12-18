@@ -149,7 +149,9 @@ defmodule WorkbenchWeb.DocsClaimsTest do
   test "ComplexBird shapes quoted in OPS.md are the real ones (#177)" do
     # Building the 8x8 bundle takes ~20 s; its state count follows the same
     # n_pos * tokens * presence formula the builder uses.
-    bundle = AgentPlane.BundleBuilder.Meadow.complex(width: 4, height: 4, preferred_token: :t1)
+    bundle =
+      AgentPlane.BundleBuilder.Meadow.complex_position(width: 4, height: 4, preferred_token: :t1)
+
     assert bundle.dims.n_states == 160
     assert length(bundle.a) == bundle.dims.n_obs
     per_pos = div(bundle.dims.n_states, 16)

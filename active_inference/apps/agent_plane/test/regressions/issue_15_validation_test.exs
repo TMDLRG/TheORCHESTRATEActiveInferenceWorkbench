@@ -92,7 +92,7 @@ defmodule AgentPlane.Regressions.Issue15ValidationTest do
             Birdsong.build(policy_depth: 1),
             CueTask.build(),
             Meadow.simple(width: 4, height: 4, preferred_token: :t1),
-            Meadow.complex(width: 4, height: 4, preferred_token: :t1, policy_depth: 1)
+            Meadow.complex_position(width: 4, height: 4, preferred_token: :t1, policy_depth: 1)
           ] do
         assert :ok = BundleValidator.validate(b)
       end
