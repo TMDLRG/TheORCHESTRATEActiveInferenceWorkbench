@@ -142,7 +142,10 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
     birds =
       Enum.map(socket.assigns.placed, fn b ->
-        bundle = build_bundle(b, spec)
+        # Each bird draws with its own seed, its number on the page. On the default
+        # seed every bird drew alike, and birds with the same beliefs chose the same
+        # action on every tick. The same placement still replays the same run.
+        bundle = b |> build_bundle(spec) |> Map.put(:rng_seed, b.index)
         %{agent_id: b.agent_id, position: b.position, bundle: bundle}
       end)
 
@@ -518,7 +521,8 @@ defmodule WorkbenchWeb.MeadowLive.Index do
               other only within four tiles, so place two close together to watch them respond.
             <% @status == :idle -> %>
               <%= length(@placed) %> bird(s) placed. Click another cell to add more,
-              or press <strong>Start episode</strong>.
+              or press <strong>Start episode</strong>. Each bird draws its own random
+              numbers; the same birds on the same tiles replay the same run.
             <% @computing_at_ms -> %>
               Episode running &mdash; t=<%= @snapshot && @snapshot.steps || 0 %>.
               <span class="computing-pill">
