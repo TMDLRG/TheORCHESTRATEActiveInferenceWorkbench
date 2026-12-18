@@ -14,8 +14,8 @@ defmodule WorkbenchWeb.Meadow.ExperimentTwoTest do
   The original plan named "call-response" as the target, requiring
   temporal anticipation of the partner's response. True call-response
   needs a partner-token-aware bundle (Complex/Resonant) at policy
-  depth ≥ 2, which exceeds the default Jido per-action timeout (60 s)
-  on 1000-dim observation matvecs in pure Elixir at experimental
+  depth ≥ 2, which takes tens of seconds a step (no per-action timeout
+  since #141) on 1000-dim observation matvecs in pure Elixir at experimental
   scale. This experiment verifies the *measurement pipeline* (mutual
   information computation between lagged song-emission sequences) on
   ConvergentBird at depth 1, which fits comfortably in budget. The

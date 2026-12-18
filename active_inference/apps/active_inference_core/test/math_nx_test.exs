@@ -4,7 +4,7 @@ defmodule ActiveInferenceCore.Math.NxTest do
   primitives must produce numerically equivalent output to the
   pure-Elixir path. This is the test that protects against silent
   divergence between backends — every result asserted to within
-  1e-9 of the reference path.
+  1e-9 of the reference path, except the 1000 x 1152 matvec (1e-7).
 
   ## Status
 

@@ -75,7 +75,7 @@ defmodule WorkbenchWeb.Book.Sessions do
         real:
           "Active Inference is the claim that one variational rule explains both what you believe and what you do. The suite around this book lets you touch every moving part.",
         equation:
-          "The suite covers the full book in 10 chapters × 3–5 sessions. Every equation in the text has a live record under /equations with chapter anchors; every figure is viewable from the session page.",
+          "The suite covers the full book in 10 chapters × 3–5 sessions. The #{length(ActiveInferenceCore.Equations.all())} equations the runtime and curriculum use each have a live record under /equations with chapter anchors; every figure is viewable from the session page.",
         derivation:
           "The Parr/Pezzulo/Friston (2022) treatise formalises Active Inference as variational inference with preferences and action. This workshop is the MIT Press text + MIT-adjacent teaching simulators + a live Jido-agent IDE."
       },

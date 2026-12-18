@@ -94,6 +94,7 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute read.("learning.ex") =~ "(localStorage)"
     refute read.("features.ex") =~ "Quizzes submit to Qwen"
     refute read.("voice.ex") =~ "{text, engine, voice_id}"
+    refute read.("voice.ex") =~ "GET /speech/narrate"
     refute read.("studio.ex") =~ "hidden from the dashboard"
   end
 
@@ -212,6 +213,21 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     ops = doc("OPS.md")
     assert ops =~ "runs each action in the calling process"
     refute ops =~ "so each action gets the Jido default of 30 s per attempt"
+    # #337 #177: the capability table and the gate table said it too.
+    refute ops =~ "Per-action 30s timeout"
+    refute ops =~ "Within the 30 s Jido per-attempt timeout"
+    assert ops =~ "no per-action timeout since #141"
+  end
+
+  test "the Nx benchmark asserts the Meadow page's step wait, not a 60 s Jido gate (#177)" do
+    bench = doc("active_inference/apps/agent_plane/test/meadow/nx_benchmark_test.exs")
+    refute bench =~ ~r/60\s?s Jido/
+    refute bench =~ "us < 60_000_000"
+
+    meadow = File.read!(Path.join(@web, "lib/workbench_web/live/meadow_live/index.ex"))
+    [_, ms] = Regex.run(~r/MeadowEpisode\.step\(ep, ([\d_]+)\)/, meadow)
+    assert bench =~ "@meadow_step_wait_ms #{ms}"
+    assert bench =~ "assert us < @meadow_step_wait_ms * 1000"
   end
 
   test "DELIVERABLE.md counts match the code (#176)" do
@@ -234,6 +250,152 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert readme =~ "mode: :pure"
     refute readme =~ "- **Verified**:"
     refute readme =~ "(verified / scaffolded / uncertain)"
+  end
+
+  test "README and the manifest say Studio runs a tracked AgentServer, not mode: :pure (#176)" do
+    studio = File.read!(Path.join(@web, "lib/workbench_web/live/studio_live/new.ex"))
+    assert studio =~ "Runtime.start_tracked_agent("
+    assert studio =~ "Episode.attach("
+
+    readme = doc("README.md")
+    refute readme =~ "Labs/Studio/Meadow/Birdsong paths"
+    assert readme =~ "Studio starts a tracked `Jido.AgentServer` for every run"
+
+    entry =
+      Enum.find(
+        WorkbenchWeb.Docs.VerificationManifest.all(),
+        &(&1.id == "jido-native-integration")
+      )
+
+    refute entry.notes =~ "Labs/Studio/Meadow"
+    assert entry.notes =~ "Studio starts a tracked AgentServer for every run"
+  end
+
+  test "no code reads :nx_backend, and Math.Nx states the tolerances its test asserts (#79)" do
+    core = Path.join(@repo, "active_inference/apps/active_inference_core")
+
+    readers =
+      Path.join(@repo, "active_inference/apps/*/lib/**/*.ex")
+      |> Path.wildcard()
+      |> Enum.filter(&(File.read!(&1) =~ ":nx_backend"))
+
+    assert readers == []
+    mix = File.read!(Path.join(core, "mix.exs"))
+    refute mix =~ "Active when"
+    assert mix =~ "No code reads a `:nx_backend` flag"
+
+    test_src = File.read!(Path.join(core, "test/math_nx_test.exs"))
+    [_, big] = Regex.run(~r/1000 x 1152".*?assert_in_delta p, n, ([\d.e-]+)/s, test_src)
+
+    nx =
+      Path.join(core, "lib/active_inference_core/math/nx.ex")
+      |> File.read!()
+      |> String.replace(~r/\s+/, " ")
+
+    assert nx =~ "to within `#{big}` on the 1000 × 1152 matrix"
+    refute nx =~ "within `1.0e-9` on random inputs at meadow scale (1000 × 1152)"
+  end
+
+  test "the #26 counts and claims are gone from the ReadmeAI files and the curriculum (#26)" do
+    read = &File.read!(Path.join([@repo, "active_inference", &1]))
+
+    refute read.("ReadmeAI.MD") =~ "38 tests"
+    refute read.("ReadmeAI.MD") =~ "no end-to-end tests yet"
+    refute read.("apps/workbench_web/ReadmeAI.MD") =~ "38-test"
+    refute read.("apps/workbench_web/ReadmeAI.MD") =~ "not all end-to-end tested"
+    refute read.("apps/active_inference_core/ReadmeAI.MD") =~ "~50 equations"
+
+    # Setup creates five tables, and the event-log README says so.
+    setup = read.("apps/world_models/lib/world_models/event_log/setup.ex")
+    [_, tables] = Regex.run(~r/wait_for_tables!\(\[([^\]]+)\]\)/, setup)
+    n = tables |> String.split(",") |> length()
+    assert read.("apps/world_models/lib/world_models/event_log/ReadmeAI.MD") =~ "+ #{n} tables"
+
+    # Per-app ReadmeAI files keep no test count (they went stale: 20, 5, 4, 8).
+    for app <- ~w(active_inference_core agent_plane shared_contracts world_plane),
+        file <- ["apps/#{app}/ReadmeAI.MD", "apps/#{app}/test/ReadmeAI.MD"] do
+      refute read.(file) =~ ~r/\b\d+ tests\b/, file
+    end
+
+    # What learners read: the registry's count, not "every equation".
+    texts = for s <- Sessions.all(), t <- Map.values(s.path_text), t =~ "/equations", do: t
+    refute Enum.any?(texts, &(&1 =~ "Every equation in the text"))
+    count = length(ActiveInferenceCore.Equations.all())
+    assert Enum.any?(texts, &(&1 =~ "The #{count} equations the runtime and curriculum use"))
+
+    hub = File.read!(Path.join(@web, "lib/workbench_web/live/learning_live/hub.ex"))
+    refute hub =~ "Every equation from"
+  end
+
+  test "the voice guide names the narrate route the router has (#93)" do
+    router = WorkbenchWeb.Router
+    path = "/speech/narrate/chapter/1"
+    assert Phoenix.Router.route_info(router, "POST", path, "localhost") != :error
+    assert Phoenix.Router.route_info(router, "GET", path, "localhost") == :error
+
+    voice = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
+    assert voice =~ "POST /speech/narrate/chapter/:num"
+  end
+
+  test "every document states the Jido knowledgebase's real topic count" do
+    n =
+      Path.join(@repo, "knowledgebase/jido")
+      |> File.ls!()
+      |> Enum.count(&(String.ends_with?(&1, ".md") and &1 != "MASTER-INDEX.md"))
+
+    for file <- ["README.md", "RUN_LOCAL.md"] do
+      assert doc(file) =~ "curated knowledgebase (#{n} topics)", file
+      refute doc(file) =~ "curated knowledgebase (#{n + 1} topics)", file
+    end
+
+    assert doc("ARCHITECTURE.md") =~ "Jido framework reference (#{n} topic files)"
+
+    assert File.read!(Path.join(@web, "lib/workbench_web/qwen/system_prompt.ex")) =~
+             "#{n} curated topics"
+  end
+
+  test "the Studio guide gives the world contract's real callbacks" do
+    all = WorldPlane.WorldBehaviour.behaviour_info(:callbacks)
+    optional = WorldPlane.WorldBehaviour.behaviour_info(:optional_callbacks)
+    required = all -- optional
+
+    studio = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/studio.ex"))
+    assert studio =~ "(#{length(required)} required callbacks:"
+    refute studio =~ "8 callbacks"
+    for {name, arity} <- required, do: assert(studio =~ "#{name}/#{arity}", "#{name}/#{arity}")
+
+    # Episode drives a behaviour world only through the optional current_observation/1.
+    assert {:current_observation, 1} in optional
+    assert studio =~ "current_observation/1"
+
+    assert doc("active_inference/apps/world_plane/lib/world_plane/world_behaviour.ex") =~
+             "implement the #{length(required)} required callbacks"
+  end
+
+  test "OPS §7.2 reports no stale LiveView tests, and none is skipped or excluded" do
+    ops = doc("OPS.md")
+    refute ops =~ "Currently 4 such tests are stale"
+    assert ops =~ "commit a1d594b"
+
+    files =
+      ["test/live/*.exs", "test/workbench_web/live/*.exs"]
+      |> Enum.flat_map(&Path.wildcard(Path.join(@web, &1)))
+
+    assert files != []
+
+    for file <- files do
+      refute File.read!(file) =~ ~r/@(module)?tag[ (]+:?(skip|flaky|slow_experiment)\b/, file
+    end
+  end
+
+  test "the LibreChat agent map's doc names the content-keyed cache (#283)" do
+    {:docs_v1, _, _, _, _, _, docs} = Code.fetch_docs(WorkbenchWeb.LibreChatAgents)
+
+    {_, _, _, %{"en" => all_doc}, _} =
+      Enum.find(docs, &match?({{:function, :all, 0}, _, _, _, _}, &1))
+
+    refute all_doc =~ "{mtime, size}"
+    assert all_doc =~ "hash of the file's content"
   end
 
   # ---- #65 / #14: the L5 levels and the Meadow tiers ---------------------------

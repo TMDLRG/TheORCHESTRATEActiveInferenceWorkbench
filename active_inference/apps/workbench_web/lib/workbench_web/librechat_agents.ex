@@ -51,9 +51,9 @@ defmodule WorkbenchWeb.LibreChatAgents do
 
   @doc """
   Return the full slug → agent_id map. Decoded once and cached in
-  `:persistent_term`, re-read only when the file's `{mtime, size}` changes; a
-  missing, half-written or non-map file yields `%{}` instead of raising
-  (issue #123).
+  `:persistent_term`, keyed on a hash of the file's content (#283), so any change
+  is picked up, even a same-size rewrite within one second; a missing,
+  half-written or non-map file yields `%{}` instead of raising (issue #123).
   """
   def all do
     # Keyed on the file CONTENT hash, not a second-resolution mtime: a same-size

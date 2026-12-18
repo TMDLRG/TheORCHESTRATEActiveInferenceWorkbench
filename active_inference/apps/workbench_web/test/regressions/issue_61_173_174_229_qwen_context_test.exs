@@ -21,8 +21,9 @@ defmodule WorkbenchWeb.Regressions.Issue61Test do
     :ok = Setup.ensure_schema!()
     :ok = Seeds.Examples.seed_all!()
     start_supervised!({Phoenix.PubSub, name: WorldModels.Bus})
-    # A fresh browser per test: detached runs outlive the page that made them.
-    %{owner: "owner-qwen-61-#{System.unique_integer([:positive])}"}
+    # A fresh browser per test: detached runs outlive the page that made them. The id
+    # must have the 16 bytes `Plugs.OwnerId` requires, or the plug mints another one.
+    %{owner: "owner-qwen-61-#{System.unique_integer([:positive])}-abcdefgh"}
   end
 
   defp labs_run(owner) do
@@ -142,14 +143,22 @@ defmodule WorkbenchWeb.Regressions.Issue61Test do
           "/labs/birdsong-call-response",
           "/guide/technical",
           "/guide/technical/apps",
-          "/guide/technical/data"
+          "/guide/technical/data",
+          # #136: the upstream docs index told the drawer nothing.
+          "/guide/jido/docs"
         ] do
       {:ok, v, _} = live(build_conn(), path)
       assert_push_event(v, "qwen:page", %{page_type: type})
       assert type != "unknown", path
     end
 
-    for key <- ["tutorial", "examples/l1-hello-pomdp", "jido-docs/agents.md", "technical"] do
+    for key <- [
+          "tutorial",
+          "examples/l1-hello-pomdp",
+          "jido-docs/agents.md",
+          "jido-docs",
+          "technical"
+        ] do
       assert PageContext.guide_topic(key), key
     end
   end

@@ -19,7 +19,7 @@ The **generative model**. Hosts the native Jido agent, the POMDP generative-mode
 | [`lib/agent_plane/actions/`](lib/agent_plane/actions/) | 7 Jido actions — [subtree README](lib/agent_plane/actions/ReadmeAI.MD) |
 | [`lib/agent_plane/skills/`](lib/agent_plane/skills/) | Reusable math skills (softmax, KL, free-energy) — [subtree README](lib/agent_plane/skills/ReadmeAI.MD) |
 | [`lib/agent_plane/telemetry/`](lib/agent_plane/telemetry/) | Telemetry Bus + Context — [subtree README](lib/agent_plane/telemetry/ReadmeAI.MD) |
-| [`test/`](test/) | 5 tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
+| [`test/`](test/) | Tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
 
 ## Public API surface (high-traffic)
 
@@ -84,9 +84,9 @@ Directives used: `Jido.Agent.Directive.Emit`.
 
 ## Verification status
 
-- `:verified` — 5 tests pass (native Jido integration, plane separation, corridor convergence, provenance, runtime).
+- `:verified` — the tests pass in CI (among them native Jido integration, plane separation, corridor convergence, provenance, runtime).
 - `:verified` — `cmd/2` purity guaranteed by framework and tested by JidoTest.
-- `:scaffolded` — `Actions.DirichletUpdateA`, `Actions.DirichletUpdateB`, `Actions.SophisticatedPlan` compile and are wired but lack dedicated end-to-end tests; referenced by example L3–L4.
+- `:verified` — `Actions.DirichletUpdateA` and `Actions.DirichletUpdateB` have count-update tests (`test/actions/dirichlet_update_{a,b}_test.exs`); `Actions.SophisticatedPlan` has regression tests (`test/regressions/issue_151_sophisticated_plan_test.exs` and others). Deep-horizon correctness of `SophisticatedPlan` is not verified; used by example L3–L4.
 
 ## Related
 

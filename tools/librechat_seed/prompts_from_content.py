@@ -15,10 +15,18 @@ Design:
   registry (N is counted from the content, 33 in December 2026).
 - One PromptGroup "Concepts (glossary)" backed by the 79-term glossary.
 - One PromptGroup "Study Workflow".
+- The hand-authored slash commands (#98): every prompt of `prompts.yaml` that
+  carries a `command:` becomes a group of its own, named
+  "<group> / <command>", with that prompt as its only (and so its production)
+  prompt. Chapter groups take the chapter's title from the catalogue.
+
+`python prompts_from_content.py --commands-only` re-applies the authored
+commands to the committed `prompts.generated.yaml` without a content snapshot.
 
 Phase F (enrichment) of LIBRECHAT_EXTENSIONS_PLAN.md."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +36,8 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent.parent
 CONTENT_JSON = REPO_ROOT / "scripts" / ".suite" / "state" / "suite_content.json"
 OUTPUT_YAML = HERE / "prompts.generated.yaml"
+#: Where the slash commands are authored (#98).
+AUTHORED_YAML = HERE / "prompts.yaml"
 
 
 def _enum(values: list[str]) -> str:
@@ -283,7 +293,59 @@ Handoff: never reveal the answer until I have taken a swing; after my answer giv
         }
     )
 
-    return {"groups": groups}
+    return with_authored_commands({"groups": groups}, load_authored())
+
+
+def load_authored(path: Path | None = None) -> dict:
+    """The hand-authored catalogue (`prompts.yaml`), or {} when there is none."""
+    import yaml
+
+    path = path or AUTHORED_YAML
+    if not path.exists():
+        return {}
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def authored_command_groups(authored: dict, chapters: dict[int, str]) -> list[dict]:
+    """One group per authored slash command (#98).
+
+    LibreChat gives a group one ``command``, and the command inserts the group's
+    production prompt: its first. So each command-bearing prompt gets a group of
+    its own, ``"<group> / <command>"``, with that prompt alone. A chapter group is
+    named after the catalogue's chapter of the same number (``chapters``), so no
+    second, differently titled group appears for a chapter. Prompts without a
+    command are not carried: the generated groups already cover them."""
+    out: list[dict] = []
+    for g in authored.get("groups") or []:
+        base = g["name"]
+        m = re.match(r"Ch (\d+) - ", base)
+        if g.get("category") == "chapter" and m and int(m[1]) in chapters:
+            base = chapters[int(m[1])]
+        for i, p in enumerate(g.get("prompts") or []):
+            # A group-level command belongs to the group's first prompt.
+            command = p.get("command") or (i == 0 and g.get("command"))
+            if not command:
+                continue
+            group = {"name": f"{base} / {command}", "category": g.get("category", "meta")}
+            if g.get("oneliner"):
+                group["oneliner"] = g["oneliner"]
+            group["prompts"] = [{"type": p.get("type", "chat"), "command": command, "prompt": p["prompt"]}]
+            out.append(group)
+    return out
+
+
+def with_authored_commands(payload: dict, authored: dict) -> dict:
+    """``payload`` with the authored command groups (re)placed at the end.
+
+    Groups that carry a command are dropped first (the generated ones never do),
+    so applying this to an already generated catalogue changes nothing."""
+    groups = [g for g in payload.get("groups") or [] if not any(p.get("command") for p in g.get("prompts") or [])]
+    chapters = {}
+    for g in groups:
+        m = re.match(r"Ch (\d+) - ", g.get("name", ""))
+        if g.get("category") == "chapter" and m:
+            chapters[int(m[1])] = g["name"]
+    return {**payload, "groups": groups + authored_command_groups(authored, chapters)}
 
 
 def catalogue_size(payload: dict) -> dict[str, int]:
@@ -294,8 +356,17 @@ def catalogue_size(payload: dict) -> dict[str, int]:
     return {"groups": len(groups), "prompts": len(prompts), "dropdown options": sum(t.count("|") for t in prompts)}
 
 
-def main() -> int:
-    payload = generate()
+def main(argv: list[str] | None = None) -> int:
+    if "--commands-only" in (argv or []):
+        # No snapshot needed: the committed catalogue is the generated part.
+        if not OUTPUT_YAML.exists():
+            print(f"[prompts-gen] {OUTPUT_YAML} missing; nothing to add the commands to", file=sys.stderr)
+            return 1
+        import yaml
+
+        payload = with_authored_commands(yaml.safe_load(OUTPUT_YAML.read_text(encoding="utf-8")) or {}, load_authored())
+    else:
+        payload = generate()
     if payload is None or not payload.get("groups"):
         # Missing input must never overwrite the committed catalogue with
         # "0 groups" while reporting success (#82).
@@ -314,10 +385,11 @@ def main() -> int:
             print(f"[prompts-gen] {why}; leaving {OUTPUT_YAML} untouched", file=sys.stderr)
             return 1
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, width=120)
-    OUTPUT_YAML.write_text(text, encoding="utf-8")
-    print(f"[prompts-gen] wrote {OUTPUT_YAML} ({len(payload['groups'])} groups)")
+    OUTPUT_YAML.write_bytes(text.encode("utf-8"))
+    commands = sum(1 for g in payload["groups"] for p in g.get("prompts") or [] if p.get("command"))
+    print(f"[prompts-gen] wrote {OUTPUT_YAML} ({len(payload['groups'])} groups, {commands} slash commands)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

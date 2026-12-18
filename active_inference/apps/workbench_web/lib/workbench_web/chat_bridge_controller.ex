@@ -31,7 +31,7 @@ defmodule WorkbenchWeb.ChatBridgeController do
 
       ch ->
         starter = chapter_starter(ch)
-        agent_slug = pick_agent_slug(params, ch, nil)
+        agent_slug = pick_agent_slug(params, nil, learner_path(conn))
 
         render_bridge(conn,
           title: ch.title,
@@ -47,7 +47,7 @@ defmodule WorkbenchWeb.ChatBridgeController do
     with ch when not is_nil(ch) <- Chapters.get(num),
          s when not is_nil(s) <- Sessions.find(ch.num, slug) do
       starter = session_starter(ch, s)
-      agent_slug = pick_agent_slug(params, ch, s)
+      agent_slug = pick_agent_slug(params, s, learner_path(conn))
 
       render_bridge(conn,
         title: s.title,
@@ -64,30 +64,38 @@ defmodule WorkbenchWeb.ChatBridgeController do
   # Choose the agent slug for this bridge.  Priority:
   #   1. ?agent=<slug> in the URL (Phoenix link explicitly chose one).
   #   2. If the session links to exactly one lab, the matching lab coach.
-  #   3. Path-default tutor (currently always :real -> aif-tutor-real).
-  defp pick_agent_slug(params, _ch, s) do
+  #   3. The tutor of the learner's path (issue #84).
+  defp pick_agent_slug(params, s, path) do
     case Map.get(params, "agent") do
       # Issue #19: only a plain agent slug is accepted; anything else
       # (markup, quotes, ...) is ignored and the default selection applies.
       slug when is_binary(slug) and slug != "" ->
         if Regex.match?(~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/, slug),
           do: slug,
-          else: default_agent_slug(s)
+          else: default_agent_slug(s, path)
 
       _ ->
-        default_agent_slug(s)
+        default_agent_slug(s, path)
     end
   end
 
-  defp default_agent_slug(s) do
+  defp default_agent_slug(s, path) do
     cond do
       is_map(s) and is_list(s.labs) and length(s.labs) == 1 ->
         [%{slug: lab}] = s.labs
-        LibreChatAgents.agent_for_lab(lab) || LibreChatAgents.default_for_path(:real)
+        LibreChatAgents.agent_for_lab(lab) || LibreChatAgents.default_for_path(path)
 
       true ->
-        LibreChatAgents.default_for_path(:real)
+        LibreChatAgents.default_for_path(path)
     end
+  end
+
+  # The path the learning pages use: this browser's choice from the picker, else the
+  # `suite_path` cookie (`WorkbenchWeb.Plugs.LearningPath`), else "real".
+  defp learner_path(conn) do
+    conn.assigns[:owner_id]
+    |> WorkbenchWeb.PathPrefs.resolve(conn.assigns[:learning_path] || "real")
+    |> WorkbenchWeb.SafeAtom.path()
   end
 
   defp render_bridge(conn, opts) do
