@@ -186,6 +186,21 @@ defmodule AgentPlane.Regressions.Issue91StepWorkTest do
       assert {:ok, %{last_policies: kept}} = plan(7, "beam")
       assert length(kept) == 8
     end
+
+    test "counts the step's Perceive over the model's own policies, as the beam does" do
+      actions = [:move_north, :move_south, :move_east, :move_west]
+      planning = BundleBuilder.step_work(4, 4, 4, 9)
+      room = BundleBuilder.max_step_work() - planning
+
+      # The same search fits alone and with a Perceive that leaves room, and is refused
+      # when the Perceive takes the rest of the budget.
+      assert :ok = BundleBuilder.check_step_work!(actions, 4, 4, 9)
+      assert :ok = BundleBuilder.check_step_work!(actions, 4, 4, 9, room)
+
+      assert_raise ArgumentError, ~r/plus the Perceive of the model's own policies/, fn ->
+        BundleBuilder.check_step_work!(actions, 4, 4, 9, room + 1)
+      end
+    end
   end
 
   describe "models a page sizes, not a visitor" do

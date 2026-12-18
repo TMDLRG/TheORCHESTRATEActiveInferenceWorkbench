@@ -31,7 +31,7 @@ Inspected locally before building (bash shell, Windows 11):
 
 | Check            | Finding                                                      |
 | ---------------- | ------------------------------------------------------------ |
-| Working dir      | `C:/Users/mpolz/Documents/WorldModels`                       |
+| Working dir      | the repository root (a Windows checkout)                     |
 | Source materials | `book_9780262369978 (1).txt` — Parr/Pezzulo/Friston 2022     |
 | Elixir           | 1.19.5                                                       |
 | Erlang/OTP       | 28 (erts 16.3.1)                                             |

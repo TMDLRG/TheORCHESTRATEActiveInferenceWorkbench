@@ -748,11 +748,15 @@ defmodule AgentPlane.BundleBuilder do
   places a visitor's depth and horizon reach. The Bird Meadow, birdsong and cue-task
   builders do not call it; their sizes are fixed by their pages and they keep
   `check_model_budget!/4` alone.
+
+  `perceive_work` (default 0) is work that runs in the same decision before the planning
+  call: `SophisticatedPlan`'s exhaustive search passes the step-work of the bundle's own
+  model, whose policies the step's Perceive sweeps first, as its beam search does.
   """
-  @spec check_step_work!([atom], integer(), integer(), integer()) :: :ok
-  def check_step_work!(actions, depth, horizon, n_states)
+  @spec check_step_work!([atom], integer(), integer(), integer(), non_neg_integer()) :: :ok
+  def check_step_work!(actions, depth, horizon, n_states, perceive_work \\ 0)
       when is_list(actions) and is_integer(depth) and is_integer(horizon) and
-             is_integer(n_states) do
+             is_integer(n_states) and is_integer(perceive_work) and perceive_work >= 0 do
     :ok = check_policy_space!(actions, depth)
 
     if horizon < 1 do
@@ -760,14 +764,16 @@ defmodule AgentPlane.BundleBuilder do
     end
 
     k = length(actions)
-    work = step_work(k, depth, horizon, max(n_states, 1))
+    work = perceive_work + step_work(k, depth, horizon, max(n_states, 1))
 
     if work > @max_step_work do
       raise ArgumentError,
             "planning work for #{Integer.pow(max(k, 1), depth)} policies x horizon #{horizon} " <>
-              "on #{n_states} states is about #{Float.round(work / @max_step_work, 1)} times " <>
+              "on #{n_states} states#{perceive_note(perceive_work)} is about " <>
+              "#{Float.round(work / @max_step_work, 1)} times " <>
               "what one decision may cost (a budget of about 10 s per decision on the " <>
-              "machine it was measured on). " <> lower_advice(k, depth, horizon, max(n_states, 1))
+              "machine it was measured on). " <>
+              lower_advice(k, depth, horizon, max(n_states, 1), perceive_work)
     end
 
     :ok
@@ -775,8 +781,8 @@ defmodule AgentPlane.BundleBuilder do
 
   # What to lower: the largest smaller depth that fits at this horizon, and the largest
   # smaller horizon that fits at this depth.
-  defp lower_advice(k, depth, horizon, n_states) do
-    fits? = fn d, h -> step_work(k, d, h, n_states) <= @max_step_work end
+  defp lower_advice(k, depth, horizon, n_states, perceive_work) do
+    fits? = fn d, h -> perceive_work + step_work(k, d, h, n_states) <= @max_step_work end
     depth_fit = Enum.find((depth - 1)..1//-1, &fits?.(&1, horizon))
     horizon_fit = if fits?.(depth, 1), do: largest_fit(1, horizon - 1, &fits?.(depth, &1))
 

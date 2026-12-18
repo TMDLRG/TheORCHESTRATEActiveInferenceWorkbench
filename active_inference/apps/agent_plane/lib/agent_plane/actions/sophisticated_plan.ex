@@ -119,12 +119,14 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
 
         # Time as well as memory (#91): an exhaustive search plans over
         # |actions|^horizon policies at that horizon, the work of a maze model of
-        # that depth and horizon.
+        # that depth and horizon. The step's Perceive over the bundle's own policies
+        # runs before it and is counted too, as for the beam.
         AgentPlane.BundleBuilder.check_step_work!(
           actions,
           params.horizon,
           params.horizon,
-          n_states
+          n_states,
+          perceive_work(bundle, n_states)
         )
       end
     rescue

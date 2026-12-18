@@ -286,7 +286,7 @@ mix cookbook.validate    # verify every cookbook recipe compiles against real ac
 mix docs                 # build API docs to ./doc/
 ```
 
-`mix q` does not run the dependency audit. The audit is a separate CI job ("Hex dependency audit"); it fails when a locked package has a published advisory. The `master` branch on GitHub has no branch protection and no required checks, so a failing check does not block a merge.
+`mix q` does not run the dependency audit. The audit is a separate CI job ("Hex dependency audit"); it fails when a locked package has a published advisory. Since 18 December 2026 the `master` branch on GitHub requires the eight CI checks to pass before a pull request can be merged (branch protection; repository admins can still override it).
 
 ### Updating content
 

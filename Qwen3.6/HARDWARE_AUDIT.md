@@ -64,7 +64,7 @@ Captured 2026-04-18 on THINKER. All read-only inspection; nothing was modified d
 | Node | v25.0.0 |
 | npm | 11.6.2 |
 | CMake | not installed |
-| Python | 3.12.10 (system, at `C:\Users\mpolz\AppData\Local\Programs\Python\Python312\`) |
+| Python | 3.12.10 (system install, `%LOCALAPPDATA%\Programs\Python\Python312\`) |
 | pip | 25.0.1 |
 | uv (astral) | 0.9.7 |
 | conda | not installed |
