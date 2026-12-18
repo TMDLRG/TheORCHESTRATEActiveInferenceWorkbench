@@ -450,7 +450,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {2501, 2698},
       podcast: {"ch03_part02.mp3", {360, :end}},
       figures: [],
-      concepts: ~w(softmax policy-precision gamma),
+      concepts: ~w(softmax softmax-policy policy-precision gamma),
       path_text: %{
         kid:
           "With many plans to choose from, pick the best with some wiggle — decisive but not stubborn.",
@@ -819,7 +819,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {4934, 5106},
       podcast: {"ch05_part03.mp3", {500, :end}},
       figures: [],
-      concepts: ~w(cortical-hierarchy basal-ganglia policy-selection),
+      concepts: ~w(cortical-hierarchy basal-ganglia policy-selection policy-prior),
       path_text: %{
         kid:
           "Different parts of the brain play different roles: cortex predicts, basal ganglia pick the plan.",
@@ -997,7 +997,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {6116, 6952},
       podcast: {"ch07_part01.mp3", {178, :end}},
       figures: ~w(7.2),
-      concepts: ~w(message-passing variational-update),
+      concepts: ~w(message-passing variational-update cue),
       path_text: %{
         kid:
           "At each tick, every guess gets four little nudges: likelihood, past, future, and don't-be-too-sure.",
@@ -1111,7 +1111,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {7630, 7645},
       podcast: {"ch07_part03.mp3", {400, :end}},
       figures: [],
-      concepts: ~w(t-maze active-inference),
+      concepts: ~w(t-maze active-inference cue),
       path_text: %{
         kid:
           "The famous 'T-maze' puzzle: go left, go right, look around. The agent learns to pick the reward arm.",
@@ -1451,7 +1451,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {10555, 11140},
       podcast: {"ch10_part02.mp3", {0, :end}},
       figures: [],
-      concepts: ~w(limitations open-problems),
+      concepts: ~w(limitations open-problems policy-prior),
       path_text: %{
         kid: "The theory is powerful but not magic. Some puzzles still need new ideas.",
         real:

@@ -17,7 +17,11 @@
 #
 # runtime: {
 #   agent_module:        module name, e.g. "AgentPlane.ActiveInferenceAgent"
-#   bundle:              how to build the bundle (BundleBuilder call or fixture path)
+#   bundle:              what the run builds for `world`, and nothing else is accepted:
+#                        "BundleBuilder.for_maze(<world>)" for a maze world (the run compiles
+#                        the runtime values below through SpecCompiler, which builds exactly
+#                        that), "none" for a continuous world (ContinuousStep filters the
+#                        world's samples; no bundle is built). Descriptive: no code reads it.
 #   world:               world id string, e.g. "tiny_open_goal"
 #   actions_used:        [string]    -- e.g. ["perceive", "plan", "act"]
 #   skills_used:         [string]    -- e.g. ["expected_free_energy", "softmax"]

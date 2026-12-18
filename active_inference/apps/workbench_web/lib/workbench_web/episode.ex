@@ -304,7 +304,8 @@ defmodule WorkbenchWeb.Episode do
   # would silently mis-infer in the other. Compare, per state, which wall
   # signature (obs_idx div 40) the A column emits, against the world's own.
   # A spec with its own A (uniform, custom...) encodes no maze, so there is
-  # nothing to compare (issue #187).
+  # nothing to compare (issue #187). If the comparison itself raises, the attach
+  # is refused with `reason: :check_failed` and the exception's message.
   #
   # The reference is built for the agent's OWN blanket: a blanket may leave out wall
   # channels, and then A says nothing about those walls (issue #321). B knows every
@@ -347,7 +348,11 @@ defmodule WorkbenchWeb.Episode do
       _ -> :ok
     end
   rescue
-    _ -> :ok
+    # #45 note: a check that could not run proves nothing, so it refuses the attach
+    # (it used to answer :ok and let a possibly mismatched agent through).
+    e ->
+      {:error,
+       {:structure, %{world: world_id, reason: :check_failed, error: Exception.message(e)}}}
   end
 
   # Per action, where each tile most likely leads.

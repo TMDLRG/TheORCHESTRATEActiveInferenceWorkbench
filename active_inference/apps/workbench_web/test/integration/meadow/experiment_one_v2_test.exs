@@ -203,7 +203,8 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
   end
 
   # Fast CI smoke (not `:slow_experiment`): every arm is a pure function of its
-  # seed, so two runs agree exactly, and different seeds explore differently.
+  # seed, so two runs agree exactly (actions included), and different seeds take
+  # different paths (asserted on the Active Inference arm's action sequences).
   test "smoke: each arm is fully determined by its seed (no uncontrolled randomness)" do
     for arm <- [:active_inference, :greedy_loudest, :random_walk] do
       assert run_seed(arm, 3, ticks: 4) == run_seed(arm, 3, ticks: 4), "#{arm} not reproducible"
@@ -215,6 +216,11 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
       assert r.final_distance in 0..14
       assert r.sang_count in 0..8
     end
+
+    # #224: before the seed reached the planner's policy sampling, every seed was
+    # one fixed trajectory. Different seeds must now take different paths.
+    trajectories = runs |> Enum.map(& &1.trajectory) |> Enum.uniq()
+    assert length(trajectories) >= 2, "every seed took the same path: #{inspect(trajectories)}"
   end
 
   # -- Per-arm runners --------------------------------------------------------
@@ -253,8 +259,8 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
     agent_a = ActiveInferenceAgent.fresh("alice", bundle_a, @blanket)
     agent_b = ActiveInferenceAgent.fresh("bob", bundle_b, @blanket)
 
-    {sang_count, _, _} =
-      Enum.reduce(1..ticks, {0, agent_a, agent_b}, fn _t, {sangs, a_a, a_b} ->
+    {sang_count, _, _, trajectory} =
+      Enum.reduce(1..ticks, {0, agent_a, agent_b, []}, fn _t, {sangs, a_a, a_b, path} ->
         {:ok, obs_a} = BirdMeadow.observe(meadow, "alice")
         {:ok, obs_b} = BirdMeadow.observe(meadow, "bob")
         {a_a2, action_a} = planner_fn.(a_a, obs_a)
@@ -268,14 +274,18 @@ defmodule WorkbenchWeb.Meadow.ExperimentOneV2Test do
 
         {:ok, _} = BirdMeadow.multi_step(meadow, actions)
         sang_inc = if(sang?(action_a), do: 1, else: 0) + if sang?(action_b), do: 1, else: 0
-        {sangs + sang_inc, a_a2, a_b2}
+        {sangs + sang_inc, a_a2, a_b2, [{action_a, action_b} | path]}
       end)
 
     snapshot = BirdMeadow.peek(meadow)
     final_distance = manhattan(snapshot.positions["alice"], snapshot.positions["bob"])
     GenServer.stop(meadow)
 
-    %{sang_count: sang_count, final_distance: final_distance}
+    %{
+      sang_count: sang_count,
+      final_distance: final_distance,
+      trajectory: Enum.reverse(trajectory)
+    }
   end
 
   defp run_random_walk(seed, opts) do

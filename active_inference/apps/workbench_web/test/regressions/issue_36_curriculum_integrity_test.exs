@@ -37,6 +37,16 @@ defmodule WorkbenchWeb.Regressions.Issue36CurriculumIntegrityTest do
     end
   end
 
+  test "no glossary entry is orphaned: every key is a concept of some session" do
+    # Sessions' concept chips are the only route to a glossary entry (the
+    # session page, the Qwen page context and the chat bridge all look keys
+    # up from `s.concepts`), so an entry no session lists is unreachable.
+    used = MapSet.new(for s <- Sessions.all(), key <- s.concepts, do: key)
+    orphans = Glossary.all() |> Map.keys() |> Enum.reject(&(&1 in used)) |> Enum.sort()
+
+    assert orphans == [], "glossary keys no session reaches: #{inspect(orphans)}"
+  end
+
   test "quizzes that exist are well formed" do
     for s <- Sessions.all(), q <- s.quiz do
       assert is_binary(q.q) and length(q.choices) >= 2

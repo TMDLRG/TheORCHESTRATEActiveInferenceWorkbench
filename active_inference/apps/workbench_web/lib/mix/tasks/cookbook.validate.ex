@@ -14,7 +14,9 @@ defmodule Mix.Tasks.Cookbook.Validate do
     * every `runtime.skills_used` atom resolves to a module under
       `AgentPlane.Skills.*`;
     * `runtime.world` is a registered maze (`WorldPlane.Worlds`) OR a
-      registered continuous world (`WorldPlane.ContinuousWorlds`).
+      registered continuous world (`WorldPlane.ContinuousWorlds`);
+    * `runtime.bundle` says what the run builds for that world
+      (`expected_bundle/1`).
 
   Run with:
 
@@ -268,6 +270,7 @@ defmodule Mix.Tasks.Cookbook.Validate do
     |> check_pos_int(rt, "policy_depth")
     |> check_number(rt, "preference_strength")
     |> check_string(rt, "bundle")
+    |> check_bundle(rt)
     |> check_runnable(data)
     |> check_math(data)
     |> check_pc_prior(rt)
@@ -324,6 +327,50 @@ defmodule Mix.Tasks.Cookbook.Validate do
   end
 
   defp check_string(errs, _, _), do: errs
+
+  # Issue #49: no code builds anything from `runtime.bundle` (a run compiles the
+  # recipe's runtime values through SpecCompiler, which calls BundleBuilder.for_maze
+  # on the recipe's maze), so any string validated, "NONSENSE_NOT_A_BUNDLE_OR_CALL"
+  # included, and the continuous recipes named a maze bundle. It must now say what
+  # the run builds for the recipe's world.
+  defp check_bundle(errs, %{"bundle" => bundle, "world" => world})
+       when is_binary(bundle) and is_binary(world) do
+    case expected_bundle(world) do
+      # An unknown world is check_world's error.
+      nil ->
+        errs
+
+      ^bundle ->
+        errs
+
+      want ->
+        [
+          "runtime.bundle #{inspect(bundle)} does not match world #{inspect(world)}: " <>
+            "expected #{inspect(want)}"
+          | errs
+        ]
+    end
+  end
+
+  defp check_bundle(errs, _), do: errs
+
+  @doc """
+  The `runtime.bundle` a recipe on `world` must declare: `"BundleBuilder.for_maze(<world>)"`
+  for a maze (SpecCompiler builds exactly that from the recipe's runtime values) and
+  `"none"` for a continuous world (`ContinuousStep` runs the generalized filter on the
+  world's samples; no bundle is built). `nil` for an unknown world.
+  """
+  @spec expected_bundle(String.t()) :: String.t() | nil
+  def expected_bundle(world) when is_binary(world) do
+    continuous = safe_module("WorldPlane.ContinuousWorlds")
+    known? = fn worlds -> Enum.any?(worlds, &(Atom.to_string(&1.id) == world)) end
+
+    cond do
+      known?.(WorldPlane.Worlds.all()) -> "BundleBuilder.for_maze(#{world})"
+      continuous && known?.(apply(continuous, :all, [])) -> "none"
+      true -> nil
+    end
+  end
 
   defp check_runnable(errs, %{"runnable" => %{"builder_url" => b, "labs_url" => l}})
        when is_binary(b) and is_binary(l),

@@ -79,4 +79,34 @@ defmodule ActiveInferenceCore.Regressions.Issue235Test do
                     M.dot(M.ambiguity_vector(a), hd(Map.values(off.beliefs)) |> Enum.at(1)),
                     1.0e-9
   end
+
+  test "with gamma_a != 1 the learned ambiguity is still E[H] of the raw counts (no fallback)" do
+    # The comment in choose_action says so (#10 note): the counts have no
+    # precision-weighted Dirichlet, so gamma_a does not reach the ambiguity.
+    counts = [[1.0, 4.0], [1.0, 1.0]]
+    a = counts |> M.transpose() |> Enum.map(&M.normalise/1) |> M.transpose()
+
+    bundle = %{
+      a: a,
+      b: %{stay: [[1.0, 0.0], [0.0, 1.0]]},
+      c: [0.0, -1.0],
+      d: [0.5, 0.5],
+      e: nil,
+      policies: [[:stay]],
+      horizon: 1,
+      learning_enabled: true,
+      dirichlet_a_counts: counts,
+      gamma_a: 2.0,
+      action_selection: :argmax
+    }
+
+    r = DT.choose_action(bundle, DT.fresh_beliefs(bundle), [M.one_hot(2, 0)], 0)
+    [%{ambiguity_per_tau: [amb]}] = r.efe_per_policy
+    chain1 = hd(Map.values(r.beliefs)) |> Enum.at(1)
+    assert_in_delta amb, M.dot(M.dirichlet_expected_entropy(counts), chain1), 1.0e-9
+
+    # ...and not the mean-based vector of the gamma_a-weighted A.
+    weighted = DT.apply_precision(bundle).a
+    refute_in_delta amb, M.dot(M.ambiguity_vector(weighted), chain1), 1.0e-3
+  end
 end

@@ -404,12 +404,6 @@ defmodule WorkbenchWeb.Book.Glossary do
       adult: "The number of time slices the agent plans over.",
       phd: "T in POMDP; planning cost scales with horizon × policy count."
     },
-    "epoch" => %{
-      name: "epoch / time-slice",
-      kid: "One click of the clock.",
-      adult: "A single discrete time step τ.",
-      phd: "Indexed by τ ∈ {1..T}; the unit of AIF inference in discrete time."
-    },
     "hierarchy" => %{
       name: "hierarchy",
       kid: "One agent above another, planning slower than its kid.",

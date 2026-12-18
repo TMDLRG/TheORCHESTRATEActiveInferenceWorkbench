@@ -1378,8 +1378,11 @@ defmodule ActiveInferenceCore.DiscreteTime do
     # for uncertainty about A (the sweep and VFE plug in E[A]); a fixed A keeps H(A).
     # Deliberately not H(E[A]), although that would match the plug-in inference: in a
     # review's forked_paths learning episodes, H(E[A]) never reached the goal (the agent
-    # oscillated) and E[H(A)] did. `SophisticatedPlan` uses the same choice. With gamma_a != 1 the counts' precision
-    # weighting is not representable here, so the mean-based vector is kept (documented).
+    # oscillated) and E[H(A)] did. `SophisticatedPlan` uses the same choice. There is no
+    # fallback for gamma_a != 1: a Dirichlet has no precision-weighted counterpart, so
+    # E[H(A)] is always taken over the raw counts, while the sweep and the VFE
+    # (`inference_log_a/1`) and the risk (`apply_precision/1`) use gamma_a-weighted
+    # likelihoods. With learning and gamma_a != 1 the ambiguity therefore ignores gamma_a.
     ambiguity_h =
       case Map.get(bundle, :dirichlet_a_counts) do
         counts when ln_a != nil and counts != nil -> M.dirichlet_expected_entropy(counts)

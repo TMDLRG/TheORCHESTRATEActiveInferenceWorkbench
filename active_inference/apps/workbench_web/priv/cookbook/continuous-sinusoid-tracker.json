@@ -7,7 +7,7 @@
   "tags": ["continuous-time", "generalized-coordinates", "wave-3"],
   "runtime": {
     "agent_module": "AgentPlane.ActiveInferenceAgent",
-    "bundle": "BundleBuilder.for_maze(tiny_open_goal)",
+    "bundle": "none",
     "world": "sinusoid_tracker",
     "actions_used": ["continuous_step"],
     "skills_used": ["generalized_filter"],
