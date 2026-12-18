@@ -31,7 +31,7 @@ The cloned Jido repo lives at [jido/](jido/) (version `2.2.0`, matches hexdocs.p
 ## Runtime Baseline
 
 - Elixir `~> 1.18`, OTP `27+`
-- Contracts are plain maps/structs with `@type`/`@spec` today; neither `Zoi` nor `NimbleOptions` is a dependency. If you want Zoi schemas, add the dep in the same PR
+- Contracts are plain maps/structs with `@type`/`@spec` today, with one exception: `AgentPlane.Actions.HierarchicalPlan` declares its parameters with a `Zoi` schema, so `zoi` is a declared dependency of `agent_plane`. `NimbleOptions` is not used directly. If you want Zoi schemas in another app, add the dep to that app in the same PR
 
 ## QA Commands (when the Elixir app exists)
 

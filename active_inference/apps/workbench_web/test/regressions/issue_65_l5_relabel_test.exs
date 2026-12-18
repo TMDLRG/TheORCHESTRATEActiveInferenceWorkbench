@@ -15,6 +15,14 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
   step (its experiment must not be previewed). What the blocks, their wire and the run
   labels say follows the release switch, and is asserted for whichever setting is
   current.
+
+  T65b compares a run with HEAD's number by number, not digest with digest. Until
+  18 December 2026 it compared digests, and failed on GitHub's Linux machines: the run
+  there has the same 20 actions, but its beliefs differ from this Windows machine's in
+  their last binary digits, so its digest differs. The run the digest was measured on is
+  kept in `docs/decisions/evidence/l5/t65b_flat_run.term`. The test requires that file's
+  digest to be the one measured at HEAD, the same actions, and every belief and policy
+  probability within 1e-9 of the file's.
   """
   use WorldModels.MnesiaCase, async: false
   import Phoenix.ConnTest
@@ -37,6 +45,15 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
   @head_compiled_digest "255317E6635667CE1EE1340A0568AEC84B151FB61756CD0F0B1986229C1D2619"
   @head_run_digest "DA6B627BBFB6F6FB436EB15CCEC40EC83EB22BBA24CCD65692E1BC51E2D54CD5"
 
+  # The run behind @head_run_digest, as text: one Erlang term, its floats in their
+  # shortest exact form, so it reads back bit for bit on any machine.
+  @head_run_file Path.expand(
+                   "../../../../docs/decisions/evidence/l5/t65b_flat_run.term",
+                   __DIR__
+                 )
+  # The largest difference allowed between a number of a run and of HEAD's run.
+  @run_tolerance 1.0e-9
+
   setup %{mnesia_dir: _} do
     :ok = Setup.ensure_schema!()
     :ok = Seeds.Examples.seed_all!()
@@ -47,6 +64,35 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
 
   defp digest(term),
     do: :sha256 |> :crypto.hash(:erlang.term_to_binary(term, [:deterministic])) |> Base.encode16()
+
+  # HEAD's 30-step run, as recorded.
+  defp head_run do
+    {:ok, [series]} = :file.consult(String.to_charlist(@head_run_file))
+    series
+  end
+
+  # Record mode: `I65_RUN_RECORD=1 mix test <this file>` writes the run to the file.
+  # T65b still requires the file's digest to be @head_run_digest, which was measured at
+  # HEAD, so the file cannot be re-pinned to a different run.
+  defp record!(series), do: File.write!(@head_run_file, :io_lib.format("~p.~n", [series]))
+
+  # The largest absolute difference between two terms of the same shape. Floats are
+  # compared by value; everything else must be equal.
+  defp gap(a, b) when is_float(a) and is_float(b), do: abs(a - b)
+
+  defp gap(a, b) when is_list(a) and is_list(b) and length(a) == length(b),
+    do: a |> Enum.zip(b) |> Enum.reduce(0.0, fn {x, y}, acc -> max(acc, gap(x, y)) end)
+
+  defp gap(a, b) when is_tuple(a) and is_tuple(b) and tuple_size(a) == tuple_size(b),
+    do: gap(Tuple.to_list(a), Tuple.to_list(b))
+
+  defp gap(a, b) when is_map(a) and is_map(b) and map_size(a) == map_size(b),
+    do: gap(Enum.sort(Map.to_list(a)), Enum.sort(Map.to_list(b)))
+
+  defp gap(a, a), do: 0.0
+
+  defp gap(a, b),
+    do: flunk("the runs differ in shape: #{inspect(a, limit: 5)} and #{inspect(b, limit: 5)}")
 
   # The compiled model without the ids a compile mints or copies from the spec.
   defp compiled(spec) do
@@ -171,7 +217,7 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
       do: assert(digest(compiled(spec)) == @head_compiled_digest)
   end
 
-  test "T65b a 30-step run of the flat L5 agent is HEAD's, action for action and belief for belief",
+  test "T65b a 30-step run of the flat L5 agent is HEAD's: the same actions, every belief within 1e-9",
        %{spec: spec} do
     # The example WITHOUT its upper block: the old flat model, never the two-level agent.
     spec = flat(spec)
@@ -181,12 +227,25 @@ defmodule WorkbenchWeb.Regressions.Issue65L5RelabelTest do
     # The same run twice is the same run (no hidden randomness).
     assert run_30(spec) == series
 
-    IO.puts(
-      "#65 T65b #{length(series)} steps, actions: #{inspect(Enum.map(series, &elem(&1, 0)), limit: :infinity)}"
-    )
+    if System.get_env("I65_RUN_RECORD"), do: record!(series)
 
+    # The recorded run is HEAD's: its digest is the one measured on master's code.
+    head = head_run()
+    assert digest(head) == @head_run_digest
+
+    actions = Enum.map(series, &elem(&1, 0))
+    IO.puts("#65 T65b #{length(series)} steps, actions: #{inspect(actions, limit: :infinity)}")
     IO.puts("#65 T65b run digest: #{digest(series)}")
-    assert digest(series) == @head_run_digest
+
+    # Action for action.
+    assert actions == Enum.map(head, &elem(&1, 0))
+
+    # Belief for belief, and policy probability for policy probability. On the machine
+    # the digest was measured on the difference is 0; on another kind of machine the last
+    # binary digits differ.
+    gap = gap(series, head)
+    IO.puts("#65 T65b largest difference from HEAD's recorded run: #{gap}")
+    assert gap <= @run_tolerance
   end
 
   test "the meta and sub blocks and their wire say what runs: two levels of one agent, or design-only" do

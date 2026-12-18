@@ -61,9 +61,10 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     # `Enum.take` keep the WORST prefixes), whatever a direct caller sends.
     params = %{params | horizon: horizon, beam_width: max(params.beam_width, 1)}
 
-    # Issue #91: the same workload guard the builders use (depth and
-    # policies * (horizon + 1) * n_states), applied to the REQUESTED horizon
-    # before any enumeration. A beam search is bounded by its width instead.
+    # Issue #91: the same workload guards the maze builder uses (depth,
+    # policies * (horizon + 1) * n_states, and the step-work budget), applied to the
+    # REQUESTED horizon before any enumeration. A beam search is bounded by its width
+    # instead.
     case guard(state, params) do
       :ok -> do_run(params, state, horizon)
       {:error, _} = err -> err
@@ -85,7 +86,18 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
           n_states * max(params.beam_width, 1)
         )
       else
-        AgentPlane.BundleBuilder.check_model_budget!(
+        :ok =
+          AgentPlane.BundleBuilder.check_model_budget!(
+            actions,
+            params.horizon,
+            params.horizon,
+            n_states
+          )
+
+        # Time as well as memory (#91): an exhaustive search plans over
+        # |actions|^horizon policies at that horizon, the work of a maze model of
+        # that depth and horizon. (A beam's work is not estimated here.)
+        AgentPlane.BundleBuilder.check_step_work!(
           actions,
           params.horizon,
           params.horizon,

@@ -36,7 +36,7 @@ defmodule WorkbenchWeb.GuideLive.Examples do
       All five run inside the maze family of worlds — chosen to teach a progression
       of capabilities. Every block is a real JIDO action, skill, or agent; every
       signal is traced in Glass back to the book equation that produced it.
-      <strong>No LLMs, no external AI.</strong>
+      <strong>The agents use no language model.</strong>
     </p>
 
     <table>

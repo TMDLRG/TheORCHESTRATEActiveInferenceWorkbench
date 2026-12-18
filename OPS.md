@@ -64,7 +64,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 | **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
 | **Beam planner** | A narrow beam can drop the policy the exhaustive planner would choose | Beam search is a heuristic. Its pruning scores policies as the exhaustive planner does only on the default exact inference path; under `:mean_field_vmp` it scores predictive rollouts instead of swept beliefs | Use the exhaustive planner or a wider beam when the choice matters |
-| **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3; increase only with explicit horizon configuration |
+| **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3. A maze model is refused when `AgentPlane.BundleBuilder.step_work/4` exceeds 10,000,000 (about 10 s per step on the measuring machine at moderate load; #91). With four actions the 11x11 maze takes depth 5 up to horizon 5 and depth 4 up to horizon 10; the 3x3 maze takes depth 7 up to horizon 3 |
 | **Mnesia disc tables on rename** | If you rename app atoms, on-disk tables get orphaned | Mnesia stores by atom; rename leaves old data | See ADR-001: rename strategy keeps Mnesia atoms unchanged |
 
 Each mitigation is enforced or documented in the codebase. None are silent.
@@ -205,7 +205,7 @@ mix compile --warnings-as-errors
 mix test --exclude slow_experiment --exclude qwen_live --exclude flaky
 ```
 
-Acceptance: 0 failures on `apps/agent_plane/test/`, `apps/world_plane/test/`, `apps/active_inference_core/test/`, `apps/shared_contracts/test/`. The `apps/workbench_web/test/` LiveView assertions occasionally drift behind UI changes — see §7 for the maintenance discipline.
+Acceptance: 0 failures in all seven apps: `apps/active_inference_core/test/`, `apps/agent_plane/test/`, `apps/composition_runtime/test/`, `apps/shared_contracts/test/`, `apps/workbench_web/test/`, `apps/world_models/test/` and `apps/world_plane/test/`. The `apps/workbench_web/test/` LiveView assertions occasionally drift behind UI changes — see §7 for the maintenance discipline.
 
 The slow-tagged experiments (`mix test --include slow_experiment`) run at smoke scale by default (~5 minutes). Full-scale (`MEADOW_EXPERIMENT_SCALE=full`) runs in tens of minutes to hours and is gated to manual invocation.
 

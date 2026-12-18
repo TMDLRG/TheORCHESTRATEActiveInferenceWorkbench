@@ -141,6 +141,8 @@ defmodule WorldPlane.Worlds do
         ],
         "Multi-channel pond: an open 5x3 pool with the goal in the middle, where recipes combine goal-bearing (visual), tile (auditory), and wall-hit (tactile) channels into one posterior. " <>
           "The tiles left and right of the goal look the same; only the cue separates them. " <>
+          "The three tiles above the goal give one identical exact observation (same walls, same true cue), and so do the three below it; " <>
+          "only where the agent has moved tells them apart. " <>
           "Its goal cue is noisy (cue_noise 0.25: a deterministic 25% of the cues point the wrong way), so the cue " <>
           "channel can genuinely conflict with the tile and wall evidence; the tile and wall channels stay exact."
       )

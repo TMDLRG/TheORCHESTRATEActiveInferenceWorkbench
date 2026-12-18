@@ -31,8 +31,11 @@ ADR, and completion status, see [`DELIVERABLE.md`](DELIVERABLE.md).
 
 ## Prerequisites
 
-- Elixir `~> 1.17` (tested on 1.19.5)
-- Erlang/OTP 26+ (tested on OTP 28)
+- Elixir `~> 1.18` (CI runs 1.18.4; development and the December 2026
+  experiments used 1.20.4; on 1.19.5 the tests have passed only across several
+  runs, never in one clean run; 1.20.5 has not been run)
+- Erlang/OTP 27+ (CI runs OTP 27.3; development and the December 2026
+  experiments used OTP 29)
 - The JIDO library checked out at `../jido` (relative to this umbrella root).
 
 No Node.js, esbuild, or Tailwind pipeline is required — the UI uses inline

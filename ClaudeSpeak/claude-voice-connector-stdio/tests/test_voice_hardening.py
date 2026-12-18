@@ -14,18 +14,7 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
-# Headless CI has no PortAudio/PulseAudio: importing sounddevice raises at import
-# time. Tests never open a real device, so substitute an inert module.
-try:
-    import sounddevice  # noqa: F401
-except Exception:  # pragma: no cover - environment dependent
-    import types
-
-    _sd = types.ModuleType("sounddevice")
-    _sd.OutputStream = object
-    _sd.query_devices = lambda *a, **k: []
-    _sd.PortAudioError = RuntimeError
-    sys.modules["sounddevice"] = _sd
+# conftest.py substitutes an inert sounddevice module where PortAudio is missing.
 
 import numpy as np
 import pytest

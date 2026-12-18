@@ -15,7 +15,7 @@
     "policy_depth": 1,
     "preference_strength": 0.0,
     "d_prior": "uniform",
-    "expected_outcome": "Every belief sweep prints F = complexity - accuracy; both terms individually plotted, their signs interpretable."
+    "expected_outcome": "The run only perceives: the agent does not move, and the belief heat map shows the belief after each observation, starting from a uniform prior. No page shows complexity or accuracy, and the run page shows no F for this recipe (Min F reads a dash, because nothing plans). Called from code, the variational_free_energy skill returns f, accuracy and entropy."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=vfe-decompose-complexity-accuracy",
@@ -42,7 +42,7 @@
   "orchestrate": {
     "objective": "Decompose F into complexity and accuracy and visualise the tradeoff across a belief sweep.",
     "role": "Variational-calculus tutor; grounds the free-energy minimisation intuition in two visible quantities.",
-    "context": "tiny_open_goal with 1 observation; F is a scalar plotted against sweep iteration."
+    "context": "tiny_open_goal with 1 observation; F is a scalar. No page plots it."
   },
   "credits": [
     "Parr, Pezzulo & Friston (2022), Active Inference, MIT Press (CC BY-NC-ND), Ch 4 & App B.",

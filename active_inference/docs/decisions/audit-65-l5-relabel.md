@@ -95,3 +95,11 @@ labels say so. `WorldModels.Spec.TwoLevelRelease` switches between that and the 
 note. Two things in section 4 are no longer true: `AgentPlane.SectorModel` has been removed, and Labs and
 Studio no longer run L5 as one flat agent unless that switch is set to `:design_only`. T65a and T65b still pin
 the flat model, compiled from the example without its upper block; their digests are unchanged.
+
+## 7. T65b on another kind of machine (18 December 2026)
+
+T65b compared a digest of the 30-step run. It passed on Windows and failed on GitHub's Linux machines, where
+the run has the same 20 actions but its beliefs differ in their last binary digits. Since 18 December it
+compares the run with the recorded one number by number: the same actions, and every belief and policy
+probability within 1e-9. The recorded run is in `evidence/l5/t65b_flat_run.term`, and the test requires that
+file's digest to be the one in section 5. Section 8.7 of `l5-two-level-model.md` has the details.

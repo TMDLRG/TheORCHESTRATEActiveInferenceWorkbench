@@ -40,8 +40,8 @@ defmodule WorkbenchWeb.GuideLive.Blocks do
     <p style="color:#9cb0d6;max-width:780px;">
       Every block you can drop onto the Builder canvas. Each is backed by a real
       JIDO module (<code class="inline">Jido.Action</code>, <code class="inline">Jido.Skill</code>,
-      or <code class="inline">Jido.Agent</code>); params round-trip through server-side
-      Zoi validation on every edit.
+      or <code class="inline">Jido.Agent</code>); params are checked on the server against
+      the block's schema on every edit.
     </p>
 
     <%= for {cat, blocks} <- Enum.group_by(@blocks, & &1.category) |> Enum.sort() do %>

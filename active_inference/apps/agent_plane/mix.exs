@@ -30,6 +30,10 @@ defmodule AgentPlane.MixProject do
       # Native JIDO — from the local worktree in this workspace so the
       # workbench is pinned to the exact JIDO code in `../../jido`.
       {:jido, path: "../../../jido"},
+      # AgentPlane.Actions.HierarchicalPlan declares its parameters with a Zoi schema.
+      # Jido brings Zoi in already (jido_action requires ~> 0.17); it is named here so
+      # this app's own use of it is declared (#117).
+      {:zoi, "~> 0.17"},
       # jido_action pins req ~> 0.5 (HIGH advisory, #104); the umbrella root forces 0.7.
       # Repeated here so `mix` run from inside this app resolves too (#74).
       {:req, "~> 0.7.5", override: true},

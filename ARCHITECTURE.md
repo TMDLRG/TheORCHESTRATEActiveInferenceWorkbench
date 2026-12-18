@@ -172,8 +172,8 @@ ADR: [`active_inference/docs/decisions/canvas-library.md`](active_inference/docs
 
 ## 7. Runtime baseline
 
-- Elixir `~> 1.18` (tested 1.19.5), OTP `27+` (tested 28)
-- Phoenix 1.7.14, Phoenix LiveView 0.20.17, Phoenix.PubSub 2.1, Bandit 1.5
+- Elixir `~> 1.18`, OTP `27+`. CI runs Elixir 1.18.4 on OTP 27.3; development and the December 2026 experiments used Elixir 1.20.4 on OTP 29. On 1.19.5 the tests have passed only across several runs, never in one clean run.
+- Phoenix 1.7.26, Phoenix LiveView 1.2.18, Phoenix.PubSub 2.4, Bandit 1.16 (locked versions, `active_inference/mix.lock`)
 - Jido 2.2.0 (upstream reference at [`jido/`](jido/) as a git submodule)
 - Mnesia (built into OTP)
 - No Node.js / esbuild / Tailwind

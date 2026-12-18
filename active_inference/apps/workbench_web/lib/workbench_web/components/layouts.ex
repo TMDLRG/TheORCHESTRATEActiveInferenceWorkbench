@@ -122,7 +122,8 @@ defmodule WorkbenchWeb.Layouts do
   @doc """
   "Running sessions" chip for the global nav.
 
-  Lists every live `WorkbenchWeb.Episode` (Labs or Studio origin) so the
+  Lists the viewer's own live `WorkbenchWeb.Episode`s (Labs or Studio origin;
+  `ActiveRuns.list_for/1`, so runs started in another browser are not shown) so the
   user can click any nav link without losing their in-progress run.
   Queries `WorkbenchWeb.ActiveRuns` on every render -- cheap enough to
   run per-request since episodes are few and the registry scan is ETS.

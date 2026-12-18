@@ -273,7 +273,7 @@ duration <s>
 file 'slides/slide-06-cta.png'
 ```
 
-The last line (file without duration) is **required** — ffmpeg's concat demuxer drops the last entry's trailing frames otherwise.
+The last line (a file without a duration) repeats the CTA. It is **not required any more**, and `shorts/gen.js` does not write it: each slide, the CTA included, appears once in a generated `concat.txt` (a test in `shorts/_tests/gen.test.js` asserts this), and `shorts/build.sh` holds the last frame with ffmpeg's `tpad` filter instead. The 28 `concat.txt` files of shorts 01 to 28 predate this change. They still end with the repeated line and are kept as built. The hand command below has no `tpad`; `shorts/build.sh` is the current build.
 
 Budget slide durations so the narration ends ~2s before the CTA hold. Approx:
 - Hook 3.5–4s · Problem 10–12s · Payoff 11–15s · Detail 13–16s · Proof 7–9s · CTA 5s hold.
@@ -400,7 +400,7 @@ Classes:
 | MCP `video_manage compose` silently drops `duration_s`. | Output MP4 is 60ms instead of 50s, all six slides collapsed to single frame. | **Bypass.** Use host ffmpeg + concat demuxer per §3.5. Do not use MCP `compose`. |
 | MCP `youtube_manage upload` 401 when access token expires. | `Server returned 401` from YouTubeUploader. | **Path A:** retry the MCP once — the fix should auto-refresh. **Path B:** direct OAuth refresh then resumable upload. Code in §6.1. |
 | Piper voice registry rejects a model that's on disk. | `Voice not found in registry: <id>`. | Edit two files inside tts-sidecar container: `/app/src/piper_engine.py` (add `PiperModelManifest`) AND `/app/src/server.py` (add tuple to `_register_defaults`). `docker restart tts-sidecar`. See §6.2. |
-| ffmpeg concat drops last slide's trailing frames. | CTA cut off 0.5–1s short. | Add a duplicate `file 'slides/slide-06-cta.png'` line at the bottom of concat.txt (no `duration` line). |
+| ffmpeg concat drops last slide's trailing frames. | CTA cut off 0.5–1s short. | `shorts/build.sh` pads the last frame (`tpad=stop_mode=clone:stop_duration=30`), and `shorts/gen.js` writes the CTA once. The first fix was a duplicate `file 'slides/slide-06-cta.png'` line at the bottom of concat.txt (no `duration` line); the files of shorts 01 to 28 still have it and are kept as built. |
 | Chrome headless renders white background for transparent HTML. | Slides come out on white instead of indigo. | Set `--default-background-color=1B1D3Aff` in the headless flags. |
 | ffmpeg errors `-r/-fpsmax specified together with a non-CFR -vsync`. | Conflicting flags. | Drop `-vsync vfr -r 30`; put `fps=30` in the `-vf` filter instead. |
 | MCP `list_articles` result > tool token limit. | `result exceeds maximum allowed tokens`. | Read from the result-cache file with `node`/`jq` — parse `body_markdown` locally. |
@@ -473,6 +473,7 @@ Note: container-internal edits are ephemeral. For durable registration, fork the
 **Reconciliation (queue.json vs. this log) — added after the 2026-04 audit:**
 - The "Live: 27 / pending 73" line above is the 2026-04-20 snapshot and is stale. `shorts/queue.json` now holds 84 entries (#28–#111: the 73 arc shorts plus the 11 bonus shorts #101–#111), all with `status: scheduled`, a `schedule_id` and a `scheduled_time` (2026-04-21 14:00Z → 2026-04-25 15:48Z) — scheduled through the upload MCP, not necessarily published.
 - `queue.json` records no `video_id`/`url` for any of them, and the repo holds no upload receipts, so whether each scheduled upload actually went public is **not provable from the repo**. Only #1–#27 have video ids (table below and `build_queue.js` `LIVE_IDS`); the status table has rows for #1–#13 only. Do not infer more.
+- Consequence for the queued descriptions: `build_queue.js` links the 10 nearest earlier shorts whose video id is known, so all 73 arc descriptions in `queue.json` (#28–#100) list Parts 18–27 as their prior parts. #100, for one, links to Parts 18–27 and not to 90–99. These descriptions must be regenerated before posting. Running `node shorts/build_queue.js` again does not do that: it leaves `scheduled` entries as they are, and it can link only shorts whose video id is recorded (`LIVE_IDS`, or a `video_id` in the queue).
 - `upload_batch.md` selects `status=pending`; with every entry `scheduled` it correctly selects 0. A new short is added with `node shorts/build_queue.js` (adds missing ids as `pending`, never touches scheduled/live entries).
 - Day-bucket note: slots run 20/day from 14:00Z at 36-min spacing, so late slots of each "day" fall after 00:00Z and carry the next UTC date; use `scheduled_time` in `queue.json` as the authority, not the day labels in this plan.
 - Shorts 01–28 predate `gen.js` and have no spec (generator inputs were never committed); their slide HTML + `concat.txt` are the source. Captions for every short (`captions.srt` / `captions.vtt`) are generated from the on-screen slide text timed by `concat.txt` (the narration script is not stored in the repo). `node shorts/lint.js` guards duplicate ids, missing assets, unresolved images and missing captions.

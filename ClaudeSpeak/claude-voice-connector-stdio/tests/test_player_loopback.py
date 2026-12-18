@@ -84,20 +84,32 @@ class TestRingBuffer:
         assert buf.available_read() == 0
 
     def test_buffered_ms(self):
-        buf = RingBuffer(16000)  # 1 second at 16kHz
+        buf = RingBuffer(16000, sample_rate=16000)  # 1 second at 16kHz
         data = np.zeros(8000, dtype=np.int16)  # 0.5 seconds
         buf.write(data)
 
-        ms = buf.buffered_ms
-        assert 400 < ms < 600  # ~500ms
+        assert buf.buffered_ms == 500
+
+    def test_buffered_ms_without_a_rate_assumes_24khz(self):
+        # AudioPlayer always passes the configured rate; 24 kHz is only the fallback.
+        buf = RingBuffer(24000)
+        buf.write(np.zeros(12000, dtype=np.int16))  # 0.5 seconds at 24kHz
+
+        assert buf.buffered_ms == 500
 
 
 class TestPlaybackStats:
     """Tests for PlaybackStats."""
 
     def test_played_ms(self):
-        stats = PlaybackStats()
+        stats = PlaybackStats(sample_rate=16000)
         stats.played_samples = 16000  # 1 second at 16kHz
+
+        assert stats.played_ms == 1000
+
+    def test_played_ms_without_a_rate_assumes_24khz(self):
+        stats = PlaybackStats()
+        stats.played_samples = 24000  # 1 second at the 24kHz fallback
 
         assert stats.played_ms == 1000
 
@@ -119,6 +131,9 @@ class TestAudioPlayer:
         with patch("claude_voice_connector.audio_player.sd"):
             player = AudioPlayer(config)
             assert player.sample_rate == 16000
+            # the configured rate replaces the 24 kHz fallback in both places
+            assert player.ring_buffer.sample_rate == 16000
+            assert player.stats.sample_rate == 16000
             assert player.state == PlayerState.IDLE
 
     def test_write_pcm_bytes(self, config):

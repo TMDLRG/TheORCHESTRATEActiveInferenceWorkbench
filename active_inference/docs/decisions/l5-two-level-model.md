@@ -3,7 +3,7 @@
 **Status: built and run. On 18 December 2026 the experiment passed W1, W2 and W3 (section 8.5).** Sections 1
 to 6 are the packet sent to review, written before any code or run of this model; section 7 records the
 review and the build; section 8 records the results next to their gates. Written after the run: this line,
-sections 8.5 and 8.6, and the three pointers to 8.6 in 7.7 (item 12) and 8.2.
+sections 8.5, 8.6 and 8.7, and the three pointers to 8.6 in 7.7 (item 12) and 8.2.
 
 Owner's decision, 17 December 2026: build a working two-level example. The first design (#65 Option A,
 `audit-65-l5-relabel.md`) was rejected because its coupling rewrote the base likelihood A. This one answers
@@ -651,3 +651,48 @@ work, uncommitted), 05:46 to 05:53 UTC: `mix q` exit 0: 10 + 123 + 94 + 99 + 558
 was under way (this section and `t_off_recording.txt`); the six test files that read them were run again
 afterwards: 49 passed. `mix format --check-formatted` exit 0. An earlier run on the same tree, before the
 browser fixes, gave 1,560 passed.
+
+### 8.7 After the first run of GitHub's checks, 18 December 2026
+
+The work was pushed as commit `dfd5024` and opened as pull request 376. GitHub ran its eight checks on
+Elixir 1.18.4 and OTP 27.3, on Linux. Six passed. "Compile + fast suite" and "Each app on its own" failed,
+both on one test: T65b of `issue_65_l5_relabel_test.exs`. Every other test passed (1,573 tests, 1 failure).
+
+**What differed.** T65b ran the flat L5 agent for 30 steps and compared a SHA-256 digest of the run (each
+step's action, state belief and policy posterior) with the digest measured on master. On GitHub the run had
+the same 20 actions as on this Windows machine, in the same order, and reached the goal at the same step. Its
+digest was `4EAA46C6...CBA3` where the recorded one is `DA6B627B...4CD5`. So the beliefs differ between the
+two kinds of machine in their last binary digits. The cause was not traced further than that; the two
+machines differ in operating system, in Erlang/OTP version and in the mathematics library the runtime uses.
+T65a, the digest of the compiled model, matched on GitHub, and so did all 35 digests of
+`l5_t_off_digests_test.exs`: the compiled models are the same bit for bit, and only the numbers a run
+computes from them differ.
+
+**What this says about the test, and about the claims.** T65b had only ever run on Windows: it arrived with
+commit `4778ceb`, which was never pushed on its own. A digest of floating-point results is reproducible on one
+kind of machine, not across them. No result in section 8.5 depends on T65b. It is an identity gate for the
+flat agent, and the experiment's counts come from the trace, recounted by a separate script.
+
+**The change.** T65b now compares a run with the recorded run number by number:
+
+- The run the digest was measured on is kept as text in `evidence/l5/t65b_flat_run.term`. The test requires
+  that file's digest to be `DA6B627B...4CD5`, the digest measured on master, so the file cannot be replaced by
+  a different run.
+- The actions must be the same, in the same order.
+- Every state belief and every policy probability must be within 1e-9 of the recorded one. The test prints
+  the largest difference.
+
+On this Windows machine the largest difference is 0 and the run's own digest is still `DA6B627B...4CD5`
+(`mix test` on that file and on `l5_t_off_digests_test.exs`, 12:24 UTC: 9 passed). The largest difference on
+Linux is not known yet: it will be in the log of the next run of GitHub's checks, and if it is over 1e-9 the
+test fails and says by how much.
+
+**What is weaker than before.** Gate T-off, as frozen, asked for the flat agent's run to be the recorded one
+"belief for belief". On the machine the recording was made on that still holds exactly. On another kind of
+machine the test now accepts beliefs that agree to nine decimal places, with identical actions. The test
+file's own notes say this.
+
+**A limit this exposes.** A seeded run replays bit for bit on one machine. Across operating systems the last
+digits of its numbers can differ. In the one run compared here the actions were identical; where two plans
+score almost the same, a difference in the last digits could in principle change which is chosen. The traces
+of both experiments were produced, and recounted, on this one machine.

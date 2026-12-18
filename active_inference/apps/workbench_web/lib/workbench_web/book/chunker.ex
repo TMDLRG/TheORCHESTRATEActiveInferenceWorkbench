@@ -43,6 +43,14 @@ defmodule WorkbenchWeb.Book.Chunker do
     theequationsof anannotatedexample
   )
 
+  # Front matter (the Preface) is laid out differently from a numbered chapter
+  # (#34). Its pages are numbered in lowercase roman numerals and its running
+  # header is the bare title on both sides: a verso page reads `\fviii`, blank,
+  # `Preface`; a recto page reads `\fPreface`, blank, `ix`. Normalised like
+  # @running_headers but matched whole. The title that opens the excerpt is the
+  # same text, so it is told apart by position (see `opening_line?/1`).
+  @front_matter_headers ~w(preface)
+
   @type bounds :: {pos_integer(), pos_integer()}
 
   @doc "Split raw text into lines (handles CRLF)."
@@ -226,7 +234,9 @@ defmodule WorkbenchWeb.Book.Chunker do
   # Drops watermark lines, bare page numbers, `Chapter N` and recto running
   # headers (with the page number printed under them). `last_even` is the last
   # even-page marker (`\fNN`) seen, so the recto page under a running header is
-  # known to be `last_even + 1`.
+  # known to be `last_even + 1`. Front-matter pages: the title under a roman
+  # verso marker goes, and so does a `\f<title>` recto header with the roman
+  # number under it, unless that line opens the excerpt (then it is the title).
   defp scrub_page_furniture([], acc, _last_even), do: Enum.reverse(acc)
 
   defp scrub_page_furniture([line | rest], acc, last_even) do
@@ -238,10 +248,18 @@ defmodule WorkbenchWeb.Book.Chunker do
 
       Regex.match?(~r/^\f?(\d{1,3}|[ivxlc]+|[IVXLC]+)$/, String.trim(line)) and
           String.starts_with?(line, "\f") ->
+        rest =
+          if roman_numeral?(line),
+            do: drop_after_blanks(rest, &front_matter_header?/1),
+            else: rest
+
         scrub_page_furniture(rest, acc, even_page(line) || last_even)
 
       Regex.match?(~r/^Chapter\s+\d+$/, plain) ->
         scrub_page_furniture(rest, acc, last_even)
+
+      String.starts_with?(line, "\f") and front_matter_header?(line) and not opening_line?(acc) ->
+        scrub_page_furniture(drop_after_blanks(rest, &roman_numeral?/1), acc, last_even)
 
       String.starts_with?(line, "\f") and running_header?(plain) ->
         recto = if last_even, do: last_even + 1
@@ -260,8 +278,30 @@ defmodule WorkbenchWeb.Book.Chunker do
   end
 
   defp running_header?(plain) do
-    key = plain |> String.downcase() |> String.replace(~r/[^a-z0-9]/, "")
+    key = header_key(plain)
     Enum.any?(@running_headers, &String.starts_with?(key, &1))
+  end
+
+  defp front_matter_header?(line), do: header_key(norm(line)) in @front_matter_headers
+
+  defp header_key(plain), do: plain |> String.downcase() |> String.replace(~r/[^a-z0-9]/, "")
+
+  # A lowercase roman numeral alone on its line: a front-matter page number.
+  defp roman_numeral?(line), do: Regex.match?(~r/^[ivxlc]+$/, String.trim(line))
+
+  # True until some text has been kept: the next line opens the excerpt. An
+  # excerpt starts at its heading (`verify!/3` insists), so a front-matter title
+  # met here is the heading, not a running header.
+  defp opening_line?(acc), do: Enum.all?(acc, &(String.trim(&1) == ""))
+
+  # Skip blank lines, then drop the next line if `furniture?` accepts it.
+  defp drop_after_blanks(rest, furniture?) do
+    {blanks, tail} = Enum.split_while(rest, &(String.trim(&1) == ""))
+
+    case tail do
+      [line | more] -> if furniture?.(line), do: blanks ++ more, else: rest
+      [] -> rest
+    end
   end
 
   # The number printed under a recto running header. Usually it is the first
@@ -279,17 +319,8 @@ defmodule WorkbenchWeb.Book.Chunker do
     end
   end
 
-  defp drop_page_number(rest, nil) do
-    {blanks, tail} = Enum.split_while(rest, &(String.trim(&1) == ""))
-
-    case tail do
-      [n | more] ->
-        if Regex.match?(~r/^\d{1,3}$/, String.trim(n)), do: blanks ++ more, else: rest
-
-      [] ->
-        rest
-    end
-  end
+  defp drop_page_number(rest, nil),
+    do: drop_after_blanks(rest, &Regex.match?(~r/^\d{1,3}$/, String.trim(&1)))
 
   defp watermark?(line), do: String.contains?(line, "Downloaded from http")
 
@@ -332,10 +363,20 @@ defmodule WorkbenchWeb.Book.Chunker do
       {"watermark", String.contains?(text, "Downloaded from")},
       {"soft hyphen", String.contains?(text, "­")},
       {"C0 control character", Regex.match?(~r/[\x00-\x08\x0B-\x1F]/, text)},
-      {"form feed", String.contains?(text, "\f")}
+      {"form feed", String.contains?(text, "\f")},
+      {"running header", running_header_left?(text)}
     ]
     |> Enum.filter(&elem(&1, 1))
     |> Enum.map(&elem(&1, 0))
+  end
+
+  # A `Chapter N` line anywhere, or the front-matter title again below the
+  # heading line (#34: the Preface kept its running header).
+  defp running_header_left?(text) do
+    [_heading | body] = lines = String.split(text, "\n")
+
+    Enum.any?(lines, &Regex.match?(~r/^Chapter\s+\d+$/, String.trim(&1))) or
+      Enum.any?(body, &front_matter_header?/1)
   end
 
   # Line text for marker matching: soft hyphens and the leading form feed off.

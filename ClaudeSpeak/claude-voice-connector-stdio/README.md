@@ -424,7 +424,7 @@ pytest
 pytest --cov=claude_voice_connector
 
 # Run specific test file
-pytest tests/test_segmenter.py
+pytest tests/test_player_loopback.py
 ```
 
 ## Performance Targets

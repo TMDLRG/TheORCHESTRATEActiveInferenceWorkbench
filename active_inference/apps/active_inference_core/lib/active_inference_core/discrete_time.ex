@@ -98,8 +98,8 @@ defmodule ActiveInferenceCore.DiscreteTime do
   item 7). The echo of unobserved future slots through a near-identity B over-sharpens a
   factor the observation does not constrain (Birdsong `mode`: exact [0.154, 0.691, 0.154],
   mean-field [0.003, 0.995, 0.003]). On the PR-3 benchmark (merged tree, 36 configs) the
-  exact path raises goal reaching from 0.222 to 0.556 with localization 1.000
-  (docs/PR3_RED_BENCHMARK.md).
+  exact path raises goal reaching from 0.222 to 0.444 (16 of 36) with localization 1.000
+  (docs/PR3_RED_BENCHMARK.md, the latest tree; 0.556 was an earlier tree).
 
   The ruling's consistency requirement survives inside each path: a bundle can select
   `inference_path: :mean_field_vmp`, which keeps `(ln B) s` in BOTH the sweep and the VFE,

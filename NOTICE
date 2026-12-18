@@ -29,7 +29,9 @@ are of three kinds:
     lines collapsed, and control bytes from the PDF text layer replaced by the
     Greek letter or by a box for an unreadable glyph. The authors' sentences
     are not rewritten. Shared for non-commercial educational use with
-    attribution to the authors and publisher above.
+    attribution to the authors and publisher above. Whether CC BY-NC-ND 4.0
+    permits distributing these excerpts as this repository does is an open
+    question: no lawyer has confirmed it (see BOOK_SOURCES.md).
   * Figures: MODIFIED copies: each figure was cropped out of its page and
     rendered to a PNG, keeping the "Figure N.M" line but not the rest of the
     caption. Shared on the same basis.

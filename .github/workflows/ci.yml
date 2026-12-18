@@ -146,9 +146,10 @@ jobs:
         working-directory: ClaudeSpeak/claude-voice-connector-http
         run: python -m pytest tests -q
 
-      - name: STDIO connector hardening tests
+      # The whole folder: no test in it opens an audio device or connects beyond loopback.
+      - name: STDIO connector tests
         working-directory: ClaudeSpeak/claude-voice-connector-stdio
-        run: PYTHONPATH=src python -m pytest tests/test_voice_hardening.py -q
+        run: PYTHONPATH=src python -m pytest tests -q
 
   repo-scripts:
     name: Setup scripts, Docker context, release gate

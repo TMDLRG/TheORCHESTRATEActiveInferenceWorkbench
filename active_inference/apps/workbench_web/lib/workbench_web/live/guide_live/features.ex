@@ -55,7 +55,7 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Equation registry",
       path: "/equations",
       state: :ok,
-      note: "28 equations, source-traced LaTeX, chapter anchors."
+      note: "33 equations, source-traced LaTeX, chapter anchors."
     },
     %{
       group: "Workbench",
@@ -127,8 +127,9 @@ defmodule WorkbenchWeb.GuideLive.Features do
       group: "Agents (runtime)",
       name: "Sophisticated planning",
       path: "/labs",
-      state: :ok,
-      note: "Runs via Actions.SophisticatedPlan; cookbook Wave 3."
+      state: :partial,
+      note:
+        "Actions.SophisticatedPlan runs (the L3 example; cookbook Wave 3): a deeper policy search with an optional beam. It is not the recursive search over imagined observations, and no end-to-end test checks deep-horizon correctness."
     },
     %{
       group: "Agents (runtime)",
@@ -148,16 +149,17 @@ defmodule WorkbenchWeb.GuideLive.Features do
       group: "Agents (runtime)",
       name: "Continuous-time (G4)",
       path: "/cookbook",
-      state: :ok,
-      note: "Skills.GeneralizedFilter + Actions.ContinuousStep; sinusoid fixture."
+      state: :partial,
+      note:
+        "Skills.GeneralizedFilter + Actions.ContinuousStep; sinusoid fixture. One state and one sensor; at the default rate precision the velocity estimate stays near 0 (#58)."
     },
     %{
       group: "Agents (runtime)",
       name: "Hierarchical (G5)",
-      path: "/cookbook",
-      state: :ok,
+      path: "/labs",
+      state: :partial,
       note:
-        "AgentPlane.Hierarchical swaps one agent's preference vector between named contexts (a library call)."
+        "Two-level planning runs as the L5 example in Labs and Studio (Actions.HierarchicalPlan): an upper level over regions sets the tile level's preference; it infers nothing of its own. The library AgentPlane.Hierarchical, which swaps one agent's preference vector between named contexts, is run by no page."
     },
     %{
       group: "Chat",

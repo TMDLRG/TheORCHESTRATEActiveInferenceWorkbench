@@ -7,6 +7,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -493,6 +494,64 @@ def test_admin_state_dir_is_private(tmp_path, monkeypatch):
     monkeypatch.setattr(common, "STATE_FILE", d / "admin.json")
     common._write_state(common.AdminState("e", "p", "t", "u"))
     assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
+
+
+windows_only = pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="checks a Windows ACL with icacls; test_admin_state_dir_is_private checks the POSIX mode bits",
+)
+
+
+def _windows_dacl(path, scratch):
+    """(DACL flags, entries) of ``path``, read from the SDDL text that ``icacls /save`` writes.
+
+    An entry is [type, flags, rights, object, inherited object, trustee]. SDDL does not depend on
+    the display language: the trustee is a SID, or an alias for a well-known group
+    (WD = Everyone, BU = BUILTIN\\Users, AU = Authenticated Users)."""
+    saved = scratch / (path.name + ".acl")
+    icacls = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "icacls.exe"
+    subprocess.run([str(icacls), str(path), "/save", str(saved)], check=True, capture_output=True, timeout=30)
+    sddl = saved.read_bytes().decode("utf-16-le").splitlines()[1]
+    flags, entries = re.search(r"D:([A-Z]*)((?:\([^)]*\))*)", sddl).groups()
+    return flags, [entry.split(";") for entry in re.findall(r"\(([^)]*)\)", entries)]
+
+
+@windows_only
+def test_admin_state_is_readable_only_by_the_current_windows_user(tmp_path, monkeypatch):
+    d = tmp_path / "state"
+    monkeypatch.setattr(common, "STATE_DIR", d)
+    monkeypatch.setattr(common, "STATE_FILE", d / "admin.json")
+    common._write_state(common.AdminState("e", "p", "t", "u"))
+    common._write_state(common.AdminState("e", "p", "t2", "u"))  # a restricted file can still be replaced
+    assert common._read_state().token == "t2"
+    me = common._current_user_sid()
+    for path, inherit in ((d / "admin.json", ""), (d, "OICI")):
+        flags, entries = _windows_dacl(path, tmp_path)
+        assert "P" in flags, f"{path.name}: access is still inherited from the parent folder ({flags})"
+        # one allow entry, for this user: nothing for Everyone, BUILTIN\Users or Authenticated Users
+        assert [(e[0], e[1], e[5]) for e in entries] == [("A", inherit, me)], entries
+        assert not {e[5] for e in entries} & {"WD", "BU", "AU", "S-1-1-0", "S-1-5-32-545", "S-1-5-11"}
+
+
+@windows_only
+def test_restricting_fails_loudly_when_icacls_cannot_apply_it(tmp_path):
+    with pytest.raises(RuntimeError, match="Could not restrict .*missing.json"):
+        common.restrict_to_current_user(tmp_path / "missing.json", "(R,W,D)")
+
+
+def test_admin_state_is_not_written_when_it_cannot_be_restricted(tmp_path, monkeypatch):
+    d = tmp_path / "state"
+    monkeypatch.setattr(common, "STATE_DIR", d)
+    monkeypatch.setattr(common, "STATE_FILE", d / "admin.json")
+    monkeypatch.setattr(common, "_WINDOWS", True)
+
+    def refuse(path, rights):
+        raise RuntimeError(f"Could not restrict {path}")
+
+    monkeypatch.setattr(common, "restrict_to_current_user", refuse)
+    with pytest.raises(RuntimeError, match="Could not restrict"):
+        common._write_state(common.AdminState("e", "p", "t", "u"))
+    assert list(d.iterdir()) == []  # neither the state file nor a temporary copy of the password
 
 
 def test_runbook_agent_count_matches_the_generated_catalogue():
