@@ -165,6 +165,39 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute ops =~ ~r/60\s?s(econd)? (per-action )?timeout/i
   end
 
+  # The depth-2 4x4 ComplexBird tick that nx_benchmark_test.exs measures was quoted
+  # as ~26 s, a figure taken with 81 policies before #141. Re-measured on 18 December
+  # 2026 with today's policy count; the old figure survives only as a dated record.
+  test "OPS quotes the benchmarked depth-2 ComplexBird tick as re-measured, with its policy count" do
+    bundle =
+      AgentPlane.BundleBuilder.Meadow.complex_position(
+        width: 4,
+        height: 4,
+        preferred_token: :t1,
+        policy_depth: 2
+      )
+
+    bench = doc("active_inference/apps/agent_plane/test/meadow/nx_benchmark_test.exs")
+    assert bench =~ "complex_position(width: 4, height: 4, preferred_token: :t1, policy_depth: 2)"
+
+    ops = doc("OPS.md")
+    [row] = Regex.run(~r/^\| Earlier Complex, depth 2, 4×4 meadow .*$/m, ops)
+    [_, figure] = Regex.run(~r/^\|[^|]*\|([^|]*)\|/, row)
+
+    assert row =~ "#{bundle.dims.n_states} states, #{length(bundle.policies)} policies"
+    assert figure =~ "18 December 2026"
+    assert figure =~ "nx_benchmark_test.exs"
+    refute figure =~ ~r/^\s*~26 s/
+
+    # Every remaining mention of the old figure says when it was taken.
+    for line <- String.split(ops, "\n"), line =~ ~r/\b26 s\b/ do
+      assert line =~ "#141", "undated 26 s figure in OPS.md: #{String.slice(line, 0, 120)}"
+    end
+
+    refute ops =~ "takes tens of seconds per step"
+    refute ops =~ "not with room to spare"
+  end
+
   test "the documented Jido per-attempt timeout is the effective default (#177)" do
     exec =
       File.read!(Path.join(Mix.Project.deps_paths()[:jido_action], "lib/jido_action/exec.ex"))

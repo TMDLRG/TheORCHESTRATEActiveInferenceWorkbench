@@ -295,7 +295,7 @@ defmodule WorkbenchWeb.Book.Glossary do
       kid: "Add three error-bills, each with its own weight.",
       adult: "F = ½(ε̃y^T Πy ε̃y + ε̃x^T Πx ε̃x + ε̃v^T Πv ε̃v).",
       phd:
-        "Laplace approximation in generalised coords; precisions are negative inverse Hessians at the mode."
+        "Laplace approximation in generalised coords. The Π̃ are the precisions of the model's sensory, flow and cause fluctuations (B.43), not the posterior precision, which is the curvature of −ln p at the mode (B.42)."
     },
     "generalized-coordinates" => %{
       name: "generalised coordinates",

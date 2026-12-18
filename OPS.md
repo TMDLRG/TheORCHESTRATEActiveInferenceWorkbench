@@ -15,7 +15,7 @@ What works at the current scale:
 - The full LiveView UI at `/labs/meadow` for interactive demonstration.
 
 What does **not** work at the current scale:
-- The earlier ComplexBird (`complex_position/1`) at policy depth ≥ 2 on the meadow's 1000-dim observation space takes tens of seconds per step. Until #141 each action ran under Jido's per-attempt timeout (30 s default; ~60 s observed because a timed-out attempt is retried once); agent actions now run in the calling process without a per-action timeout (see 4.5), so such a step finishes, slowly, unless the caller stops waiting. The integration test passes at depth 1; the call-response hypothesis at depth 2 is documented as unsolved without an Nx-backed math path. It also cannot be tested with that model: the earlier Complex and Resonant birds ignore the preferred song, whatever the depth, and the Meadow page no longer offers them (#14, `active_inference/docs/decisions/audit-14-meadow-tiers.md`). The page offers rebuilt Complex and Resonant birds that do respond to the song; what their one experiment showed, and what it did not, is in `active_inference/docs/decisions/bird-meadow-complex-resonant.md` (section 8.4).
+- The earlier ComplexBird (`complex_position/1`) at policy depth ≥ 2 on the meadow's 1000-dim observation space was slow: about 26 s a tick at depth 2 on the 4×4 meadow, measured with 81 policies before #141. On 18 December 2026, with the 36 policies it has had since #14, the same tick took 0.93 s, and 1.7-2.3 s on a machine at full load (see 4.5); deeper policies (depth 3 and more) and depth 2 on the 8×8 meadow have not been re-measured. Until #141 each action ran under Jido's per-attempt timeout (30 s default; ~60 s observed because a timed-out attempt is retried once); agent actions now run in the calling process without a per-action timeout (see 4.5), so a slow step finishes unless the caller stops waiting. The integration test passes at depth 1; the call-response hypothesis at depth 2 is documented as unsolved without an Nx-backed math path. It also cannot be tested with that model: the earlier Complex and Resonant birds ignore the preferred song, whatever the depth, and the Meadow page no longer offers them (#14, `active_inference/docs/decisions/audit-14-meadow-tiers.md`). The page offers rebuilt Complex and Resonant birds that do respond to the song; what their one experiment showed, and what it did not, is in `active_inference/docs/decisions/bird-meadow-complex-resonant.md` (section 8.4).
 - Long-horizon multi-bird simulations (>200 ticks across multiple seeds) exceed wall-clock budget on a developer machine and require either smaller alphabets or a substrate change.
 
 The README's first paragraph names this scope explicitly. If you find a claim in the codebase that contradicts this, it's a bug — file an issue.
@@ -61,7 +61,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 
 | Limit | Symptom | Root cause | Mitigation |
 |---|---|---|---|
-| **Step time (no per-action timeout since #141)** | The earlier ComplexBird at depth ≥ 2 takes tens of seconds per step. A Meadow step is waited for up to 5 minutes; a maze step (Labs, Studio) is stopped at its 28 s budget | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
+| **Step time (no per-action timeout since #141)** | The earlier ComplexBird at depth 2 took about 26 s a step on the 4×4 meadow before #141 (81 policies); on 18 December 2026 it took 0.93-2.3 s (36 policies, see 4.5). Deeper policies and the 8×8 meadow cost more and were not re-measured. A Meadow step is waited for up to 5 minutes; a maze step (Labs, Studio) is stopped at its 28 s budget | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
 | **Beam planner** | A narrow beam can drop the policy the exhaustive planner would choose | Beam search is a heuristic. Its pruning scores policies as the exhaustive planner does only on the default exact inference path; under `:mean_field_vmp` it scores predictive rollouts instead of swept beliefs | Use the exhaustive planner or a wider beam when the choice matters |
 | **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3. A maze model is refused when `AgentPlane.BundleBuilder.step_work/4` exceeds 10,000,000 (about 10 s per step on the measuring machine at moderate load; #91). With four actions the 11x11 maze takes depth 5 up to horizon 5 and depth 4 up to horizon 10; the 3x3 maze takes depth 7 up to horizon 3 |
@@ -91,8 +91,10 @@ This artifact stands. It is the foundation a future redesign builds on.
 
 | Path | Wall-clock |
 |---|---|
-| Pure-Elixir | ~26 s |
-| Nx (BinaryBackend, drop-in dispatch) | ~121 s |
+| Pure-Elixir (81 policies, before #141) | ~26 s |
+| Nx (BinaryBackend, drop-in dispatch, same conditions) | ~121 s |
+
+Both figures are the prototype's record: they were measured together, with 81 policies (nine actions) and before #141. The pure-Elixir tick has since been re-measured (0.93-2.3 s on 18 December 2026, see 4.5); the Nx prototype has not.
 
 Speedup: **0.22×** (5× slower). The dispatch was reverted. The benchmark file `apps/agent_plane/test/meadow/nx_benchmark_test.exs` now ships as a baseline measurement of the pure-Elixir path only.
 
@@ -117,17 +119,17 @@ This is **multi-week work**, tracked as `v2.1` and not part of the v1.x remediat
 | Resonant (rebuilt, `MeadowSong.resonant/1`), depth 2, 4×4 meadow (288 states) | 0.35 s per bird alone, 0.65 s with 13 at once (same machine and day) | ✅ Offered on the 4×4 meadow. On 8×8 (1344 states) it was not timed and is not offered |
 | Earlier Complex / Resonant (`complex_position/1`, `resonant_swap/1`), depth 1, 4×4 meadow | well under a second | Off the page |
 | Earlier Complex / Resonant, depth 1, 8×8 meadow (640 states) | about 1.7-2 s per bird (one 16-core Windows PC, 17 December 2026; was about 8-9 s, and 24-28 s in the audit re-check, before actions stopped copying the 138 MB state, #141) | 🟡 Usable with one or two such birds; with three or more a tick passes the page's 5 s snapshot wait, so the grid updates less often |
-| Earlier Complex, depth 2, 4×4 meadow | ~26 s | 🟡 Finishes: no per-action timeout since #141, and the Meadow page waits up to 5 minutes for a step; exceeds 5s comfort gate |
+| Earlier Complex, depth 2, 4×4 meadow (160 states, 36 policies) | 1.7-2.3 s a tick: six runs of `nx_benchmark_test.exs` (tag `:slow_experiment`) on 18 December 2026 gave 2.05, 1.71, 1.68, 1.74, 2.25 and 2.03 s on one 16-thread Windows PC whose CPU was at 100 % from other work; an earlier run that day gave 0.93 s. Was ~26 s with 81 policies before #141 | ✅ Under the 5 s comfort gate; timings depend on machine load. The page does not offer this model |
 | Earlier Complex, depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
 
-The timings of the earlier Complex and Resonant models were measured with nine actions. Since #14 those birds have six (one song of their own), so depth 2 has 36 policies instead of 81; they have not been re-measured, and the page does not offer those models. The page offers the rebuilt tiers: Complex on the 8×8 meadow and Resonant on the 4×4 (`docs/decisions/bird-meadow-complex-resonant.md`). Their full experiment (1,500 runs, 276,000 bird-ticks) took 2 h 12 min at 13 runs at once.
+The timings of the earlier Complex and Resonant models were measured with nine actions, except the depth-2 4×4 Complex tick, re-measured on 18 December 2026 (the row above). Since #14 those birds have six (one song of their own), so depth 2 has 36 policies instead of 81; the other timings have not been re-measured, and the page does not offer those models. The page offers the rebuilt tiers: Complex on the 8×8 meadow and Resonant on the 4×4 (`docs/decisions/bird-meadow-complex-resonant.md`). Their full experiment (1,500 runs, 276,000 bird-ticks) took 2 h 12 min at 13 runs at once.
 
 The 5s acceptance gate originally written into this OPS.md targets the `v2.1` redesigned Nx path, **not** the pure-Elixir reference. Which limit applies depends on the runner:
 
 - **Meadow** episodes call `cmd/2` without options. `AgentPlane.HaltOnError` then runs each action in the calling process with no per-action timeout (#141: Jido's 30 s default ran it in a separate task and copied the whole agent state, 138 MB for an 8×8 Complex bird, there and back). The page waits up to 5 minutes for a step. The same holds for signals to a supervised `AgentServer`, where the caller's 28 s wait is the bound.
-- **Maze** episodes (Labs, Studio) give a whole step, all its actions together, a budget of 28 s (`config :workbench_web, :episode_step_budget_ms`) with no retry; signal calls to an `AgentServer` also default to 28 s. A 26 s step would leave about 2 s for everything else.
+- **Maze** episodes (Labs, Studio) give a whole step, all its actions together, a budget of 28 s (`config :workbench_web, :episode_step_budget_ms`) with no retry; signal calls to an `AgentServer` also default to 28 s. The ~26 s tick measured before #141 would have left about 2 s for everything else; the 0.93-2.3 s measured on 18 December 2026 leaves more than 25 s.
 
-Pure-Elixir therefore passes at 4×4 meadow scale, not with room to spare.
+Pure-Elixir therefore passes at 4×4 meadow scale at depth 2, since #141 and #14 with room to spare (timings measured on one busy developer machine; yours will differ with load).
 
 ---
 

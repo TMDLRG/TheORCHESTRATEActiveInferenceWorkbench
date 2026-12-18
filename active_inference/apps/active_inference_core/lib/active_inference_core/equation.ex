@@ -22,7 +22,21 @@ defmodule ActiveInferenceCore.Equation do
     * `:extracted_uncertain` — extracted from the source but not independently
       confirmed.
     * `:unavailable` — no source available.
+
+  `statuses/0` lists them with these meanings, for pages that explain them.
   """
+
+  # Most to least confirmed; the meanings are the moduledoc's, in short.
+  @statuses [
+    verified_against_source_and_appendix:
+      "Checked against the book's equation and against the appendix derivation.",
+    verified_against_source: "Checked against the book's equation text.",
+    corrected_apparent_erratum:
+      "Checked against the book, which prints what appears to be a typographical error; " <>
+        "the record keeps the printed form and gives the corrected one, derived from the book's neighbouring equations.",
+    extracted_uncertain: "Extracted from the source but not independently confirmed.",
+    unavailable: "No source available."
+  ]
 
   @enforce_keys [
     :id,
@@ -69,4 +83,11 @@ defmodule ActiveInferenceCore.Equation do
           verification_status: verification,
           verification_notes: String.t()
         }
+
+  @doc """
+  Every verification status, most to least confirmed, with its meaning
+  (the moduledoc's "Verification status" list).
+  """
+  @spec statuses() :: [{verification(), String.t()}]
+  def statuses, do: @statuses
 end

@@ -1,31 +1,55 @@
 defmodule WorkbenchWeb.GuideLive.Technical.Verification do
   @moduledoc """
-  `/guide/technical/verification` — the "real honesty" page. What is
-  verified by tests end-to-end vs what is scaffolded vs uncertain.
+  `/guide/technical/verification` — the "real honesty" page.
+
+  Two sources, each with its own vocabulary:
+
+    * the code manifest (`WorkbenchWeb.Docs.VerificationManifest`): verified
+      by tests end-to-end, scaffolded, or uncertain;
+    * the equation registry (`ActiveInferenceCore.Equations`): the record
+      statuses of `ActiveInferenceCore.Equation.statuses/0`, counted per
+      status and shown with the labels the `/equations` pages use.
   """
   use WorkbenchWeb, :live_view
 
-  alias ActiveInferenceCore.Equations
+  alias ActiveInferenceCore.{Equation, Equations}
   alias WorkbenchWeb.Docs.VerificationManifest
 
   @impl true
   def mount(_params, _session, socket) do
     manifest = VerificationManifest.all()
     manifest_counts = VerificationManifest.counts()
-
-    equation_counts =
-      Equations.all()
-      |> Enum.group_by(& &1.verification_status)
-      |> Enum.map(fn {k, list} -> {k, length(list)} end)
-      |> Map.new()
+    equations = Equations.all()
 
     {:ok,
      assign(socket,
        page_title: "Verification",
        manifest: manifest,
        manifest_counts: manifest_counts,
-       equation_counts: equation_counts
+       equation_rows: equation_rows(equations),
+       equation_total: length(equations)
      )}
+  end
+
+  @doc """
+  One row per registry status: `{status, meaning, count}`, in the order of
+  `ActiveInferenceCore.Equation.statuses/0`. A status a record carries that
+  the list does not document gets a row of its own, so no record goes uncounted.
+  """
+  @spec equation_rows([Equation.t()]) :: [{atom(), String.t(), non_neg_integer()}]
+  def equation_rows(equations) do
+    counts = Enum.frequencies_by(equations, & &1.verification_status)
+    documented = Equation.statuses()
+
+    undocumented =
+      counts
+      |> Map.keys()
+      |> Enum.reject(&Keyword.has_key?(documented, &1))
+      |> Enum.sort()
+      |> Enum.map(&{&1, "Not a documented status."})
+
+    for {status, meaning} <- documented ++ undocumented,
+        do: {status, meaning, Map.get(counts, status, 0)}
   end
 
   @impl true
@@ -33,28 +57,43 @@ defmodule WorkbenchWeb.GuideLive.Technical.Verification do
     ~H"""
     <h1>Verification</h1>
     <p style="color:#9cb0d6;max-width:780px;">
-      Honesty manifest. Vocabulary borrowed from the equation registry so the whole
-      system reads consistently: <strong>verified</strong> (tested end-to-end),
-      <strong>scaffolded</strong> (compiles and is wired), <strong>uncertain</strong>
-      (known gap).
+      Honesty manifest, from two sources with a vocabulary each. The code manifest
+      says of an area of the code that it is <strong>verified</strong> (tested end-to-end),
+      <strong>scaffolded</strong> (compiles and is wired) or <strong>uncertain</strong>
+      (known gap). The equation registry gives every record one of the statuses below,
+      with the labels the <.link navigate={~p"/equations"}>/equations</.link> pages use.
     </p>
 
     <div class="card">
-      <h2>Rollup</h2>
+      <h2>Code manifest rollup</h2>
       <table class="table">
-        <thead><tr><th>Source</th><th>Verified</th><th>Scaffolded</th><th>Uncertain</th></tr></thead>
+        <thead><tr><th>Verified</th><th>Scaffolded</th><th>Uncertain</th></tr></thead>
         <tbody>
-          <tr>
-            <td>Code manifest</td>
+          <tr id="manifest-rollup">
             <td><%= @manifest_counts.verified %></td>
             <td><%= @manifest_counts.scaffolded %></td>
             <td><%= @manifest_counts.uncertain %></td>
           </tr>
-          <tr>
-            <td>Equation registry</td>
-            <td><%= Map.get(@equation_counts, :verified, 0) %></td>
-            <td><%= Map.get(@equation_counts, :scaffolded, 0) %></td>
-            <td><%= Map.get(@equation_counts, :uncertain, 0) %></td>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Equation registry rollup</h2>
+      <table class="table">
+        <thead><tr><th>Status</th><th>Meaning</th><th>Equations</th></tr></thead>
+        <tbody>
+          <%= for {status, meaning, count} <- @equation_rows do %>
+            <tr id={"equation-status-#{status}"}>
+              <td><.tag value={status} /></td>
+              <td><%= meaning %></td>
+              <td class="count"><%= count %></td>
+            </tr>
+          <% end %>
+          <tr id="equation-status-total">
+            <td>All records</td>
+            <td></td>
+            <td class="count"><%= @equation_total %></td>
           </tr>
         </tbody>
       </table>

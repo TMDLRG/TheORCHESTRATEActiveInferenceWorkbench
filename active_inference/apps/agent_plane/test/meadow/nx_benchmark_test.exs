@@ -34,10 +34,13 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
   a fixed-point reference, and asserts only that the baseline finishes
   within the Meadow page's wait for a step (the basic `Plan` correctness
   gate). There is no per-action timeout: since #141 `AgentPlane.HaltOnError`
-  runs each action in the calling process (`timeout: 0`). Acceptance
-  on the 5s-per-tick gate from `OPS.md` §4 is **not currently met by
-  pure-Elixir at 4×4 meadow scale either** — that gate is for the
-  redesigned Nx path, not the reference implementation.
+  runs each action in the calling process (`timeout: 0`). The 5s-per-tick
+  gate from `OPS.md` §4 was written for the redesigned Nx path, not the
+  reference implementation. Since #141 and #14 (36 policies at depth 2
+  instead of 81) the pure-Elixir tick meets it at 4×4 meadow scale:
+  0.93 s, and 1.7-2.3 s on a machine at full load, on 18 December 2026
+  (it was about 26 s before). The figures are in `OPS.md` §4.5; they
+  depend on machine load, so the test does not assert them.
 
   Tagged `:slow_experiment`. Skips on CI by default.
   """
@@ -81,9 +84,7 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
 
     cond do
       seconds < 5.0 ->
-        IO.puts(
-          "  STATUS: ✅ Pure-Elixir under v2.1 acceptance gate (unexpected — note in OPS.md)"
-        )
+        IO.puts("  STATUS: ✅ Pure-Elixir under v2.1 acceptance gate (as recorded in OPS.md §4.5)")
 
       seconds * 1000 < @meadow_step_wait_ms ->
         IO.puts(

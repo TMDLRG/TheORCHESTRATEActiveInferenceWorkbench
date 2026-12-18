@@ -148,7 +148,8 @@ defmodule WorkbenchWeb.GlassLive.Signal do
                       — chapter <%= @equation.chapter %></p>
             <p>number: <code class="inline">eq. <%= @equation.equation_number %></code></p>
             <p>verification:
-              <span class="tag verified"><%= @equation.verification_status %></span>
+              <%!-- The record's own status, labelled as on the /equations pages. --%>
+              <.tag value={@equation.verification_status} />
             </p>
 
             <h3>source text (verbatim — "π" for policy posterior etc.)</h3>

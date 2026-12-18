@@ -3,7 +3,8 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
   Declarative verification-status manifest for code areas not covered by
   `ActiveInferenceCore.Equation.verification_status`.
 
-  Status vocabulary (shared with the equation registry):
+  Status vocabulary (this manifest's own; equation records have the statuses
+  of `ActiveInferenceCore.Equation.statuses/0`):
 
     * `:verified`   — backed by at least one passing test that exercises
                       the contract end-to-end.

@@ -77,6 +77,47 @@ defmodule WorkbenchWeb.GuideLive.TechnicalTest do
       assert html =~ "Scaffolded"
     end
 
+    # The equation row of the rollup counted :verified, :scaffolded and :uncertain,
+    # statuses no registry record has, so it always read 0 / 0 / 0.
+    test "verification rollup counts the registry's own statuses, as the registry has them" do
+      alias ActiveInferenceCore.{Equation, Equations}
+
+      {:ok, view, _html} = live(build_conn(), "/guide/technical/verification")
+      records = Equations.all()
+      expected = Enum.frequencies_by(records, & &1.verification_status)
+
+      # Every status a record carries is a documented one, and statuses/0 is the
+      # whole `verification` type, so each record is counted on a documented row.
+      documented = Keyword.keys(Equation.statuses())
+      assert Map.keys(expected) -- documented == []
+
+      {:ok, types} = Code.Typespec.fetch_types(Equation)
+
+      [{:type, _, :union, members}] =
+        for {:type, {:verification, union, []}} <- types, do: union
+
+      assert Enum.sort(for({:atom, _, a} <- members, do: a)) == Enum.sort(documented)
+
+      shown =
+        for {status, meaning} <- Equation.statuses(), into: %{} do
+          row = view |> element("#equation-status-#{status}") |> render()
+          # Labelled as on /equations, with the documented meaning.
+          assert row =~ render_component(&WorkbenchWeb.CoreComponents.tag/1, value: status)
+          assert row =~ meaning |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+          [_, n] = Regex.run(~r/<td class="count">\s*(\d+)\s*<\/td>/, row)
+          {status, String.to_integer(n)}
+        end
+
+      assert shown == Map.new(documented, &{&1, Map.get(expected, &1, 0)})
+      assert Enum.sum(Map.values(shown)) == length(records)
+      # Not all zero: the registry has verified records and one corrected erratum (B.47).
+      assert shown.verified_against_source + shown.verified_against_source_and_appendix > 0
+      assert shown.corrected_apparent_erratum == 1
+
+      total = view |> element("#equation-status-total") |> render()
+      assert total =~ ~r/<td class="count">\s*#{length(records)}\s*<\/td>/
+    end
+
     test "per-module page renders a known module" do
       {:ok, _view, html} =
         live(build_conn(), "/guide/technical/api/Elixir.ActiveInferenceCore.DiscreteTime")
