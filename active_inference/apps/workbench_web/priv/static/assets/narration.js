@@ -10,11 +10,17 @@
 // next segment is synthesized while the current one plays, and the segments play back
 // to back.  The page talks to Phoenix only; Phoenix adds the service's token.
 //
+// That keeps a chapter gap-free only while the voice makes speech faster than it plays.
+// A voice slower than real time (XTTS on a CPU: 9x here, 18 December 2026) cannot: the
+// service's voice list says which voices are `slow`, slowNotice() turns that into the
+// warning the page shows before it reads, and while a segment is late the player reports
+// the service's own estimate of the time left (waitingText) instead of silence.
+//
 // Loaded as a classic <script> before app.js (window.Narration); node tests require it.
 (function (root) {
   "use strict";
 
-  // About 65 s of speech; the service takes about 6 s for it on the workshop machine.
+  // About 65 s of speech; a Piper voice makes it in 3 to 6 s on the workshop machine.
   const SEGMENT_MAX = 1000;
   // A short first segment, so that speech starts after a second or two.
   const FIRST_SEGMENT_MAX = 250;
@@ -91,6 +97,80 @@
     return segment(text, { max: SEGMENT_MAX, firstMax: FIRST_SEGMENT_MAX });
   }
 
+  // ---- how fast the voices are (the voice list's fields) ----
+
+  // Synthesis time per second of speech: the service's expected factor for the voice (its
+  // measured median, or the measured default of its engine), else the measured one; null
+  // when the list says nothing.
+  function factorOf(v) {
+    if (v && typeof v.expected_realtime_factor === "number") return v.expected_realtime_factor;
+    if (v && typeof v.realtime_factor === "number") return v.realtime_factor;
+    return null;
+  }
+
+  // "9", "3.5", "0.9": one decimal below 10.
+  function formatFactor(f) {
+    return f >= 10 ? String(Math.round(f)) : String(Math.round(f * 10) / 10);
+  }
+
+  // The voice of the list that makes speech fastest (the first of equals); null if the
+  // list has no speeds.
+  function fastestVoice(voices) {
+    let best = null;
+    let bestFactor = Infinity;
+    for (const v of voices || []) {
+      const f = factorOf(v);
+      if (f !== null && f < bestFactor) {
+        best = v;
+        bestFactor = f;
+      }
+    }
+    return best;
+  }
+
+  // What to tell the learner before reading with `chosen` (a short_name of the voice
+  // list): null when the voice keeps up with real time; else { text, factor, switchTo }
+  // where switchTo is the fastest voice if it keeps up ({ short_name, name }), or null.
+  function slowNotice(chosen, voices) {
+    const v = (voices || []).find((x) => x && x.short_name === chosen);
+    if (!v || v.slow !== true) return null;
+    const f = factorOf(v);
+    const speed = f === null ? "" : ` (about ${formatFactor(f)}x)`;
+    const lead =
+      f !== null && f < 1
+        ? `This voice only just keeps up with real time on this machine${speed}: there may be pauses between segments.`
+        : `This voice is slower than real time on this machine${speed}: there will be pauses between segments.`;
+    const fast = fastestVoice(voices);
+    const better =
+      fast && fast.short_name !== v.short_name && fast.slow !== true && factorOf(fast) < (f === null ? Infinity : f)
+        ? fast
+        : null;
+    const name = better ? better.name || better.short_name : "";
+    const tail = better
+      ? ` A faster voice (${name}) reads a chapter without gaps.`
+      : " No voice that keeps up with real time is installed.";
+    return { text: lead + tail, factor: f, switchTo: better ? { short_name: better.short_name, name } : null };
+  }
+
+  // The status while a segment is not ready: `s` is a player state (index, total, etaMs).
+  function waitingText(s) {
+    const seg = `segment ${Math.min(s.index + 1, s.total)} of ${s.total}`;
+    if (typeof s.etaMs !== "number") return `Waiting for the voice (${seg})`;
+    if (s.etaMs <= 0) return `Waiting for the voice (${seg}, taking longer than the service estimated)`;
+    return `Waiting for the voice (${seg}, about ${Math.max(1, Math.round(s.etaMs / 1000))} s to go)`;
+  }
+
+  // The status line of a player in the "preparing" phase.
+  function preparingText(s) {
+    const queued = s.detail === "queued" ? " (waiting for other speech to finish)" : "";
+    if (s.index === 0) {
+      // The first segment: nothing is playing yet.  A few seconds is not worth a number.
+      const eta = typeof s.etaMs === "number" && s.etaMs >= 3000 ? ` (about ${Math.round(s.etaMs / 1000)} s to go)` : "";
+      return "Preparing the voice…" + eta + queued;
+    }
+    return waitingText(s) + queued;
+  }
+
   // Phoenix's /speech/* endpoints.  The methods return plain results and never throw
   // on an HTTP status (a network failure or an abort does throw).
   function httpApi(fetchImpl) {
@@ -117,7 +197,10 @@
         }
         if (res.status === 202) {
           const body = await res.json().catch(() => ({}));
-          return { state: "pending", status: body.status || "synthesizing" };
+          const pending = { state: "pending", status: body.status || "synthesizing" };
+          // The service's own estimate of the time left, when it gives one.
+          if (typeof body.remaining_ms === "number") pending.remainingMs = body.remaining_ms;
+          return pending;
         }
         if (res.status === 429) return { state: "retry", retryAfter: retryAfter(res) };
         if (res.status === 404) return { state: "gone", status: 404 };
@@ -142,10 +225,15 @@
   //   browserOnly -- start with the browser's voice (the voice service is known down)
   //   onUpdate    -- (state) => void, on every change of phase or segment
   //   lookahead   -- segments synthesized ahead of the one playing (default 1)
+  //   startAt     -- the segment to start with (default 0): a voice switched mid-chapter
+  //                  carries on where the last one was
   //   sleep       -- (ms) => Promise; tests pass one that does not wait
+  //   now         -- () => ms since some start (default Date.now); tests pass a fake
   //
   // state: { phase: preparing | playing | paused | done | stopped | error,
-  //          engine: service | browser, index, total, detail, note, audio }
+  //          engine: service | browser, index, total, detail, note, audio,
+  //          etaMs }   -- etaMs: the service's estimate of the time left until segment
+  //                       `index` is ready, null when it gave none, 0 when it is overdue
   class Player {
     constructor(segments, opts) {
       const o = opts || {};
@@ -159,9 +247,12 @@
       this.onUpdate = o.onUpdate || (() => {});
       this.lookahead = o.lookahead === undefined ? 1 : o.lookahead;
       this.sleep = o.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+      this.now = o.now || (() => Date.now());
+      this.startAt = Math.max(0, Math.min(segments.length, Math.floor(o.startAt) || 0));
       this.engine = o.browserOnly ? "browser" : "service";
       this.note = o.browserOnly ? "The voice service is not available: your browser's voice reads instead." : "";
-      this.index = 0;
+      this.index = this.startAt;
+      this.etas = new Map(); // segment index -> { ms, at }: the service's estimate, and when it gave it
       this.phase = "idle";
       this.paused = false;
       this.stopped = false;
@@ -198,12 +289,23 @@
         detail: detail || "",
         note: this.note,
         audio: this.audio,
+        etaMs: this.etaLeft(this.index),
       });
+    }
+
+    // The service's last estimate for segment `k`, less the time since it was given.
+    etaLeft(k) {
+      const e = this.etas.get(k);
+      return e ? Math.max(0, e.ms - (this.now() - e.at)) : null;
+    }
+
+    setEta(k, ms) {
+      if (typeof ms === "number" && isFinite(ms) && ms >= 0) this.etas.set(k, { ms, at: this.now() });
     }
 
     async run() {
       const n = this.segments.length;
-      for (let i = 0; i < n; i++) {
+      for (let i = this.startAt; i < n; i++) {
         if (this.stopped) return;
         this.index = i;
         if (this.engine === "browser") {
@@ -270,15 +372,18 @@
         }
         const id = sub.job.job_id;
         this.submitted.add(id);
+        this.setEta(k, sub.job.estimated_ms);
         let wait = 250;
         for (;;) {
           if (this.stopped) throw new Stopped("stopped");
           const a = await this.api.audio(id, signal);
           if (a.state === "done") {
             this.submitted.delete(id);
+            this.etas.delete(k);
             return { blob: a.blob, durationMs: a.durationMs };
           }
           if (a.state === "pending") {
+            this.setEta(k, a.remainingMs);
             if (k === this.index && this.phase === "preparing") this.update("preparing", a.status);
             await this.sleep(wait);
             wait = Math.min(1500, Math.round(wait * 1.5));
@@ -432,6 +537,11 @@
     segment,
     serviceSegments,
     speakable,
+    factorOf,
+    fastestVoice,
+    slowNotice,
+    waitingText,
+    preparingText,
     httpApi,
     Player,
   };

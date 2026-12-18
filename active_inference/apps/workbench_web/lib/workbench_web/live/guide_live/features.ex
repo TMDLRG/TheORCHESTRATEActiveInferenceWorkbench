@@ -215,17 +215,17 @@ defmodule WorkbenchWeb.GuideLive.Features do
     },
     %{
       group: "Voice",
-      name: "Piper TTS (<1s)",
+      name: "Piper TTS (20x faster than real time)",
       path: "/speech/voices",
       state: :ok,
       note: "Local HTTP service; fastest engine."
     },
     %{
       group: "Voice",
-      name: "XTTS-v2 (~70s CPU)",
+      name: "XTTS-v2 (9x slower than real time on a CPU)",
       path: "/speech/voices",
       state: :ok,
-      note: "High-quality local TTS; slower."
+      note: "High-quality local TTS for short phrases; the narrator warns before reading with it."
     },
     %{
       group: "Voice",

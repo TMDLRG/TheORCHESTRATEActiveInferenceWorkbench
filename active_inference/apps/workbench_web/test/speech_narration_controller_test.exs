@@ -50,8 +50,32 @@ defmodule WorkbenchWeb.SpeechNarrationControllerTest do
     defp route(conn, "GET", ["voice", "status", id], _body) do
       case Agent.get_and_update(:speech_narration_script, &next_status(&1, id)) do
         nil -> send_resp(conn, 404, ~s({"detail":"unknown job_id"}))
-        status -> reply(conn, 200, %{job_id: id, status: status})
+        status -> reply(conn, 200, status_body(id, status))
       end
+    end
+
+    # The voice list, as the service builds it: each voice with how fast it is here.
+    defp route(conn, "GET", ["voices"], _body) do
+      reply(conn, 200, [
+        %{
+          short_name: "piper_jenny",
+          name: "Jenny (Piper)",
+          engine: "piper",
+          realtime_factor: 0.054,
+          expected_realtime_factor: 0.054,
+          measured_jobs: 3,
+          slow: false
+        },
+        %{
+          short_name: "xtts_female_warm",
+          name: "Claribel (XTTS)",
+          engine: "xtts",
+          realtime_factor: nil,
+          expected_realtime_factor: 9.0,
+          measured_jobs: 0,
+          slow: true
+        }
+      ])
     end
 
     defp route(conn, "GET", ["voice", "play", file], _body) do
@@ -68,6 +92,12 @@ defmodule WorkbenchWeb.SpeechNarrationControllerTest do
     defp reply(conn, status, body) do
       conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
     end
+
+    # A plan entry is a status, or `{status, remaining_ms}` (the service's own estimate).
+    defp status_body(id, {status, remaining_ms}),
+      do: %{job_id: id, status: status, remaining_ms: remaining_ms}
+
+    defp status_body(id, status), do: %{job_id: id, status: status}
 
     # Each job answers the statuses of `plan`, in turn; the last one stays.
     defp new_job(%{n: n, plan: plan} = s) do
@@ -232,6 +262,55 @@ defmodule WorkbenchWeb.SpeechNarrationControllerTest do
     assert audio(ctx, stopped).status == 410
     assert audio(ctx, failed).status == 502
     assert audio(ctx, "job9999999999999999999").status == 404
+  end
+
+  test "a segment that is not ready yet carries the service's own estimate of the time left",
+       ctx do
+    # A voice slower than real time: the service says how long (queued behind a cold
+    # start: 263 s measured on 18 December 2026), and the page shows it.
+    plan([{"queued", 263_000}, {"synthesizing", 41_000}, {"synthesizing", 0}, "done"])
+    id = Jason.decode!(submit(ctx, "One.", "xtts_female_warm").resp_body)["job_id"]
+
+    first = audio(ctx, id)
+    assert first.status == 202
+    assert Jason.decode!(first.resp_body) == %{"status" => "queued", "remaining_ms" => 263_000}
+
+    assert Jason.decode!(audio(ctx, id).resp_body) == %{
+             "status" => "synthesizing",
+             "remaining_ms" => 41_000
+           }
+
+    # Past its estimate: 0, which the page reports as taking longer than expected.
+    assert Jason.decode!(audio(ctx, id).resp_body) == %{
+             "status" => "synthesizing",
+             "remaining_ms" => 0
+           }
+
+    assert audio(ctx, id).status == 200
+  end
+
+  test "an estimate that is not a plain non-negative number is not passed on", ctx do
+    for junk <- [-5, "soon", nil, 12.5] do
+      plan([{"synthesizing", junk}, "done"])
+      id = Jason.decode!(submit(ctx, "One.").resp_body)["job_id"]
+      assert Jason.decode!(audio(ctx, id).resp_body) == %{"status" => "synthesizing"}
+    end
+  end
+
+  test "the voice list reaches the page with each voice's speed and slow flag", ctx do
+    conn = get(api(ctx), "/speech/voices")
+    assert conn.status == 200
+    [piper, xtts] = Jason.decode!(conn.resp_body)
+    assert %{"slow" => false, "realtime_factor" => 0.054} = piper
+
+    assert %{
+             "slow" => true,
+             "realtime_factor" => nil,
+             "expected_realtime_factor" => 9.0,
+             "short_name" => "xtts_female_warm"
+           } = xtts
+
+    assert_received {:upstream, "GET", "/voices", ["Bearer " <> @token], _}
   end
 
   test "a job id that is not one is refused before it reaches the service", ctx do

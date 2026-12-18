@@ -52,7 +52,10 @@
   //
   // Controls:
   //   [▶ Resume] [⏸ Pause] [⏹ Stop]  voice: [select]  Segment 3 of 31  [progress]  00:12 / 01:05
-  //   a status line (preparing the voice, browser voice, finished) and what is read.
+  //   a status line (preparing the voice, waiting for it, browser voice, finished), what
+  //   is read, and, for a voice the service says is slower than real time, a warning with
+  //   a button that switches to the fastest voice (and carries on from the segment it was
+  //   at).  The select is the NARRATION voice: this page has no other voice control.
 
   // The chapter's text as served from priv/static (the preface is chapter 0, #77).
   const chapterTextUrl = (num) =>
@@ -88,6 +91,8 @@
 
       let player = null;
       let active = false; // from the click until stopped, finished or failed
+      let current = null; // { segments } of the narration that is running
+      let voiceList = []; // /speech/voices, with each voice's `slow` and realtime factors
       let rafId = null;
       // "loading" until /speech/voices answers, then "ok" or "down".
       let voiceState = "loading";
@@ -133,7 +138,21 @@
       coverEl.className = "narrator-coverage";
       coverEl.style.cssText = "flex:1 1 100%; color:#6f82ad;";
 
-      for (const el of [playBtn, pauseBtn, stopBtn, voiceSel, segEl, progWrap, timeEl, noteEl, coverEl])
+      // Shown when the chosen voice is slower than real time: before the first segment is
+      // asked for, and for as long as that voice is the chosen one.
+      const slowEl = document.createElement("div");
+      slowEl.className = "narrator-slow";
+      slowEl.setAttribute("role", "status");
+      slowEl.style.cssText = "flex:1 1 100%; display:none; gap:8px; align-items:center; flex-wrap:wrap; color:#e0b66a;";
+      const slowText = document.createElement("span");
+      slowText.className = "narrator-slow-text";
+      let slowFix = null; // the voice the button switches to
+      const slowBtn = mkBtn("", () => slowFix && switchTo(slowFix.short_name));
+      slowBtn.className = "narrator-slow-switch";
+      slowEl.appendChild(slowText);
+      slowEl.appendChild(slowBtn);
+
+      for (const el of [playBtn, pauseBtn, stopBtn, voiceSel, segEl, progWrap, timeEl, noteEl, coverEl, slowEl])
         wrap.appendChild(el);
 
       const fmt = (s) => {
@@ -160,8 +179,9 @@
         segEl.textContent = s.total ? `Segment ${Math.min(s.index + 1, s.total)} of ${s.total}` : "";
         const browser = s.engine === "browser";
         if (s.phase === "preparing") {
-          const what = s.index === 0 ? "Preparing the voice…" : `Preparing segment ${s.index + 1}…`;
-          setNote(what + (s.detail === "queued" ? " (waiting for other speech to finish)" : ""));
+          // The first segment, or the next one when it is not ready as the last one
+          // ends: say so, with the service's own estimate, instead of silence.
+          setNote(N.preparingText(s));
         } else if (s.phase === "playing") {
           setNote(browser ? s.note || "Reading with your browser's voice." : "Narrating.");
         } else if (s.phase === "paused") {
@@ -184,9 +204,60 @@
         btn.innerText = labelIdle;
       };
 
+      const updateSlowNotice = () => {
+        const notice = N.slowNotice(voiceSel.value, voiceList);
+        slowFix = notice && notice.switchTo;
+        slowText.textContent = notice ? notice.text : "";
+        slowBtn.textContent = slowFix ? `Use ${slowFix.name} instead` : "";
+        slowBtn.style.display = slowFix ? "" : "none";
+        slowEl.style.display = notice ? "flex" : "none";
+      };
+
+      // Narrate (the rest of) the text with the chosen voice, from segment `startAt`.
+      const launch = (segments, startAt) => {
+        const p = new N.Player(segments, {
+          api: N.httpApi(),
+          voice: voiceSel.value,
+          startAt,
+          makeAudio: (url) => new Audio(url),
+          urls: { create: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url) },
+          speech: window.speechSynthesis || null,
+          Utterance: window.SpeechSynthesisUtterance || null,
+          // The voice list failed: the service is down, read with the browser's voice
+          // at once.  Still loading: try the service, and fall back if it fails.
+          browserOnly: voiceState === "down",
+          // A player that was replaced (voice switched) no longer speaks to the page.
+          onUpdate: (s) => {
+            if (player === p) render(s);
+          },
+        });
+        player = p;
+        if (!rafId) rafId = requestAnimationFrame(tick);
+        p.start();
+      };
+
+      // Use `name` from now on.  While narrating, the voice changes at the segment being
+      // waited for or played (it starts over, so at most one segment is read twice, never
+      // skipped).
+      const switchTo = (name) => {
+        for (const o of voiceSel.children) o.selected = o.value === name;
+        voiceSel.value = name;
+        if (active && player && current) {
+          const at = player.index;
+          const old = player;
+          player = null;
+          old.stop();
+          launch(current.segments, at);
+        }
+        updateSlowNotice();
+      };
+
+      voiceSel.addEventListener("change", () => switchTo(voiceSel.value));
+
       const stopNarration = () => {
         runId++;
         active = false;
+        current = null;
         if (player) player.stop();
         player = null;
         if (rafId) cancelAnimationFrame(rafId);
@@ -214,6 +285,8 @@
         shown = { index: 0, total: 0 };
         wrap.style.display = "flex";
         btn.innerText = labelActive;
+        // Before anything is asked of the voice service: a slow voice is said to be slow.
+        updateSlowNotice();
         segEl.textContent = "";
         timeEl.textContent = "";
         coverEl.textContent = "";
@@ -233,20 +306,8 @@
           `Reads the whole text, start to end: ${text.length.toLocaleString("en")} characters ` +
           `in ${segments.length} segment${segments.length === 1 ? "" : "s"} of at most ` +
           `${N.SEGMENT_MAX.toLocaleString("en")} characters, each synthesized while the one before it plays.`;
-        player = new N.Player(segments, {
-          api: N.httpApi(),
-          voice: voiceSel.value,
-          makeAudio: (url) => new Audio(url),
-          urls: { create: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url) },
-          speech: window.speechSynthesis || null,
-          Utterance: window.SpeechSynthesisUtterance || null,
-          // The voice list failed: the service is down, read with the browser's voice
-          // at once.  Still loading: try the service, and fall back if it fails.
-          browserOnly: voiceState === "down",
-          onUpdate: render,
-        });
-        if (!rafId) rafId = requestAnimationFrame(tick);
-        player.start();
+        current = { segments };
+        launch(segments, 0);
       };
 
       // Fix for the button that ignored clicks while the voice list loaded: the click
@@ -268,11 +329,13 @@
           for (const v of voices) {
             const opt = document.createElement("option");
             opt.value = v.short_name;
-            opt.textContent = `${v.name || v.short_name}  [${v.engine || "piper"}]`;
+            opt.textContent = `${v.name || v.short_name}  [${v.engine || "piper"}${v.slow === true ? ", slow" : ""}]`;
             if (v.short_name === chosen) opt.selected = true;
             voiceSel.appendChild(opt);
           }
+          voiceList = voices;
           voiceState = "ok";
+          updateSlowNotice();
         } catch (_) {
           voiceState = "down";
           placeholder.textContent = "Browser voice (the voice service is not available)";

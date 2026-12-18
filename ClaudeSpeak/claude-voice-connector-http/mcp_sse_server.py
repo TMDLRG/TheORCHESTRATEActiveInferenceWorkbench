@@ -43,7 +43,7 @@ from mcp.server.sse import SseServerTransport  # type: ignore  # noqa: E402
 import mcp.types as types  # type: ignore  # noqa: E402
 import uvicorn  # noqa: E402
 
-from jobs import JOBS, MAX_INFLIGHT, MAX_QUEUED, audio_url, estimate_ms  # noqa: E402
+from jobs import JOBS, MAX_INFLIGHT, MAX_QUEUED, audio_url  # noqa: E402
 
 SERVER_NAME = "voice"
 SERVER_VERSION = "1.1.0"
@@ -81,8 +81,10 @@ async def list_tools() -> list[types.Tool]:
                         "type": "string",
                         "description": (
                             "Voice short_name.  Piper (fast): piper_jenny (default), piper_amy, "
-                            "piper_alba, piper_ryan, piper_lessac.  XTTS (high quality, slower): "
-                            "xtts_female_warm, xtts_male_calm."
+                            "piper_alba, piper_ryan, piper_lessac.  XTTS (high quality, but slower "
+                            "than real time on a CPU: a sentence takes tens of seconds, a paragraph "
+                            "minutes): xtts_female_warm, xtts_male_calm.  list_voices reports how "
+                            "fast each voice is here (realtime_factor, slow)."
                         ),
                         "default": "piper_jenny",
                     },
@@ -132,7 +134,11 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="list_voices",
-            description="List the voices available to the speak tool.",
+            description=(
+                "List the voices available to the speak tool, each with realtime_factor "
+                "(synthesis time per second of audio on this machine; null until measured) "
+                "and slow (true when the voice cannot keep up with playback)."
+            ),
             inputSchema={"type": "object", "properties": {}},
         ),
     ]
@@ -231,11 +237,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
         now = time.time()
         anchor = job.started_at or job.queued_at
         elapsed_ms = int((now - anchor) * 1000) if anchor else 0
-        remaining_ms = 0
-        if job.status == "synthesizing":
-            # The job's own (engine-specific) estimate, not Piper's (#81).
-            estimated = job.estimated_ms or estimate_ms(job.text, job.engine)
-            remaining_ms = max(0, estimated - elapsed_ms)
+        # The job's own estimate (its engine's and its voice's measured speed, #81); for a
+        # queued job, the jobs ahead of it count too.
+        remaining_ms = JOBS.eta_ms(job, now=now)
         return [
             _json(
                 {
@@ -265,16 +269,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
         return [_json({"jobs": jobs})]
 
     if name == "list_voices":
-        return [
-            _json(
-                {
-                    "voices": [
-                        {"short_name": k, **{kk: vv for kk, vv in v.items() if kk != "piper_voice"}}
-                        for k, v in available_catalog().items()
-                    ]
-                }
-            )
-        ]
+        return [_json({"voices": JOBS.voice_listing()})]
 
     return [_json({"error": f"unknown tool {name}"})]
 

@@ -732,4 +732,98 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert flat =~
              "Here the only link downward is a preference and the only link upward is a sum."
   end
+
+  # ---- how fast the voices are (measured 18 December 2026) -------------------
+
+  defp flat(text), do: String.replace(text, ~r/\s+/, " ")
+
+  defp voice_docs do
+    guide = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
+
+    [
+      {"voice guide", flat(guide)},
+      {"RUN_LOCAL.md", flat(repo_doc("RUN_LOCAL.md"))},
+      {"OPS.md", flat(repo_doc("OPS.md"))}
+    ]
+  end
+
+  test "the voice docs state the measured speeds with their date and machine, and what they mean" do
+    for {where, text} <- voice_docs() do
+      assert text =~ "18 December 2026", where
+      assert text =~ ~r/CPU only, heavily loaded/, where
+      # Piper: 964 characters, 57.8 s of speech in 3.12 s.
+      assert text =~ "57.8 s", where
+      assert text =~ "3.12 s", where
+      # XTTS-v2: 997 characters, 67.5 s of speech in 609.5 s (9.0x), warm 17.3-19.3 s, cold 263 s.
+      assert text =~ "609.5 s", where
+      assert text =~ "9.0 times", where
+      assert text =~ "17.3 to 19.3 s", where
+      assert text =~ "263 s", where
+      # What to do with it.
+      assert text =~ ~r/Piper voice/, where
+      assert text =~ ~r/short phrase/, where
+      # Nothing is claimed about a GPU: the docs say it was not tried.
+      assert text =~ ~r/(no|not).{0,12}GPU|GPU.{0,40}not tried|GPU was tried/, where
+      refute text =~ ~r/GPU[^.]{0,40}\d+\s?x/, where
+    end
+  end
+
+  test "the voice docs no longer say XTTS is for long-form narration or takes about 70 s" do
+    guide = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
+    features = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/features.ex"))
+
+    for {where, text} <- [{"voice guide", guide}, {"features", features}] do
+      refute text =~ "~70s", where
+      refute text =~ "long-form narration", where
+    end
+
+    # The guide's table says XTTS is slower than real time and Piper faster.
+    assert flat(guide) =~ "about 9x slower than real time on a CPU"
+    assert flat(guide) =~ "about 20x faster than real time"
+  end
+
+  test "the speeds and limits the docs give are the voice service's" do
+    jobs =
+      Path.join(@repo, "ClaudeSpeak/claude-voice-connector-http/jobs.py")
+      |> File.read!()
+      |> String.replace("\r\n", "\n")
+
+    num = fn name ->
+      [_, n] = Regex.run(Regex.compile!(name <> ~S| = ([0-9.]+)|), jobs)
+      n |> String.trim_trailing(".0")
+    end
+
+    assert jobs =~ ~s|DEFAULT_REALTIME_FACTOR = {"piper": 0.06, "xtts": 9.0}|
+    assert num.("SLOW_FACTOR") == "0.8"
+    min = num.("DEFAULT_SPEAK_TIMEOUT_MIN_S")
+    max = num.("DEFAULT_SPEAK_TIMEOUT_MAX_S")
+
+    for {where, text} <- voice_docs() do
+      assert text =~ "VOICE_SPEAK_TIMEOUT_MIN_S", where
+      assert text =~ "VOICE_SPEAK_TIMEOUT_MAX_S", where
+      assert text =~ "(#{min})" or text =~ "(default #{min})", "#{where}: floor #{min}"
+      assert text =~ "(#{max})" or text =~ "(default #{max})", "#{where}: ceiling #{max}"
+      assert text =~ "realtime_factor", where
+      assert text =~ "slow", where
+    end
+
+    # The service reads the variables the docs name, reports the fields the page reads,
+    # and the compose file passes the variables to the voice container.
+    assert jobs =~ ~s|"VOICE_SPEAK_TIMEOUT_MIN_S"|
+    assert jobs =~ ~s|"VOICE_SPEAK_TIMEOUT_MAX_S"|
+    assert jobs =~ ~s|"realtime_factor"|
+    assert jobs =~ ~s|"slow"|
+    compose = File.read!(Path.join(@repo, "Qwen3.6/compose.librechat-workshop.yml"))
+    assert compose =~ "VOICE_SPEAK_TIMEOUT_MIN_S=${VOICE_SPEAK_TIMEOUT_MIN_S:-}"
+    assert compose =~ "VOICE_SPEAK_TIMEOUT_MAX_S=${VOICE_SPEAK_TIMEOUT_MAX_S:-}"
+  end
+
+  test "the voice guide's 30 s for POST /speech/speak is the controller's wait" do
+    controller = File.read!(Path.join(@web, "lib/workbench_web/speech_controller.ex"))
+    assert controller =~ "@timeout_ms 30_000"
+
+    for {where, text} <- voice_docs(), where != "OPS.md" do
+      assert text =~ ~r/waits 30 s/, where
+    end
+  end
 end

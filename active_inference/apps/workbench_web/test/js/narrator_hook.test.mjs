@@ -3,8 +3,11 @@
 // Run: node --test test/js/narrator_hook.test.mjs (narration_js_test.exs runs it in mix test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+
+const N = createRequire(import.meta.url)("../../priv/static/assets/narration.js");
 
 const asset = (name) => readFileSync(new URL(`../../priv/static/assets/${name}`, import.meta.url), "utf8");
 const chapterText = (name) =>
@@ -83,7 +86,13 @@ class Select extends El {
 }
 
 // One page with one Narrator button.  `voices`: "pending" | "down" | a list.
-function page({ voices = "pending", dataset = {}, chapter = null } = {}) {
+// `onSubmit(body)` runs when a segment is submitted.  `p.late(jobId, { estimatedMs,
+// remainingMs })` makes that job slow: the service answers 202 with the time it expects
+// until `p.release(jobId)`.  `p.clock.t` is the page's Date.now(); the short sleeps of the
+// player's polling are one turn, as in narration.test.mjs.
+function page({ voices = "pending", dataset = {}, chapter = null, onSubmit = null } = {}) {
+  const clock = { t: 1_000_000 };
+  const lateJobs = new Map();
   const calls = [];
   const byId = {};
   const audios = [];
@@ -109,9 +118,17 @@ function page({ voices = "pending", dataset = {}, chapter = null } = {}) {
       if (voices === "down") return json({ error: "speech upstream unreachable" }, 503);
       return json(voices);
     }
-    if (url === "/speech/submit") return json({ job_id: `job-${jobs++}`, status: "queued" });
+    if (url === "/speech/submit") {
+      if (onSubmit) onSubmit(JSON.parse(init.body));
+      const id = `job-${jobs++}`;
+      const late = lateJobs.get(id);
+      return json({ job_id: id, status: "queued", ...(late ? { estimated_ms: late.estimatedMs } : {}) });
+    }
     if (url.startsWith("/speech/audio/")) {
-      return new Response("RIFF" + url.slice("/speech/audio/".length), { status: 200, headers: { "x-duration-ms": "900" } });
+      const id = url.slice("/speech/audio/".length);
+      const late = lateJobs.get(id);
+      if (late && !late.released) return json({ status: "synthesizing", remaining_ms: late.remainingMs }, 202);
+      return new Response("RIFF" + id, { status: 200, headers: { "x-duration-ms": "900" } });
     }
     if (url.startsWith("/speech/stop/")) return json({ stopped: [] });
     if (url.startsWith("/book/chapters/")) return chapter === null ? new Response("", { status: 404 }) : new Response(chapter);
@@ -204,15 +221,19 @@ function page({ voices = "pending", dataset = {}, chapter = null } = {}) {
     URL: { createObjectURL: () => `blob:${blobs++}`, revokeObjectURL() {} },
     requestAnimationFrame: () => 1,
     cancelAnimationFrame() {},
-    // The voice-list timeout must not keep the test process alive.
+    // The voice-list timeout must not keep the test process alive; the player's polling
+    // sleeps (at most 1.5 s, or a Retry-After) take one turn.
     setTimeout: (fn, ms) => {
+      if (ms < 5000) return setImmediate(fn);
       const t = setTimeout(fn, ms);
       t.unref();
       return t;
     },
     clearTimeout,
+    __now: () => clock.t,
     console,
   });
+  vm.runInContext("Date.now = () => __now();", context);
   vm.runInContext(asset("narration.js"), context);
   vm.runInContext(asset("app.js"), context);
 
@@ -221,6 +242,10 @@ function page({ voices = "pending", dataset = {}, chapter = null } = {}) {
   const controls = () => host.children[0] || btn.next;
   return {
     page: flags,
+    clock,
+    late: (id, cfg) => lateJobs.set(id, { released: false, ...cfg }),
+    lateJob: (id) => lateJobs.get(id),
+    release: (id) => (lateJobs.get(id).released = true),
     btn,
     hook,
     hooks,
@@ -234,6 +259,10 @@ function page({ voices = "pending", dataset = {}, chapter = null } = {}) {
     note: () => controls().find("narrator-note").textContent,
     coverage: () => controls().find("narrator-coverage").textContent,
     segment: () => controls().find("narrator-segment").textContent,
+    slow: () => controls().find("narrator-slow"),
+    slowText: () => controls().find("narrator-slow-text").textContent,
+    switchButton: () => controls().find("narrator-slow-switch"),
+    voiceSelect: () => controls().children[3],
     submitted: () => calls.filter((c) => c.url === "/speech/submit").map((c) => c.body),
   };
 }
@@ -332,4 +361,173 @@ test("leaving the page (hook destroyed) stops the narration", async () => {
   await until(() => p.audios.length === 1 && !p.audios[0].paused);
   p.hooks.Narrator.destroyed.call(p.hook);
   assert.equal(p.audios[0].paused, true);
+});
+
+// ------------------------------------------------------------------ slow voices
+//
+// 18 December 2026 (CPU only, heavily loaded): Piper 20x faster than real time, XTTS-v2 9x
+// slower.  The voice list says which voices are `slow`; the page warns before it reads
+// with one, offers the fastest voice in one click, and says how long it is waiting.
+
+const VOICES = [
+  { short_name: "xtts_female_warm", name: "Claribel (XTTS)", engine: "xtts", slow: true, realtime_factor: null, expected_realtime_factor: 9 },
+  { short_name: "piper_jenny", name: "Jenny (Piper)", engine: "piper", slow: false, realtime_factor: 0.054, expected_realtime_factor: 0.054 },
+];
+const XTTS_WARNING =
+  "This voice is slower than real time on this machine (about 9x): there will be pauses between segments. " +
+  "A faster voice (Jenny (Piper)) reads a chapter without gaps.";
+
+// What the learner does with the select: choose a voice.
+function choose(p, name) {
+  for (const o of p.voiceSelect().children) o.selected = o.value === name;
+  for (const fn of p.voiceSelect().listeners.change || []) fn({});
+}
+const listLoaded = (p) => until(() => p.voiceSelect().children.length === VOICES.length);
+
+test("a slow voice is warned about before its first segment is asked for, and still reads", async () => {
+  let atFirstSubmit = null;
+  const p = page({
+    voices: VOICES,
+    dataset: { target: "#session-narration", controls: "narrate-controls", defaultVoice: "xtts_female_warm" },
+    onSubmit: () => {
+      atFirstSubmit ??= { display: p.slow().style.display, text: p.slowText(), button: p.switchButton().textContent };
+    },
+  });
+  await listLoaded(p);
+  assert.equal(p.voiceSelect().children[0].textContent, "Claribel (XTTS)  [xtts, slow]");
+  assert.equal(p.voiceSelect().children[1].textContent, "Jenny (Piper)  [piper]");
+  p.btn.click();
+  await until(() => p.note().startsWith("Finished"));
+  // Said first, with the one-click switch: not after the silence.
+  assert.deepEqual(atFirstSubmit, { display: "flex", text: XTTS_WARNING, button: "Use Jenny (Piper) instead" });
+  // The learner chose it: it is not refused.
+  assert.deepEqual(p.submitted().map((s) => s.voice), ["xtts_female_warm"]);
+  assert.equal(p.segment(), "Segment 1 of 1");
+});
+
+test("a voice that keeps up gets no warning", async () => {
+  const p = page({ voices: VOICES, dataset: { target: "#session-narration", controls: "narrate-controls" } });
+  await listLoaded(p);
+  p.btn.click();
+  await until(() => p.note().startsWith("Finished"));
+  assert.equal(p.slow().style.display, "none");
+  assert.equal(p.slowText(), "");
+  assert.equal(p.switchButton().style.display, "none");
+  assert.deepEqual(p.submitted().map((s) => s.voice), ["piper_jenny"]);
+});
+
+test("the warning follows the select while idle: choose a slow voice, then a fast one", async () => {
+  const p = page({ voices: VOICES, dataset: { target: "#session-narration", controls: "narrate-controls" } });
+  await listLoaded(p);
+  p.btn.click();
+  await until(() => p.note().startsWith("Finished"));
+  choose(p, "xtts_female_warm");
+  assert.equal(p.slow().style.display, "flex");
+  assert.equal(p.slowText(), XTTS_WARNING);
+  choose(p, "piper_jenny");
+  assert.equal(p.slow().style.display, "none");
+  // Choosing while idle only chooses: nothing is read until the button is pressed.
+  assert.equal(p.submitted().length, 1);
+});
+
+test("one click switches a slow voice to the fastest one and carries on from the segment it was at", async () => {
+  const text = chapterText("ch01");
+  const segments = N.serviceSegments(text);
+  const p = page({
+    voices: VOICES,
+    dataset: { chapter: "1", controls: "narrate-controls", defaultVoice: "xtts_female_warm" },
+    chapter: text,
+  });
+  await listLoaded(p);
+  p.page.autoEnd = false;
+  p.btn.click();
+  await until(() => p.audios.length === 1 && !p.audios[0].paused);
+  p.audios[0].end();
+  await until(() => p.audios.length === 2 && !p.audios[1].paused && p.submitted().length === 3);
+  assert.equal(p.slow().style.display, "flex");
+
+  p.page.autoEnd = true; // what plays from now on ends by itself
+  p.switchButton().click();
+  assert.equal(p.audios[1].paused, true, "the slow voice's segment stopped at once");
+  assert.equal(p.slow().style.display, "none", "the voice in use is a fast one");
+  assert.equal(p.voiceSelect().children.find((o) => o.selected).value, "piper_jenny");
+  await until(() => p.note().startsWith("Finished"));
+
+  const sent = p.submitted();
+  const slow = sent.filter((s) => s.voice === "xtts_female_warm").map((s) => s.text);
+  const fast = sent.filter((s) => s.voice === "piper_jenny").map((s) => s.text);
+  assert.deepEqual(slow, segments.slice(0, 3), "the slow voice made the first segment and two ahead");
+  // The fast voice starts over at the segment that was playing (at most one segment is
+  // heard twice) and reads the chapter to its last character.
+  assert.deepEqual(fast, segments.slice(1));
+  assert.equal(segments[0] + fast.join(""), text, "nothing before the switch is lost, nothing after is skipped");
+  assert.equal(p.segment(), `Segment ${segments.length} of ${segments.length}`);
+  assert.equal(p.btn.innerText, "🔊 Narrate this session");
+});
+
+test("choosing another voice in the select while reading switches the same way", async () => {
+  const text = chapterText("ch01");
+  const segments = N.serviceSegments(text);
+  const p = page({
+    voices: VOICES,
+    dataset: { chapter: "1", controls: "narrate-controls", defaultVoice: "xtts_female_warm" },
+    chapter: text,
+  });
+  await listLoaded(p);
+  p.page.autoEnd = false;
+  p.btn.click();
+  await until(() => p.audios.length === 1 && !p.audios[0].paused);
+  p.page.autoEnd = true;
+  choose(p, "piper_jenny");
+  assert.equal(p.audios[0].paused, true);
+  await until(() => p.note().startsWith("Finished"));
+  const fast = p.submitted().filter((s) => s.voice === "piper_jenny").map((s) => s.text);
+  assert.equal(fast.join(""), text, "switched at the first segment: the fast voice reads all of it");
+});
+
+test("a segment that is late is announced with the service's own estimate, then taking longer, then plays", async () => {
+  const text = chapterText("ch01");
+  const segments = N.serviceSegments(text);
+  const p = page({
+    voices: VOICES,
+    dataset: { chapter: "1", controls: "narrate-controls", defaultVoice: "xtts_female_warm" },
+    chapter: text,
+  });
+  p.late("job-1", { estimatedMs: 41_000, remainingMs: 41_000 });
+  await listLoaded(p);
+  p.page.autoEnd = false;
+  p.btn.click();
+  await until(() => p.audios.length === 1 && !p.audios[0].paused);
+  assert.equal(p.note(), "Narrating.");
+  p.audios[0].end(); // the first segment is over; the second is still being made
+  const waiting = (tail) => `Waiting for the voice (segment 2 of ${segments.length}, ${tail})`;
+  await until(() => p.note() === waiting("about 41 s to go"));
+  assert.equal(p.audios.length, 1, "nothing plays while it waits");
+  assert.equal(p.segment(), `Segment 2 of ${segments.length}`);
+
+  // The service's estimate runs out: no number is made up.
+  p.lateJob("job-1").remainingMs = 0;
+  await until(() => p.note() === waiting("taking longer than the service estimated"));
+
+  p.release("job-1");
+  await until(() => p.audios.length === 2 && !p.audios[1].paused);
+  assert.equal(p.note(), "Narrating.");
+  p.btn.click(); // Stop
+  assert.equal(p.controls().style.display, "none");
+});
+
+test("a fast voice's next segment that is a moment late is still announced, without a number it does not have", async () => {
+  const text = chapterText("ch01");
+  const p = page({ voices: VOICES, dataset: { chapter: "1", controls: "narrate-controls" }, chapter: text });
+  p.late("job-1", { estimatedMs: 0, remainingMs: 0 });
+  delete p.lateJob("job-1").estimatedMs; // an older service: no estimates at all
+  await listLoaded(p);
+  p.page.autoEnd = false;
+  p.btn.click();
+  await until(() => p.audios.length === 1 && !p.audios[0].paused);
+  p.audios[0].end();
+  await until(() => p.note().startsWith("Waiting for the voice (segment 2 of"));
+  p.release("job-1");
+  await until(() => p.audios.length === 2);
+  p.btn.click();
 });
