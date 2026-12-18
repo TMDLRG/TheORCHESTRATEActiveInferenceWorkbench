@@ -158,8 +158,9 @@ defmodule WorkbenchWeb.UATTest do
 
       # /world: a fresh mount selects no agent and never reads the registry, so it
       # cannot show the Builder's agent. It starts its own; the ids it shows must
-      # resolve to one Spec in the registry and on Glass.
-      {:ok, view, world_html} = live(build_conn(), "/world")
+      # resolve to one Spec in the registry and on Glass. The same browser opens both
+      # pages: Glass shows a browser only its own agents.
+      {:ok, view, world_html} = live(owner_conn(), "/world")
       assert world_html =~ "Run maze"
       refute world_html =~ agent_id
 
@@ -171,8 +172,12 @@ defmodule WorkbenchWeb.UATTest do
       assert {:ok, %Spec{id: ^world_spec_id}} = AgentRegistry.fetch_spec(world_spec_id)
       assert world_agent_id in AgentRegistry.live_for_spec(world_spec_id)
 
-      {:ok, _, glass_world_html} = live(build_conn(), "/glass/agent/#{world_agent_id}")
+      {:ok, _, glass_world_html} = live(owner_conn(), "/glass/agent/#{world_agent_id}")
       assert glass_world_html =~ world_spec_id
+
+      # Another browser is refused that agent, as for an id that does not exist.
+      {:ok, _, foreign_html} = live(build_conn(), "/glass/agent/#{world_agent_id}")
+      refute foreign_html =~ world_spec_id
 
       :ok = Runtime.stop_agent(agent_id)
     end

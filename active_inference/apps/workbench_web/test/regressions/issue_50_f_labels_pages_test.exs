@@ -29,7 +29,7 @@ defmodule WorkbenchWeb.Regressions.Issue50FLabelsPagesTest do
     start_supervised!({Phoenix.PubSub, name: WorldModels.Bus})
     # The browser that starts a run is its owner (issue #43): one session throughout.
     owner = "owner-50-#{System.unique_integer([:positive])}-abcdefghijkl"
-    %{conn: build_conn() |> Plug.Test.init_test_session(%{"owner_id" => owner})}
+    %{owner: owner, conn: build_conn() |> Plug.Test.init_test_session(%{"owner_id" => owner})}
   end
 
   defp assigns(view), do: :sys.get_state(view.pid).socket.assigns
@@ -128,7 +128,10 @@ defmodule WorkbenchWeb.Regressions.Issue50FLabelsPagesTest do
       })
     end
 
-    test "a live agent: last_f is labelled floored and last_f_exact is shown", %{conn: conn} do
+    test "a live agent: last_f is labelled floored and last_f_exact is shown", %{
+      conn: conn,
+      owner: owner
+    } do
       id = "agent-50-#{System.unique_integer([:positive])}"
 
       bundle =
@@ -151,6 +154,8 @@ defmodule WorkbenchWeb.Regressions.Issue50FLabelsPagesTest do
       {:ok, _} = Runtime.plan(id)
       {:ok, %{agent: %{state: state}}} = Runtime.state(id)
 
+      # Glass shows a browser only its own agents.
+      :ok = WorkbenchWeb.RunOwners.claim_agent(id, owner)
       {:ok, _v, html} = live(conn, "/glass/agent/#{id}")
 
       assert html =~ "last_f (first 5 — F vector, floored)"
@@ -158,7 +163,10 @@ defmodule WorkbenchWeb.Regressions.Issue50FLabelsPagesTest do
       assert html =~ :erlang.float_to_binary(hd(state.last_f_exact), decimals: 4)
     end
 
-    test "rebuilt from the event log (no exact value is logged): labelled floored", %{conn: conn} do
+    test "rebuilt from the event log (no exact value is logged): labelled floored", %{
+      conn: conn,
+      owner: owner
+    } do
       :ok =
         EventLog.append(
           Event.new(
@@ -169,6 +177,7 @@ defmodule WorkbenchWeb.Regressions.Issue50FLabelsPagesTest do
           )
         )
 
+      :ok = WorkbenchWeb.RunOwners.claim_agent("agent-50-log", owner)
       {:ok, _v, html} = live(conn, "/glass/agent/agent-50-log")
       assert html =~ "last_f (F vector, floored, first 5)"
       assert html =~ "1.5000"
