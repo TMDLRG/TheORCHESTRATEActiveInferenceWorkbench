@@ -74,6 +74,17 @@ def test_every_file_the_overlay_mounts_is_shipped_or_made_by_the_launchers():
     assert template["mcpServers"]["voice"]["headers"]["Authorization"] == "Bearer ${VOICE_API_TOKEN}"
 
 
+def test_the_voice_mcp_server_is_not_taken_for_an_oauth_server():
+    """LibreChat probes an MCP server's URL without the configured headers. The voice
+    service answers 401 with `WWW-Authenticate: Bearer`, which LibreChat reads as an OAuth
+    challenge: on 18 December 2026 (librechat-dev:latest) the log said `[MCP][voice] OAuth
+    Required: true` and `Initialized with 1 configured server and 0 tools`, and no tutor
+    could use the voice tools. The server authenticates with the static bearer header, so
+    the template says it needs no OAuth, which skips the probe."""
+    template = yaml.safe_load((REPO / "Qwen3.6" / "librechat.yaml.template").read_text(encoding="utf-8"))
+    assert template["mcpServers"]["voice"].get("requiresOAuth") is False
+
+
 def prepare(tmp_path, shell):
     """The launcher's preparation of a new host, with a docker that only notes its arguments."""
     lc = tmp_path / "Qwen3.6" / "librechat"

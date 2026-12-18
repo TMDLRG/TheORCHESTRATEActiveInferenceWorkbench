@@ -24,6 +24,10 @@ mcpServers:
     type: sse
     url: http://voice:7711/sse
     timeout: 30000
+    # The token below is the only login. Without this line LibreChat probes the URL
+    # without it, reads the 401 "WWW-Authenticate: Bearer" as an OAuth server, and
+    # loads no voice tools.
+    requiresOAuth: false
     headers:
       Authorization: "Bearer ${VOICE_API_TOKEN}"
 

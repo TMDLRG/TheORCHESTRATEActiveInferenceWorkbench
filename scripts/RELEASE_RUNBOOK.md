@@ -52,6 +52,7 @@ mcpServers:
   voice:
     type: sse
     url: http://voice:7711/sse
+    requiresOAuth: false   # else LibreChat takes the 401 for an OAuth server and loads no tools
     headers:
       Authorization: "Bearer ${VOICE_API_TOKEN}"
 ```
