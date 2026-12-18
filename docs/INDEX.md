@@ -14,6 +14,7 @@ If you are new, read in this order: **README → ARCHITECTURE → CLAUDE → the
 | [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Canonical architecture — planes, Markov blanket, event flow, dependency graph |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Contribution rules; non-negotiables; runtime baseline; PR expectations |
 | [`CLAUDE.md`](../CLAUDE.md) | Project rules (Jido-only mandate; non-negotiables; upstream reference) |
+| [`docs/OBSERVED_RUNS_2026-12-18.md`](OBSERVED_RUNS_2026-12-18.md) | What was run and seen working on 18 December 2026 (release image, voices, Qwen, LibreChat, start script, book media), with timings, fixes and limits |
 | [`active_inference/ReadmeAI.MD`](../active_inference/ReadmeAI.MD) | AI-oriented navigation of the umbrella (there is no root-level ReadmeAI.MD) |
 
 ## The umbrella
