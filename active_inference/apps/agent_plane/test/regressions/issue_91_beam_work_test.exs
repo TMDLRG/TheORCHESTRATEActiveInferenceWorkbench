@@ -39,7 +39,7 @@ defmodule AgentPlane.Regressions.Issue91BeamWorkTest do
 
   defp beam(width, horizon), do: %{tree_policy: "beam", beam_width: width, horizon: horizon}
 
-  defp fits?(width, horizon, n_states, perceive \\ 0) do
+  defp fits?(width, horizon, n_states, perceive) do
     BundleBuilder.check_beam_work!(@four, width, horizon, n_states, perceive) == :ok
   rescue
     ArgumentError -> false
