@@ -10,7 +10,7 @@ This is a **pedagogical Elixir reference implementation** of discrete-time POMDP
 
 What works at the current scale:
 - Single-agent maze episodes with policy depth ≤ 3.
-- Multi-agent Bird Meadow with **ConvergentBird at policy depth 1** (the bird tier introduced specifically to fit within the per-action timeout — see §3).
+- Multi-agent Bird Meadow with **ConvergentBird at policy depth 1** (the bird tier introduced specifically to fit within the per-action timeout Jido applied until #141 — see §3).
 - The audit-anchor tests: two (`vfe_bound`, `elbo_bound`) check bounds against a brute-force forward algorithm; the other three are a source scan, a replay/contract test and a textual lint.
 - The full LiveView UI at `/labs/meadow` for interactive demonstration.
 
@@ -61,7 +61,7 @@ These are real limits, not aspirations. Each one is documented in source somewhe
 
 | Limit | Symptom | Root cause | Mitigation |
 |---|---|---|---|
-| **Per-action 30s timeout (per attempt)** | `Jido.Exec` times out mid-Perceive on ComplexBird at depth ≥ 2 | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
+| **Step time (no per-action timeout since #141)** | The earlier ComplexBird at depth ≥ 2 takes tens of seconds per step. A Meadow step is waited for up to 5 minutes; a maze step (Labs, Studio) is stopped at its 28 s budget | Pure-Elixir list matvecs on a 1000-dim observation × 160-state (4×4) / 640-state (8×8) hidden space at depth 2 | Use ConvergentBird at depth 1, or stay at depth 1 until Nx port |
 | **Long-horizon multi-bird** | Experiment 2 at full scale (20 seeds × 200 ticks) blows wall-clock | Same root cause: per-tick cost too high for the substrate | `MEADOW_EXPERIMENT_SCALE=smoke` (3 seeds × 30 ticks) is the supported scale until Nx |
 | **Beam planner** | A narrow beam can drop the policy the exhaustive planner would choose | Beam search is a heuristic. Its pruning scores policies as the exhaustive planner does only on the default exact inference path; under `:mean_field_vmp` it scores predictive rollouts instead of swept beliefs | Use the exhaustive planner or a wider beam when the choice matters |
 | **Maze policy depth** | `enumerate_policies/depth` is `\|A\|^d` exponential — depth 5 with 4 actions = 1024 policies, depth 6 = 4096 | POMDP receding-horizon brute enumeration | Default depth 2-3. A maze model is refused when `AgentPlane.BundleBuilder.step_work/4` exceeds 10,000,000 (about 10 s per step on the measuring machine at moderate load; #91). With four actions the 11x11 maze takes depth 5 up to horizon 5 and depth 4 up to horizon 10; the 3x3 maze takes depth 7 up to horizon 3 |
@@ -117,7 +117,7 @@ This is **multi-week work**, tracked as `v2.1` and not part of the v1.x remediat
 | Resonant (rebuilt, `MeadowSong.resonant/1`), depth 2, 4×4 meadow (288 states) | 0.35 s per bird alone, 0.65 s with 13 at once (same machine and day) | ✅ Offered on the 4×4 meadow. On 8×8 (1344 states) it was not timed and is not offered |
 | Earlier Complex / Resonant (`complex_position/1`, `resonant_swap/1`), depth 1, 4×4 meadow | well under a second | Off the page |
 | Earlier Complex / Resonant, depth 1, 8×8 meadow (640 states) | about 1.7-2 s per bird (one 16-core Windows PC, 17 December 2026; was about 8-9 s, and 24-28 s in the audit re-check, before actions stopped copying the 138 MB state, #141) | 🟡 Usable with one or two such birds; with three or more a tick passes the page's 5 s snapshot wait, so the grid updates less often |
-| Earlier Complex, depth 2, 4×4 meadow | ~26 s | 🟡 Within the 30 s Jido per-attempt timeout (little margin), exceeds 5s comfort gate |
+| Earlier Complex, depth 2, 4×4 meadow | ~26 s | 🟡 Finishes: no per-action timeout since #141, and the Meadow page waits up to 5 minutes for a step; exceeds 5s comfort gate |
 | Earlier Complex, depth 2, 1000-dim full meadow | tens of seconds, often timeout | 🔴 Substrate ceiling — gated behind `v2.1` |
 
 The timings of the earlier Complex and Resonant models were measured with nine actions. Since #14 those birds have six (one song of their own), so depth 2 has 36 policies instead of 81; they have not been re-measured, and the page does not offer those models. The page offers the rebuilt tiers: Complex on the 8×8 meadow and Resonant on the 4×4 (`docs/decisions/bird-meadow-complex-resonant.md`). Their full experiment (1,500 runs, 276,000 bird-ticks) took 2 h 12 min at 13 runs at once.
@@ -229,7 +229,7 @@ The external review panel called this triad "the most valuable single artifact i
 
 ### 7.2 LiveView test drift
 
-The LiveView tests in `apps/workbench_web/test/workbench_web/live/` assert on rendered HTML strings. When the UI improves (e.g. placement-list format change in v1.0 → v1.1), the assertions need to be updated in the same commit. Currently 4 such tests are stale and tracked as a `test: align LiveView assertions with current UI` follow-up; this should be a discipline going forward, not a dedicated maintenance pass.
+The LiveView tests in `apps/workbench_web/test/live/` and `apps/workbench_web/test/workbench_web/live/` assert on rendered HTML strings. When the UI improves (e.g. placement-list format change in v1.0 → v1.1), the assertions need to be updated in the same commit. The tests that had drifted by v1.1 (assertions in `meadow_live_test.exs` and `api_catalog_test.exs`) were updated in commit a1d594b (`test: align LiveView + api_catalog assertions with current UI`); none is skipped or excluded now, so CI fails on a drifted assertion. Updating them with the UI should be a discipline going forward, not a dedicated maintenance pass.
 
 ### 7.3 The public-review loop
 

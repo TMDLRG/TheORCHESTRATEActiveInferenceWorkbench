@@ -8,8 +8,9 @@ defmodule ActiveInferenceCore.Math.Nx do
   This module exists to **prove primitive-level numerical equivalence**
   to the pure-Elixir reference (`ActiveInferenceCore.Math`) under Nx's
   default BinaryBackend. `test/math_nx_test.exs` asserts equivalence to
-  within `1.0e-9` on random inputs at meadow scale (1000 × 1152) and
-  edge cases.
+  within `1.0e-9` on small, meadow-scale (1000 × 64) and edge-case inputs,
+  and to within `1.0e-7` on the 1000 × 1152 matrix, where the two paths sum
+  1152 products in a different order.
 
   Drop-in dispatch — wiring `Math.matvec/2` and `Math.softmax/1` to call
   through this module via a config flag — was prototyped and **measured
@@ -45,7 +46,7 @@ defmodule ActiveInferenceCore.Math.Nx do
 
   Converts `M` and `v` to `Nx.tensor`s, computes `Nx.dot/2`, converts
   back to a list. Equivalence to the pure-Elixir path is asserted to
-  `1.0e-9` by `test/math_nx_test.exs`.
+  `1.0e-9` by `test/math_nx_test.exs` (`1.0e-7` for the 1000 × 1152 case).
   """
   @spec matvec(Math.mat(), Math.vec()) :: Math.vec()
   def matvec(matrix, vector) when is_list(matrix) and is_list(vector) do

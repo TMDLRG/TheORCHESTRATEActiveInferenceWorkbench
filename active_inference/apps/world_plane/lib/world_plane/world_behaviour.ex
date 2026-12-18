@@ -3,7 +3,7 @@ defmodule WorldPlane.WorldBehaviour do
   Canonical contract for any world that a Jido agent can be episode-attached to.
 
   S1 of the Studio plan.  Formalised as a behaviour so the future
-  custom-world builder has a narrow target: implement these 8 callbacks and
+  custom-world builder has a narrow target: implement the 9 required callbacks and
   list the module under `config :world_plane, :behaviour_worlds`; then
   `WorldPlane.WorldRegistry` lists, describes, boots (in a holder process that
   outlives the caller), steps, resets and stops it like a maze.

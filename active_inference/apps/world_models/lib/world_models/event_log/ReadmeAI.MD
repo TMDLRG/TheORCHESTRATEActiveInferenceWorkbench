@@ -8,7 +8,7 @@ Mnesia schema bootstrap and periodic retention for the event log.
 
 | File | Module | Purpose |
 |---|---|---|
-| [`setup.ex`](setup.ex) | `WorldModels.EventLog.Setup` | Creates Mnesia schema + 3 tables + indices; exposes schema constants |
+| [`setup.ex`](setup.ex) | `WorldModels.EventLog.Setup` | Creates Mnesia schema + 5 tables (events, specs, live agents, Studio instances, the event index) + indices; exposes schema constants |
 | [`janitor.ex`](janitor.ex) | `WorldModels.EventLog.Janitor` | Periodic cleanup child of `WorldModels.Application` |
 
 ## Public API

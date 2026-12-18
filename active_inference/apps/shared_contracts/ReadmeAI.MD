@@ -13,7 +13,7 @@ The **Markov blanket**. Only types in this app may cross the agent↔world bound
 | [`lib/shared_contracts/observation_packet.ex`](lib/shared_contracts/observation_packet.ex) | Atomic packet world → agent |
 | [`lib/shared_contracts/blanket.ex`](lib/shared_contracts/blanket.ex) | Markov-blanket declarative spec (observation channels + action vocabulary) |
 | [`mix.exs`](mix.exs) | No Hex deps; no umbrella deps |
-| [`test/`](test/) | 4 tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
+| [`test/`](test/) | Tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
 | [`lib/ReadmeAI.MD`](lib/ReadmeAI.MD) | Lib subtree map |
 
 ## Public API surface
@@ -50,7 +50,7 @@ None. Pure data validation.
 
 ## Verification status
 
-- `:verified` — 4 tests cover blanket enforcement on packet construction ([`test/blanket_test.exs`](test/blanket_test.exs)).
+- `:verified` — tests cover blanket enforcement on packet construction ([`test/blanket_test.exs`](test/blanket_test.exs)).
 - `:verified` — plane-separation is enforced by this app being the *only* path between agent and world; tests in `../agent_plane/test/plane_separation_test.exs` and `../world_plane/test/plane_separation_test.exs` prove it.
 
 ## Related

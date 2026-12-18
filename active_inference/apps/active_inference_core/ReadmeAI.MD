@@ -12,11 +12,11 @@ Pure mathematical library for discrete-time POMDP Active Inference (Parr, Pezzul
 | [`lib/active_inference_core/math.ex`](lib/active_inference_core/math.ex) | Low-level tensor ops on lists/matrices; no `Nx` |
 | [`lib/active_inference_core/discrete_time.ex`](lib/active_inference_core/discrete_time.ex) | Core POMDP inference loop (eq. 4.11 / 4.13 / 4.14 / B.5 / B.9) |
 | [`lib/active_inference_core/equation.ex`](lib/active_inference_core/equation.ex) | Source-traced equation struct |
-| [`lib/active_inference_core/equations.ex`](lib/active_inference_core/equations.ex) | Registry of ~50 equations extracted from the book |
+| [`lib/active_inference_core/equations.ex`](lib/active_inference_core/equations.ex) | Registry of the book's equations that the runtime and curriculum use (`Equations.all/0`) |
 | [`lib/active_inference_core/model.ex`](lib/active_inference_core/model.ex) | Model-family record |
 | [`lib/active_inference_core/models.ex`](lib/active_inference_core/models.ex) | Registry of model families (POMDP, continuous, hybrid…) |
 | [`mix.exs`](mix.exs) | Hex deps: `:jason ~> 1.4`, `:telemetry ~> 1.2` |
-| [`test/`](test/) | 20 tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
+| [`test/`](test/) | Tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
 | [`lib/ReadmeAI.MD`](lib/ReadmeAI.MD) | Lib subtree map |
 
 ## Public API surface
@@ -98,7 +98,7 @@ Subscribed by [`AgentPlane.Telemetry.Bus`](../agent_plane/lib/agent_plane/teleme
 
 ## Verification status
 
-- `:verified` — 20 tests pass ([`test/ReadmeAI.MD`](test/ReadmeAI.MD)); covers equation registry integrity, math primitives, POMDP end-to-end on discrete_time.
+- `:verified` — the tests pass in CI ([`test/ReadmeAI.MD`](test/ReadmeAI.MD)); they cover equation registry integrity, math primitives, POMDP end-to-end on discrete_time.
 - `:verified` — plane-separation invariant: no reverse dependency from any other app leaking back.
 - `:scaffolded` — continuous-time / hybrid equations exist in registry but lack dedicated runtime tests.
 

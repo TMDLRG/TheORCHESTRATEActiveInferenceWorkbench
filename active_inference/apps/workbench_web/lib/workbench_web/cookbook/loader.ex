@@ -385,6 +385,8 @@ defmodule WorkbenchWeb.Cookbook.Loader do
       {["runtime", "world"], text?, "a string"},
       {["runtime", "horizon"], &is_number/1, "a number"},
       {["runtime", "policy_depth"], &is_number/1, "a number"},
+      # The page prints it too (issue #272); the runtime takes an integer (`lookahead/1`).
+      {["runtime", "lookahead"], &is_integer/1, "an integer"},
       {["runtime", "preference_strength"], &is_number/1, "a number"},
       {["runtime", "actions_used"], texts?, "a list of strings"},
       {["runtime", "skills_used"], texts?, "a list of strings"}

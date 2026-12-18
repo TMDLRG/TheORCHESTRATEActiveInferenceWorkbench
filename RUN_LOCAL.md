@@ -140,7 +140,7 @@ The launcher is tolerant — if a service isn't available, the UI still works:
 | `/guide/labs` | 7 learning labs with launch params + coach agents |
 | `/guide/voice` | Piper / XTTS-v2 / narrator / autoplay shim |
 | `/guide/chat` | LibreChat integration, all 27 agents |
-| `/guide/jido` | Jido primer + curated knowledgebase (27 topics) |
+| `/guide/jido` | Jido primer + curated knowledgebase (26 topics) |
 | `/guide/jido/:topic` | Any knowledgebase/jido/NN-*.md rendered in-place |
 | `/guide/jido/docs` | Upstream `jido/guides/*.md` rendered in-place |
 | `/guide/credits` | Consolidated credits and attributions |

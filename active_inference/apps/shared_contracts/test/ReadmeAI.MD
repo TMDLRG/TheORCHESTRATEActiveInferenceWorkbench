@@ -13,7 +13,7 @@ Tests for the Markov-blanket packet types. Pure data; no process state.
 
 ## Conventions
 
-`ExUnit.Case, async: true`. 4 tests total.
+`ExUnit.Case, async: true`.
 
 ## Verification status
 

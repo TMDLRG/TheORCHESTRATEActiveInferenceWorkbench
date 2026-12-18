@@ -159,8 +159,9 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Hierarchical (G5)",
       path: "/labs",
       state: :partial,
-      note:
-        "Two-level planning runs as the L5 example in Labs and Studio (Actions.HierarchicalPlan): an upper level over regions sets the tile level's preference; it infers nothing of its own. The library AgentPlane.Hierarchical, which swaps one agent's preference vector between named contexts, is run by no page."
+      # Set by `features/1` from `WorldModels.Spec.TwoLevelRelease`, like everything a
+      # learner reads about L5.
+      note: :two_level_release
     },
     %{
       group: "Chat",
@@ -246,7 +247,7 @@ defmodule WorkbenchWeb.GuideLive.Features do
     {:ok,
      assign(socket,
        page_title: "Features",
-       features: @features,
+       features: features(),
        groups: groups(),
        qwen_page_type: :guide,
        qwen_page_key: "features",
@@ -255,6 +256,31 @@ defmodule WorkbenchWeb.GuideLive.Features do
   end
 
   defp groups, do: @features |> Enum.map(& &1.group) |> Enum.uniq()
+
+  @doc """
+  The feature rows under a setting of `WorldModels.Spec.TwoLevelRelease` (the current
+  one by default): the "Hierarchical (G5)" row says whether L5 runs two levels.
+  """
+  @spec features(WorldModels.Spec.TwoLevelRelease.mode()) :: [map()]
+  def features(mode \\ WorldModels.Spec.TwoLevelRelease.mode()) do
+    for f <- @features do
+      if f.note == :two_level_release, do: %{f | note: hierarchical_note(mode)}, else: f
+    end
+  end
+
+  defp hierarchical_note(:two_level),
+    do:
+      "Two-level planning runs as the L5 example in Labs and Studio (Actions.HierarchicalPlan): an upper level over regions sets the tile level's preference; it infers nothing of its own. " <>
+        library_note()
+
+  defp hierarchical_note(:design_only),
+    do:
+      "The L5 example's upper block is design-only: the wire is drawn, not executed, and Labs and Studio run its lower block as one flat agent (#65). " <>
+        library_note()
+
+  defp library_note,
+    do:
+      "The library AgentPlane.Hierarchical, which swaps one agent's preference vector between named contexts, is run by no page."
 
   @impl true
   def render(assigns) do

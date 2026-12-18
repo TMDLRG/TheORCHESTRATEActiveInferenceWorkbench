@@ -84,9 +84,10 @@ Re-emitted as `WorldModels.Event` of type `"equation.evaluated"` or `"runtime.ji
 
 ## Verification status
 
-- `:verified` — 38 tests across 5 apps pass ([`README.md:52-58`](README.md)).
+- `:verified` — the test suites of all 7 apps pass in CI ([`../.github/workflows/ci.yml`](../.github/workflows/ci.yml)); no count is kept here, it goes stale.
 - `:verified` — `mix q` (format + warnings-as-errors test) defined in [`mix.exs:34-37`](mix.exs).
-- `:scaffolded` — continuous-time / Dirichlet / hybrid families have registry + runtime hooks; no end-to-end tests yet (see [`DELIVERABLE.md`](DELIVERABLE.md) §10).
+- `:verified` — Dirichlet A/B learning: the count updates are tested (`apps/agent_plane/test/actions/dirichlet_update_{a,b}_test.exs`) and an attached L4 run updates the live bundle (`apps/workbench_web/test/regressions/issue_23_attached_test.exs`).
+- `:scaffolded` — continuous-time (one hidden state on `:sinusoid_tracker`, not a general engine) and hybrid families (a taxonomy entry, no runtime). Per-area status: `WorkbenchWeb.Docs.VerificationManifest`.
 
 ## Related
 

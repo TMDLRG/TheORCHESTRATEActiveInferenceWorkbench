@@ -71,7 +71,7 @@ defmodule WorkbenchWeb.Episode.MeadowEpisodeTest do
         %{
           agent_id: "ada",
           position: {0, 1},
-          # policy_depth=1 keeps the test inside Jido's per-action 60s timeout.
+          # policy_depth=1 keeps the tick short (there is no per-action timeout since #141).
           # Higher-depth verification is exercised by the bundle-builder smoke
           # tests, not the multi-agent integration test.
           bundle:

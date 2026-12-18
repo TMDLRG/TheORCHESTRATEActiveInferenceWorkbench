@@ -60,8 +60,9 @@ defmodule WorkbenchWeb.Docs.VerificationManifest do
         "apps/agent_plane/test/jido_native_test.exs + " <>
           "apps/workbench_web/test/integration/mvp_maze_supervised_test.exs",
       notes:
-        "The :supervised and :attached modes run a real Jido.AgentServer; the default " <>
-          "Labs/Studio/Meadow path runs the same actions through cmd/2 on the agent struct " <>
+        "The :supervised and :attached modes run a real Jido.AgentServer; Studio starts a " <>
+          "tracked AgentServer for every run and attaches to it (mode: :attached). The default " <>
+          "Labs/World/Meadow path runs the same actions through cmd/2 on the agent struct " <>
           "(mode: :pure)."
     },
     %{

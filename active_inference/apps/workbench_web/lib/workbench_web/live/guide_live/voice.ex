@@ -41,7 +41,7 @@ defmodule WorkbenchWeb.GuideLive.Voice do
       <ul>
         <li><code class="inline">GET /speech/voices</code> -- list installed voices.</li>
         <li><code class="inline">POST /speech/speak</code> -- body <code class="inline" phx-no-curly-interpolation>{text, voice, rate}</code> (the engine is derived from the voice name), returns <code class="inline">audio/wav</code>.</li>
-        <li><code class="inline">GET /speech/narrate/chapter/:num</code> -- stream a full-chapter narration.</li>
+        <li><code class="inline">POST /speech/narrate/chapter/:num</code> -- JSON POST from this app's pages (same guards as <code class="inline">/speech/speak</code>); returns the chapter's narration, capped in length, as <code class="inline">audio/wav</code>.</li>
       </ul>
     </div>
 

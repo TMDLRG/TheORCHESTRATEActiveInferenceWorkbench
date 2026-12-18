@@ -64,9 +64,10 @@ defmodule WorkbenchWeb.Docs.ApiCatalog do
   @spec all() :: [{atom(), [module_entry()]}]
   def all do
     # Introspecting ~185 modules (`Code.fetch_docs`) costs ~100 ms, so the catalog is
-    # cached (#123). The key covers the module set AND each module's .beam stamp
-    # (a recompile invalidates it, #283), and a cold build is single-flight: concurrent
-    # callers wait for the first builder instead of each introspecting everything.
+    # cached (#123). The key covers the module set AND each module's .beam content (its
+    # size and CRC32, not its mtime: a recompile invalidates it, #283 #338), and a cold
+    # build is single-flight: concurrent callers wait for the first builder instead of
+    # each introspecting everything.
     #
     # Reading ~200 beam files per call would defeat the cache, so the stamp is only
     # re-validated every `:api_catalog_recheck_ms` (default 1000) per VM.

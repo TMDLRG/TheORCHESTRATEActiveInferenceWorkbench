@@ -6,7 +6,7 @@ loopback port; nothing of an existing stack is touched), then runs the real
 bootstrap/seed scripts against it and asserts what they promise:
 
   * bootstrap registers + promotes an ADMIN with a generated password (0600 state)
-  * agents/prompts/memories/globalize seed 27 agents, 16 groups / 66 prompts, reruns are no-ops
+  * agents/prompts/memories/globalize seed 27 agents, 55 groups / 105 prompts (39 slash commands), reruns are no-ops
   * learners get VIEW-only ACLs on seeded agents/groups; a learner-created group is
     neither published nor globalized and survives purge
   * an installation whose learners got EDITOR rights from the old globalize.py (#126) is

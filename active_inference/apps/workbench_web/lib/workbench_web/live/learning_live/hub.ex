@@ -151,7 +151,7 @@ defmodule WorkbenchWeb.LearningLive.Hub do
       <div class="card"><h3><.link navigate={~p"/guide"}>Guide</.link></h3>
         <p style="font-size:13px;line-height:1.45;">User guide hub — 10-min tutorial, five prebuilt examples, block catalogue, technical reference.</p></div>
       <div class="card"><h3><.link navigate={~p"/equations"}>Equations</.link></h3>
-        <p style="font-size:13px;line-height:1.45;">Every equation from Parr, Pezzulo, Friston (2022) with chapter anchors and type tags.</p></div>
+        <p style="font-size:13px;line-height:1.45;">The equations of Parr, Pezzulo, Friston (2022) that the runtime and curriculum use, with chapter anchors and type tags.</p></div>
       <div class="card"><h3><.link navigate={~p"/models"}>Models</.link></h3>
         <p style="font-size:13px;line-height:1.45;">Taxonomy of generative models — discrete, continuous, hybrid, foundational.</p></div>
       <div class="card"><h3><.link navigate={~p"/builder/new"}>Builder</.link></h3>

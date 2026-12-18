@@ -15,7 +15,7 @@ Tests for the generative process. Maze solvability (BFS sanity), engine contract
 
 ## Conventions
 
-`ExUnit.Case, async: true`. 8 tests total.
+`ExUnit.Case, async: true`.
 
 ## Verification status
 

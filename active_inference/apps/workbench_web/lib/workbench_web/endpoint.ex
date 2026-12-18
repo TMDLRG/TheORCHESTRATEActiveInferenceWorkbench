@@ -33,10 +33,11 @@ defmodule WorkbenchWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
-  plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
-    pass: ["*/*"],
-    json_decoder: Phoenix.json_library()
+  # Issue #124: a body that does not parse, and an /api/ path with no route, fail
+  # before a router pipeline picks the format, so the error page followed the Accept
+  # header and was HTML for a client that sent none (or `*/*`). /api/ answers in JSON.
+  plug :api_format
+  plug :parse_body
 
   plug Plug.MethodOverride
   plug Plug.Head
@@ -76,6 +77,29 @@ defmodule WorkbenchWeb.Endpoint do
     else
       conn
     end
+  end
+
+  # A format already set is kept by the error renderer
+  # (`Phoenix.Endpoint.RenderErrors`); the router's `accepts` plug sets its own for a
+  # route that matches.
+  defp api_format(%Plug.Conn{path_info: ["api" | _]} = conn, _opts),
+    do: Phoenix.Controller.put_format(conn, "json")
+
+  defp api_format(conn, _opts), do: conn
+
+  @parsers Plug.Parsers.init(
+             parsers: [:urlencoded, :multipart, :json],
+             pass: ["*/*"],
+             json_decoder: Phoenix.json_library()
+           )
+
+  # An error raised by a plug of the endpoint reaches the error renderer with the conn
+  # the endpoint was called with, before `api_format/2` ran. Wrapped, it carries this
+  # conn, as the router does for its own errors.
+  defp parse_body(conn, _opts) do
+    Plug.Parsers.call(conn, @parsers)
+  catch
+    kind, reason -> Plug.Conn.WrapperError.reraise(conn, kind, reason, __STACKTRACE__)
   end
 
   defp runtime_session(conn, _opts) do
