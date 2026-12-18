@@ -38,7 +38,10 @@ defmodule WorkbenchWeb.Regressions.IntegrationQa2RecipeClaimsTest do
     assert length(catalogue) == 5
 
     for e <- catalogue do
-      maze = WorldPlane.Worlds.fetch(String.to_existing_atom(e.world))
+      # By string, not String.to_existing_atom/1: the atom exists only once WorldPlane.Worlds
+      # is loaded, so with some seeds this test ran first and raised.
+      maze = Enum.find(WorldPlane.Worlds.all(), &(Atom.to_string(&1.id) == e.world))
+      assert maze, "no world #{e.world}"
       assert e.world_note =~ "#{maze.width}×#{maze.height}", e.slug
       refute e.tagline <> e.world_note =~ ~r/solves|miscalibrated|wrong A/, e.slug
     end
