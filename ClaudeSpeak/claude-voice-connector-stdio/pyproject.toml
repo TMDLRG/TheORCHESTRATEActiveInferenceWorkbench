@@ -26,7 +26,7 @@ classifiers = [
 ]
 dependencies = [
     "edge-tts>=6.1.0",
-    "piper-tts>=1.2,<2",
+    "piper-tts>=1.3,<2",  # 1.3.0 added SynthesisConfig and audio_int16_bytes (#130)
     "sounddevice>=0.4.6",
     "numpy>=1.24.0",
     "pyyaml>=6.0",

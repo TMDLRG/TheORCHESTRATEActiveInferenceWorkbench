@@ -500,6 +500,57 @@ def test_powershell_voice_token_is_generated_once_and_an_exported_one_wins(tmp_p
     assert token("operator-token") == "operator-token"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="reads a Windows access list with icacls")
+def test_powershell_voice_token_is_readable_only_by_the_current_user_by_sid(tmp_path):
+    import subprocess
+
+    ps = shutil.which("powershell")
+    lib = REPO / "scripts/lib/suite_common.ps1"
+
+    def run(code):
+        return subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", code],
+                              env={**os.environ, "VOICE_API_TOKEN": ""}, capture_output=True, text=True, timeout=60)
+
+    def sddl(path):
+        out = tmp_path / "acl.txt"
+        subprocess.run(["icacls", str(path), "/save", str(out)], capture_output=True, check=True)
+        return out.read_bytes().decode("utf-16").splitlines()[1]
+
+    sid = run("[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value").stdout.strip()
+    assert sid.startswith("S-1-")
+
+    # A token file left by an earlier version, with the folder's inherited access.
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "voice.token").write_text("a" * 64)
+    assert "ID;" in sddl(state / "voice.token")  # inherited entries before
+
+    r = run(f". '{lib}'; Ensure-VoiceToken '{state}'; $env:VOICE_API_TOKEN")
+    assert r.returncode == 0 and r.stdout.strip() == "a" * 64
+    acl = sddl(state / "voice.token")
+    # Protected (no inheritance), and exactly one allow entry: the current user's SID.
+    assert acl.startswith("D:P") and "ID;" not in acl
+    assert acl.count("(A;") == 1 and sid in acl
+
+    # A fresh token is restricted the same way.
+    (state / "voice.token").unlink()
+    assert len(run(f". '{lib}'; Ensure-VoiceToken '{state}'; $env:VOICE_API_TOKEN").stdout.strip()) == 64
+    acl = sddl(state / "voice.token")
+    assert acl.startswith("D:P") and acl.count("(A;") == 1 and sid in acl
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell")
+def test_powershell_private_acl_fails_loudly_when_icacls_cannot_apply_it(tmp_path):
+    import subprocess
+
+    lib = REPO / "scripts/lib/suite_common.ps1"
+    missing = tmp_path / "no-such-folder" / "voice.token"
+    r = subprocess.run([shutil.which("powershell"), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                        f". '{lib}'; try {{ Set-PrivateAcl '{missing}' '(R,W)'; 'applied' }} catch {{ 'refused: ' + $_ }}"],
+                       capture_output=True, text=True, timeout=60)
+    assert "refused: Could not restrict" in r.stdout
+
+
 # ------------------------------------------------------------------ #327
 
 

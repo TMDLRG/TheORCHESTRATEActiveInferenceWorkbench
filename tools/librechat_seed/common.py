@@ -53,8 +53,16 @@ class AdminState:
 
 
 def _read_state() -> Optional[AdminState]:
+    """The stored admin state, or None.
+
+    On Windows the state folder and file are restricted to the current user again first: a
+    file written by an earlier version keeps its inherited ACL until it is rewritten, and a
+    still-valid stored token means it is not rewritten (#46). RuntimeError if that fails."""
     if not STATE_FILE.exists():
         return None
+    if _WINDOWS:
+        _private_state_dir()
+        restrict_to_current_user(STATE_FILE, "(R,W,D)")
     try:
         data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
         return AdminState(**data)
@@ -130,11 +138,12 @@ def atomic_write_text(path: Path, text: str, mode: int | None = None) -> None:
         raise
 
 
-def _write_state(state: AdminState) -> None:
-    """Persist admin credentials + JWT; owner-only (0600) because it holds a password.
+def _private_state_dir() -> None:
+    """Create the state folder owner-only: 0700, or on Windows an ACL for the current user only.
 
-    On Windows the file and its directory get an ACL for the current user only (icacls)."""
-    atomic_write_text(STATE_FILE, json.dumps(state.as_dict(), indent=2), mode=0o600)
+    Done before a state file is written, so that on Windows the temporary file is born with
+    the folder's restricted ACL instead of the one it would inherit from further up (#46)."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
     if _WINDOWS:
         restrict_to_current_user(STATE_DIR, "(OI)(CI)(F)")  # the counterpart of 0700 below
         return
@@ -142,6 +151,14 @@ def _write_state(state: AdminState) -> None:
         os.chmod(STATE_DIR, 0o700)  # holds a plaintext password + JWT
     except OSError:  # pragma: no cover - non-POSIX filesystems
         pass
+
+
+def _write_state(state: AdminState) -> None:
+    """Persist admin credentials + JWT; owner-only (0600) because it holds a password.
+
+    On Windows the file and its directory get an ACL for the current user only (icacls)."""
+    _private_state_dir()
+    atomic_write_text(STATE_FILE, json.dumps(state.as_dict(), indent=2), mode=0o600)
 
 
 def generate_password() -> str:
@@ -203,33 +220,40 @@ def _token_valid(token: str) -> bool:
 def load_admin(email: str | None = None, password: str | None = None) -> AdminState:
     """Return admin state, preferring a still-valid cached JWT.
 
-    Credential precedence: explicit args, then ``LC_ADMIN_EMAIL`` /
-    ``LC_ADMIN_PASSWORD`` (re-read on every call, so changing them takes effect
-    even when a state file exists), then the state file. There is no built-in
-    default password: run ``scripts/librechat_bootstrap.py`` first.
+    Credential precedence, for each of email and password on its own: explicit
+    args, then ``LC_ADMIN_EMAIL`` / ``LC_ADMIN_PASSWORD`` (re-read on every call,
+    so changing either takes effect even when a state file exists), then the state
+    file. The stored password is used only for the stored email (#127). There is
+    no built-in default password: run ``scripts/librechat_bootstrap.py`` first.
 
-    LibreChat rate-limits login to 7/5min, so the stored token is validated
-    (GET /api/user) before any login attempt."""
+    LibreChat rate-limits login to 7/5min, so a stored token that belongs to the
+    configured credentials is validated (GET /api/user) before any login attempt."""
     global _CACHED
     email = email or os.environ.get("LC_ADMIN_EMAIL") or None
     password = password or os.environ.get("LC_ADMIN_PASSWORD") or None
-    explicit = bool(email and password)
 
-    if _CACHED is not None and (not explicit or _CACHED.email == email) and _token_valid(_CACHED.token):
+    def configured(state: AdminState) -> bool:
+        """``state`` is for the configured credentials: none differs from it."""
+        return (email is None or state.email == email) and (password is None or state.password == password)
+
+    if _CACHED is not None and configured(_CACHED) and _token_valid(_CACHED.token):
         return _CACHED
 
     existing = _read_state()
-    if existing is not None and (not explicit or existing.email == email) and _token_valid(existing.token):
+    if existing is not None and configured(existing) and _token_valid(existing.token):
         _CACHED = existing
         return existing
 
-    if not explicit:
-        if existing is None:
-            raise RuntimeError(
-                "No LibreChat admin credentials: run scripts/librechat_bootstrap.py "
-                "or set LC_ADMIN_EMAIL and LC_ADMIN_PASSWORD."
-            )
-        email, password = existing.email, existing.password
+    if existing is not None:
+        if email is None:
+            email = existing.email
+        if password is None and existing.email == email:
+            password = existing.password
+    if not (email and password):
+        raise RuntimeError(
+            f"No LibreChat admin credentials{f' for {email}' if email else ''}: run "
+            "scripts/librechat_bootstrap.py or set LC_ADMIN_EMAIL and LC_ADMIN_PASSWORD."
+        )
 
     result = _login(email, password)
     if result is None:

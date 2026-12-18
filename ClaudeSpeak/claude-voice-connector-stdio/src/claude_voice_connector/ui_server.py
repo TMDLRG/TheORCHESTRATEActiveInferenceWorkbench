@@ -12,7 +12,8 @@ colliding.
 Access (#129): every transcript, audio and delete endpoint needs a token, also
 from loopback, so another local user or process cannot read what was spoken.
 The token is ``VOICE_UI_TOKEN`` when set; otherwise one is generated on first
-start and kept in ``<data dir>/ui_token`` (mode 0600).  A browser signs in once
+start and kept in ``<data dir>/ui_token``, readable by the current user only
+(mode 0600; on Windows an ACL for the current user).  A browser signs in once
 with the link ``http://127.0.0.1:5858/?token=...`` (print or open it with
 ``python -m claude_voice_connector.ui_server --url`` / ``--open``) or by pasting
 the token into the sign-in form; either sets an HttpOnly, SameSite=Strict cookie.
@@ -32,7 +33,7 @@ from typing import Optional
 from urllib.parse import parse_qs, quote, unquote
 
 from .logging_setup import get_logger
-from .transcript_store import TranscriptStore
+from .transcript_store import TranscriptStore, make_private
 
 logger = get_logger("ui_server")
 
@@ -99,10 +100,11 @@ def token_ok(presented: str, token: Optional[str]) -> bool:
 def load_or_create_token(data_dir: Path) -> str:
     """The UI's token: ``VOICE_UI_TOKEN`` if set, else the one kept in the data dir.
 
-    Generated on first start (``secrets.token_urlsafe``) and written 0600, so the
+    Generated on first start (``secrets.token_urlsafe``) and written owner-only (0600;
+    on Windows an ACL for the current user, set before the token goes in), so the
     sign-in link and the browser cookie keep working across restarts. Delete the
-    file to issue a new token. Raises ``OSError`` when the file cannot be written:
-    the UI then stays off rather than running open (#129)."""
+    file to issue a new token. Raises ``OSError`` when the file cannot be written or
+    made private: the UI then stays off rather than running open (#129)."""
     env = os.environ.get(TOKEN_ENV, "").strip()
     if env:
         return env
@@ -112,23 +114,23 @@ def load_or_create_token(data_dir: Path) -> str:
     except (OSError, UnicodeDecodeError):
         kept = ""
     if _TOKEN_CHARS.fullmatch(kept):
-        _chmod_private(path)
+        make_private(path, 0o600)  # also a token file from before the Windows ACL (#129)
         return kept
     token = secrets.token_urlsafe(32)
     tmp = path.with_name(f"{TOKEN_FILE}.{os.getpid()}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="ascii") as f:
-        f.write(token + "\n")
-    _chmod_private(tmp)
-    os.replace(tmp, path)
-    return token
-
-
-def _chmod_private(path: Path) -> None:
     try:
-        os.chmod(path, 0o600)
-    except OSError:  # pragma: no cover - e.g. Windows ACLs, FAT volumes
-        pass
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            make_private(tmp, 0o600)
+            f.write(token + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return token
 
 
 def sign_in_url(token: str, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> str:
@@ -655,7 +657,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     Prints the sign-in link (``VOICE_UI_TOKEN`` if set, else the token the running
     connector keeps in its data dir). ``--open`` also opens it in the default browser
-    through a private (0600) redirect file, so the token is not on a command line."""
+    through a private redirect file (0600; on Windows an ACL for the current user), so
+    the token is not on a command line."""
     import argparse
     import html
     import sys
@@ -690,10 +693,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(url)
     if args.open:
         page = args.data_dir / "ui_sign_in.html"
-        fd = os.open(page, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(f'<!DOCTYPE html><meta http-equiv="refresh" content="0;url={html.escape(url)}">\n')
-        _chmod_private(page)
+        try:
+            fd = os.open(page, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                make_private(page, 0o600)  # before the token goes in
+                f.write(f'<!DOCTYPE html><meta http-equiv="refresh" content="0;url={html.escape(url)}">\n')
+        except OSError as e:
+            try:
+                page.unlink()
+            except OSError:
+                pass
+            print(f"Did not open the browser: could not write a private sign-in page ({e})", file=sys.stderr)
+            return 1
         webbrowser.open(page.resolve().as_uri())
     return 0
 

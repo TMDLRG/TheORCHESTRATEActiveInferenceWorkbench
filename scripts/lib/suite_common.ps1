@@ -8,19 +8,33 @@ function Ensure-ComposeUidGid {
 }
 
 # Secure by default (#22): the voice service refuses to run without VOICE_API_TOKEN.
+# Restrict $path to the account running this script: inheritance removed, one entry for
+# its SID (a user name can be ambiguous). Throws if icacls cannot apply it, so a secret
+# is never written into, or read from, a file other accounts can open (#22, #46).
+function Set-PrivateAcl([string]$path, [string]$rights) {
+  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  & icacls $path /inheritance:r /grant:r "*$($sid):$rights" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Could not restrict $path to the current Windows user (icacls exit $LASTEXITCODE)" }
+}
+
 # Keep an exported token; otherwise create a random one once, store it in the
 # (gitignored) state dir readable only by this user, and expose it to docker compose
-# (voice + LibreChat) and to the Phoenix process.
+# (voice + LibreChat) and to the Phoenix process. The file is restricted while still
+# empty, before the token goes in, and again on every start (a file from an earlier
+# version may have kept the folder's inherited access).
 function Ensure-VoiceToken([string]$state) {
   if ($env:VOICE_API_TOKEN) { return }
   New-Item -ItemType Directory -Force -Path $state | Out-Null
   $tokenFile = Join-Path $state "voice.token"
   if (-not (Test-Path $tokenFile) -or (Get-Item $tokenFile).Length -eq 0) {
+    New-Item -ItemType File -Force -Path $tokenFile | Out-Null
+    Set-PrivateAcl $tokenFile "(R,W)"
     $bytes = New-Object byte[] 32
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $hex = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
     Set-Content -Path $tokenFile -Value $hex -NoNewline -Encoding ascii
-    & icacls $tokenFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+  } else {
+    Set-PrivateAcl $tokenFile "(R,W)"
   }
   $env:VOICE_API_TOKEN = (Get-Content $tokenFile -Raw).Trim()
 }

@@ -130,10 +130,15 @@ kept (`VOICE_TRANSCRIPT_MAX_ENTRIES`). It also serves a history page on
 or other user on the same computer could read every transcript and WAV.
 
 - By default the connector creates a random token the first time the page starts. It
-  keeps the token in `~/.claude-voice-connector/ui_token`, with mode 0600 on macOS/Linux.
-  On Windows that mode does nothing: the token, like the transcripts, gets the access
-  rights of that folder. Those are normally just you, SYSTEM and administrators. Check
-  them with `icacls %USERPROFILE%\.claude-voice-connector`.
+  keeps the token in `~/.claude-voice-connector/ui_token`.
+- Only your account can read that folder, the token, the transcripts and their WAVs.
+  On macOS/Linux they have mode 0700 / 0600. On Windows, where those modes do nothing,
+  the connector sets an access list with `icacls` that names only your account: no
+  inherited access, and no entry for SYSTEM or administrators. Files that an earlier
+  version left in the folder get the same list when the connector starts. If Windows
+  cannot set it, nothing secret is written: the connector logs a warning and runs
+  without the history or without the page, and speech still works. Check the list with
+  `icacls %USERPROFILE%\.claude-voice-connector`.
 - To use your own token instead, set `VOICE_UI_TOKEN` in the connector's environment.
 - There is no setting that switches the token off.
 
