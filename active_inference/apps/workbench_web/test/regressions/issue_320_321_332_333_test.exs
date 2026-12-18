@@ -276,17 +276,20 @@ defmodule WorkbenchWeb.Regressions.Issue320Test do
   end
 
   describe "#333" do
-    test "a signal page renders data with any kind of key" do
+    test "a signal page renders data with any kind of key", %{id: id, owner: owner} do
+      # Glass shows a signal only to the owner of its agent.
+      :ok = RunOwners.claim_agent(id, owner)
+
       event =
         Event.new(%{
           type: "world.terminal",
-          provenance: %{agent_id: "a"},
+          provenance: %{agent_id: id},
           data: %{<<255>> => 1, {1, 2} => %{<<254>> => "x"}}
         })
 
       :ok = EventLog.append(event)
       EventLog.Writer.flush()
-      {:ok, _, html} = live(build_conn(), "/glass/signal/#{event.id}")
+      {:ok, _, html} = live(conn(owner), "/glass/signal/#{event.id}")
       assert html =~ "world.terminal"
     end
 

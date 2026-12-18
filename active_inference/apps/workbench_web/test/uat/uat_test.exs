@@ -12,6 +12,9 @@ defmodule WorkbenchWeb.UATTest do
   UAT-2 starts a real supervised `Jido.AgentServer` via `AgentPlane.Runtime`;
   UAT-3..6 drive an `Episode` in `mode: :supervised`, i.e. a real AgentServer
   too (issue #178) -- not the pure-math path.
+
+  Glass shows a browser only its own agents (the Studio owner rule), so the Glass
+  pages are opened by the browser that owns the agent (`owner_conn/0`).
   """
 
   use WorldModels.MnesiaCase, async: false
@@ -21,12 +24,16 @@ defmodule WorkbenchWeb.UATTest do
   alias ActiveInferenceCore.{Equations, Models}
   alias AgentPlane.{BundleBuilder, JidoInstance, Runtime}
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Episode
+  alias WorkbenchWeb.{Episode, RunOwners}
   alias WorldModels.{AgentRegistry, Archetypes, Bus, Event, EventLog, Spec}
   alias WorldModels.EventLog.Setup
   alias WorldPlane.Worlds
 
   @endpoint WorkbenchWeb.Endpoint
+
+  @owner "owner-uat-glass-0123456789abcdef"
+
+  defp owner_conn, do: Plug.Test.init_test_session(build_conn(), %{"owner_id" => @owner})
 
   setup _ do
     :ok = Setup.ensure_schema!()
@@ -127,13 +134,15 @@ defmodule WorkbenchWeb.UATTest do
           spec_id: spec_id
         })
 
+      :ok = RunOwners.claim_agent(agent_id, @owner)
+
       # /glass lists the live agent + the spec.
-      {:ok, _, glass_index_html} = live(build_conn(), "/glass")
+      {:ok, _, glass_index_html} = live(owner_conn(), "/glass")
       assert glass_index_html =~ agent_id
       assert glass_index_html =~ spec_id
 
       # /glass/agent/:id resolves spec + agent_module.
-      {:ok, _, glass_agent_html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, _, glass_agent_html} = live(owner_conn(), "/glass/agent/#{agent_id}")
       assert glass_agent_html =~ spec_id
       assert glass_agent_html =~ "eq_4_14_policy_posterior"
 
@@ -198,11 +207,12 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat4"
       agent_id = "agent-uat4"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
+      :ok = RunOwners.claim_agent(agent_id, @owner)
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
       :ok = Episode.stop(pid)
 
-      {:ok, _, agent_html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, _, agent_html} = live(owner_conn(), "/glass/agent/#{agent_id}")
 
       # State tree: Phase 4 telemetry + Phase 8 reconstruction populated it.
       assert agent_html =~ "Agent state tree"
@@ -216,7 +226,7 @@ defmodule WorkbenchWeb.UATTest do
       # Span card: click-through to one specific event.
       [e | _] = EventLog.query(agent_id: agent_id, type: "agent.action_emitted", limit: 1)
 
-      {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{e.id}")
+      {:ok, _, signal_html} = live(owner_conn(), "/glass/signal/#{e.id}")
 
       assert signal_html =~ "Equation"
       # Verbatim book symbols — G and F at minimum (eq. 4.14 is σ(−G−F)).
@@ -269,6 +279,7 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat6"
       agent_id = "agent-uat6"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
+      :ok = RunOwners.claim_agent(agent_id, @owner)
 
       # `mode: :supervised` -- the Episode starts a REAL Jido.AgentServer through
       # `Runtime.start_agent/1`, which registers it in the live directory under
@@ -311,7 +322,7 @@ defmodule WorkbenchWeb.UATTest do
       assert is_list(eq.symbols) and eq.symbols != []
 
       # And from the Glass Signal page the full chain is visible.
-      {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{event.id}")
+      {:ok, _, signal_html} = live(owner_conn(), "/glass/signal/#{event.id}")
       assert signal_html =~ spec_id
       assert signal_html =~ agent_id
       assert signal_html =~ "eq_4_14_policy_posterior"

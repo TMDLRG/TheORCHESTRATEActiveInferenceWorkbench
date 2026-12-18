@@ -78,16 +78,19 @@ defmodule WorkbenchWeb.Layouts do
         <!-- Phase 7 JS pipeline: the Phoenix + LiveView clients are VENDORED from
              deps/ (priv/static/assets/phoenix.min.js, phoenix_live_view.min.js)
              so the browser client always matches the locked server versions
-             (a test compares the files byte for byte). litegraph.js stays on
-             the CDN, plus our authored composition-canvas hook. LiteGraph is its "core" build:
+             (a test compares the files byte for byte). litegraph.js 0.7.18 is
+             VENDORED too (priv/static/assets/vendor/litegraph/, MIT, see its
+             README.md), so the Builder canvas loads without a CDN; the tags keep
+             the pinned sha384, which a test checks against the files. Then our
+             authored composition-canvas hook. LiteGraph is its "core" build:
              the full one adds sample nodes that evaluate strings as code, which the
              page's script policy (PageCsp) forbids. -->
         <script nonce={assigns[:csp_nonce]} src={~p"/assets/phoenix.min.js"}></script>
         <script nonce={assigns[:csp_nonce]} src={~p"/assets/phoenix_live_view.min.js"}></script>
-        <script nonce={assigns[:csp_nonce]} src="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/build/litegraph.core.min.js" integrity="sha384-uc3L53Nk7hEg1CBQbi/28P3iDt8sSQ8R4x1s3XjD3jCf4+i2MDJlqe/iqz7hxXEv" crossorigin="anonymous"></script>
+        <script nonce={assigns[:csp_nonce]} src={~p"/assets/vendor/litegraph/litegraph.core.min.js"} integrity="sha384-uc3L53Nk7hEg1CBQbi/28P3iDt8sSQ8R4x1s3XjD3jCf4+i2MDJlqe/iqz7hxXEv"></script>
         <link rel="stylesheet"
-              href="https://cdn.jsdelivr.net/npm/litegraph.js@0.7.18/css/litegraph.css"
-              integrity="sha384-ARYiVAOBpxtGcCrhM11G/uIFH+5NFY0+/uPTFEEtBReBMHd7R3PVxHrgTrNUeONU" crossorigin="anonymous" />
+              href={~p"/assets/vendor/litegraph/litegraph.css"}
+              integrity="sha384-ARYiVAOBpxtGcCrhM11G/uIFH+5NFY0+/uPTFEEtBReBMHd7R3PVxHrgTrNUeONU" />
         <!-- KaTeX typesets the LaTeX on recipe and equation pages (hook "Math"). -->
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
               integrity="sha384-5TcZemv2l/9On385z///+d7MSYlvIEw9FuZTIdZ14vJLqWphw7e7ZPuOiCHJcFCP" crossorigin="anonymous" />

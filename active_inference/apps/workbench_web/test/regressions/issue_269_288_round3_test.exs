@@ -67,11 +67,14 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
   end
 
   describe "#284" do
-    test "a signal page renders any event data" do
+    test "a signal page renders any event data", %{id: id, owner: owner} do
+      # Glass shows a signal only to the owner of its agent.
+      :ok = RunOwners.claim_agent(id, owner)
+
       event =
         Event.new(%{
           type: "world.terminal",
-          provenance: %{agent_id: "a", trace_id: "t", span_id: "s"},
+          provenance: %{agent_id: id, trace_id: "t", span_id: "s"},
           data: %{
             t: 2,
             pos: {2, 1},
@@ -84,7 +87,7 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
 
       :ok = EventLog.append(event)
       EventLog.Writer.flush()
-      {:ok, _v, html} = live(build_conn(), "/glass/signal/#{event.id}")
+      {:ok, _v, html} = live(conn(owner), "/glass/signal/#{event.id}")
       assert html =~ "world.terminal"
       assert html =~ "pos"
     end

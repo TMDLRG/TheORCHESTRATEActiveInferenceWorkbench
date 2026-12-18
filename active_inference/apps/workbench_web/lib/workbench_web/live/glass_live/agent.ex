@@ -15,12 +15,21 @@ defmodule WorkbenchWeb.GlassLive.Agent do
   on `events:agent:<id>` are collected and folded in every 200 ms; the live
   AgentServer is asked for its state in the background, so a busy agent can
   never stall or crash the page.
+
+  ## Whose agent (issues #43, #86, #145)
+
+  Only the agent's owner sees this page: the browser whose `owner_id` claimed
+  the agent in `WorkbenchWeb.RunOwners` (the Studio rule). Anyone else, and
+  everyone for a logged agent with no recorded owner (one run before ownership
+  was recorded, for example), gets "Agent not found", exactly as for an id
+  that does not exist: nothing of the agent is read, subscribed to or shown.
   """
   use WorkbenchWeb, :live_view
 
   alias AgentPlane.Runtime
   alias WorldModels.{AgentRegistry, Bus}
   alias WorkbenchWeb.GlassLive.History
+  alias WorkbenchWeb.RunOwners
 
   @flush_ms 200
   # How long the first render waits for a live agent before showing the
@@ -29,34 +38,57 @@ defmodule WorkbenchWeb.GlassLive.Agent do
 
   @impl true
   def mount(%{"agent_id" => agent_id}, _session, socket) do
+    qwen = [
+      qwen_page_type: :glass_agent,
+      qwen_page_key: agent_id,
+      qwen_page_title: "Glass · " <> agent_id
+    ]
+
+    # A foreign or unowned agent is indistinguishable from a missing one (#86).
+    if RunOwners.agent_owner?(agent_id, socket.assigns[:owner_id]) do
+      {:ok, mount_owned(assign(socket, qwen), agent_id)}
+    else
+      {:ok,
+       assign(
+         socket,
+         [
+           page_title: "Agent not found",
+           agent_id: agent_id,
+           authorized?: false,
+           error: "Agent not found in Glass."
+         ] ++ qwen
+       )}
+    end
+  end
+
+  defp mount_owned(socket, agent_id) do
     if connected?(socket) do
       Bus.subscribe_agent(agent_id)
     end
 
-    {:ok,
-     socket
-     |> assign(
-       page_title: "Glass · #{agent_id}",
-       agent_id: agent_id,
-       filter_equation: nil,
-       filter_type: nil,
-       scrub_ts: nil,
-       scrub_state: nil,
-       pending: [],
-       flush_timer: nil,
-       # The static (HTTP) render would read the whole history a second time: load it
-       # once, in the connected LiveView (issue #336).
-       history: if(connected?(socket), do: History.load(agent_id), else: %History{}),
-       srv_state: fetch_state(agent_id, @first_state_ms),
-       qwen_page_type: :glass_agent,
-       qwen_page_key: agent_id,
-       qwen_page_title: "Glass · " <> agent_id
-     )
-     |> resolve_spec()
-     |> load_river()}
+    socket
+    |> assign(
+      page_title: "Glass · #{agent_id}",
+      agent_id: agent_id,
+      authorized?: true,
+      filter_equation: nil,
+      filter_type: nil,
+      scrub_ts: nil,
+      scrub_state: nil,
+      pending: [],
+      flush_timer: nil,
+      # The static (HTTP) render would read the whole history a second time: load it
+      # once, in the connected LiveView (issue #336).
+      history: if(connected?(socket), do: History.load(agent_id), else: %History{}),
+      srv_state: fetch_state(agent_id, @first_state_ms)
+    )
+    |> resolve_spec()
+    |> load_river()
   end
 
   @impl true
+  def handle_info(_msg, %{assigns: %{authorized?: false}} = socket), do: {:noreply, socket}
+
   def handle_info({:world_event, event}, socket) do
     timer = socket.assigns.flush_timer || Process.send_after(self(), :flush, @flush_ms)
     {:noreply, assign(socket, pending: [event | socket.assigns.pending], flush_timer: timer)}
@@ -90,6 +122,9 @@ defmodule WorkbenchWeb.GlassLive.Agent do
   def handle_async(:srv_state, _exit, socket), do: {:noreply, socket}
 
   @impl true
+  def handle_event(_event, _params, %{assigns: %{authorized?: false}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("filter_equation", %{"equation_id" => eq}, socket) do
     {:noreply, socket |> assign(filter_equation: presence(eq)) |> load_river()}
   end
@@ -180,6 +215,18 @@ defmodule WorkbenchWeb.GlassLive.Agent do
   # -- Render ---------------------------------------------------------------
 
   @impl true
+  def render(%{authorized?: false} = assigns) do
+    ~H"""
+    <p><.link navigate={~p"/glass"}>&larr; Glass</.link></p>
+    <h1>Agent not found</h1>
+    <p style="color:#fb7185;"><%= @error %></p>
+    <p style="color:#9cb0d6;">
+      Glass shows only the agents this browser started. Another browser's agent, or a
+      logged agent with no recorded owner, is not shown to anyone else.
+    </p>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <h1>Glass &middot; <span class="mono"><%= @agent_id %></span></h1>

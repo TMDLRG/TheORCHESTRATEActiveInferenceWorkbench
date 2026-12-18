@@ -94,14 +94,16 @@ defmodule WorkbenchWeb.Regressions.TransportHardeningTest do
       html = html_response(get(session_conn(), "/learn"), 200)
 
       # Phoenix + LiveView clients are vendored (same origin, byte-compared with
-      # deps/ in live_client_assets_test); only third-party CDN assets need SRI.
+      # deps/ in live_client_assets_test); third-party CDN assets need SRI.
       for needle <- ["phoenix.min.js", "phoenix_live_view.min.js"] do
         [tag] = Regex.run(~r/<script[^>]*#{Regex.escape(needle)}[^>]*>/s, html)
         assert tag =~ ~s(src="/assets/), needle
         refute tag =~ "cdn.jsdelivr.net", needle
       end
 
-      for needle <- ["litegraph.core.min.js", "litegraph.css"] do
+      # litegraph.js is vendored too (same origin) and keeps its pinned SRI; KaTeX
+      # is still loaded from the CDN.
+      for needle <- ["litegraph.core.min.js", "litegraph.css", "katex.min.js", "katex.min.css"] do
         [tag] = Regex.run(~r/<(?:script|link)[^>]*#{Regex.escape(needle)}[^>]*>/s, html)
         assert tag =~ ~s(integrity="sha384-), needle
       end

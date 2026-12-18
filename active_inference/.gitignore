@@ -23,6 +23,8 @@ apps/*/priv/static/assets/*
 !apps/*/priv/static/assets/voice-autoplay.js
 !apps/*/priv/static/assets/suite-tokens.css
 !apps/*/priv/static/assets/composition_canvas.js
+# Vendored third-party browser libraries (each with its LICENSE and README).
+!apps/*/priv/static/assets/vendor/
 
 # Mnesia on-disk event log
 /priv/mnesia/

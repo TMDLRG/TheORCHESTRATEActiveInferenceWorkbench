@@ -214,6 +214,9 @@ defmodule WorkbenchWeb.MeadowLive.Index do
 
     # So that Qwen may look at this browser's own meadow (issues #61, #229).
     :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
+    # Glass shows each bird's trace only to this browser.
+    for b <- birds,
+        do: :ok = WorkbenchWeb.RunOwners.claim_agent(b.agent_id, socket.assigns[:owner_id])
 
     {:noreply,
      socket
