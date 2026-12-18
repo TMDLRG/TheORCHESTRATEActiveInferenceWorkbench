@@ -37,7 +37,8 @@ defmodule AgentPlane.ExactInference do
           F[q]   =  -ln p(y_{1:T}) + KL(q || p(x|y))   (the textbook decomposition)
 
   See:
-    * Parr, Pezzulo, Friston (2022), eq. 2.5, 2.7, 4.11.
+    * Parr, Pezzulo, Friston (2022), eq. 2.5 (third line: divergence − evidence),
+      3.2 and 4.2 (the bound on surprise), 4.11.
     * The audit's adjudication anchors (project `CLAUDE.md`).
   """
 

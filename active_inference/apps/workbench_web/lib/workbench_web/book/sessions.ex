@@ -1203,7 +1203,7 @@ defmodule WorkbenchWeb.Book.Sessions do
           "Under Laplace approximation with Gaussian noise, F collapses to this quadratic. Precisions are the negative inverse Hessian of ln p(o,s) at the mode."
       },
       labs: [%{slug: "free-energy-forge", beat: 7}],
-      workbench: [%{route: "/equations", label: "Equations registry"}],
+      workbench: [%{route: "/equations", label: "Eq. 4.19 record"}],
       quiz: [
         %{
           q: "Eq. 4.19's three error families are sensor, dynamics, and...",

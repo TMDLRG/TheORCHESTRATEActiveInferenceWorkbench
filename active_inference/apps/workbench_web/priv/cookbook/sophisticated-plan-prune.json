@@ -37,7 +37,7 @@
     "equation": "At each depth keep the w prefixes with the lowest discounted expected free energy, steps so far plus cost-to-go (less the log habit prior); score only the policies built from them.",
     "derivation": "Exhaustive enumeration costs |A|^T policies; a beam bounds the work by w times |A| per depth. The cost-to-go treats the state after the prefix as known and ignores the habit prior, so the ranking is a heuristic and carries no error bound relative to exhaustive search."
   },
-  "equation_refs": ["eq-b-22"],
+  "equation_refs": ["eq-b-30", "eq-b-7"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],

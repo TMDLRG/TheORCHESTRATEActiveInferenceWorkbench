@@ -8,11 +8,11 @@ Reusable math "skills" — named primitives that the builder's canvas can refere
 
 | File | Module | Implements | Equation |
 |---|---|---|---|
-| [`softmax.ex`](softmax.ex) | `AgentPlane.Skills.Softmax` | Categorical softmax | eq. B.4 |
-| [`shannon_entropy.ex`](shannon_entropy.ex) | `AgentPlane.Skills.ShannonEntropy` | H[p] = −Σp log p | eq. 4.6 |
-| [`kl_divergence.ex`](kl_divergence.ex) | `AgentPlane.Skills.KlDivergence` | KL[q \|\| p] | eq. 4.4 |
-| [`variational_free_energy.ex`](variational_free_energy.ex) | `AgentPlane.Skills.VariationalFreeEnergy` | F | eq. 4.11 |
-| [`expected_free_energy.ex`](expected_free_energy.ex) | `AgentPlane.Skills.ExpectedFreeEnergy` | G | eq. 4.10 |
+| [`softmax.ex`](softmax.ex) | `AgentPlane.Skills.Softmax` | Categorical softmax σ | eq. 4.7 (π₀ = σ(−G)); also 4.13, 4.14, B.5, B.9 |
+| [`shannon_entropy.ex`](shannon_entropy.ex) | `AgentPlane.Skills.ShannonEntropy` | H[p] = −Σp log p | eq. 3.1 |
+| [`kl_divergence.ex`](kl_divergence.ex) | `AgentPlane.Skills.KLDivergence` | KL[q \|\| p] | eq. 2.3 / 4.4 |
+| [`variational_free_energy.ex`](variational_free_energy.ex) | `AgentPlane.Skills.VariationalFreeEnergy` | F = energy − entropy; returns `f`, `negative_energy`, `entropy` (and `accuracy`, the old name of `negative_energy`) | eq. 2.5 / 4.11 |
+| [`expected_free_energy.ex`](expected_free_energy.ex) | `AgentPlane.Skills.ExpectedFreeEnergy` | G = expected ambiguity + risk; returns `ambiguity`, `risk`, `information_gain`, `g` (and `epistemic` / `pragmatic`, the old names of `ambiguity` / `risk`) | eq. 2.6 / 4.10 |
 | [`registry.ex`](registry.ex) | `AgentPlane.Skills.Registry` | Looks up skills by id for the canvas node palette |
 
 ## Public API

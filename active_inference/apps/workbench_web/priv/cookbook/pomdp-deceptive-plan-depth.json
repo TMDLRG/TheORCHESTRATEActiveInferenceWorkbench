@@ -35,7 +35,7 @@
     "equation": "G(pi) = sum over the plan's steps + q(s_T) . V, with V_k(s) = min_a E[ g(s') + V_{k-1}(s') ] and g(s) the one-step expected free energy of a known tile.",
     "derivation": "V is computed backwards from 0 with the agent's own A, B and C. It treats the state after the plan as known, so it leaves out what the agent could still learn there; it adds no new preference."
   },
-  "equation_refs": ["eq-4-14", "eq-b-9", "eq-b-22"],
+  "equation_refs": ["eq-4-14", "eq-b-9", "eq-b-30"],
   "figure_refs": ["fig_4.5"],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],

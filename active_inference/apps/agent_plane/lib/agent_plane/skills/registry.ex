@@ -24,7 +24,7 @@ defmodule AgentPlane.Skills.Registry do
     %{
       id: "ExpectedFreeEnergy",
       module: AgentPlane.Skills.ExpectedFreeEnergy,
-      description: "G(π) — Expected Free Energy, split into epistemic + pragmatic."
+      description: "G(π) — Expected Free Energy, split into expected ambiguity + risk."
     },
     %{
       id: "VariationalFreeEnergy",

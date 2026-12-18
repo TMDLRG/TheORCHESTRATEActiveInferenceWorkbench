@@ -39,7 +39,8 @@ defmodule SharedContracts.Blanket do
   @doc """
   The default blanket for the maze MVP. Exposes the four most useful channels
   from Chapter 7's discrete-time POMDP example and the four cardinal actions
-  that match the controllable B1 transitions (eq. 7.2, figure 7.6).
+  that match the controllable B1 transitions (figure 7.6; the book gives no
+  numbered equation for them).
   """
   @spec maze_default() :: t()
   def maze_default do

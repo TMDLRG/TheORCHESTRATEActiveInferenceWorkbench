@@ -15,7 +15,7 @@
     "policy_depth": 1,
     "preference_strength": 0.0,
     "d_prior": "uniform",
-    "expected_outcome": "The run only perceives: the agent does not move, and the belief heat map shows the belief after each observation, starting from a uniform prior. No page shows complexity or accuracy, and the run page shows no F for this recipe (Min F reads a dash, because nothing plans). Called from code, the variational_free_energy skill returns f, accuracy and entropy."
+    "expected_outcome": "The run only perceives: the agent does not move, and the belief heat map shows the belief after each observation, starting from a uniform prior. No page shows complexity or accuracy, and the run page shows no F for this recipe (Min F reads a dash, because nothing plans). Called from code, the variational_free_energy skill returns f, negative_energy (E_q[ln p(o, s)], also under its old key accuracy, which is not the accuracy term above) and entropy."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=vfe-decompose-complexity-accuracy",

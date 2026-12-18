@@ -55,7 +55,8 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Equation registry",
       path: "/equations",
       state: :ok,
-      note: "33 equations, source-traced LaTeX, chapter anchors."
+      note:
+        "#{length(ActiveInferenceCore.Equations.all())} equations, source-traced LaTeX, chapter anchors."
     },
     %{
       group: "Workbench",

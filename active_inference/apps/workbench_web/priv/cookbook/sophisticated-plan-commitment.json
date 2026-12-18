@@ -34,7 +34,7 @@
     "equation": "a_t = first action of argmin_pi G(pi); then perceive, then re-plan. Commit-k (execute k actions blind) is not available.",
     "derivation": "This is receding-horizon control: plan over T steps, act once, observe, re-plan. A commit-k variant would trade responsiveness for compute; it is not implemented here, so no regret curve over k can be produced from this runtime."
   },
-  "equation_refs": ["eq-b-22"],
+  "equation_refs": ["eq-b-30", "eq-4-14"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],

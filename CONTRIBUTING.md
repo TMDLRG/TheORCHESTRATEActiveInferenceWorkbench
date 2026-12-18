@@ -45,10 +45,11 @@ mix docs                           # build ExDoc HTML; verify your @doc addition
 
 ### Verification-status vocabulary
 
-Use the vocabulary of [`ActiveInferenceCore.Equation.verification_status`](active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex), which is a 4-value *source-checking* union:
+Use the vocabulary of [`ActiveInferenceCore.Equation.verification_status`](active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex), which is a 5-value *source-checking* union:
 
 - `:verified_against_source` — checked against the book's equation text.
 - `:verified_against_source_and_appendix` — also checked against the appendix derivation.
+- `:corrected_apparent_erratum` — checked against the book, which prints what appears to be a typographical error: `source_text_equation` keeps the printed form, marked as printed; `normalized_latex` holds the form derived from the book's own neighbouring equations; `verification_notes` gives the derivation.
 - `:extracted_uncertain` — extracted from the source but not independently confirmed.
 - `:unavailable` — no source available.
 

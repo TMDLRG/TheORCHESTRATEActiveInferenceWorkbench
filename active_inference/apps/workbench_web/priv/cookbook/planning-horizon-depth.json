@@ -34,7 +34,7 @@
     "equation": "EFE sums over tau=1..T. The policy space is enumerated up to depth D<=T. Increasing T lets the agent see further; increasing D makes it commit harder.",
     "derivation": "Decomposing G into tau-indexed contributions is a direct consequence of the factorised predictive belief q(s_1, ..., s_T | pi) = prod_tau q(s_tau | pi). Policy depth is a separate choice about the action factorisation."
   },
-  "equation_refs": ["eq-4-14", "eq-b-22"],
+  "equation_refs": ["eq-4-14", "eq-b-30"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],
