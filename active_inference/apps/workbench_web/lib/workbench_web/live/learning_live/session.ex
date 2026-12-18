@@ -180,6 +180,7 @@ defmodule WorkbenchWeb.LearningLive.Session do
           phx-hook="Narrator"
           id="narrate-session-btn"
           data-target="#session-narration"
+          data-controls="narrate-session-controls"
           class="btn"
           style="background:#d8b56c;border-color:#d8b56c;color:#1b1410;"
         >🔊 Narrate this session</button>
@@ -194,6 +195,8 @@ defmodule WorkbenchWeb.LearningLive.Session do
                   phx-click={JS.toggle(to: "#podcast-card")}>🎧 Podcast</button>
         <% end %>
       </div>
+      <%!-- The Narrator's controls (app.js); ignored by LiveView patches. --%>
+      <div id="narrate-session-controls" phx-update="ignore"></div>
     </div>
 
     <div id="excerpt-card" class="card" style="display:none;">

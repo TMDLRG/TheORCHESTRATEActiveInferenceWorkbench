@@ -1,29 +1,48 @@
 defmodule WorkbenchWeb.SpeechController do
   @moduledoc """
-  Reverse-proxy for the ClaudeSpeak HTTP TTS wrapper.  Browsers call
-  `POST /speech/speak` with `{text, voice?, rate?}`; we forward to
-  `http://127.0.0.1:7712/speak` and stream the `audio/wav` body back.
+  Reverse proxy for the ClaudeSpeak HTTP voice service (`http://127.0.0.1:7712`).
+  The page only ever talks to this app: Phoenix adds the service's token to every
+  upstream call, and the token never reaches the browser (#22, #46, #129).
 
-  Also exposes:
-    * `GET /speech/voices`    → list of voices (JSON; needs the session cookie),
-    * `POST /speech/narrate/chapter/:num` → narrate a whole chapter (convenience;
-      reads the chunked chapter TXT, truncates to 12 000 chars, returns WAV).
+  Narration of any length (a session, a whole chapter) goes through the service's job
+  API one short segment at a time; `priv/static/assets/narration.js` cuts the text and
+  plays the segments back to back:
 
-  `speak` and `narrate` are JSON-only POSTs behind `WorkbenchWeb.Plugs.ApiGuard`
-  (own origin + session cookie), rate limited per owner, with a 30 s upstream
-  timeout (issue #93).
+    * `POST /speech/submit` `{text, voice?, rate?}` -> `{job_id, status, queued_behind,
+      estimated_ms, voice}` (the service's `/voice/submit`),
+    * `POST /speech/audio/:job_id` -> `202 {status}` while the job is queued or
+      synthesizing, the `audio/wav` once it is done (`/voice/status`, `/voice/play`);
+      `410` stopped, `404` unknown or expired, `502` synthesis failed,
+    * `POST /speech/stop/:job_id` -> stops a job the page will not play any more
+      (`/voice/stop`).
 
-  If the upstream is unreachable, the browser's `Narrator` JS hook falls
-  back to `SpeechSynthesisUtterance` silently.
+  Also:
+
+    * `GET /speech/voices` -> list of voices (JSON; needs the session cookie),
+    * `POST /speech/speak` `{text, voice?, rate?}` -> one short text, synthesized while
+      the request waits, returned as WAV.
+
+  The POSTs are JSON-only behind `WorkbenchWeb.Plugs.ApiGuard` (own origin + session
+  cookie) and rate limited per owner (#93). `submit` and `speak` start synthesis and
+  share the `:speech` bucket; the cheap `audio` and `stop` calls have their own
+  `:speech_poll` bucket, so polling a long chapter never uses up the synthesis budget.
+  Upstream calls time out after 30 s.
+
+  If the service cannot be reached the page reads with the browser's own voice.
   """
   use WorkbenchWeb, :controller
 
-  alias WorkbenchWeb.Book.Chapters
-
   @timeout_ms 30_000
-  # Issue #93: a page of narration, not a book. The JS already slices to 5000.
+  # Bounds one request. The narrator's segments are at most 1,000 characters
+  # (narration.js), so this never shortens a chapter or a session: they are read whole,
+  # one segment per request. The voice service accepts up to 16,000 characters a job.
   @max_text_bytes 20_000
-  @max_narrate_chars 12_000
+
+  @limits %{
+    speech: [per_minute: 30, max_concurrent: 3],
+    voices: [per_minute: 30, max_concurrent: 3],
+    speech_poll: [per_minute: 600, max_concurrent: 8]
+  }
 
   # Issue #232: this holds an upstream connection, so it is for pages of this app
   # and limited like the rest.
@@ -41,22 +60,51 @@ defmodule WorkbenchWeb.SpeechController do
   end
 
   def speak(conn, params) do
+    case speech_body(params) do
+      {:ok, body} -> limited(conn, :speech, &forward_audio(&1, :post, upstream("/speak"), body))
+      {:error, status, message} -> conn |> put_status(status) |> json(%{error: message})
+    end
+  end
+
+  @doc "Queue one segment of narration with the voice service (`/voice/submit`)."
+  def submit(conn, params) do
+    case speech_body(params) do
+      {:ok, body} -> limited(conn, :speech, &forward_submit(&1, body))
+      {:error, status, message} -> conn |> put_status(status) |> json(%{error: message})
+    end
+  end
+
+  @doc "A queued segment: `202` while it is synthesized, then its WAV."
+  def job_audio(conn, %{"job_id" => id}) do
+    if job_id?(id),
+      do: limited(conn, :speech_poll, &forward_job_audio(&1, id)),
+      else: bad_job_id(conn)
+  end
+
+  @doc "Stop a segment the page will not play (`/voice/stop`)."
+  def stop_job(conn, %{"job_id" => id}) do
+    if job_id?(id),
+      do: limited(conn, :speech_poll, &forward_stop(&1, id)),
+      else: bad_job_id(conn)
+  end
+
+  defp speech_body(params) do
     text = Map.get(params, "text", "")
     voice = Map.get(params, "voice")
     rate = Map.get(params, "rate")
 
     cond do
       not (is_binary(text) and byte_size(text) > 0) ->
-        conn |> put_status(400) |> json(%{error: "text required"})
+        {:error, 400, "text required"}
 
       byte_size(text) > @max_text_bytes ->
-        conn |> put_status(413) |> json(%{error: "text too long"})
+        {:error, 413, "text too long"}
 
       not (is_nil(voice) or is_binary(voice)) or not (is_nil(rate) or is_binary(rate)) ->
-        conn |> put_status(400) |> json(%{error: "voice and rate must be strings"})
+        {:error, 400, "voice and rate must be strings"}
 
       byte_size(voice || "") > 100 or byte_size(rate || "") > 20 ->
-        conn |> put_status(400) |> json(%{error: "voice or rate too long"})
+        {:error, 400, "voice or rate too long"}
 
       true ->
         body =
@@ -65,17 +113,14 @@ defmodule WorkbenchWeb.SpeechController do
           |> maybe_put(:rate, rate)
           |> Jason.encode!()
 
-        url = upstream("/speak")
-        limited(conn, &forward_audio(&1, :post, url, body))
+        {:ok, body}
     end
   end
 
-  defp limited(conn, bucket \\ :speech, fun) do
-    case WorkbenchWeb.RateLimit.acquire(bucket, conn.assigns[:owner_id],
-           per_minute: 30,
-           max_concurrent: 3,
-           client: WorkbenchWeb.ClientIp.key(conn)
-         ) do
+  defp limited(conn, bucket, fun) do
+    opts = Map.fetch!(@limits, bucket) ++ [client: WorkbenchWeb.ClientIp.key(conn)]
+
+    case WorkbenchWeb.RateLimit.acquire(bucket, conn.assigns[:owner_id], opts) do
       {:ok, ref} ->
         try do
           fun.(conn)
@@ -91,31 +136,120 @@ defmodule WorkbenchWeb.SpeechController do
     end
   end
 
-  def narrate_chapter(conn, %{"num" => num}) do
-    case Chapters.get(num) do
-      nil ->
-        conn |> put_status(404) |> json(%{error: "unknown chapter"})
+  # -------- the job API --------
 
-      chapter ->
-        path =
-          Path.join([
-            Application.app_dir(:workbench_web, "priv"),
-            "book/chapters",
-            if(chapter.num == 0, do: "preface.txt", else: "ch#{pad(chapter.num)}.txt")
-          ])
-
-        case File.read(path) do
-          {:ok, text} ->
-            truncated = String.slice(text, 0, @max_narrate_chars)
-            body = Jason.encode!(%{text: truncated})
-            url = upstream("/speak")
-            limited(conn, &forward_audio(&1, :post, url, body))
-
-          {:error, _} ->
-            conn |> put_status(500) |> json(%{error: "chapter text not chunked yet"})
-        end
+  # The service's job ids are `secrets.token_urlsafe(16)`: 22 characters of
+  # [A-Za-z0-9_-]. Anything else is refused before it can reach an upstream URL.
+  defp job_id?(id) when is_binary(id) and byte_size(id) in 16..64 do
+    for <<c <- id>>, reduce: true do
+      ok -> ok and (c in ?a..?z or c in ?A..?Z or c in ?0..?9 or c in [?-, ?_])
     end
   end
+
+  defp job_id?(_), do: false
+
+  defp bad_job_id(conn), do: conn |> put_status(400) |> json(%{error: "invalid job id"})
+
+  defp forward_submit(conn, body) do
+    case upstream_request(:post, "/voice/submit", body) do
+      {:ok, 200, _headers, resp} ->
+        case Jason.decode(resp) do
+          # `audio_url` points at the voice service itself; the page fetches the audio
+          # through /speech/audio, which adds the token where needed.
+          {:ok, %{"job_id" => id} = job} when is_binary(id) ->
+            json(conn, Map.take(job, ~w(job_id status queued_behind estimated_ms voice)))
+
+          _ ->
+            reply(conn, 502, "unexpected answer from the voice service")
+        end
+
+      # The service's queue is full (it holds 10 jobs for everyone): try again shortly.
+      {:ok, 429, _headers, _resp} ->
+        conn
+        |> put_resp_header("retry-after", "2")
+        |> put_status(429)
+        |> json(%{error: "the voice service is busy", retry_after: 2})
+
+      {:ok, status, _headers, resp} ->
+        pass_through(conn, status, resp)
+
+      {:error, _reason} ->
+        unreachable(conn)
+    end
+  end
+
+  defp forward_job_audio(conn, id) do
+    case upstream_request(:get, "/voice/status/" <> id) do
+      {:ok, 200, _headers, resp} ->
+        case Jason.decode(resp) do
+          {:ok, %{"status" => "done"}} -> forward_wav(conn, id)
+          {:ok, %{"status" => s}} when s in ["queued", "synthesizing"] -> pending(conn, s)
+          {:ok, %{"status" => "stopped"}} -> reply(conn, 410, "the job was stopped")
+          {:ok, %{"status" => "error"}} -> reply(conn, 502, "synthesis failed")
+          _ -> reply(conn, 502, "unexpected answer from the voice service")
+        end
+
+      {:ok, 404, _headers, _resp} ->
+        reply(conn, 404, "unknown or expired job")
+
+      {:ok, status, _headers, resp} ->
+        pass_through(conn, status, resp)
+
+      {:error, _reason} ->
+        unreachable(conn)
+    end
+  end
+
+  defp forward_wav(conn, id) do
+    case upstream_request(:get, "/voice/play/" <> id <> ".wav") do
+      {:ok, 200, headers, wav} ->
+        conn
+        |> put_resp_content_type("audio/wav", nil)
+        |> put_resp_header("cache-control", "no-store")
+        |> maybe_put_header("x-duration-ms", find_header(headers, "x-duration-ms"))
+        |> send_resp(200, wav)
+
+      # Status said done, so 425 means it was just being finished: ask again.
+      {:ok, 425, _headers, _resp} ->
+        pending(conn, "synthesizing")
+
+      {:ok, 410, _headers, _resp} ->
+        reply(conn, 410, "the job was stopped")
+
+      {:ok, 404, _headers, _resp} ->
+        reply(conn, 404, "unknown or expired job")
+
+      {:ok, _status, _headers, _resp} ->
+        reply(conn, 502, "synthesis failed")
+
+      {:error, _reason} ->
+        unreachable(conn)
+    end
+  end
+
+  defp forward_stop(conn, id) do
+    case upstream_request(:post, "/voice/stop/" <> id, "{}") do
+      {:ok, status, _headers, resp} -> pass_through(conn, status, resp)
+      {:error, _reason} -> unreachable(conn)
+    end
+  end
+
+  defp pending(conn, status), do: conn |> put_status(202) |> json(%{status: status})
+
+  defp reply(conn, status, message), do: conn |> put_status(status) |> json(%{error: message})
+
+  defp unreachable(conn), do: reply(conn, 503, "speech upstream unreachable")
+
+  # The service answers JSON; anything else is reported by status only.
+  defp pass_through(conn, status, resp) do
+    case Jason.decode(resp) do
+      {:ok, decoded} when is_map(decoded) -> conn |> put_status(status) |> json(decoded)
+      _ -> reply(conn, status, "the voice service answered #{status}")
+    end
+  end
+
+  defp maybe_put_header(conn, _name, nil), do: conn
+  defp maybe_put_header(conn, name, value), do: put_resp_header(conn, name, to_string(value))
 
   # -------- internals --------
   # Uses OTP's built-in :httpc (inets) to avoid adding a Finch dep.
@@ -155,6 +289,25 @@ defmodule WorkbenchWeb.SpeechController do
 
       _ ->
         base
+    end
+  end
+
+  defp upstream_request(method, path, body \\ nil) do
+    ensure_inets()
+    url = String.to_charlist(upstream(path))
+    headers = upstream_headers()
+
+    request =
+      case method do
+        :get -> {url, headers}
+        :post -> {url, headers, ~c"application/json", body || ""}
+      end
+
+    opts = [timeout: @timeout_ms, connect_timeout: 2_000]
+
+    case :httpc.request(method, request, opts, body_format: :binary) do
+      {:ok, {{_, status, _}, resp_headers, resp_body}} -> {:ok, status, resp_headers, resp_body}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -236,7 +389,4 @@ defmodule WorkbenchWeb.SpeechController do
 
   defp maybe_put(map, _k, nil), do: map
   defp maybe_put(map, k, v), do: Map.put(map, k, v)
-
-  defp pad(n) when n < 10, do: "0#{n}"
-  defp pad(n), do: "#{n}"
 end

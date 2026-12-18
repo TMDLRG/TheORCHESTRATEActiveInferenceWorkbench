@@ -23,6 +23,7 @@ apps/*/priv/static/assets/*
 !apps/*/priv/static/assets/voice-autoplay.js
 !apps/*/priv/static/assets/suite-tokens.css
 !apps/*/priv/static/assets/composition_canvas.js
+!apps/*/priv/static/assets/narration.js
 
 # Mnesia on-disk event log
 /priv/mnesia/

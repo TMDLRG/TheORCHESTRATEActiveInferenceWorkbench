@@ -44,7 +44,7 @@ defmodule WorkbenchWeb.GuideLive.Learning do
       <ul>
         <li>Hero blurb, page range, prerequisites.</li>
         <li>Chapter-audio player (where podcast files exist).</li>
-        <li>"Narrate this chapter" button (browser TTS fallback).</li>
+        <li>"Narrate this chapter" button: reads the whole chapter, segment by segment (browser voice as fallback).</li>
         <li>Linked chapter-specialist agent (<code class="inline">aif-chNN-<em>slug</em></code>) -- deep-linked starter prompt into LibreChat.</li>
       </ul>
     </div>

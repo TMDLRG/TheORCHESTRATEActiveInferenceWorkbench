@@ -33,6 +33,9 @@ def _clean_env(monkeypatch, tmp_path):
     # Most tests exercise behaviour, not auth: opt out explicitly (the secure default is
     # covered by test_secure_by_default.py, which removes this).
     monkeypatch.setenv("VOICE_ALLOW_INSECURE", "1")
+    # The service warms a real Piper model at start; the fake model below cannot load.
+    # test_narration_service.py turns it on where it is the subject.
+    monkeypatch.setenv("VOICE_WARMUP", "0")
     models = tmp_path / "models"
     models.mkdir()
     (models / "en_GB-jenny_dioco-medium.onnx").write_bytes(b"x")
