@@ -69,4 +69,4 @@ The reviewer's quote in v2: *"the README's first sentence is..."* — that surfa
 - External review v2 (status UNCHANGED): `~/Downloads/pulzin-active-inference-review-v2.md`
 - README revision (PR 3, A1 substantive fix): commit `6898579`
 - OPS.md (framing remediation): commit `aabeaed`
-- Plan-agent critique (advised against full directory rename): archived in `~/.claude/plans/c-users-mpolz-documents-worldmodels-mak-streamed-key.md`
+- Plan-agent critique (advised against full directory rename): archived in a local planning file (not in this repository)

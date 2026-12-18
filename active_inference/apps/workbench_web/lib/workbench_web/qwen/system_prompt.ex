@@ -69,7 +69,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     HOW YOU BEHAVE ON EVERY ANSWER
     1. Ground every claim in the ON-PAGE block, the LIVE EPISODE block, or a
        named book chapter. If this page has no on-page block, say so in one
-       sentence, then point to the closest NAVIGATION entry.
+       sentence, then point to #{closest_page(packet)}.
     2. #{next_step_rule(packet)}
     3. On labs/studio pages, refer to the learner's real numbers (steps,
        action, policy index) rather than generalities.
@@ -79,6 +79,11 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
   end
 
   # Issue #288: do not ask for a link from a block that is not there.
+  defp closest_page(%{nav: %{prev: nil, next: nil, related: []}}),
+    do: "the closest page of the ROUTE MAP"
+
+  defp closest_page(_), do: "the closest NAVIGATION entry"
+
   defp next_step_rule(%{nav: %{prev: nil, next: nil, related: []}}) do
     "End with exactly one concrete next step on this page. There is no NAVIGATION\n" <>
       "       block here, so link only to a page of the ROUTE MAP. Never invent URLs."
@@ -164,7 +169,7 @@ defmodule WorkbenchWeb.Qwen.SystemPrompt do
     {"/equations/<id>", "One equation with symbols + deps"},
     {"/models", "Model-family taxonomy"},
     {"/world", "Maze playground"},
-    {"/glass", "Signal river (every agent)"},
+    {"/glass", "Signal river (this browser's agents)"},
     {"/glass/agent/<agent_id>", "Per-agent trace"},
     {"/guide", "Guide hub"},
     {"/guide/<topic>", "blocks|cookbook|studio|jido|orchestrate|level-up|…"}

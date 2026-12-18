@@ -67,6 +67,9 @@ defmodule AgentPlane.ActiveInferenceAgent do
       last_action: [type: :atom, default: nil],
       # Issue #107: the t `Act` last emitted for; it emits once per observation.
       last_acted_t: [type: :integer, default: -1],
+      # Issue #107: the t the last plan (`last_action`) was made for; `Act` emits only a
+      # plan made for the current observation.
+      last_planned_t: [type: :integer, default: -1],
       last_policy_best_idx: [type: :integer, default: 0],
       # The policy list `last_policy_best_idx` / `policy_posterior` refer to
       # when SophisticatedPlan re-enumerated it (nil: use `bundle.policies`).

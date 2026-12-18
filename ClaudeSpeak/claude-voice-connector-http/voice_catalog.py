@@ -28,7 +28,7 @@ class VoiceEntry(TypedDict, total=False):
 
 
 VOICE_CATALOG: dict[str, VoiceEntry] = {
-    # --- Piper voices (fast, CPU, ~1x real-time) ---
+    # --- Piper voices (CPU; about 20x faster than real time on 18 December 2026, see jobs.py) ---
     "piper_jenny": {
         "engine": "piper",
         "name": "Jenny (Piper)",
@@ -69,13 +69,14 @@ VOICE_CATALOG: dict[str, VoiceEntry] = {
         "description": "American female, bright and articulate (fast Piper TTS).",
         "piper_voice": "en_US-lessac-medium",
     },
-    # --- XTTS-v2 voices (higher quality, slower, CPU ~15-25s/sentence) ---
+    # --- XTTS-v2 voices (higher quality; on a CPU about 9x SLOWER than real time on 18 December
+    # 2026, see jobs.py: for short phrases, not chapters) ---
     "xtts_female_warm": {
         "engine": "xtts",
         "name": "Claribel (XTTS)",
         "gender": "Female",
         "locale": "en-multi",
-        "description": "High-quality multi-lingual XTTS voice — warm female.",
+        "description": "High-quality multi-lingual XTTS voice — warm female.  Slower than real time on a CPU: for short phrases.",
         "xtts_speaker": "Claribel Dervla",
         "xtts_language": "en",
     },
@@ -84,7 +85,7 @@ VOICE_CATALOG: dict[str, VoiceEntry] = {
         "name": "Damien (XTTS)",
         "gender": "Male",
         "locale": "en-multi",
-        "description": "High-quality multi-lingual XTTS voice — calm male.",
+        "description": "High-quality multi-lingual XTTS voice — calm male.  Slower than real time on a CPU: for short phrases.",
         "xtts_speaker": "Damien Black",
         "xtts_language": "en",
     },

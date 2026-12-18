@@ -153,3 +153,36 @@ pi_f rises in every row; rms(x) falls as pi_f rises in every row but by at most 
 0.785 -> 0.714 (pi_s 5) as pi_f goes 0.5 -> 5, and x's lag rises at pi_s 5 (2 -> 4 steps) and pi_s 20 (0 -> 1).
 Sinusoid tracker (pi_s 20, pi_f 1, 400 steps): mean|x - sin t| 0.0543, rms(x - sin t) 0.0670 against the
 readings' 0.1010 (smoothing holds). `mix cookbook.validate`: 51 recipes, 0 errors (`after_cookbook_validate.log`).
+
+## After the second re-check (18 December 2026): is there a better default for `pi_s1`?
+
+An independent re-check of #58 found the fix holds and the stated limit is true: at the default rate
+precision `pi_s1` (0.0125 at `pi_s` 10, 0.025 at `pi_s` 20) the velocity estimate on the sinusoid fixture
+stays near 0 (largest late |v| 0.0062 against an amplitude of 3). We measured whether another default would
+track velocity without making position tracking or stability worse. It does not exist, so the default is
+unchanged.
+
+Fixtures: `pi_f` 1, kappa 0.5, dt 0.05; noisy fixtures are the median of 20 seeds. Each cell is
+rms(v − true velocity) / rms(x − true position). The first data column is the current default.
+
+| pi_s, fixture | default | 0.5 | 1 | 2 | 5 | 10 | 20 | 100 |
+|---|---|---|---|---|---|---|---|---|
+| 10, sin 3t, clean | 2.10 / .281 | 2.07 / .277 | 2.02 / .271 | 1.89 / .257 | 1.46 / .209 | 0.92 / .154 | 0.45 / .114 | 0.16 / .058 |
+| 10, sin t, noise 0.1 | .703 / .109 | .623 / .096 | .546 / .084 | .429 / .068 | .345 / .059 | .543 / .067 | 1.14 / .085 | 2.74 / .093 |
+| 10, sin t, noise 0.3 | .703 / .148 | .626 / .141 | .561 / .137 | .516 / .134 | .800 / .148 | 1.59 / .179 | 3.42 / .240 | 8.21 / .268 |
+| 20, sin t, noise 0.1 | .701 / .0657 | .623 / .0630 | .546 / .0620 | .429 / .0630 | .345 / .0705 | .543 / .081 | 1.14 / .101 | 2.74 / .105 |
+| 20, sin t, noise 0.3 | .701 / .1755 | .626 / .1755 | .561 / .1770 | .516 / .1819 | .800 / .197 | 1.59 / .226 | 3.42 / .281 | 8.21 / .307 |
+
+- Tracking velocity well needs `pi_s1` of about 10 or more. On noisy signals that makes the velocity error
+  worse than an estimate of 0 (0.70), and at `pi_s` 20 it makes the position error worse too.
+- Every value that never worsens position (up to 0.5) leaves the velocity error at 0.62 or more, about 0.88
+  of the zero-estimate baseline: the estimate is at most a third of the true rate.
+- The recipes show the same: on the precision trade-off grid, `pi_s1` 2 raises the error at `pi_s` 100
+  (0.0102 against 0.0100); the bridge recipe at dt 0.5 tracks x worse (0.133 against 0.118).
+- Every value is stable by construction; the only enforced limit is the 10,000 sub-step cap (at dt 0.05 and
+  kappa 0.5, `pi_s1` up to 399,999 is accepted and 400,000 refused).
+
+The limit to state: in this truncated model (position and one derivative), a velocity estimate with both low
+lag and low noise is not reachable by choosing `pi_s1`. The CHANGELOG entry for #58 says so. The registered
+gates above still use the words "free particle"; since 18 December the code and recipes describe f = 0 as a
+prior that the particle comes to rest (#28), which is what it does.

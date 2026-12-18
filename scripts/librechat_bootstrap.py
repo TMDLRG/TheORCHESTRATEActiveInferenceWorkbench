@@ -11,12 +11,14 @@ Idempotent:
   4. Login to capture a fresh JWT.
   5. Write the state file.
 
-Env:
+Env (each variable on its own wins over the state file, on every run):
   LC_BASE_URL   (default http://localhost:3080)
-  LC_ADMIN_EMAIL    (default admin@local.test)
-  LC_ADMIN_PASSWORD (default: a random password generated on first run and
-                     stored, mode 0600, in the state file; there is no
-                     well-known default credential)
+  LC_ADMIN_EMAIL    (default: the state file's email, else admin@local.test)
+  LC_ADMIN_PASSWORD (default: the state file's password when the email is the
+                     stored one, else a random password generated now; it is
+                     stored in the state file, which only the current user can
+                     read: mode 0600, or on Windows an ACL for that user alone.
+                     There is no well-known default credential.)
 
 Exits non-zero if the user cannot be promoted to ADMIN: persisting a non-admin
 token as "success" made every later seeder fail confusingly."""
@@ -102,15 +104,31 @@ def _is_admin(token: str) -> bool:
 
 
 def resolve_credentials() -> tuple[str, str, bool]:
-    """(email, password, explicit). Env wins over the state file on every run."""
-    env_email = os.environ.get("LC_ADMIN_EMAIL")
-    env_pw = os.environ.get("LC_ADMIN_PASSWORD")
+    """(email, password, explicit), each field resolved on its own (#127).
+
+    email: LC_ADMIN_EMAIL, else the state file's, else admin@local.test.
+    password: LC_ADMIN_PASSWORD, else the state file's when it is for that email,
+    else a new random one. ``explicit``: an LC_ADMIN_* value differs from the state."""
+    env_email = os.environ.get("LC_ADMIN_EMAIL") or None
+    env_pw = os.environ.get("LC_ADMIN_PASSWORD") or None
     existing = _read_state()
-    if env_email and env_pw:
-        return env_email, env_pw, True
-    if existing is not None:
-        return existing.email, existing.password, False
-    return env_email or "admin@local.test", env_pw or generate_password(), False
+    email = env_email or (existing.email if existing is not None else "admin@local.test")
+    if env_pw:
+        password = env_pw
+    elif existing is not None and existing.email == email:
+        password = existing.password
+    else:
+        password = generate_password()
+    explicit = bool(env_email or env_pw) if existing is None else (
+        (env_email is not None and env_email != existing.email)
+        or (env_pw is not None and env_pw != existing.password)
+    )
+    return email, password, explicit
+
+
+def private_file_note() -> str:
+    """How the state file is kept private on this platform (see common._write_state)."""
+    return "readable only by the current Windows user" if os.name == "nt" else "mode 0600"
 
 
 def main() -> int:
@@ -157,7 +175,7 @@ def main() -> int:
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     _write_state(AdminState(email=email, password=password, token=token, user_id=uid))
-    print(f"[bootstrap] wrote {STATE_FILE} (mode 0600) - admin {email} id={uid}")
+    print(f"[bootstrap] wrote {STATE_FILE} ({private_file_note()}) - admin {email} id={uid}")
     return 0
 
 

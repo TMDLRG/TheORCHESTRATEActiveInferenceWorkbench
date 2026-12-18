@@ -29,10 +29,10 @@ defmodule ActiveInferenceCore.MixProject do
       {:jason, "~> 1.4"},
       # Plan §8.4 — per-equation `:telemetry.span/3` in DiscreteTime.
       {:telemetry, "~> 1.2"},
-      # v2-nx-port: optional Nx-backed math primitives. Active when
-      # config :active_inference_core, :nx_backend is set to true.
-      # Pure-Elixir path remains the default; Nx is the production-scale
-      # accelerator. See `lib/active_inference_core/math/nx.ex`.
+      # v2-nx-port: optional Nx-backed math primitives in `Math.Nx`, used only by
+      # their equivalence test. No code reads a `:nx_backend` flag: the config
+      # dispatch was measured slower and removed (OPS.md §4), so the pure-Elixir
+      # path is the only one that runs. See `lib/active_inference_core/math/nx.ex`.
       {:nx, "~> 0.7", optional: true}
     ]
   end

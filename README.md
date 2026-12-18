@@ -4,9 +4,9 @@
 
 > *Built with wisdom from [THE ORCHESTRATE METHOD™](https://www.amazon.com/ORCHESTRATE-Prompting-Professional-AI-Outputs-ebook/dp/B0G2B9LG6V) and [LEVEL UP](https://www.amazon.com/Level-Usage-Maturity-Model-Excellence-ebook/dp/B0GS4WDVFZ) by [Michael Polzin](https://www.linkedin.com/in/mpolzin/) — running on pure [Jido](https://github.com/agentjido/jido) on the BEAM, teaching Active Inference from Parr, Pezzulo & Friston (2022, MIT Press, CC BY-NC-ND).*
 
-A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with variational marginal message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus an 11-chapter curriculum (preface + 10 chapters) with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 51-recipe cookbook (43 runnable, 8 worked examples), and an integrated chat UI with 27 custom tutors. Agents are Jido agents on Elixir/OTP: the default Labs/Studio/Meadow/Birdsong paths run the Jido actions through `cmd/2` on a pure agent struct (`mode: :pure`), and only the `:supervised` / `:attached` modes run a real `Jido.AgentServer` process. No external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
+A **pedagogical Active Inference workbench**: a BEAM-native reference implementation of *discrete-time POMDP with variational marginal message passing and expected-free-energy-weighted policy posterior* — **one specific instantiation under the FEP framework**, not the framework itself. Plus an 11-chapter curriculum (preface + 10 chapters) with 39 sessions, 15 standalone browser lab files (7 simulations + 8 CBT modules), a 51-recipe cookbook (43 runnable, 8 worked examples), and an integrated chat UI with 27 custom tutors. Agents are Jido agents on Elixir/OTP: the default Labs/World/Meadow/Birdsong paths run the Jido actions through `cmd/2` on a pure agent struct (`mode: :pure`); Studio starts a tracked `Jido.AgentServer` for every run and attaches the episode to it (`mode: :attached`), and the `:supervised` mode runs one too. No external agent runtimes and no Python in the agent runtime. (Optional sidecars are Python: the Piper/XTTS voice service and the LibreChat seeding scripts in `tools/librechat_seed/`.)
 
-> **Scope honesty.** The mathematical content here implements one derivation under Friston's free-energy principle: discrete-time, finite-state, marginal message passing (mean-field VMP is an opt-in per bundle, `inference_path: :mean_field_vmp`), EFE policy posterior. Other derivations (continuous-time, hierarchical, particle-based, sampling-based) are not implemented. The framework is broader than what runs here. Operational ceilings (per-action timeout, depth-vs-substrate limits) and the planned Nx port are documented in [OPS.md](OPS.md). Reviewer findings drive ongoing remediation; see [_local_guides/](_local_guides/) for ADRs.
+> **Scope honesty.** The mathematical content here implements one derivation under Friston's free-energy principle: discrete-time, finite-state, marginal message passing (mean-field VMP is an opt-in per bundle, `inference_path: :mean_field_vmp`), EFE policy posterior. Other derivations (continuous-time, hierarchical, particle-based, sampling-based) are not implemented. The framework is broader than what runs here. Operational ceilings (step budgets, depth-vs-substrate limits) and the planned Nx port are documented in [OPS.md](OPS.md). Reviewer findings drive ongoing remediation; see [_local_guides/](_local_guides/) for ADRs.
 
 ---
 
@@ -30,7 +30,7 @@ Pick any combination. The Phoenix Workbench runs standalone. LibreChat is indepe
 
 ### Active Inference Workbench (Phoenix LiveView)
 
-- **Equation registry** — 33 equations from Parr/Pezzulo/Friston (2022), the ones the runtime and curriculum use (not a complete index of the book), with source trace, verification status (`verified_against_source`, `verified_against_source_and_appendix`, `extracted_uncertain`, `unavailable`), cross-references.
+- **Equation registry** — 34 equations from Parr/Pezzulo/Friston (2022), the ones the runtime and curriculum use (not a complete index of the book), with source trace, verification status (`verified_against_source`, `verified_against_source_and_appendix`, `corrected_apparent_erratum`, `extracted_uncertain`, `unavailable`), cross-references.
 - **Model taxonomy** — filterable registry of generative-model archetypes.
 - **Builder** (`/builder/new`) — Lego-style composition canvas with a schema-bound Inspector. Nodes, ports, and type checking come from the topology registry.
 - **Labs** (`/labs`) — stable "fresh agent + fresh world per click" runner. Pick any saved spec × any registered world; compiles, starts an Episode that runs the agent's actions through `cmd/2` (`mode: :pure` by default, not a `Jido.AgentServer`), renders live maze + belief heatmap + policy-posterior + predicted-trajectory overlay.
@@ -172,7 +172,7 @@ docker compose up --build
 # open http://localhost:4000
 ```
 
-Two-stage Alpine/Elixir build, ~150 MB image, Mnesia state persists in the `orcworkbench_mnesia` named volume. `docker compose down -v` wipes it.
+Two-stage Alpine/Elixir build, 529 MB image (measured 18 December 2026 with Docker 29.10), Mnesia state persists in the `orcworkbench_mnesia` named volume. `docker compose down -v` wipes it.
 
 ---
 
@@ -244,7 +244,7 @@ Once `mix phx.server` is running, open <http://localhost:4000>. Start here:
 | **Builder** | `/builder/new` | Compose a generative model on the canvas |
 | **Labs** | `/labs` | Open dedicated Workbench labs or run a saved spec × a maze |
 | **Studio** | `/studio` | Long-lived agents with full lifecycle + world attachment |
-| **Glass** | `/glass` | Inspect any agent's signal river with equation traces |
+| **Glass** | `/glass` | Inspect your own agents' signal river (those this browser started) with equation traces |
 
 ### Key routes reference
 
@@ -261,7 +261,7 @@ Once `mix phx.server` is running, open <http://localhost:4000>. Start here:
 | `/labs/meadow` | Existing multi-agent Bird Meadow lab |
 | `/guide/voice` | Piper / XTTS-v2 / narrator / autoplay shim |
 | `/guide/chat` | LibreChat integration, all 27 agents |
-| `/guide/jido` | Jido primer + curated knowledgebase (27 topics) |
+| `/guide/jido` | Jido primer + curated knowledgebase (26 topics) |
 | `/guide/jido/:topic` | Render any knowledgebase markdown inline |
 | `/guide/credits` | Consolidated credits + attributions |
 | `/guide/studio` | Studio vs. Labs, 3-flow picker, lifecycle model |
@@ -286,7 +286,7 @@ mix cookbook.validate    # verify every cookbook recipe compiles against real ac
 mix docs                 # build API docs to ./doc/
 ```
 
-`mix q` does not run the dependency audit. The audit is a separate CI job ("Hex dependency audit"); it fails when a locked package has a published advisory. The `master` branch on GitHub has no branch protection and no required checks, so a failing check does not block a merge.
+`mix q` does not run the dependency audit. The audit is a separate CI job ("Hex dependency audit"); it fails when a locked package has a published advisory. Since 18 December 2026 the `master` branch on GitHub requires the eight CI checks to pass before a pull request can be merged (branch protection; repository admins can still override it).
 
 ### Updating content
 

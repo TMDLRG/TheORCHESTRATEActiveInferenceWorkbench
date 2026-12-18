@@ -385,6 +385,8 @@ defmodule WorkbenchWeb.Cookbook.Loader do
       {["runtime", "world"], text?, "a string"},
       {["runtime", "horizon"], &is_number/1, "a number"},
       {["runtime", "policy_depth"], &is_number/1, "a number"},
+      # The page prints it too (issue #272); the runtime takes an integer (`lookahead/1`).
+      {["runtime", "lookahead"], &is_integer/1, "an integer"},
       {["runtime", "preference_strength"], &is_number/1, "a number"},
       {["runtime", "actions_used"], texts?, "a list of strings"},
       {["runtime", "skills_used"], texts?, "a list of strings"}
@@ -429,7 +431,12 @@ defmodule WorkbenchWeb.Cookbook.Loader do
       {~r/prune policies with q\(pi\) < 1e-3|Skip expansion when q\(pi\)/i,
        "the beam ranks prefixes by expected free energy, not by policy probability (issue #157)"},
       {~r/prefixes (by|with the lowest) (single-step )?ambiguity|ranks prefixes by ambiguity/i,
-       "the beam ranks prefixes by expected free energy, not by ambiguity (issue #316)"}
+       "the beam ranks prefixes by expected free energy, not by ambiguity (issue #316)"},
+      # The old softmax-temperature recipe: q(pi) = sigma_beta(-G) = exp(-beta G) / Z,
+      # in LaTeX or plain text. Saying it reduces to exp(-beta gamma G) on the default
+      # path, with the reason, is not matched.
+      {~r/\\sigma_\\beta\s*\(\s*-\s*G\b|exp\(\s*-\s*\\?beta\s*(\\,)?\s*G\b/,
+       "the policy posterior is sigma((ln E - F - gamma G) / T); F is in it and only cancels when it is equal across policies (issue #158)"}
     ]
   end
 

@@ -9,7 +9,10 @@ defmodule WorkbenchWeb.RunOwners do
       `/studio/run/:id`, drive it, or see it in the "Running" chip.
     * **agents** -- a tracked `agent_id` (an `AgentPlane.Instance`); only the
       owner may see it in `/studio`, open its lifecycle panel, attach a new run
-      to it, or stop / archive / trash / restore / delete it.
+      to it, or stop / archive / trash / restore / delete it. The agents a Labs,
+      World or Meadow run starts (never an Instance) are claimed too, so that
+      Glass (`/glass`, `/glass/agent/:id`, `/glass/signal/:id`) shows each
+      browser only its own agents and their traces.
 
   Anything with no recorded owner is owned by nobody (deny by default).
 
@@ -21,8 +24,9 @@ defmodule WorkbenchWeb.RunOwners do
   copy still works for the life of the node; a missing ETS table is treated as
   "not the owner" instead of raising.
 
-  Stale claims (runs whose Episode is gone, agents whose Instance row is gone)
-  are removed by a periodic sweep, not on every `claim/2`.
+  Stale claims (runs whose Episode is gone; agents with no Instance row, no live
+  row and no events left in the log) are removed by a periodic sweep, not on
+  every `claim/2`.
   """
   use GenServer
 
@@ -57,7 +61,10 @@ defmodule WorkbenchWeb.RunOwners do
 
   # -- Agents -----------------------------------------------------------------
 
-  @doc "Record `owner_id` as the owner of tracked agent `agent_id`."
+  @doc """
+  Record `owner_id` as the owner of agent `agent_id`: a tracked agent, or one a
+  Labs / World / Meadow run started.
+  """
   @spec claim_agent(String.t(), String.t() | nil) :: :ok
   def claim_agent(agent_id, owner_id), do: put({:agent, agent_id}, owner_id)
 
@@ -303,6 +310,17 @@ defmodule WorkbenchWeb.RunOwners do
   end
 
   defp gone?(:run, id), do: Registry.lookup(@registry, id) == []
-  defp gone?(:agent, id), do: AgentPlane.Instances.get(id) == :error
+
+  defp gone?(:agent, id), do: AgentPlane.Instances.get(id) == :error and not traced?(id)
   defp gone?(:spec, id), do: WorldModels.AgentRegistry.fetch_spec(id) == :error
+
+  # A Labs / World / Meadow agent never has an Instance row; its owner keeps the
+  # claim (and so its Glass trace) while it is live or the log still holds its
+  # events. When either cannot be read the claim is kept: it only grants its owner.
+  defp traced?(agent_id) do
+    WorldModels.AgentRegistry.fetch_live(agent_id) != :error or
+      WorldModels.EventLog.query(agent_id: agent_id, limit: 1) != []
+  catch
+    _, _ -> true
+  end
 end

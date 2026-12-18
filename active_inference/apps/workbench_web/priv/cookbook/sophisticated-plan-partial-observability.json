@@ -35,7 +35,7 @@
     "equation": "G(pi) = sum_tau [ risk_tau + ambiguity_tau ]. Observations are marginalised, not branched on.",
     "derivation": "Risk is the divergence between predicted and preferred observations; ambiguity is the expected entropy of the likelihood. With an imprecise A the ambiguity term rises for every policy. A belief-MDP style recursion (one follow-up policy per imagined observation) would be the sophisticated scheme; it is not implemented in this runtime."
   },
-  "equation_refs": ["eq-b-22", "eq-4-14"],
+  "equation_refs": ["eq-b-30", "eq-4-14"],
   "figure_refs": [],
   "session_refs": ["high-road/s4"],
   "labs": ["pomdp"],

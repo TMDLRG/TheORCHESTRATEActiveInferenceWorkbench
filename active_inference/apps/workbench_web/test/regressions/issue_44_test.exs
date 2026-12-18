@@ -42,6 +42,21 @@ defmodule WorkbenchWeb.Regressions.Issue44Test do
     refute prompt =~ String.duplicate("a", 201)
   end
 
+  # #75: the Node tests load qwen_markdown.js alone, so they would still pass if app.js
+  # went back to an inline renderer. The drawer must call the tested module, and the
+  # layout must load that module before app.js.
+  test "app.js renders the drawer's markdown through qwen_markdown.js (#75)" do
+    web = Path.expand("../..", __DIR__)
+    app_js = File.read!(Path.join(web, "priv/static/assets/app.js"))
+    assert app_js =~ "window.QwenMarkdown.render("
+    assert app_js =~ "window.QwenMarkdown.escape("
+
+    layout = File.read!(Path.join(web, "lib/workbench_web/components/layouts.ex"))
+    {markdown_at, _} = :binary.match(layout, ~s(src={~p"/assets/qwen_markdown.js"}))
+    {app_at, _} = :binary.match(layout, ~s(src={~p"/assets/app.js"}))
+    assert markdown_at < app_at
+  end
+
   test "markdown renderer JS tests pass (node --test)" do
     case System.find_executable("node") do
       nil ->

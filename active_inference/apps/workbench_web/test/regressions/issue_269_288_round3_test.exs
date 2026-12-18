@@ -67,11 +67,14 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
   end
 
   describe "#284" do
-    test "a signal page renders any event data" do
+    test "a signal page renders any event data", %{id: id, owner: owner} do
+      # Glass shows a signal only to the owner of its agent.
+      :ok = RunOwners.claim_agent(id, owner)
+
       event =
         Event.new(%{
           type: "world.terminal",
-          provenance: %{agent_id: "a", trace_id: "t", span_id: "s"},
+          provenance: %{agent_id: id, trace_id: "t", span_id: "s"},
           data: %{
             t: 2,
             pos: {2, 1},
@@ -84,7 +87,7 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
 
       :ok = EventLog.append(event)
       EventLog.Writer.flush()
-      {:ok, _v, html} = live(build_conn(), "/glass/signal/#{event.id}")
+      {:ok, _v, html} = live(conn(owner), "/glass/signal/#{event.id}")
       assert html =~ "world.terminal"
       assert html =~ "pos"
     end
@@ -137,12 +140,21 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
   test "#272 a recipe with a malformed runtime field is refused, not rendered" do
     recipe = Loader.get("pomdp-tiny-corridor")
 
-    for key <- ~w(agent_module bundle world horizon policy_depth preference_strength) do
+    for key <- ~w(agent_module bundle world horizon policy_depth lookahead preference_strength) do
       errors = recipe |> put_in(["runtime", key], %{"a" => 1}) |> Loader.display_errors()
       assert Enum.any?(errors, &(&1 =~ key)), key
     end
 
     assert Loader.display_errors(recipe) == []
+
+    # `lookahead` is printed by the page whenever it is set: `{}` used to crash it.
+    with_lookahead = Loader.get("dirichlet-learn-a-matrix")
+    assert get_in(with_lookahead, ["runtime", "lookahead"]) == 30
+    assert Loader.display_errors(with_lookahead) == []
+
+    assert Loader.display_errors(put_in(with_lookahead, ["runtime", "lookahead"], %{})) == [
+             "runtime.lookahead must be an integer"
+           ]
   end
 
   describe "#273 #274 #275 lifecycle" do
@@ -317,10 +329,14 @@ defmodule WorkbenchWeb.Regressions.Issue284Test do
       prompt = SystemPrompt.render(PageContext.build(%{"page_type" => "unknown"}))
       refute prompt =~ "verbatim from the NAVIGATION block"
       refute prompt =~ "NAVIGATION FROM THIS PAGE"
+      # Rule 1 too: no "closest NAVIGATION entry" when there is none.
+      refute prompt =~ "NAVIGATION entry"
+      assert prompt =~ "then point to the closest page of the ROUTE MAP."
 
       prompt = SystemPrompt.render(PageContext.build(%{"page_type" => "home"}))
       assert prompt =~ "verbatim from the NAVIGATION block"
       assert prompt =~ "NAVIGATION FROM THIS PAGE"
+      assert prompt =~ "then point to the closest NAVIGATION entry."
     end
   end
 end

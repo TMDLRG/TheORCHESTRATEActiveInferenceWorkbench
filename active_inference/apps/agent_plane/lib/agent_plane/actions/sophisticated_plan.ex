@@ -64,26 +64,49 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
     # Issue #91: the same workload guards the maze builder uses (depth,
     # policies * (horizon + 1) * n_states, and the step-work budget), applied to the
     # REQUESTED horizon before any enumeration. A beam search is bounded by its width
-    # instead.
-    case guard(state, params) do
+    # and horizon instead (`BundleBuilder.beam_work/4`), on the same budget.
+    case check_work(state.bundle, params) do
       :ok -> do_run(params, state, horizon)
       {:error, _} = err -> err
     end
   end
 
-  defp guard(state, params) do
-    n_states = length(state.bundle.d)
-    actions = state.bundle.actions
+  @doc """
+  The workload guards a call with `params` (`:horizon`, `:tree_policy`, `:beam_width`)
+  on `bundle` must pass before anything is enumerated (issue #91): `:ok`, or
+  `{:error, %Jido.Error.ValidationError{}}` with the sentence that says what to lower.
+  An exhaustive search is bounded like a maze model of that depth and horizon
+  (`BundleBuilder.check_step_work!/4`); a beam by `BundleBuilder.check_beam_work!/5`,
+  its Perceive over the bundle's own policies included.
+  """
+  @spec check_work(map(), map()) :: :ok | {:error, Jido.Error.t()}
+  def check_work(bundle, params) do
+    n_states = length(bundle.d)
+    actions = bundle.actions
 
     try do
       if params.tree_policy == "beam" do
         # A beam keeps at most `beam_width` policies; model them as that many
         # single-action "policies" (the budget is policies x (horizon+1) x states).
-        AgentPlane.BundleBuilder.check_model_budget!(
-          [:beam],
-          1,
+        :ok =
+          AgentPlane.BundleBuilder.check_model_budget!(
+            [:beam],
+            1,
+            params.horizon,
+            n_states * max(params.beam_width, 1)
+          )
+
+        # Time as well as memory (#91): the beam's own work grows with
+        # beam_width x horizon. The step's Perceive over the bundle's own policies
+        # runs before it; it is counted too, at the bundle's `step_work/4` (an upper
+        # bound), so no beam setting makes a decision heavier than the heaviest
+        # model that ships.
+        AgentPlane.BundleBuilder.check_beam_work!(
+          actions,
+          params.beam_width,
           params.horizon,
-          n_states * max(params.beam_width, 1)
+          n_states,
+          perceive_work(bundle, n_states)
         )
       else
         :ok =
@@ -96,18 +119,33 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
 
         # Time as well as memory (#91): an exhaustive search plans over
         # |actions|^horizon policies at that horizon, the work of a maze model of
-        # that depth and horizon. (A beam's work is not estimated here.)
+        # that depth and horizon. The step's Perceive over the bundle's own policies
+        # runs before it and is counted too, as for the beam.
         AgentPlane.BundleBuilder.check_step_work!(
           actions,
           params.horizon,
           params.horizon,
-          n_states
+          n_states,
+          perceive_work(bundle, n_states)
         )
       end
     rescue
       e in ArgumentError ->
         {:error, Jido.Error.validation_error(Exception.message(e), kind: :config)}
     end
+  end
+
+  # The step-work estimate of the bundle's own model: Perceive sweeps its policies.
+  defp perceive_work(bundle, n_states) do
+    depth = bundle.policies |> Enum.map(&length/1) |> Enum.max(fn -> 1 end) |> max(1)
+
+    horizon =
+      case Map.get(bundle, :horizon) do
+        h when is_integer(h) and h >= 1 -> h
+        _ -> 1
+      end
+
+    AgentPlane.BundleBuilder.step_work(length(bundle.actions), depth, horizon, max(n_states, 1))
   end
 
   defp do_run(params, state, horizon) do
@@ -174,7 +212,9 @@ defmodule AgentPlane.Actions.SophisticatedPlan do
        last_policies: policies,
        marginal_state_belief: result.marginal_state_belief,
        best_policy_chain: result.best_policy_chain,
-       last_action: result.action
+       last_action: result.action,
+       # Issue #107: the observation this plan is for; `Act` emits nothing else.
+       last_planned_t: state.t
      }}
   end
 

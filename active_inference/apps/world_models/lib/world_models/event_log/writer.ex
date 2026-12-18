@@ -25,18 +25,30 @@ defmodule WorldModels.EventLog.Writer do
       committed. A batch that fails to persist (Mnesia stopped, table locked,
       aborted transaction) stays and is retried on the next heartbeat.
     * `flush/0` returns `:ok` only when nothing is left in the buffer and nothing
-      was shed since the last `flush/0`; otherwise
-      `{:error, :persistence_unavailable}` (events still waiting) or
-      `{:error, {:dropped, n}}` (n events shed since the last flush; reported once).
+      was dropped since the last `flush/0`; otherwise
+      `{:error, :persistence_unavailable}` (events still waiting),
+      `{:error, {:dropped, n}}` (n events dropped since the last flush; reported
+      once) or `{:error, :writer_unavailable}` (no writer answers: between a crash
+      and its restart, or it died during the call; it cannot know whether the
+      events are stored).
     * Memory is bounded. The buffer holds at most `:writer_max_queue` events (app
       env `:world_models`, default 50_000). Beyond that new events are **shed and
       counted** (`stats/0` -> `:dropped`, plus a logged warning). `append/1` sends
       no message per event, so the writer's mailbox cannot grow with the load.
-    * On a hard BEAM crash we still lose what was in the buffer (it is in
-      memory) and what was committed but not yet synced (`flush/0` syncs).
+    * Losses that can be counted are counted as dropped and reported the same way
+      (`stats/0`, a logged warning, the next `flush/0`): events shed at the bound;
+      an append that found no buffer table (its owner died mid-call); a synchronous
+      write that failed; and the events in the buffer when its owner dies (killed,
+      or this supervisor giving up after more than 3 writer restarts in 5 s): the
+      next buffer start counts them (`WorldModels.EventLog.Buffer`). An event
+      committed in the instant before the buffer died can be counted as lost too.
+    * Not counted: a hard VM crash loses what was in the buffer (it is in memory)
+      and what was committed but not yet synced (`flush/0` syncs), and it takes the
+      counters with it, so that loss cannot be counted or reported.
 
   Falls back to a direct synchronous write if the writer isn't started
-  (e.g. tests that opt out via `:auto_start_event_log`).
+  (e.g. tests that opt out via `:auto_start_event_log`). A write that fails there
+  is counted as dropped.
   """
 
   use GenServer
@@ -51,7 +63,6 @@ defmodule WorldModels.EventLog.Writer do
   @flush_threshold 200
   @batch 5_000
   @default_max_queue 50_000
-  @counter_key {__MODULE__, :dropped}
 
   @doc """
   Child spec: a `:rest_for_one` supervisor of `WorldModels.EventLog.Buffer` (owns
@@ -87,8 +98,11 @@ defmodule WorldModels.EventLog.Writer do
       if Buffer.size() >= max_queue() do
         note_dropped(1)
       else
-        size = Buffer.put(e)
-        if rem(size, @flush_threshold) == 0, do: kick()
+        case Buffer.put(e) do
+          {:ok, size} -> if rem(size, @flush_threshold) == 0, do: kick()
+          # The table's owner died after `ready?/0`: the event has nowhere to go.
+          :error -> note_dropped(1)
+        end
       end
 
       :ok
@@ -100,27 +114,55 @@ defmodule WorldModels.EventLog.Writer do
   @doc """
   Persist everything in the buffer. Returns `:ok` only when every buffered event
   has been persisted, the transaction log synced to disk (it survives a hard
-  crash) and nothing was shed since the last call; `{:error, :persistence_unavailable}`
+  crash) and nothing was dropped since the last call; `{:error, :persistence_unavailable}`
   when some are still waiting (they stay buffered and are retried);
-  `{:error, {:dropped, n}}` when `n` events were shed since the last call.
+  `{:error, {:dropped, n}}` when `n` events were dropped since the last call.
+
+  `{:error, :writer_unavailable}` when no writer answers but a buffer exists or
+  had events (between a writer crash and its restart, issue #72), or the writer
+  died or did not answer within 30 s during the call: whether the events are
+  stored is not known then. With no writer and no buffer (synchronous mode, see
+  the moduledoc) nothing waits: `:ok`, or `{:error, {:dropped, n}}` for failed
+  synchronous writes.
   """
-  @spec flush() :: :ok | {:error, :persistence_unavailable | {:dropped, pos_integer()}}
+  @spec flush() ::
+          :ok
+          | {:error, :persistence_unavailable | :writer_unavailable | {:dropped, pos_integer()}}
   def flush do
     case Process.whereis(__MODULE__) do
-      nil -> :ok
-      _ -> GenServer.call(__MODULE__, :flush, 30_000)
+      nil -> flush_without_writer()
+      pid -> call_flush(pid)
     end
+  end
+
+  # No writer registered. A buffer that exists (or a count of events in one that
+  # died) means a restart is under way: the events may or may not be stored.
+  defp flush_without_writer do
+    if Buffer.ready?() or Buffer.pending() > 0 do
+      {:error, :writer_unavailable}
+    else
+      case Buffer.take_unreported() do
+        0 -> :ok
+        n -> {:error, {:dropped, n}}
+      end
+    end
+  end
+
+  defp call_flush(pid) do
+    GenServer.call(pid, :flush, 30_000)
+  catch
+    :exit, _ -> {:error, :writer_unavailable}
   end
 
   @doc """
   Writer counters: `:queued` (events awaiting persistence), `:dropped` (events
-  shed because the buffer was full, since the writer was first started) and
-  `:failures` (consecutive failed flushes).
+  dropped since the VM started: shed at the bound, or lost and counted, see the
+  moduledoc) and `:failures` (consecutive failed flushes).
   """
   @spec stats() :: %{queued: non_neg_integer(), dropped: non_neg_integer(), failures: integer()}
   def stats do
     case Process.whereis(__MODULE__) do
-      nil -> %{queued: Buffer.size(), dropped: dropped_count(), failures: 0}
+      nil -> %{queued: Buffer.size(), dropped: Buffer.dropped(), failures: 0}
       _ -> GenServer.call(__MODULE__, :stats)
     end
   end
@@ -129,16 +171,13 @@ defmodule WorldModels.EventLog.Writer do
   def init(_) do
     Process.flag(:trap_exit, true)
 
-    # The drop counter survives a writer restart (it used to be reset, so a restart
-    # forgot the losses too).
-    unless :persistent_term.get(@counter_key, nil),
-      do: :persistent_term.put(@counter_key, :counters.new(1, [:atomics]))
-
+    # The loss counters live in `Buffer` and survive a writer restart, the reported
+    # count included: a restart forgets no loss (they used to be reset).
     if Buffer.size() > 0,
       do: Logger.info("EventLog writer started with #{Buffer.size()} buffered events to persist")
 
     schedule_flush()
-    {:ok, %{failures: 0, reported_dropped: dropped_count()}}
+    {:ok, %{failures: 0}}
   end
 
   @impl true
@@ -148,9 +187,9 @@ defmodule WorldModels.EventLog.Writer do
       # crash lost acknowledged events. `:ok` means the log is synced to disk. This also
       # covers batches the heartbeat already committed.
       {:ok, state} ->
-        case dropped_count() - state.reported_dropped do
+        case Buffer.take_unreported() do
           0 -> {:reply, sync_log(), state}
-          n -> {:reply, {:error, {:dropped, n}}, %{state | reported_dropped: dropped_count()}}
+          n -> {:reply, {:error, {:dropped, n}}, state}
         end
 
       {:error, state} ->
@@ -159,7 +198,7 @@ defmodule WorldModels.EventLog.Writer do
   end
 
   def handle_call(:stats, _from, state) do
-    {:reply, %{queued: Buffer.size(), dropped: dropped_count(), failures: state.failures}, state}
+    {:reply, %{queued: Buffer.size(), dropped: Buffer.dropped(), failures: state.failures}, state}
   end
 
   @impl true
@@ -298,25 +337,11 @@ defmodule WorldModels.EventLog.Writer do
   defp max_queue, do: Application.get_env(:world_models, :writer_max_queue, @default_max_queue)
 
   defp note_dropped(n) do
-    case :persistent_term.get(@counter_key, nil) do
-      nil ->
-        :ok
+    total = Buffer.note_dropped(n)
 
-      ref ->
-        :counters.add(ref, 1, n)
-        total = :counters.get(ref, 1)
-
-        if total == 1 or rem(total, 1_000) == 0,
-          do: Logger.warning("EventLog writer shed events (#{total} dropped so far)")
-    end
+    if total == n or div(total, 1_000) > div(total - n, 1_000),
+      do: Logger.warning("EventLog writer dropped events (#{total} dropped so far)")
 
     :ok
-  end
-
-  defp dropped_count do
-    case :persistent_term.get(@counter_key, nil) do
-      nil -> 0
-      ref -> :counters.get(ref, 1)
-    end
   end
 end

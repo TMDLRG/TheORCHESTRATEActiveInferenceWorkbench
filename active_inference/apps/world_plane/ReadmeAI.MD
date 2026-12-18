@@ -16,7 +16,7 @@ The **generative process**. Owns the world (map topology, goal, collisions, rewa
 | [`lib/world_plane/world.ex`](lib/world_plane/world.ex) | World struct |
 | [`lib/world_plane/observation_encoder.ex`](lib/world_plane/observation_encoder.ex) | Converts engine state → `ObservationPacket` through the blanket |
 | [`mix.exs`](mix.exs) | Depends only on `:shared_contracts` (in-umbrella) |
-| [`test/`](test/) | 8 tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
+| [`test/`](test/) | Tests — [`test/ReadmeAI.MD`](test/ReadmeAI.MD) |
 
 ## Public API surface
 
@@ -63,7 +63,7 @@ None directly. The engine returns packets; `WorkbenchWeb.Episode` publishes `wor
 
 ## Verification status
 
-- `:verified` — 8 tests: mazes solvable via BFS (sanity), engine contract (`apply_action`, `reset`, `terminal?`), plane-separation.
+- `:verified` — tests: mazes solvable via BFS (sanity), engine contract (`apply_action`, `reset`, `terminal?`), plane-separation.
 - `:verified` — engine never reads agent state (tested by plane-separation).
 
 ## Related

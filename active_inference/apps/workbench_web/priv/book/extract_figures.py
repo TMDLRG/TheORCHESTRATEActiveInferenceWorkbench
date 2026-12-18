@@ -119,6 +119,12 @@ def out_dir() -> Path:
     return Path(__file__).resolve().parent.parent / "static" / "book" / "figures"
 
 
+def write_manifest(out: Path, manifest: dict) -> None:
+    """`out/manifest.json`, LF line ends on every platform (it is committed)."""
+    text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    (out / "manifest.json").write_text(text, encoding="utf-8", newline="\n")
+
+
 def main() -> int:
     import fitz  # PyMuPDF
 
@@ -164,7 +170,7 @@ def main() -> int:
         }
         print(f"  fig {fig}: pdf page {pnum + 1} -> {name} ({pix.width}x{pix.height})")
 
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_manifest(out, manifest)
     doc.close()
     if failed:
         print("FAILED:", ", ".join(failed))

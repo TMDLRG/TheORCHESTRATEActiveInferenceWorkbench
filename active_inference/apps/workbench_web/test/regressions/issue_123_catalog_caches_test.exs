@@ -51,7 +51,7 @@ defmodule WorkbenchWeb.Regressions.Issue123CatalogCachesTest do
       :persistent_term.erase({LibreChatAgents, :cache})
       assert LibreChatAgents.get("a") == "1"
 
-      # larger content => different {mtime, size} stamp even within one second
+      # different content => different content hash, even within one second
       File.write!(path, ~s({"a": "2", "b": "3333"}))
       assert LibreChatAgents.get("a") == "2"
       assert LibreChatAgents.get("b") == "3333"

@@ -75,7 +75,7 @@ defmodule WorkbenchWeb.Book.Sessions do
         real:
           "Active Inference is the claim that one variational rule explains both what you believe and what you do. The suite around this book lets you touch every moving part.",
         equation:
-          "The suite covers the full book in 10 chapters × 3–5 sessions. Every equation in the text has a live record under /equations with chapter anchors; every figure is viewable from the session page.",
+          "The suite covers the full book in 10 chapters × 3–5 sessions. The #{length(ActiveInferenceCore.Equations.all())} equations the runtime and curriculum use each have a live record under /equations with chapter anchors; every figure is viewable from the session page.",
         derivation:
           "The Parr/Pezzulo/Friston (2022) treatise formalises Active Inference as variational inference with preferences and action. This workshop is the MIT Press text + MIT-adjacent teaching simulators + a live Jido-agent IDE."
       },
@@ -450,7 +450,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {2501, 2698},
       podcast: {"ch03_part02.mp3", {360, :end}},
       figures: [],
-      concepts: ~w(softmax policy-precision gamma),
+      concepts: ~w(softmax softmax-policy policy-precision gamma),
       path_text: %{
         kid:
           "With many plans to choose from, pick the best with some wiggle — decisive but not stubborn.",
@@ -819,7 +819,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {4934, 5106},
       podcast: {"ch05_part03.mp3", {500, :end}},
       figures: [],
-      concepts: ~w(cortical-hierarchy basal-ganglia policy-selection),
+      concepts: ~w(cortical-hierarchy basal-ganglia policy-selection policy-prior),
       path_text: %{
         kid:
           "Different parts of the brain play different roles: cortex predicts, basal ganglia pick the plan.",
@@ -997,7 +997,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {6116, 6952},
       podcast: {"ch07_part01.mp3", {178, :end}},
       figures: ~w(7.2),
-      concepts: ~w(message-passing variational-update),
+      concepts: ~w(message-passing variational-update cue),
       path_text: %{
         kid:
           "At each tick, every guess gets four little nudges: likelihood, past, future, and don't-be-too-sure.",
@@ -1111,7 +1111,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {7630, 7645},
       podcast: {"ch07_part03.mp3", {400, :end}},
       figures: [],
-      concepts: ~w(t-maze active-inference),
+      concepts: ~w(t-maze active-inference cue),
       path_text: %{
         kid:
           "The famous 'T-maze' puzzle: go left, go right, look around. The agent learns to pick the reward arm.",
@@ -1200,10 +1200,10 @@ defmodule WorkbenchWeb.Book.Sessions do
         equation:
           "F = ½ Σ_i ε̃_i^T Π_i ε̃_i; ε̃y = ỹ − g(μ̃x, μ̃v); ε̃x = D μ̃x − f(μ̃x, μ̃v); ε̃v = μ̃v − η̃.",
         derivation:
-          "Under Laplace approximation with Gaussian noise, F collapses to this quadratic. Precisions are the negative inverse Hessian of ln p(o,s) at the mode."
+          "Under the Laplace approximation F reduces to −ln p(ỹ, μ̃x, μ̃v), and with Gaussian fluctuations that is this quadratic, up to constants. Each Π̃ is the precision of one fluctuation of the model (sensory noise, noise on the flow, the prior on the causes), built from its assumed smoothness (B.43). It is not the posterior precision: that is the curvature of −ln p at the mode (B.42), which fixes the posterior's spread but does not weight these errors."
       },
       labs: [%{slug: "free-energy-forge", beat: 7}],
-      workbench: [%{route: "/equations", label: "Equations registry"}],
+      workbench: [%{route: "/equations", label: "Eq. 4.19 record"}],
       quiz: [
         %{
           q: "Eq. 4.19's three error families are sensor, dynamics, and...",
@@ -1451,7 +1451,7 @@ defmodule WorkbenchWeb.Book.Sessions do
       txt_lines: {10555, 11140},
       podcast: {"ch10_part02.mp3", {0, :end}},
       figures: [],
-      concepts: ~w(limitations open-problems),
+      concepts: ~w(limitations open-problems policy-prior),
       path_text: %{
         kid: "The theory is powerful but not magic. Some puzzles still need new ideas.",
         real:

@@ -82,7 +82,7 @@
 
 ## Upstream References
 
-- Cloned repo: `C:\Users\mpolz\Documents\WorldModels\jido\`
+- Cloned repo: `jido/` at the repository root (a git submodule)
 - Guides: `jido/guides/` (maps 1:1 to hexdocs pages)
 - `jido/usage-rules.md` — canonical author rules
 - `jido/AGENTS.md` — runtime baseline, QA commands

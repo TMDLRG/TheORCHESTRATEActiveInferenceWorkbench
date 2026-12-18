@@ -669,3 +669,78 @@ def test_agents_seeder_does_not_delete_most_of_the_catalogue(monkeypatch, tmp_pa
     assert agents.main() == 1
     assert deleted == []
     assert len(json.loads(state.read_text())) == 12  # still tracked for later
+
+
+# ------------------------------------------------------------ #98: the 39 slash commands reach LibreChat
+
+
+def _authored_commands() -> dict[str, str]:
+    """{command: prompt text} as authored in prompts.yaml."""
+    cfg = yaml.safe_load((Path(prompts.__file__).parent / "prompts.yaml").read_text(encoding="utf-8"))
+    out = {}
+    for g in cfg["groups"]:
+        for i, p in enumerate(g.get("prompts") or []):
+            command = p.get("command") or (i == 0 and g.get("command"))
+            if command:
+                assert command not in out, f"{command} authored twice"
+                out[command] = p["prompt"]
+    return out
+
+
+def _commands_as_seeded(cfg: dict) -> list[tuple[str, str]]:
+    """(command, production prompt) per seeded group: a command inserts its group's first prompt."""
+    return [(g["command"], g["prompts"][0]["prompt"]) for g in prompts.expand_groups(cfg) if g.get("command")]
+
+
+def test_the_shipped_catalogue_carries_the_39_authored_slash_commands():
+    authored = _authored_commands()
+    assert len(authored) == 39
+    shipped = Path(prompts.__file__).parent / "prompts.generated.yaml"
+    cfg = yaml.safe_load(shipped.read_text(encoding="utf-8"))
+    seeded = _commands_as_seeded(cfg)
+    commands = [c for c, _ in seeded]
+    assert len(commands) == 39 and len(set(commands)) == 39  # all of them, each once
+    assert dict(seeded) == authored  # each on the prompt it was written for
+    # Every command group holds that prompt alone, so it is the group's production prompt.
+    for g in prompts.expand_groups(cfg):
+        if g.get("command"):
+            assert [p.get("command") for p in g["prompts"]] == [g["command"]], g["name"]
+    # The committed file is what the generator makes of it now (regenerated, not hand-edited).
+    regenerated = prompts_from_content.with_authored_commands(cfg, prompts_from_content.load_authored())
+    assert regenerated == cfg
+    assert yaml.safe_dump(regenerated, sort_keys=False, allow_unicode=True, width=120) == shipped.read_text(
+        encoding="utf-8"
+    )
+    # The README's counts are this file's.
+    generated = [g for g in cfg["groups"] if not any(p.get("command") for p in g["prompts"])]
+    n_prompts = sum(len(g["prompts"]) for g in generated)
+    readme = (Path(prompts.__file__).parent / "README.md").read_text(encoding="utf-8")
+    assert f"{len(generated)} generated groups ({n_prompts} prompts) and {len(authored)} slash-command groups" in readme
+
+
+def test_the_generator_writes_the_authored_commands_from_a_snapshot(monkeypatch, tmp_path):
+    mod, _, out = _generator(monkeypatch, tmp_path, "prompts_from_content", _snapshot())
+    assert mod.main() == 0
+    cfg = yaml.safe_load(out.read_text(encoding="utf-8"))
+    assert dict(_commands_as_seeded(cfg)) == _authored_commands()
+    names = {g["name"] for g in cfg["groups"]}
+    # Chapter groups take the catalogue's title; no second group per chapter appears.
+    assert "Ch 1 - T1 / ch1-big-idea" in names
+    assert not [n for n in names if n.startswith("Ch 1 - Active Inference Overview")]
+    assert len(names) == len(cfg["groups"])
+    # Without a snapshot, --commands-only leaves a current catalogue as it is.
+    before = out.read_bytes()
+    monkeypatch.setattr(mod, "CONTENT_JSON", tmp_path / "absent.json")
+    assert mod.main(["--commands-only"]) == 0
+    assert out.read_bytes() == before and b"\r\n" not in before
+
+
+def test_seeding_the_shipped_catalogue_publishes_every_command_on_its_prompt(monkeypatch, tmp_path):
+    fake = FakeLibreChat()
+    monkeypatch.setattr(prompts, "PROMPTS_YAML", Path(prompts.__file__).parent / "prompts.generated.yaml")
+    monkeypatch.setattr(prompts, "MANAGED_STATE", tmp_path / "managed.json")
+    monkeypatch.setattr(prompts, "lc_curl", fake)
+    monkeypatch.setattr(prompts, "load_admin", lambda: type("A", (), {"token": "t", "email": "e"})())
+    assert prompts.main() == 0
+    published = {g["command"]: fake.prompts[gid][0]["prompt"] for gid, g in fake.groups.items() if g.get("command")}
+    assert published == _authored_commands()

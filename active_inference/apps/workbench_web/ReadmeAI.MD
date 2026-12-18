@@ -108,8 +108,8 @@ See [`../../config/ReadmeAI.MD`](../../config/ReadmeAI.MD) for the full Endpoint
 ## Verification status
 
 - `:verified` — smoke tests, LiveView tests, MVP golden test, spec compiler tests, integration tests for episode publishing (see [`test/ReadmeAI.MD`](test/ReadmeAI.MD)).
-- `:verified` — 38-test umbrella suite includes 1 end-to-end MVP here.
-- `:scaffolded` — examples L2–L5 are wired but not all end-to-end tested.
+- `:verified` — the umbrella suite includes the end-to-end MVP maze test here (`test/mvp_maze_test.exs`).
+- `:verified` — every seeded example (L1–L5) compiles on all seven mazes (`test/regressions/l5_t_off_digests_test.exs`); L3 and L4 run attached in Studio (`issue_153_154_studio_planner_test.exs`, `issue_23_attached_test.exs`) and L5 runs as the two-level agent (`l5_two_level_run_test.exs`). L2 is compiled, not run, by these tests.
 
 ## Related
 

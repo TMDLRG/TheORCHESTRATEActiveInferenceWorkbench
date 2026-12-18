@@ -9,7 +9,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 0 - Preface in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -37,7 +37,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 1 - Overview in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -65,7 +65,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 2 - The Low Road to Active Inference in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -123,7 +123,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior}}
+    prompt: 'Objective: explain equation {{eq:eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy}}
       from Ch 4 - The Generative Models of Active Inference in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -152,7 +152,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 5 - Message Passing and Neurobiology in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -181,7 +181,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 6 - A Recipe for Designing Active Inference Models in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -269,7 +269,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 9 - Model-Based Data Analysis in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every symbol.'
@@ -299,7 +299,7 @@ groups:
 
       Structure: one-sentence idea -> one cited equation ID from the chapter -> one concrete example the book uses.'
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       from Ch 10 - Active Inference as a Unified Theory of Sentient Behavior in the {{path:kid|real|equation|derivation}}
       voice.
 
@@ -320,23 +320,23 @@ groups:
       level.
 
       Structure: exactly one next step (no menu) -> a 1-line reason that step will help.'
-- name: Equations (all 33)
+- name: Equations (all 34)
   category: equations
   oneliner: Every equation in the registry, selectable from a dropdown with provenance.
   prompts:
   - type: chat
-    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: explain equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       in the {{path:kid|real|equation|derivation}} voice.
 
       Structure: symbolic form -> intuitive meaning -> units per symbol -> one numeric worked example -> chapter that introduces
       it.'
   - type: chat
-    prompt: 'Objective: compare equations {{eq_a:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
-      and {{eq_b:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}.
+    prompt: 'Objective: compare equations {{eq_a:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+      and {{eq_b:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}.
 
       Structure: shared symbols -> which (if either) is a special case -> chapter each sits in -> 1-line takeaway.'
   - type: chat
-    prompt: 'Objective: suggest a numerical recipe that implements equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
+    prompt: 'Objective: suggest a numerical recipe that implements equation {{eq:eq_2_1_bayes_rule|eq_2_2_marginal_likelihood|eq_2_3_kl_divergence|eq_2_5_variational_free_energy|eq_2_6_expected_free_energy|eq_3_1_entropy_surprise|eq_3_2_fe_surprise_evidence|eq_4_5_pomdp_likelihood|eq_4_6_pomdp_prior_over_states|eq_4_7_policy_prior_and_efe|eq_4_10_efe_linear_algebra|eq_4_11_vfe_linear_algebra|eq_4_12_mean_field|eq_4_13_state_belief_update|eq_4_14_policy_posterior|eq_4_19_laplace_quadratic_free_energy|eq_7_4_efe_epistemic_pragmatic|eq_7_8_info_gain|eq_7_10_dirichlet_update|eq_8_1_continuous_generative_model|eq_8_2_continuous_generative_process|eq_8_5_newtonian_attractor|eq_8_6_lotka_volterra|eq_B_2_free_energy_per_policy|eq_B_5_gradient_descent_states|eq_B_7_policy_prior_with_habit|eq_B_9_policy_posterior_update|eq_B_29_info_gain_linear_algebra|eq_B_30_efe_per_time|eq_B_42_laplace_free_energy_continuous|eq_B_40_bmr_gaussian|eq_B_41_bmr_dirichlet|eq_B_47_predictive_coding_hierarchy|eq_B_48_continuous_action}}
       in {{lang:python|elixir|pseudocode|whiteboard}}.
 
       Structure: shape annotations per tensor -> step-by-step recipe -> edge cases to guard -> 1-line numerical-stability
@@ -471,3 +471,451 @@ groups:
       with one Socratic question per core concept.
 
       Handoff: never reveal the answer until I have taken a swing; after my answer give a 1-line correction and move on.'
+- name: Ch 1 - Overview / ch1-big-idea
+  category: chapter
+  oneliner: Kick-start prompts for Chapter 1 of Parr, Pezzulo and Friston (2022).
+  prompts:
+  - type: chat
+    command: ch1-big-idea
+    prompt: 'Objective: state Chapter 1''s single biggest Active Inference idea for a {{audience}} learner in {{format}},
+      <= {{limit}} sentences.
+
+      Structure: lead with the idea itself; follow with one line on why it matters.
+
+      '
+- name: Ch 1 - Overview / ch1-map
+  category: chapter
+  oneliner: Kick-start prompts for Chapter 1 of Parr, Pezzulo and Friston (2022).
+  prompts:
+  - type: chat
+    command: ch1-map
+    prompt: 'Objective: map Ch 1''s terms "generative model", "free energy", "active inference", "surprise".
+
+      Structure: per term -- one-sentence definition, then one real-world example the rest of the book leans on later.
+
+      '
+- name: Ch 1 - Overview / ch1-preview
+  category: chapter
+  oneliner: Kick-start prompts for Chapter 1 of Parr, Pezzulo and Friston (2022).
+  prompts:
+  - type: chat
+    command: ch1-preview
+    prompt: 'Objective: preview what the next {{num}} chapters add on top of Ch 1.
+
+      Structure: one row per upcoming chapter -- chapter number + the single new concept it introduces relative to Ch 1.
+
+      '
+- name: Ch 1 - Overview / ch1-quiz
+  category: chapter
+  oneliner: Kick-start prompts for Chapter 1 of Parr, Pezzulo and Friston (2022).
+  prompts:
+  - type: chat
+    command: ch1-quiz
+    prompt: 'Objective: quiz me on Chapter 1 with {{count}} short questions, one per core idea.
+
+      Handoff: ask questions one at a time, wait for my answer, then reveal a 1-line rubric before the next question.
+
+      '
+- name: Ch 2 - The Low Road to Active Inference / bayes
+  category: chapter
+  oneliner: Walk-throughs for the Bayesian belief-updating machinery of Chapter 2.
+  prompts:
+  - type: chat
+    command: bayes
+    prompt: 'Objective: given prior P(H) = {{prior}}, likelihood P(E|H) = {{likelihood}}, P(E|not-H) = {{alt_likelihood}},
+      compute P(H|E).
+
+      Structure: unnormalised weights -> P(E) -> final posterior -> one-sentence plain-English interpretation.
+
+      '
+- name: Ch 2 - The Low Road to Active Inference / bayes-absence
+  category: chapter
+  oneliner: Walk-throughs for the Bayesian belief-updating machinery of Chapter 2.
+  prompts:
+  - type: chat
+    command: bayes-absence
+    prompt: 'Objective: given P(H) = {{prior}}, P(E|H) = {{likelihood}}, P(E|not-H) = {{alt_likelihood}}, compute P(H|not-E)
+      and show why absence of evidence is still a valid Bayes update.
+
+      Structure: posterior first -> one-line reason.
+
+      '
+- name: Ch 2 - The Low Road to Active Inference / bayes-odds
+  category: chapter
+  oneliner: Walk-throughs for the Bayesian belief-updating machinery of Chapter 2.
+  prompts:
+  - type: chat
+    command: bayes-odds
+    prompt: 'Objective: convert P(H) = {{prior}} and likelihood ratio {{likelihood_ratio}} into posterior odds.
+
+      Structure: show that log-odds add linearly across independent pieces of evidence; include one numeric step.
+
+      '
+- name: Ch 2 - The Low Road to Active Inference / ch2-chip
+  category: chapter
+  oneliner: Walk-throughs for the Bayesian belief-updating machinery of Chapter 2.
+  prompts:
+  - type: chat
+    command: ch2-chip
+    prompt: 'Objective: for the BayesChips preset "{{preset}}" ({{a}} gold out of 100; {{b}} obs among gold; {{c}} obs among
+      steel), derive the posterior.
+
+      Structure: likelihoods -> normalise -> posterior -> 1-line intuition.
+
+      '
+- name: Ch 3 - The High Road to Active Inference / ch3-act
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch3-act
+    prompt: 'Objective: compare "action as inference" to classical optimal control, as Ch 3 sets them side by side.
+
+      Structure: which information-theoretic quantity replaces the value function -> 1-line on why the swap matters.
+
+      '
+- name: Ch 4 - The Generative Models of Active Inference / eq-419
+  category: chapter
+  oneliner: Laplace free energy (Eq 4.19), generative models, and the POMDP skeleton.
+  prompts:
+  - type: chat
+    command: eq-419
+    prompt: 'Objective: walk through Eq 4.19 (Laplace free energy F = 1/2 sum of e'' Pi e over sensory, dynamics and cause
+      errors) term by term.
+
+      Structure: plain-word gloss per error -> what each precision Pi weights -> why minimising F pulls the modes toward data
+      and priors.
+
+      Example: close with one numeric worked example at e_y 0.5, e_x 0.2, e_v 0.1, precisions 1, 2, 4.
+
+      '
+- name: Ch 4 - The Generative Models of Active Inference / pomdp
+  category: chapter
+  oneliner: Laplace free energy (Eq 4.19), generative models, and the POMDP skeleton.
+  prompts:
+  - type: chat
+    command: pomdp
+    prompt: 'Objective: describe the POMDP underlying Ch 4.
+
+      Structure: list S, O, A, T, Z -> one line per component on how active inference treats it -> close with the single line
+      distinguishing active inference from classical RL.
+
+      '
+- name: Ch 4 - The Generative Models of Active Inference / ch4-forge
+  category: chapter
+  oneliner: Laplace free energy (Eq 4.19), generative models, and the POMDP skeleton.
+  prompts:
+  - type: chat
+    command: ch4-forge
+    prompt: 'Objective: in the Free Energy Forge with errors e_y {{e_y}}, e_x {{e_x}}, e_v {{e_v}} and precisions {{pi_y}},
+      {{pi_x}}, {{pi_v}}, compute F and identify the dominant term.
+
+      Structure: each term of Eq 4.19 separately -> dominant term named -> 1-line reason it dominates.
+
+      '
+- name: Ch 5 - Message Passing and Neurobiology / ch5-pc
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch5-pc
+    prompt: 'Objective: explain predictive coding as Ch 5 presents it -- prediction-error signal, precision weighting, top-down/bottom-up
+      flow.
+
+      Structure: one line per element -> close with a 1-line tie to free energy.
+
+      '
+- name: Ch 5 - Message Passing and Neurobiology / ch5-tower
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch5-tower
+    prompt: 'Objective: in the Laplace Tower with {{levels}} levels, if precision on level {{level}} changes, identify which
+      errors propagate and why.
+
+      Structure: affected errors -> 1-line tie back to Eq 4.19.
+
+      '
+- name: Ch 5 - Message Passing and Neurobiology / ch5-fig55
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch5-fig55
+    prompt: 'Objective: label every arrow in Figure 5.5 (anatomy of inference: two decision levels above a continuous motor
+      level).
+
+      Structure: habits -> policies -> predictions -> errors; one line each.
+
+      '
+- name: Ch 5 - Message Passing and Neurobiology / ch5-anatomy
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch5-anatomy
+    prompt: 'Objective: map predictive coding''s predictions and errors onto the canonical cortical microcircuit of Ch 5 (Figure
+      5.1).
+
+      Structure: neuron populations that carry predictions -> populations that carry errors.
+
+      '
+- name: Ch 5 - Message Passing and Neurobiology / ch5-neuromod
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch5-neuromod
+    prompt: 'Objective: link the Atlas lab''s neuromodulators (ACh, NA, dopamine) to the precision Ch 5 gives each (likelihood,
+      transitions, policies).
+
+      Structure: one line per modulator + one behavioural example of altered precision.
+
+      '
+- name: Ch 6 - A Recipe for Designing Active Inference Models / ch6-hidden
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch6-hidden
+    prompt: 'Objective: define "hidden state" as Ch 6 uses it to set up a generative model, and distinguish hidden states
+      from observations in the Jumping Frog lab.
+
+      Structure: definition -> one visual-channel example -> one auditory-channel example.
+
+      '
+- name: Ch 6 - A Recipe for Designing Active Inference Models / ch6-concept
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch6-concept
+    prompt: 'Objective: compare the book''s multi-modal frog example (Figure 6.2) to a {{domain}} example of your choice.
+
+      Structure: features that make inference easier -> features that make it harder -> 1-line takeaway.
+
+      '
+- name: Ch 7 - Active Inference in Discrete Time / ch7-learn
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch7-learn
+    prompt: 'Objective: define "inference" vs "learning" vs "model selection" in Ch 7''s terms.
+
+      Structure: one-paragraph definition per term, each with one concrete example.
+
+      '
+- name: Ch 7 - Active Inference in Discrete Time / ch7-pomdp
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch7-pomdp
+    prompt: 'Objective: in the POMDP Machine, predict which generative-model parameters typically update (and in which direction)
+      across {{n}} learning episodes.
+
+      Structure: A-matrix -> B-matrix -> D-vector, one line each -> 1-line intuition.
+
+      '
+- name: Ch 7 - Active Inference in Discrete Time / ch7-plan
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch7-plan
+    prompt: 'Objective: summarise Ch 7''s "planning as inference" and decompose expected free energy G into epistemic + pragmatic.
+
+      Structure: decomposition -> one intuitive example where the epistemic term dominates -> one where the pragmatic term
+      dominates.
+
+      '
+- name: Ch 8 - Active Inference in Continuous Time / ch8-continuous
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch8-continuous
+    prompt: 'Objective: contrast the discrete POMDP of Ch 4 with the continuous-time formulation of Ch 8.
+
+      Structure: what changes in the free-energy expression -> what stays the same.
+
+      '
+- name: Ch 8 - Active Inference in Continuous Time / ch8-forge-continuous
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch8-forge-continuous
+    prompt: 'Objective: the Free Energy Forge shows F at one instant; explain how Ch 8 accumulates F over a path of {{seconds}}
+      seconds (its time integral).
+
+      Structure: integrand -> accumulated terms -> 1-line takeaway.
+
+      '
+- name: Ch 10 - Active Inference as a Unified Theory of Sentient Behavior / ch10-unified
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch10-unified
+    prompt: 'Objective: summarise how Ch 10 relates active inference to theories of perception (Bayesian brain), action (optimal
+      control) and decision-making (reinforcement learning).
+
+      Structure: the three threads -> one line each -> 1-line closing on how the loop stitches them.
+
+      '
+- name: Ch 10 - Active Inference as a Unified Theory of Sentient Behavior / ch10-misconception
+  category: chapter
+  prompts:
+  - type: chat
+    command: ch10-misconception
+    prompt: 'Objective: correct the misconception "{{misconception}}" about the free energy principle using Ch 10''s unified
+      view.
+
+      Structure: the mistake -> the correct framing -> the 1-line reason it sticks in learners'' heads.
+
+      '
+- name: Equation Walkthroughs / eq
+  category: equations
+  oneliner: Any numbered equation, explained in kid / real / equation / derivation voice.
+  prompts:
+  - type: chat
+    command: eq
+    prompt: 'Objective: explain equation {{eq}} from {{chapter}} in the [[path:kid,real,equation,derivation]] voice.
+
+      Structure: symbolic form -> one-paragraph motivation -> one numeric worked example -> units for every quantity.
+
+      '
+- name: Equation Walkthroughs / eq-intuition
+  category: equations
+  oneliner: Any numbered equation, explained in kid / real / equation / derivation voice.
+  prompts:
+  - type: chat
+    command: eq-intuition
+    prompt: 'Objective: deliver the one-sentence intuition for Eq {{eq}}, then unfold it in three layers so I can stop at
+      the depth I need.
+
+      Structure: sentence -> paragraph -> two-page derivation; label the layers.
+
+      Example: anchor each layer with a concrete quantity from the equation.
+
+      '
+- name: Equation Walkthroughs / eq-compare
+  category: equations
+  oneliner: Any numbered equation, explained in kid / real / equation / derivation voice.
+  prompts:
+  - type: chat
+    command: eq-compare
+    prompt: 'Objective: compare Eq {{eq1}} and Eq {{eq2}}.
+
+      Structure: shared quantities -> which (if either) is a special case of the other -> 1-line takeaway.
+
+      '
+- name: Equation Walkthroughs / eq-units
+  category: equations
+  oneliner: Any numbered equation, explained in kid / real / equation / derivation voice.
+  prompts:
+  - type: chat
+    command: eq-units
+    prompt: 'Objective: list every symbol in Eq {{eq}} with its physical interpretation and units.
+
+      Structure: two columns -- symbol | interpretation + units.
+
+      '
+- name: Lab Starters / bayes-chips
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: bayes-chips
+    prompt: 'Objective: for the BayesChips preset "{{preset}}", state the expected posterior and explain how each slider moves
+      it.
+
+      Tone: crisp and numerical; one line per slider.
+
+      '
+- name: Lab Starters / pomdp-belief
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: pomdp-belief
+    prompt: 'Objective: in the POMDP Machine, starting from belief {{belief}} and observing {{obs}}, compute the posterior
+      belief after one update.
+
+      Tone: math first, intuition second; <= 6 lines total.
+
+      '
+- name: Lab Starters / forge-eq
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: forge-eq
+    prompt: 'Objective: in the Free Energy Forge, compute F for errors e_y {{e_y}}, e_x {{e_x}}, e_v {{e_v}} and precisions
+      {{pi_y}}, {{pi_x}}, {{pi_v}}.
+
+      Tone: show each term of Eq 4.19 separately; end by naming which term dominates.
+
+      '
+- name: Lab Starters / tower-level
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: tower-level
+    prompt: 'Objective: in the Laplace Tower with {{levels}} levels, predict how a high-precision level {{level}} reshapes
+      dynamics at level {{level2}}.
+
+      Tone: precise; name the levels explicitly.
+
+      '
+- name: Lab Starters / anatomy-fig55
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: anatomy-fig55
+    prompt: 'Objective: in the Anatomy Studio, name where Fig 5.5 puts habits / policies / predictions / errors, citing Ch
+      5.
+
+      Tone: diagram-first; cite the chapter section used.
+
+      '
+- name: Lab Starters / atlas-slider
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: atlas-slider
+    prompt: 'Objective: in the Atlas, after I moved {{modulator}} to {{value}}, state which precision changes and the expected
+      behavioural effect.
+
+      Tone: neuromodulator -> precision affected -> behavioural effect; one line each.
+
+      '
+- name: Lab Starters / frog-multimodal
+  category: labs
+  oneliner: Kick-off prompts for every hands-on lab in the suite.
+  prompts:
+  - type: chat
+    command: frog-multimodal
+    prompt: 'Objective: in the Jumping Frog with visual = "{{visual}}" and auditory = "{{audio}}", derive the posterior over
+      toad vs frog using the multi-modal likelihood.
+
+      Tone: show per-channel likelihoods before combining; close with a 1-line gut-check.
+
+      '
+- name: Study Workflow / plan-day
+  category: meta
+  prompts:
+  - type: chat
+    command: plan-day
+    prompt: 'Objective: design a study plan for {{minutes}} minutes that covers Chapter {{chapter}} Sessions {{from}}-{{to}},
+      mixing labs with reading.
+
+      Review: before replying, check that every block has a labelled time cost, that labs and readings alternate at least
+      once, and that the totals match the budget within +/-5 minutes.
+
+      '
+- name: Study Workflow / check-understanding
+  category: meta
+  prompts:
+  - type: chat
+    command: check-understanding
+    prompt: 'Objective: quiz me on what I have covered so far, drawing {{n}} recent chats and generating one question each.
+
+      Assure: before sending the quiz, verify each question maps to a distinct chat and references a concrete concept -- reject
+      duplicates.
+
+      Handoff: ask one question at a time; wait for my answer before moving on.
+
+      '

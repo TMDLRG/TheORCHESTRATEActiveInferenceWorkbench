@@ -4,6 +4,9 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
        log on every event, and crashed on an agent too busy to answer.
   #185 every scrub replayed history twice; the landing page reloaded the whole
        specs table per event.
+
+  Glass shows a browser only its own agents (the Studio owner rule): `append/1`
+  claims every agent it logs for `@owner`, and the pages are opened as `@owner`.
   """
   use WorldModels.MnesiaCase, async: false
   import Phoenix.ConnTest
@@ -12,10 +15,13 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
   alias AgentPlane.{BundleBuilder, Runtime}
   alias SharedContracts.Blanket
   alias WorkbenchWeb.GlassLive.History
+  alias WorkbenchWeb.RunOwners
   alias WorldModels.{AgentRegistry, Event, EventLog, EventLog.Setup, Spec}
 
   @endpoint WorkbenchWeb.Endpoint
   @moduletag issue: [70, 185]
+
+  @owner "owner-i70-glass-0123456789abcdef"
 
   setup %{mnesia_dir: _} do
     :ok = Setup.ensure_schema!()
@@ -36,7 +42,14 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
     )
   end
 
-  defp append(events), do: Enum.each(events, &EventLog.append/1)
+  defp append(events) do
+    for %{provenance: %{agent_id: aid}} when is_binary(aid) <- events,
+        do: :ok = RunOwners.claim_agent(aid, @owner)
+
+    Enum.each(events, &EventLog.append/1)
+  end
+
+  defp owner_conn, do: Plug.Test.init_test_session(build_conn(), %{"owner_id" => @owner})
   defp assigns(view), do: :sys.get_state(view.pid).socket.assigns
 
   # Let the page process everything in its mailbox, then its flush.
@@ -61,14 +74,14 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
       append([event("agent-old", 0)])
       append(for i <- 1..600, do: event("agent-busy", i))
 
-      {:ok, _view, html} = live(build_conn(), "/glass")
+      {:ok, _view, html} = live(owner_conn(), "/glass")
       assert html =~ "agent-old"
       assert html =~ "Historic agents (2)"
     end
 
     test "new events update the lists without touching the log or the specs table" do
       {:ok, _} = AgentRegistry.register_spec(spec("spec-one"))
-      {:ok, view, _} = live(build_conn(), "/glass")
+      {:ok, view, _} = live(owner_conn(), "/glass")
 
       # A spec written behind the page's back shows that plain events do not
       # reload the table, and that spec.saved does.
@@ -85,7 +98,7 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
     test "long lists are paged" do
       for i <- 1..60, do: {:ok, _} = AgentRegistry.register_spec(spec("spec-p#{i}"))
       append(for i <- 1..60, do: event("agent-p#{i}", i))
-      {:ok, view, html} = live(build_conn(), "/glass")
+      {:ok, view, html} = live(owner_conn(), "/glass")
       assert html =~ "Registered specs (60)"
       assert length(assigns(view).specs) == 50
       assert length(assigns(view).historic_agents) == 50
@@ -100,7 +113,7 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
   describe "agent page" do
     test "keeps a bounded number of events but exact totals" do
       append(for i <- 1..700, do: event("agent-g", i))
-      {:ok, view, html} = live(build_conn(), "/glass/agent/agent-g")
+      {:ok, view, html} = live(owner_conn(), "/glass/agent/agent-g")
       assert html =~ "of 700 recorded"
 
       h = assigns(view).history
@@ -117,7 +130,7 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
     test "an event seen at mount and again on the bus counts once" do
       e = event("agent-d", 1)
       append([e])
-      {:ok, view, _} = live(build_conn(), "/glass/agent/agent-d")
+      {:ok, view, _} = live(owner_conn(), "/glass/agent/agent-d")
       send(view.pid, {:world_event, e})
       assert settle(view) =~ "of 1 recorded"
     end
@@ -125,7 +138,7 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
     test "a filter finds old events that are no longer in memory" do
       append([event("agent-f", 0, %{type: "agent.perceived", data: %{t: 0}})])
       append(for i <- 1..600, do: event("agent-f", i))
-      {:ok, view, _} = live(build_conn(), "/glass/agent/agent-f")
+      {:ok, view, _} = live(owner_conn(), "/glass/agent/agent-f")
 
       render_hook(view, "filter_type", %{"type" => "agent.perceived"})
       assert [%{type: "agent.perceived"}] = assigns(view).visible_events
@@ -138,7 +151,7 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
     test "scrubbing shows the state at that moment and new events leave it alone" do
       events = for i <- 1..20, do: event("agent-s", i)
       append(events)
-      {:ok, view, _} = live(build_conn(), "/glass/agent/agent-s")
+      {:ok, view, _} = live(owner_conn(), "/glass/agent/agent-s")
 
       # Events created within one clock tick share a timestamp.
       ts = Enum.at(events, 4).ts_usec
@@ -181,7 +194,7 @@ defmodule WorkbenchWeb.Regressions.Issue70And185Test do
       :sys.suspend(pid)
 
       {us, {:ok, view, html}} =
-        :timer.tc(fn -> live(build_conn(), "/glass/agent/agent-busy-g") end)
+        :timer.tc(fn -> live(owner_conn(), "/glass/agent/agent-busy-g") end)
 
       assert us < 4_000_000
       assert html =~ "[reconstructed]"

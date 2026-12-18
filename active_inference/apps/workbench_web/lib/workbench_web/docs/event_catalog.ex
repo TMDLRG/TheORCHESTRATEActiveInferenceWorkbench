@@ -3,9 +3,14 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
   Declarative catalog of the event types the system emits (a test compares the
   telemetry entries and the `agent.stopped` / `spec.saved` names with the code).
 
+  Each `payload` starts with a `%{key: type, ...}` naming the keys every
+  such event carries; keys that only some events carry follow after a `;` as
+  `key:`. `issue_112_equation_event_catalog_test.exs` emits each event for
+  real and compares its keys with this text in both directions.
+
   Sources (code-cited):
     * `AgentPlane.Telemetry.Bus.@events` — 10 telemetry event names (9 Jido + the DiscreteTime `:stop` span)
-      (`../../agent_plane/lib/agent_plane/telemetry/bus.ex:20-32`)
+      (`../../agent_plane/lib/agent_plane/telemetry/bus.ex`)
     * `WorkbenchWeb.Episode` publishes `world.observation`,
       `agent.perceived`, `agent.planned`, `agent.action_emitted`,
       `world.terminal` via `WorldModels.Bus.broadcast/1`.
@@ -25,21 +30,32 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
           payload: String.t()
         }
 
+  # The `data` of every `runtime.*` event (`AgentPlane.Telemetry.Bus.handle/4`).
+  @runtime_payload "%{measurements: map, metadata: map}; measurements are Jido's own " <>
+                     "(system_time on :start, duration on :stop/:exception); metadata keeps only the keys " <>
+                     "Bus.safe_meta/1 lets through: agent_id:, agent_module:, signal_type:, jido_instance:, " <>
+                     "action:, directive_types:, jido_trace_id:, jido_span_id:, jido_parent_span_id:, " <>
+                     "jido_causation_id:, duration:, directive_count:; the trace and span ids also go to the " <>
+                     "event's provenance (agent_id, trace_id, span_id)"
+
   @entries [
     %{
       kind: :telemetry,
       name: "[:active_inference_core, :discrete_time, :call, :stop]",
       emitter: "ActiveInferenceCore.DiscreteTime",
-      file: "apps/active_inference_core/lib/active_inference_core/discrete_time.ex:60",
+      file: "apps/active_inference_core/lib/active_inference_core/discrete_time.ex (with_span/4)",
       purpose:
         "Pure-math span for public DiscreteTime calls. Only `:stop` is subscribed and re-emitted as an \"equation.evaluated\" event (`:start`/`:exception` are not forwarded).",
-      payload: "measurements: %{duration: native} (on :stop); metadata: %{fn: atom, arity: int}"
+      payload:
+        "measurements: %{duration: native, monotonic_time: native}; " <>
+          "metadata: %{fn: atom, arity: int, telemetry_span_context: reference}; " <>
+          "a call that takes a bundle also puts provenance: %{bundle_id, spec_id, family_id, verification_status} in the metadata"
     },
     %{
       kind: :telemetry,
       name: "[:jido, :agent_server, :signal, :start|:stop|:exception]",
       emitter: "Jido framework",
-      file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex:20",
+      file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex (@events)",
       purpose:
         "Jido.AgentServer signal lifecycle. Re-emitted as \"runtime.jido.agent_server.signal.*\".",
       payload: "per Jido framework; propagated agent_id, jido_trace_id, jido_span_id"
@@ -48,7 +64,7 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       kind: :telemetry,
       name: "[:jido, :agent_server, :directive, :start|:stop|:exception]",
       emitter: "Jido framework",
-      file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex:23",
+      file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex (@events)",
       purpose:
         "Jido.AgentServer directive lifecycle. Re-emitted as \"runtime.jido.agent_server.directive.*\".",
       payload: "per Jido framework"
@@ -57,8 +73,9 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       kind: :telemetry,
       name: "[:jido, :agent, :cmd, :start|:stop|:exception]",
       emitter: "Jido framework",
-      file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex:26",
-      purpose: "Jido.Agent cmd/2 lifecycle. Re-emitted as \"runtime.jido.agent.cmd.*\".",
+      file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex (@events)",
+      purpose:
+        "Jido.Agent cmd/2 lifecycle. Re-emitted as \"runtime.jido.agent.cmd.*\". Jido 2.2.0 documents these events (`Jido.Telemetry`) but no Jido code emits them, so none occur today; the Bus subscribes so they are recorded if Jido starts emitting them.",
       payload: "per Jido framework"
     },
     %{
@@ -77,7 +94,7 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       emitter: "AgentPlane.Telemetry.Bus",
       file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex",
       purpose: "Durable Jido signal lifecycle events.",
-      payload: "%{trace_id, span_id, duration_us, signal_type}"
+      payload: @runtime_payload
     },
     %{
       kind: :event_log,
@@ -85,15 +102,15 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       emitter: "AgentPlane.Telemetry.Bus",
       file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex",
       purpose: "Durable Jido directive lifecycle events.",
-      payload: "%{trace_id, span_id, duration_us, directive_type}"
+      payload: @runtime_payload
     },
     %{
       kind: :event_log,
       name: "runtime.jido.agent.cmd.(start|stop|exception)",
       emitter: "AgentPlane.Telemetry.Bus",
       file: "apps/agent_plane/lib/agent_plane/telemetry/bus.ex",
-      purpose: "Durable Jido cmd lifecycle events.",
-      payload: "%{trace_id, span_id, duration_us, action}"
+      purpose: "Durable Jido cmd lifecycle events (none occur with Jido 2.2.0, see above).",
+      payload: @runtime_payload
     },
     %{
       kind: :event_log,
@@ -102,7 +119,8 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
       purpose:
         "Observation packet emitted from engine at initial mount + after each apply_action.",
-      payload: "ObservationPacket serialisation"
+      payload:
+        "%{channels: map, t: int, terminal?: boolean} (from the ObservationPacket; channels maps channel => value)"
     },
     %{
       kind: :event_log,
@@ -110,7 +128,7 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       emitter: "WorkbenchWeb.Episode",
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
       purpose: "Post-Perceive belief update summary.",
-      payload: "%{state_beliefs, marginal_state_belief, t}"
+      payload: "%{t: int, obs_history_len: int, marginal_state_belief: [float]}"
     },
     %{
       kind: :event_log,
@@ -119,7 +137,7 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
       purpose: "Post-Plan F, G, and policy posterior.",
       payload:
-        "%{f: [float], g: [float], policy_posterior: [float], best_policy_index: int}; " <>
+        "%{f: [float], g: [float], policy_posterior: [float], best_policy_index: int, chosen_action: atom}; " <>
           "for a two-level agent also upper: the upper level's state (its message, and whether it stepped)"
     },
     %{
@@ -128,7 +146,10 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       emitter: "WorkbenchWeb.Episode",
       file: "apps/workbench_web/lib/workbench_web/episode.ex",
       purpose: "Action chosen and dispatched to the world.",
-      payload: "ActionPacket serialisation"
+      payload:
+        "%{action: atom, t: int, agent_id: String.t()}; in :pure mode the Act signal's data is lifted verbatim, " <>
+          "adding equation_id:, spec_id:, bundle_id:, family_id:, verification_status:, policy_posterior:, f:, g:, best_policy_index: " <>
+          "(a :supervised / :attached run sends only the three keys)"
     },
     %{
       kind: :event_log,
@@ -161,7 +182,9 @@ defmodule WorkbenchWeb.Docs.EventCatalog do
       file: "apps/agent_plane/lib/agent_plane/actions/act.ex",
       purpose:
         "Jido.Signal carrying the chosen ActionPacket + F / G / policy posterior for observability.",
-      payload: "%{action, f, g, policy_posterior, best_policy_chain}"
+      payload:
+        "%{action: atom, t: int, agent_id: String.t(), equation_id: String.t(), spec_id: String.t(), bundle_id: String.t(), " <>
+          "family_id: String.t(), verification_status: atom, policy_posterior: [float], f: [float], g: [float], best_policy_index: int}"
     },
     %{
       kind: :jido_directive,

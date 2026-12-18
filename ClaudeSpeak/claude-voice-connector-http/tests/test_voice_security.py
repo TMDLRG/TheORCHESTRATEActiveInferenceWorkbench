@@ -337,7 +337,8 @@ def test_speak_status_eta_uses_the_jobs_own_engine_estimate(monkeypatch, voice, 
 
     sub, st = asyncio.run(scenario())
     assert sub["engine"] == engine
-    assert sub["estimated_ms"] == jobs_mod.estimate_ms(text, engine)
+    # The engine of a new store is not loaded yet: its first job's estimate includes the load.
+    assert sub["estimated_ms"] == jobs_mod.estimate_ms(text, engine, cold=True)
     assert st["status"] == "synthesizing"
     # remaining = the job's own estimate minus the time it has been synthesizing
     assert st["remaining_ms"] + st["elapsed_ms"] == sub["estimated_ms"], st

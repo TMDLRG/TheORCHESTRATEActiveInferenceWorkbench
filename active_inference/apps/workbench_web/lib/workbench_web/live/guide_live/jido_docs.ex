@@ -43,7 +43,10 @@ defmodule WorkbenchWeb.GuideLive.JidoDocs do
        file: nil,
        body: nil,
        files: list_guides(),
-       error: nil
+       error: nil,
+       qwen_page_type: :guide,
+       qwen_page_key: "jido-docs",
+       qwen_page_title: "Jido upstream docs"
      )}
   end
 

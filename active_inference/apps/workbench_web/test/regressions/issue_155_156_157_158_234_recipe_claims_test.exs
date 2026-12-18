@@ -10,7 +10,7 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
 
   alias ActiveInferenceCore.{DiscreteTime, Math}
   alias AgentPlane.ActiveInferenceAgent
-  alias AgentPlane.Actions.Perceive
+  alias AgentPlane.Actions.{Perceive, Plan}
   alias WorkbenchWeb.Cookbook.{Loader, RecipeSpec}
   alias WorkbenchWeb.SpecCompiler
   alias WorldModels.EventLog.Setup
@@ -103,6 +103,40 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
       assert {:error, msg} = Loader.runtime_opts(bad)
       assert msg =~ "softmax_beta"
     end
+
+    test "the recipe teaches the engine's posterior sigma((ln E - F - gamma G) / T), with F" do
+      recipe = Loader.get("planning-softmax-temperature")
+      assert recipe["math"]["latex"] =~ "F(\\pi)"
+      assert recipe["math"]["symbols"]["F(pi)"] =~ "cancels"
+      assert recipe["audiences"]["real"] =~ "ln E - F - gamma G"
+      assert Loader.claim_errors(recipe) == []
+    end
+
+    test "what the recipe says about F holds: equal across policies on the default path only" do
+      {bundle, maze} = compile(Loader.get("planning-softmax-temperature"))
+      assert bundle.inference_path == :marginal_message_passing
+
+      f_after_plan = fn bundle ->
+        blanket = SharedContracts.Blanket.maze_default()
+
+        obs =
+          ObservationEncoder.encode(
+            %{maze: maze, pos: maze.start, t: 0, run_id: "r", terminal?: false},
+            blanket
+          )
+
+        agent = ActiveInferenceAgent.fresh("a", bundle, blanket)
+        {a1, _} = ActiveInferenceAgent.cmd(agent, {Perceive, %{observation: obs}})
+        {a2, _} = ActiveInferenceAgent.cmd(a1, Plan)
+        a2.state.last_f
+      end
+
+      [f0 | rest] = f_after_plan.(bundle)
+      assert rest != [] and Enum.all?(rest, &(abs(&1 - f0) < 1.0e-9))
+
+      mean_field = f_after_plan.(%{bundle | inference_path: :mean_field_vmp})
+      assert Enum.max(mean_field) - Enum.min(mean_field) > 1.0e-6
+    end
   end
 
   describe "#66 noisy cue reliability" do
@@ -183,7 +217,11 @@ defmodule WorkbenchWeb.Regressions.RecipeClaimsTest do
         "recursive lookahead",
         "run SophisticatedPlan with commit in {1, 2, 3}",
         "C = softmax(logits)",
-        "epistemic (info-gain) and pragmatic (preference) columns"
+        "epistemic (info-gain) and pragmatic (preference) columns",
+        # #158: the retired softmax-temperature formula, without F
+        "q(\\pi) = \\sigma_\\beta(-G(\\pi))",
+        "\\frac{\\exp(-\\beta \\, G(\\pi))}{Z}",
+        "q(pi) = exp(-beta G) / Z"
       ]
 
       for c <- claims do

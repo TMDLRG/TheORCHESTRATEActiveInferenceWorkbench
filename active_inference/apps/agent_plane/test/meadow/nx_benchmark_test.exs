@@ -10,8 +10,8 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
   ## Why this no longer compares pure-Elixir vs Nx through the agent
 
   The minimum-viable Nx port (`ActiveInferenceCore.Math.Nx`) proved
-  primitive-level equivalence to `1.0e-9` (see
-  `apps/active_inference_core/test/math_nx_test.exs`). Wiring it via a
+  primitive-level equivalence to `1.0e-9` (`1.0e-7` on the 1000 × 1152
+  matvec; see `apps/active_inference_core/test/math_nx_test.exs`). Wiring it via a
   config-flag dispatch on `Math.matvec/2` and `Math.softmax/1` was
   prototyped and **measured as a regression**: ~5× slower than pure-
   Elixir under the default BinaryBackend on the meadow inner sweep,
@@ -31,11 +31,16 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
 
   This file ships as an **audit anchor** for the substrate finding:
   it measures and reports the pure-Elixir baseline so future work has
-  a fixed-point reference, and asserts only that the baseline runs
-  without timing out (the basic `Plan` correctness gate). Acceptance
-  on the 5s-per-tick gate from `OPS.md` §4 is **not currently met by
-  pure-Elixir at 4×4 meadow scale either** — that gate is for the
-  redesigned Nx path, not the reference implementation.
+  a fixed-point reference, and asserts only that the baseline finishes
+  within the Meadow page's wait for a step (the basic `Plan` correctness
+  gate). There is no per-action timeout: since #141 `AgentPlane.HaltOnError`
+  runs each action in the calling process (`timeout: 0`). The 5s-per-tick
+  gate from `OPS.md` §4 was written for the redesigned Nx path, not the
+  reference implementation. Since #141 and #14 (36 policies at depth 2
+  instead of 81) the pure-Elixir tick meets it at 4×4 meadow scale:
+  0.93 s, and 1.7-2.3 s on a machine at full load, on 18 December 2026
+  (it was about 26 s before). The figures are in `OPS.md` §4.5; they
+  depend on machine load, so the test does not assert them.
 
   Tagged `:slow_experiment`. Skips on CI by default.
   """
@@ -47,6 +52,11 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
   alias SharedContracts.{Blanket, ObservationPacket}
 
   @blanket Blanket.meadow_default()
+
+  # The only bound on a Meadow tick: `MeadowLive.Index` waits this long for a step
+  # (`MeadowEpisode.step(ep, 300_000)`). Maze steps have a 28 s budget; that is
+  # `WorkbenchWeb.Episode`'s, not this agent's.
+  @meadow_step_wait_ms 300_000
 
   @tag :slow_experiment
   @tag timeout: 600_000
@@ -65,22 +75,26 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
     IO.puts(String.duplicate("-", 70))
     IO.puts("  Pure Elixir tick:     #{Float.round(seconds, 2)}s")
     IO.puts("  Acceptance gate:      5.00s  (OPS.md §4 — for v2.1 Nx redesign, not pure path)")
-    IO.puts("  Jido per-action gate: 60.00s (must clear; pure path does)")
+
+    IO.puts(
+      "  Meadow step wait:     #{div(@meadow_step_wait_ms, 1000)}s (must clear; no per-action timeout since #141)"
+    )
+
     IO.puts(String.duplicate("-", 70))
 
     cond do
       seconds < 5.0 ->
-        IO.puts(
-          "  STATUS: ✅ Pure-Elixir under v2.1 acceptance gate (unexpected — note in OPS.md)"
-        )
+        IO.puts("  STATUS: ✅ Pure-Elixir under v2.1 acceptance gate (as recorded in OPS.md §4.5)")
 
-      seconds < 60.0 ->
+      seconds * 1000 < @meadow_step_wait_ms ->
         IO.puts(
-          "  STATUS: 🟡 Pure-Elixir under Jido per-action timeout. v2.1 Nx redesign needed for 5s gate."
+          "  STATUS: 🟡 Pure-Elixir within the Meadow page's step wait. v2.1 Nx redesign needed for 5s gate."
         )
 
       true ->
-        IO.puts("  STATUS: 🔴 Pure-Elixir EXCEEDS Jido 60s timeout — substrate ceiling reached.")
+        IO.puts(
+          "  STATUS: 🔴 Pure-Elixir EXCEEDS the Meadow page's step wait — substrate ceiling reached."
+        )
     end
 
     IO.puts(String.duplicate("=", 70))
@@ -94,13 +108,15 @@ defmodule AgentPlane.Meadow.NxBenchmarkTest do
     sum = Enum.sum(marginal)
     assert_in_delta sum, 1.0, 1.0e-6, "marginal_state_belief must sum to 1 (normalised posterior)"
 
-    # Document the substrate finding by committing the threshold:
-    # baseline must clear the Jido per-action timeout (otherwise the
-    # workbench is broken at meadow scale). The 5s gate is a
-    # forward-looking target for the v2.1 Nx redesign, NOT a hard
-    # assertion against pure-Elixir at this scale.
-    assert us < 60_000_000,
-           "Pure-Elixir tick exceeded 60s Jido per-action timeout — substrate ceiling reached at this scale. See OPS.md §4."
+    # Document the substrate finding by committing the threshold. No Jido timeout
+    # cuts the tick short: the agent's strategy runs actions in the calling process
+    # (#141), so the bound is how long the Meadow page waits for a step (otherwise the
+    # workbench is broken at meadow scale). The 5s gate is a forward-looking target for
+    # the v2.1 Nx redesign, NOT a hard assertion against pure-Elixir at this scale.
+    assert ActiveInferenceAgent.strategy() == AgentPlane.HaltOnError
+
+    assert us < @meadow_step_wait_ms * 1000,
+           "Pure-Elixir tick exceeded the Meadow page's #{div(@meadow_step_wait_ms, 1000)} s wait for a step — substrate ceiling reached at this scale. See OPS.md §4."
   end
 
   defp bench_one_tick(bundle, obs) do

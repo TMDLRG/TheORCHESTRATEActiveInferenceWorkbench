@@ -23,7 +23,7 @@ Tests for the generative model: native Jido integration, agent runtime, plane se
 
 ## Verification status
 
-- `:verified` — 5 tests pass on every CI run.
+- `:verified` — all tests pass on every CI run.
 
 ## Related
 

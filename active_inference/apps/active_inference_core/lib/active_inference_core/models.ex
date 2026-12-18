@@ -77,7 +77,7 @@ defmodule ActiveInferenceCore.Models do
         required_runtime_objects: ["policy set", "C vector", "G evaluator"],
         mvp_suitability: :mvp_primary,
         future_extensibility:
-          "Habit term E, precision γ, novelty term for learning all plug in via B.7 / B.14 / 7.11."
+          "Habit term E (eq. B.7), precision γ (eq. B.13, with its gamma prior in B.14) and the novelty term for learning (eq. 7.11) all plug in here; of these only B.7 is in the equation registry."
       },
       %Model{
         model_name: "Hidden Markov Model (HMM)",
@@ -128,7 +128,7 @@ defmodule ActiveInferenceCore.Models do
       },
       %Model{
         model_name: "Dirichlet-Parameterised POMDP (learning)",
-        source_basis: ["eq_7_10_dirichlet_update"],
+        source_basis: ["eq_7_10_dirichlet_update", "eq_B_41_bmr_dirichlet"],
         type: :discrete,
         variables: ["s_τ", "o_τ", "π", "a (Dirichlet counts)"],
         priors: ["Dir(a) over A, Dir(b) over B, Dir(c) over C, Dir(d) over D, Dir(e) over E"],
@@ -147,6 +147,7 @@ defmodule ActiveInferenceCore.Models do
           "eq_8_1_continuous_generative_model",
           "eq_8_5_newtonian_attractor",
           "eq_8_6_lotka_volterra",
+          "eq_4_19_laplace_quadratic_free_energy",
           "eq_B_42_laplace_free_energy_continuous",
           "eq_B_47_predictive_coding_hierarchy",
           "eq_B_48_continuous_action"
@@ -173,7 +174,6 @@ defmodule ActiveInferenceCore.Models do
         model_name: "Hybrid (mixed discrete/continuous)",
         source_basis: [
           "eq_B_40_bmr_gaussian",
-          "eq_B_41_bmr_dirichlet",
           "eq_B_42_laplace_free_energy_continuous"
         ],
         type: :hybrid,
@@ -182,7 +182,7 @@ defmodule ActiveInferenceCore.Models do
         likelihood_structure: "Mixed; evaluated via Bayesian Model Reduction.",
         transition_structure: "As POMDP for discrete, as continuous-time SDE for continuous.",
         inference_update_rule:
-          "Bayesian Model Reduction (B.40 / B.41) links the two representations.",
+          "Bayesian Model Reduction with Gaussian priors (B.40) links the two representations; the Dirichlet form (B.41) belongs to the categorical model.",
         planning_mechanism: "Categorical component selects among continuous sub-models.",
         required_runtime_objects: ["both runtimes"],
         mvp_suitability: :future_work,

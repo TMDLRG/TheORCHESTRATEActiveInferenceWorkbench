@@ -47,15 +47,17 @@ defmodule WorkbenchWeb.GuideLive.Features do
       group: "Learning",
       name: "Chapter narration (TTS)",
       path: "/learn/chapter/:num",
-      state: :partial,
-      note: "Button + HTTP endpoint live; every chapter references podcast parts (31 MP3s)."
+      state: :ok,
+      note:
+        "Reads the whole chapter in segments (voice-service jobs, browser voice as fallback); every chapter also has podcast parts (31 MP3s)."
     },
     %{
       group: "Workbench",
       name: "Equation registry",
       path: "/equations",
       state: :ok,
-      note: "33 equations, source-traced LaTeX, chapter anchors."
+      note:
+        "#{length(ActiveInferenceCore.Equations.all())} equations, source-traced LaTeX, chapter anchors."
     },
     %{
       group: "Workbench",
@@ -158,8 +160,9 @@ defmodule WorkbenchWeb.GuideLive.Features do
       name: "Hierarchical (G5)",
       path: "/labs",
       state: :partial,
-      note:
-        "Two-level planning runs as the L5 example in Labs and Studio (Actions.HierarchicalPlan): an upper level over regions sets the tile level's preference; it infers nothing of its own. The library AgentPlane.Hierarchical, which swaps one agent's preference vector between named contexts, is run by no page."
+      # Set by `features/1` from `WorldModels.Spec.TwoLevelRelease`, like everything a
+      # learner reads about L5.
+      note: :two_level_release
     },
     %{
       group: "Chat",
@@ -212,17 +215,17 @@ defmodule WorkbenchWeb.GuideLive.Features do
     },
     %{
       group: "Voice",
-      name: "Piper TTS (<1s)",
+      name: "Piper TTS (20x faster than real time)",
       path: "/speech/voices",
       state: :ok,
       note: "Local HTTP service; fastest engine."
     },
     %{
       group: "Voice",
-      name: "XTTS-v2 (~70s CPU)",
+      name: "XTTS-v2 (9x slower than real time on a CPU)",
       path: "/speech/voices",
       state: :ok,
-      note: "High-quality local TTS; slower."
+      note: "High-quality local TTS for short phrases; the narrator warns before reading with it."
     },
     %{
       group: "Voice",
@@ -235,8 +238,8 @@ defmodule WorkbenchWeb.GuideLive.Features do
       group: "Voice",
       name: "Session narrator",
       path: "/learn/session/:num/:slug",
-      state: :partial,
-      note: "Button wired; voice-engine selection UI not exposed per-session."
+      state: :ok,
+      note: "Reads the whole narration; voice picker in its controls; browser voice as fallback."
     }
   ]
 
@@ -245,7 +248,7 @@ defmodule WorkbenchWeb.GuideLive.Features do
     {:ok,
      assign(socket,
        page_title: "Features",
-       features: @features,
+       features: features(),
        groups: groups(),
        qwen_page_type: :guide,
        qwen_page_key: "features",
@@ -254,6 +257,31 @@ defmodule WorkbenchWeb.GuideLive.Features do
   end
 
   defp groups, do: @features |> Enum.map(& &1.group) |> Enum.uniq()
+
+  @doc """
+  The feature rows under a setting of `WorldModels.Spec.TwoLevelRelease` (the current
+  one by default): the "Hierarchical (G5)" row says whether L5 runs two levels.
+  """
+  @spec features(WorldModels.Spec.TwoLevelRelease.mode()) :: [map()]
+  def features(mode \\ WorldModels.Spec.TwoLevelRelease.mode()) do
+    for f <- @features do
+      if f.note == :two_level_release, do: %{f | note: hierarchical_note(mode)}, else: f
+    end
+  end
+
+  defp hierarchical_note(:two_level),
+    do:
+      "Two-level planning runs as the L5 example in Labs and Studio (Actions.HierarchicalPlan): an upper level over regions sets the tile level's preference; it infers nothing of its own. " <>
+        library_note()
+
+  defp hierarchical_note(:design_only),
+    do:
+      "The L5 example's upper block is design-only: the wire is drawn, not executed, and Labs and Studio run its lower block as one flat agent (#65). " <>
+        library_note()
+
+  defp library_note,
+    do:
+      "The library AgentPlane.Hierarchical, which swaps one agent's preference vector between named contexts, is run by no page."
 
   @impl true
   def render(assigns) do

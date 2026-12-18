@@ -18,6 +18,9 @@ services:
       - HOST=0.0.0.0
       # Referenced by librechat.yaml: mcpServers.voice.headers.Authorization: "Bearer ${VOICE_API_TOKEN}"
       - VOICE_API_TOKEN=${VOICE_API_TOKEN:?set VOICE_API_TOKEN (scripts/start_suite generates one)}
+      # Referenced by librechat.yaml: endpoints.custom[].apiKey. The key start_qwen gives
+      # llama-server when QWEN_API_KEY is set; "none" for a server without one.
+      - QWEN_API_KEY=${QWEN_API_KEY:-none}
     depends_on:
       - mongodb
       - rag_api
@@ -58,4 +61,9 @@ services:
       # Required (#22): the voice service refuses to start without it. scripts/start_suite
       # generates one; with plain `docker compose` export VOICE_API_TOKEN first.
       - VOICE_API_TOKEN=${VOICE_API_TOKEN:?set VOICE_API_TOKEN (scripts/start_suite generates one)}
+      # How long POST /speak waits for a voice, in seconds: twice the job's own time
+      # estimate plus 30 s, kept between these two (empty = 150 and 1800). A voice that is
+      # slower than real time (XTTS on a CPU) needs minutes: see RUN_LOCAL.md.
+      - VOICE_SPEAK_TIMEOUT_MIN_S=${VOICE_SPEAK_TIMEOUT_MIN_S:-}
+      - VOICE_SPEAK_TIMEOUT_MAX_S=${VOICE_SPEAK_TIMEOUT_MAX_S:-}
     restart: unless-stopped

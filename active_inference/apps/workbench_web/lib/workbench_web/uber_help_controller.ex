@@ -16,6 +16,7 @@ defmodule WorkbenchWeb.UberHelpController do
              400 {error: "user_msg required"}
              502 {error: "qwen malformed response"}
              503 {error: "qwen offline" | "qwen upstream unreachable", hint: "..."}
+             504 {error: "qwen timed out", hint: "..."} (running, but slower than the limit)
   """
   use WorkbenchWeb, :controller
 
@@ -119,6 +120,16 @@ defmodule WorkbenchWeb.UberHelpController do
         |> json(%{
           error: "qwen upstream unreachable",
           hint: "./Qwen3.6/scripts/start_qwen.ps1"
+        })
+
+      {:error, :timeout} ->
+        conn
+        |> put_status(504)
+        |> json(%{
+          error: "qwen timed out",
+          hint:
+            "Qwen is running but did not answer within #{div(timeout, 1000)} s: it may be " <>
+              "busy, or this computer too slow for it. Try again in a moment."
         })
 
       {:error, :unauthorized} ->

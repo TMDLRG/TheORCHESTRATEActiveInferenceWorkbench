@@ -94,6 +94,7 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute read.("learning.ex") =~ "(localStorage)"
     refute read.("features.ex") =~ "Quizzes submit to Qwen"
     refute read.("voice.ex") =~ "{text, engine, voice_id}"
+    refute read.("voice.ex") =~ "GET /speech/narrate"
     refute read.("studio.ex") =~ "hidden from the dashboard"
   end
 
@@ -164,6 +165,39 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     refute ops =~ ~r/60\s?s(econd)? (per-action )?timeout/i
   end
 
+  # The depth-2 4x4 ComplexBird tick that nx_benchmark_test.exs measures was quoted
+  # as ~26 s, a figure taken with 81 policies before #141. Re-measured on 18 December
+  # 2026 with today's policy count; the old figure survives only as a dated record.
+  test "OPS quotes the benchmarked depth-2 ComplexBird tick as re-measured, with its policy count" do
+    bundle =
+      AgentPlane.BundleBuilder.Meadow.complex_position(
+        width: 4,
+        height: 4,
+        preferred_token: :t1,
+        policy_depth: 2
+      )
+
+    bench = doc("active_inference/apps/agent_plane/test/meadow/nx_benchmark_test.exs")
+    assert bench =~ "complex_position(width: 4, height: 4, preferred_token: :t1, policy_depth: 2)"
+
+    ops = doc("OPS.md")
+    [row] = Regex.run(~r/^\| Earlier Complex, depth 2, 4×4 meadow .*$/m, ops)
+    [_, figure] = Regex.run(~r/^\|[^|]*\|([^|]*)\|/, row)
+
+    assert row =~ "#{bundle.dims.n_states} states, #{length(bundle.policies)} policies"
+    assert figure =~ "18 December 2026"
+    assert figure =~ "nx_benchmark_test.exs"
+    refute figure =~ ~r/^\s*~26 s/
+
+    # Every remaining mention of the old figure says when it was taken.
+    for line <- String.split(ops, "\n"), line =~ ~r/\b26 s\b/ do
+      assert line =~ "#141", "undated 26 s figure in OPS.md: #{String.slice(line, 0, 120)}"
+    end
+
+    refute ops =~ "takes tens of seconds per step"
+    refute ops =~ "not with room to spare"
+  end
+
   test "the documented Jido per-attempt timeout is the effective default (#177)" do
     exec =
       File.read!(Path.join(Mix.Project.deps_paths()[:jido_action], "lib/jido_action/exec.ex"))
@@ -212,6 +246,21 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     ops = doc("OPS.md")
     assert ops =~ "runs each action in the calling process"
     refute ops =~ "so each action gets the Jido default of 30 s per attempt"
+    # #337 #177: the capability table and the gate table said it too.
+    refute ops =~ "Per-action 30s timeout"
+    refute ops =~ "Within the 30 s Jido per-attempt timeout"
+    assert ops =~ "no per-action timeout since #141"
+  end
+
+  test "the Nx benchmark asserts the Meadow page's step wait, not a 60 s Jido gate (#177)" do
+    bench = doc("active_inference/apps/agent_plane/test/meadow/nx_benchmark_test.exs")
+    refute bench =~ ~r/60\s?s Jido/
+    refute bench =~ "us < 60_000_000"
+
+    meadow = File.read!(Path.join(@web, "lib/workbench_web/live/meadow_live/index.ex"))
+    [_, ms] = Regex.run(~r/MeadowEpisode\.step\(ep, ([\d_]+)\)/, meadow)
+    assert bench =~ "@meadow_step_wait_ms #{ms}"
+    assert bench =~ "assert us < @meadow_step_wait_ms * 1000"
   end
 
   test "DELIVERABLE.md counts match the code (#176)" do
@@ -234,6 +283,165 @@ defmodule WorkbenchWeb.DocsClaimsTest do
     assert readme =~ "mode: :pure"
     refute readme =~ "- **Verified**:"
     refute readme =~ "(verified / scaffolded / uncertain)"
+  end
+
+  test "README and the manifest say Studio runs a tracked AgentServer, not mode: :pure (#176)" do
+    studio = File.read!(Path.join(@web, "lib/workbench_web/live/studio_live/new.ex"))
+    assert studio =~ "Runtime.start_tracked_agent("
+    assert studio =~ "Episode.attach("
+
+    readme = doc("README.md")
+    refute readme =~ "Labs/Studio/Meadow/Birdsong paths"
+    assert readme =~ "Studio starts a tracked `Jido.AgentServer` for every run"
+
+    entry =
+      Enum.find(
+        WorkbenchWeb.Docs.VerificationManifest.all(),
+        &(&1.id == "jido-native-integration")
+      )
+
+    refute entry.notes =~ "Labs/Studio/Meadow"
+    assert entry.notes =~ "Studio starts a tracked AgentServer for every run"
+  end
+
+  test "no code reads :nx_backend, and Math.Nx states the tolerances its test asserts (#79)" do
+    core = Path.join(@repo, "active_inference/apps/active_inference_core")
+
+    readers =
+      Path.join(@repo, "active_inference/apps/*/lib/**/*.ex")
+      |> Path.wildcard()
+      |> Enum.filter(&(File.read!(&1) =~ ":nx_backend"))
+
+    assert readers == []
+    mix = File.read!(Path.join(core, "mix.exs"))
+    refute mix =~ "Active when"
+    assert mix =~ "No code reads a `:nx_backend` flag"
+
+    test_src = File.read!(Path.join(core, "test/math_nx_test.exs"))
+    [_, big] = Regex.run(~r/1000 x 1152".*?assert_in_delta p, n, ([\d.e-]+)/s, test_src)
+
+    nx =
+      Path.join(core, "lib/active_inference_core/math/nx.ex")
+      |> File.read!()
+      |> String.replace(~r/\s+/, " ")
+
+    assert nx =~ "to within `#{big}` on the 1000 × 1152 matrix"
+    refute nx =~ "within `1.0e-9` on random inputs at meadow scale (1000 × 1152)"
+  end
+
+  test "the #26 counts and claims are gone from the ReadmeAI files and the curriculum (#26)" do
+    read = &File.read!(Path.join([@repo, "active_inference", &1]))
+
+    refute read.("ReadmeAI.MD") =~ "38 tests"
+    refute read.("ReadmeAI.MD") =~ "no end-to-end tests yet"
+    refute read.("apps/workbench_web/ReadmeAI.MD") =~ "38-test"
+    refute read.("apps/workbench_web/ReadmeAI.MD") =~ "not all end-to-end tested"
+    refute read.("apps/active_inference_core/ReadmeAI.MD") =~ "~50 equations"
+
+    # Setup creates five tables, and the event-log README says so.
+    setup = read.("apps/world_models/lib/world_models/event_log/setup.ex")
+    [_, tables] = Regex.run(~r/wait_for_tables!\(\[([^\]]+)\]\)/, setup)
+    n = tables |> String.split(",") |> length()
+    assert read.("apps/world_models/lib/world_models/event_log/ReadmeAI.MD") =~ "+ #{n} tables"
+
+    # Per-app ReadmeAI files keep no test count (they went stale: 20, 5, 4, 8).
+    for app <- ~w(active_inference_core agent_plane shared_contracts world_plane),
+        file <- ["apps/#{app}/ReadmeAI.MD", "apps/#{app}/test/ReadmeAI.MD"] do
+      refute read.(file) =~ ~r/\b\d+ tests\b/, file
+    end
+
+    # What learners read: the registry's count, not "every equation".
+    texts = for s <- Sessions.all(), t <- Map.values(s.path_text), t =~ "/equations", do: t
+    refute Enum.any?(texts, &(&1 =~ "Every equation in the text"))
+    count = length(ActiveInferenceCore.Equations.all())
+    assert Enum.any?(texts, &(&1 =~ "The #{count} equations the runtime and curriculum use"))
+
+    hub = File.read!(Path.join(@web, "lib/workbench_web/live/learning_live/hub.ex"))
+    refute hub =~ "Every equation from"
+  end
+
+  test "the voice guide names the speech routes the router has, all POST (#93)" do
+    router = WorkbenchWeb.Router
+    voice = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
+
+    # Narration reads a chapter through the job API, one segment per job; the old
+    # one-request chapter route is gone.
+    for {path, doc} <- [
+          {"/speech/speak", "POST /speech/speak"},
+          {"/speech/submit", "POST /speech/submit"},
+          {"/speech/audio/abc12345", "POST /speech/audio/:job_id"},
+          {"/speech/stop/abc12345", "POST /speech/stop/:job_id"}
+        ] do
+      assert Phoenix.Router.route_info(router, "POST", path, "localhost") != :error, path
+      assert Phoenix.Router.route_info(router, "GET", path, "localhost") == :error, path
+      assert voice =~ doc
+    end
+
+    assert Phoenix.Router.route_info(router, "POST", "/speech/narrate/chapter/1", "localhost") ==
+             :error
+
+    refute voice =~ "/speech/narrate/chapter"
+  end
+
+  test "every document states the Jido knowledgebase's real topic count" do
+    n =
+      Path.join(@repo, "knowledgebase/jido")
+      |> File.ls!()
+      |> Enum.count(&(String.ends_with?(&1, ".md") and &1 != "MASTER-INDEX.md"))
+
+    for file <- ["README.md", "RUN_LOCAL.md"] do
+      assert doc(file) =~ "curated knowledgebase (#{n} topics)", file
+      refute doc(file) =~ "curated knowledgebase (#{n + 1} topics)", file
+    end
+
+    assert doc("ARCHITECTURE.md") =~ "Jido framework reference (#{n} topic files)"
+
+    assert File.read!(Path.join(@web, "lib/workbench_web/qwen/system_prompt.ex")) =~
+             "#{n} curated topics"
+  end
+
+  test "the Studio guide gives the world contract's real callbacks" do
+    all = WorldPlane.WorldBehaviour.behaviour_info(:callbacks)
+    optional = WorldPlane.WorldBehaviour.behaviour_info(:optional_callbacks)
+    required = all -- optional
+
+    studio = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/studio.ex"))
+    assert studio =~ "(#{length(required)} required callbacks:"
+    refute studio =~ "8 callbacks"
+    for {name, arity} <- required, do: assert(studio =~ "#{name}/#{arity}", "#{name}/#{arity}")
+
+    # Episode drives a behaviour world only through the optional current_observation/1.
+    assert {:current_observation, 1} in optional
+    assert studio =~ "current_observation/1"
+
+    assert doc("active_inference/apps/world_plane/lib/world_plane/world_behaviour.ex") =~
+             "implement the #{length(required)} required callbacks"
+  end
+
+  test "OPS §7.2 reports no stale LiveView tests, and none is skipped or excluded" do
+    ops = doc("OPS.md")
+    refute ops =~ "Currently 4 such tests are stale"
+    assert ops =~ "commit a1d594b"
+
+    files =
+      ["test/live/*.exs", "test/workbench_web/live/*.exs"]
+      |> Enum.flat_map(&Path.wildcard(Path.join(@web, &1)))
+
+    assert files != []
+
+    for file <- files do
+      refute File.read!(file) =~ ~r/@(module)?tag[ (]+:?(skip|flaky|slow_experiment)\b/, file
+    end
+  end
+
+  test "the LibreChat agent map's doc names the content-keyed cache (#283)" do
+    {:docs_v1, _, _, _, _, _, docs} = Code.fetch_docs(WorkbenchWeb.LibreChatAgents)
+
+    {_, _, _, %{"en" => all_doc}, _} =
+      Enum.find(docs, &match?({{:function, :all, 0}, _, _, _, _}, &1))
+
+    refute all_doc =~ "{mtime, size}"
+    assert all_doc =~ "hash of the file's content"
   end
 
   # ---- #65 / #14: the L5 levels and the Meadow tiers ---------------------------
@@ -523,5 +731,99 @@ defmodule WorkbenchWeb.DocsClaimsTest do
 
     assert flat =~
              "Here the only link downward is a preference and the only link upward is a sum."
+  end
+
+  # ---- how fast the voices are (measured 18 December 2026) -------------------
+
+  defp flat(text), do: String.replace(text, ~r/\s+/, " ")
+
+  defp voice_docs do
+    guide = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
+
+    [
+      {"voice guide", flat(guide)},
+      {"RUN_LOCAL.md", flat(repo_doc("RUN_LOCAL.md"))},
+      {"OPS.md", flat(repo_doc("OPS.md"))}
+    ]
+  end
+
+  test "the voice docs state the measured speeds with their date and machine, and what they mean" do
+    for {where, text} <- voice_docs() do
+      assert text =~ "18 December 2026", where
+      assert text =~ ~r/CPU only, heavily loaded/, where
+      # Piper: 964 characters, 57.8 s of speech in 3.12 s.
+      assert text =~ "57.8 s", where
+      assert text =~ "3.12 s", where
+      # XTTS-v2: 997 characters, 67.5 s of speech in 609.5 s (9.0x), warm 17.3-19.3 s, cold 263 s.
+      assert text =~ "609.5 s", where
+      assert text =~ "9.0 times", where
+      assert text =~ "17.3 to 19.3 s", where
+      assert text =~ "263 s", where
+      # What to do with it.
+      assert text =~ ~r/Piper voice/, where
+      assert text =~ ~r/short phrase/, where
+      # Nothing is claimed about a GPU: the docs say it was not tried.
+      assert text =~ ~r/(no|not).{0,12}GPU|GPU.{0,40}not tried|GPU was tried/, where
+      refute text =~ ~r/GPU[^.]{0,40}\d+\s?x/, where
+    end
+  end
+
+  test "the voice docs no longer say XTTS is for long-form narration or takes about 70 s" do
+    guide = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/voice.ex"))
+    features = File.read!(Path.join(@web, "lib/workbench_web/live/guide_live/features.ex"))
+
+    for {where, text} <- [{"voice guide", guide}, {"features", features}] do
+      refute text =~ "~70s", where
+      refute text =~ "long-form narration", where
+    end
+
+    # The guide's table says XTTS is slower than real time and Piper faster.
+    assert flat(guide) =~ "about 9x slower than real time on a CPU"
+    assert flat(guide) =~ "about 20x faster than real time"
+  end
+
+  test "the speeds and limits the docs give are the voice service's" do
+    jobs =
+      Path.join(@repo, "ClaudeSpeak/claude-voice-connector-http/jobs.py")
+      |> File.read!()
+      |> String.replace("\r\n", "\n")
+
+    num = fn name ->
+      [_, n] = Regex.run(Regex.compile!(name <> ~S| = ([0-9.]+)|), jobs)
+      n |> String.trim_trailing(".0")
+    end
+
+    assert jobs =~ ~s|DEFAULT_REALTIME_FACTOR = {"piper": 0.06, "xtts": 9.0}|
+    assert num.("SLOW_FACTOR") == "0.8"
+    min = num.("DEFAULT_SPEAK_TIMEOUT_MIN_S")
+    max = num.("DEFAULT_SPEAK_TIMEOUT_MAX_S")
+
+    for {where, text} <- voice_docs() do
+      assert text =~ "VOICE_SPEAK_TIMEOUT_MIN_S", where
+      assert text =~ "VOICE_SPEAK_TIMEOUT_MAX_S", where
+      assert text =~ "(#{min})" or text =~ "(default #{min})", "#{where}: floor #{min}"
+      assert text =~ "(#{max})" or text =~ "(default #{max})", "#{where}: ceiling #{max}"
+      assert text =~ "realtime_factor", where
+      assert text =~ "slow", where
+    end
+
+    # The service reads the variables the docs name, reports the fields the page reads,
+    # and the compose file passes the variables to the voice container.
+    assert jobs =~ ~s|"VOICE_SPEAK_TIMEOUT_MIN_S"|
+    assert jobs =~ ~s|"VOICE_SPEAK_TIMEOUT_MAX_S"|
+    assert jobs =~ ~s|"realtime_factor"|
+    assert jobs =~ ~s|"slow"|
+    compose = File.read!(Path.join(@repo, "Qwen3.6/compose.librechat-workshop.yml"))
+    assert compose =~ "VOICE_SPEAK_TIMEOUT_MIN_S=${VOICE_SPEAK_TIMEOUT_MIN_S:-}"
+    assert compose =~ "VOICE_SPEAK_TIMEOUT_MAX_S=${VOICE_SPEAK_TIMEOUT_MAX_S:-}"
+  end
+
+  test "the voice guide's 30 s for POST /speech/speak is the controller's wait" do
+    controller = File.read!(Path.join(@web, "lib/workbench_web/speech_controller.ex"))
+    assert controller =~ "@timeout_ms 30_000"
+
+    for {where, text} <- voice_docs(), where != "OPS.md" do
+      assert text =~ ~r/waits 30 s/, where
+    end
   end
 end

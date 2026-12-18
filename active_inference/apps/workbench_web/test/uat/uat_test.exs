@@ -12,6 +12,9 @@ defmodule WorkbenchWeb.UATTest do
   UAT-2 starts a real supervised `Jido.AgentServer` via `AgentPlane.Runtime`;
   UAT-3..6 drive an `Episode` in `mode: :supervised`, i.e. a real AgentServer
   too (issue #178) -- not the pure-math path.
+
+  Glass shows a browser only its own agents (the Studio owner rule), so the Glass
+  pages are opened by the browser that owns the agent (`owner_conn/0`).
   """
 
   use WorldModels.MnesiaCase, async: false
@@ -21,12 +24,16 @@ defmodule WorkbenchWeb.UATTest do
   alias ActiveInferenceCore.{Equations, Models}
   alias AgentPlane.{BundleBuilder, JidoInstance, Runtime}
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Episode
+  alias WorkbenchWeb.{Episode, RunOwners}
   alias WorldModels.{AgentRegistry, Archetypes, Bus, Event, EventLog, Spec}
   alias WorldModels.EventLog.Setup
   alias WorldPlane.Worlds
 
   @endpoint WorkbenchWeb.Endpoint
+
+  @owner "owner-uat-glass-0123456789abcdef"
+
+  defp owner_conn, do: Plug.Test.init_test_session(build_conn(), %{"owner_id" => @owner})
 
   setup _ do
     :ok = Setup.ensure_schema!()
@@ -102,11 +109,13 @@ defmodule WorkbenchWeb.UATTest do
 
   # =========================================================================
   # UAT-2: Builder → World → Glass cross-UI linkage
-  # One agent_id + spec_id are visible in all three UIs; each page resolves
-  # the agent to the same Spec.
+  # The Builder's agent resolves to its Spec on both Glass pages and in the
+  # registry. `/world` cannot show another page's agent (it starts its own), so
+  # its leg starts one and checks that the agent_id and spec_id it shows
+  # resolve the same way on Glass and in the registry (issue #178).
   # =========================================================================
   describe "UAT-2: Builder ↔ World ↔ Glass cross-UI linkage" do
-    test "all three pages resolve the same agent_id to the same Spec" do
+    test "the Builder's agent and a /world agent each resolve to their Spec on Glass and in the registry" do
       # Simulate what the Builder does: register a Spec + start a
       # supervised agent.
       spec_id = "spec-uat2"
@@ -127,13 +136,15 @@ defmodule WorkbenchWeb.UATTest do
           spec_id: spec_id
         })
 
+      :ok = RunOwners.claim_agent(agent_id, @owner)
+
       # /glass lists the live agent + the spec.
-      {:ok, _, glass_index_html} = live(build_conn(), "/glass")
+      {:ok, _, glass_index_html} = live(owner_conn(), "/glass")
       assert glass_index_html =~ agent_id
       assert glass_index_html =~ spec_id
 
       # /glass/agent/:id resolves spec + agent_module.
-      {:ok, _, glass_agent_html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, _, glass_agent_html} = live(owner_conn(), "/glass/agent/#{agent_id}")
       assert glass_agent_html =~ spec_id
       assert glass_agent_html =~ "eq_4_14_policy_posterior"
 
@@ -142,14 +153,31 @@ defmodule WorkbenchWeb.UATTest do
       {:ok, spec_echo} = AgentRegistry.fetch_spec(spec_id)
       assert spec_echo.hash == spec.hash
 
-      # Smoke only: a fresh `/world` mount has no agent/spec selected and never
-      # reads the registry, so the Builder -> Runtime handoff is asserted above
-      # (Glass pages + registry round-trip), not by this page.
-      {:ok, _, world_html} = live(build_conn(), "/world")
-      assert world_html =~ "Run maze"
-
       # Registry round-trip: live_for_spec points back to the running agent.
       assert agent_id in AgentRegistry.live_for_spec(spec_id)
+
+      # /world: a fresh mount selects no agent and never reads the registry, so it
+      # cannot show the Builder's agent. It starts its own; the ids it shows must
+      # resolve to one Spec in the registry and on Glass. The same browser opens both
+      # pages: Glass shows a browser only its own agents.
+      {:ok, view, world_html} = live(owner_conn(), "/world")
+      assert world_html =~ "Run maze"
+      refute world_html =~ agent_id
+
+      shown = render_click(view, "create_episode", %{})
+      [_, world_spec_id] = Regex.run(~r/Spec: <code class="inline">([^<]+)<\/code>/, shown)
+      [_, world_agent_id] = Regex.run(~r/Agent: <code class="inline">([^<]+)<\/code>/, shown)
+      assert shown =~ ~s(href="/glass/agent/#{world_agent_id}")
+
+      assert {:ok, %Spec{id: ^world_spec_id}} = AgentRegistry.fetch_spec(world_spec_id)
+      assert world_agent_id in AgentRegistry.live_for_spec(world_spec_id)
+
+      {:ok, _, glass_world_html} = live(owner_conn(), "/glass/agent/#{world_agent_id}")
+      assert glass_world_html =~ world_spec_id
+
+      # Another browser is refused that agent, as for an id that does not exist.
+      {:ok, _, foreign_html} = live(build_conn(), "/glass/agent/#{world_agent_id}")
+      refute foreign_html =~ world_spec_id
 
       :ok = Runtime.stop_agent(agent_id)
     end
@@ -198,11 +226,12 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat4"
       agent_id = "agent-uat4"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
+      :ok = RunOwners.claim_agent(agent_id, @owner)
       pid = start_episode(spec_id, agent_id)
       _ = drain(pid)
       :ok = Episode.stop(pid)
 
-      {:ok, _, agent_html} = live(build_conn(), "/glass/agent/#{agent_id}")
+      {:ok, _, agent_html} = live(owner_conn(), "/glass/agent/#{agent_id}")
 
       # State tree: Phase 4 telemetry + Phase 8 reconstruction populated it.
       assert agent_html =~ "Agent state tree"
@@ -216,7 +245,7 @@ defmodule WorkbenchWeb.UATTest do
       # Span card: click-through to one specific event.
       [e | _] = EventLog.query(agent_id: agent_id, type: "agent.action_emitted", limit: 1)
 
-      {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{e.id}")
+      {:ok, _, signal_html} = live(owner_conn(), "/glass/signal/#{e.id}")
 
       assert signal_html =~ "Equation"
       # Verbatim book symbols — G and F at minimum (eq. 4.14 is σ(−G−F)).
@@ -269,6 +298,7 @@ defmodule WorkbenchWeb.UATTest do
       spec_id = "spec-uat6"
       agent_id = "agent-uat6"
       {:ok, _} = AgentRegistry.register_spec(pomdp_spec(spec_id))
+      :ok = RunOwners.claim_agent(agent_id, @owner)
 
       # `mode: :supervised` -- the Episode starts a REAL Jido.AgentServer through
       # `Runtime.start_agent/1`, which registers it in the live directory under
@@ -311,7 +341,7 @@ defmodule WorkbenchWeb.UATTest do
       assert is_list(eq.symbols) and eq.symbols != []
 
       # And from the Glass Signal page the full chain is visible.
-      {:ok, _, signal_html} = live(build_conn(), "/glass/signal/#{event.id}")
+      {:ok, _, signal_html} = live(owner_conn(), "/glass/signal/#{event.id}")
       assert signal_html =~ spec_id
       assert signal_html =~ agent_id
       assert signal_html =~ "eq_4_14_policy_posterior"

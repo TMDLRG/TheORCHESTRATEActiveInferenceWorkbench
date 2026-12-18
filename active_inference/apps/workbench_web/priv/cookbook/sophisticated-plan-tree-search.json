@@ -33,7 +33,7 @@
     "equation": "G(pi) = sum over tau of G_tau(pi); choose argmin over the (beamed) policy set; execute only the first action, then re-plan on the next tick.",
     "derivation": "The policy posterior is a softmax of -G over the enumerated policies. Pruning to a beam changes which policies are scored, not how they are scored. The recursive form (G_t plus an expectation over observations of the minimum over later policies) is the textbook sophisticated-inference scheme; this runtime does not implement it, so what runs here is deep policy enumeration."
   },
-  "equation_refs": ["eq-b-22"],
+  "equation_refs": ["eq-b-30"],
   "figure_refs": [],
   "session_refs": ["high-road/s3"],
   "labs": ["pomdp"],

@@ -14,6 +14,7 @@ If you are new, read in this order: **README → ARCHITECTURE → CLAUDE → the
 | [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Canonical architecture — planes, Markov blanket, event flow, dependency graph |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Contribution rules; non-negotiables; runtime baseline; PR expectations |
 | [`CLAUDE.md`](../CLAUDE.md) | Project rules (Jido-only mandate; non-negotiables; upstream reference) |
+| [`docs/OBSERVED_RUNS_2026-12-18.md`](OBSERVED_RUNS_2026-12-18.md) | What was run and seen working on 18 December 2026 (release image, voices, Qwen, LibreChat, start script, book media), with timings, fixes and limits |
 | [`active_inference/ReadmeAI.MD`](../active_inference/ReadmeAI.MD) | AI-oriented navigation of the umbrella (there is no root-level ReadmeAI.MD) |
 
 ## The umbrella
@@ -92,4 +93,4 @@ Groups modules by umbrella app. The in-app `/guide/technical/api/:module` links 
 
 Every ReadmeAI.MD uses this skeleton: **Purpose → Contents → Public API surface → Data types & schemas → Constants & config keys → Telemetry / signals / events → Dependencies → Verification status → Related**. Every table, every bullet, every claim cites a real `file:line`. No prose without code backing.
 
-Two verification vocabularies are in use, and they are not the same. The honesty manifest ([`WorkbenchWeb.Docs.VerificationManifest`](../active_inference/apps/workbench_web/lib/workbench_web/docs/verification_manifest.ex), `/guide/technical/verification`) and these docs rate features `:verified` / `:scaffolded` / `:uncertain`. Equation records rate their source trace with [`ActiveInferenceCore.Equation`](../active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex)'s own values: `:verified_against_source`, `:verified_against_source_and_appendix`, `:extracted_uncertain`, `:unavailable`.
+Two verification vocabularies are in use, and they are not the same. The honesty manifest ([`WorkbenchWeb.Docs.VerificationManifest`](../active_inference/apps/workbench_web/lib/workbench_web/docs/verification_manifest.ex), `/guide/technical/verification`) and these docs rate features `:verified` / `:scaffolded` / `:uncertain`. Equation records rate their source trace with [`ActiveInferenceCore.Equation`](../active_inference/apps/active_inference_core/lib/active_inference_core/equation.ex)'s own values: `:verified_against_source`, `:verified_against_source_and_appendix`, `:corrected_apparent_erratum`, `:extracted_uncertain`, `:unavailable`.

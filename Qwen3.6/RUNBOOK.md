@@ -70,7 +70,7 @@ Expected output (exit 0); any FAIL line makes it exit 1 (#80):
 ```
 PASS: GET /v1/models answered 200 with a model list
 PASS: reasoning mode returned its reasoning (reasoning_content or <think>)
-PASS: reasoning mode answered 391
+PASS: reasoning mode produced 391 (in its reasoning or its final answer)
 PASS: direct mode returned no reasoning
 PASS: direct mode returned 'Paris'
 Smoke test passed: 5 of 5 checks

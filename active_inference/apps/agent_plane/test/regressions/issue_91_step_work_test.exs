@@ -96,13 +96,17 @@ defmodule AgentPlane.Regressions.Issue91StepWorkTest do
   describe "what ships is inside the budget" do
     test "page defaults, the example specs and the cookbook's sizes, on every maze" do
       # {depth, horizon}: /world's default and L1, L4, L5 (3, 3); L3's model (4, 4); L2
-      # (5, 5); the cookbook's largest plans (4, 6) and longest (3, 6).
+      # (5, 5); the cookbook's longest plans on the 11x11 maze (3, 6).
       for n <- @maze_states, {depth, horizon} <- [{3, 3}, {4, 4}, {5, 5}, {3, 6}] do
         assert fits?(depth, horizon, n), "depth #{depth}, horizon #{horizon}, #{n} states"
       end
 
-      # The cookbook runs depth 4 at horizon 6 on the 5x5 and 7x6 mazes.
+      # The cookbook runs depth 4 at horizon 6 on the 5x5 and 7x6 mazes, and its largest
+      # model, depth 4 at horizon 10 on the 7x6 maze (sophisticated-plan-tree-search),
+      # 0.32 of the budget.
       for n <- [25, 42], do: assert(fits?(4, 6, n))
+      assert fits?(4, 10, 42)
+      assert BundleBuilder.step_work(4, 4, 10, 42) == 3_233_968
     end
 
     test "the budget sits just above the heaviest shipped model (L2 on the 11x11 maze)" do
@@ -181,6 +185,21 @@ defmodule AgentPlane.Regressions.Issue91StepWorkTest do
 
       assert {:ok, %{last_policies: kept}} = plan(7, "beam")
       assert length(kept) == 8
+    end
+
+    test "counts the step's Perceive over the model's own policies, as the beam does" do
+      actions = [:move_north, :move_south, :move_east, :move_west]
+      planning = BundleBuilder.step_work(4, 4, 4, 9)
+      room = BundleBuilder.max_step_work() - planning
+
+      # The same search fits alone and with a Perceive that leaves room, and is refused
+      # when the Perceive takes the rest of the budget.
+      assert :ok = BundleBuilder.check_step_work!(actions, 4, 4, 9)
+      assert :ok = BundleBuilder.check_step_work!(actions, 4, 4, 9, room)
+
+      assert_raise ArgumentError, ~r/plus the Perceive of the model's own policies/, fn ->
+        BundleBuilder.check_step_work!(actions, 4, 4, 9, room + 1)
+      end
     end
   end
 

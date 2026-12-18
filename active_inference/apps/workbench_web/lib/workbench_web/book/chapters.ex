@@ -109,7 +109,7 @@ defmodule WorkbenchWeb.Book.Chapters do
       figures: ~w(4.1 4.2 4.5),
       hero: "Every belief, every action, every thought — inside one generative model.",
       blurb:
-        "A, B, C, D matrices for discrete-time agents; Eq. 4.13 message passing; Eq. 4.14 EFE; Eq. 4.19 quadratic free energy in generalised coordinates.",
+        "A, B, C, D matrices for discrete-time agents; Eq. 4.13 message passing; Eq. 4.10 EFE; Eq. 4.14 policy posterior; Eq. 4.19 quadratic free energy in generalised coordinates.",
       icon: "⚙",
       prereq: [3]
     },

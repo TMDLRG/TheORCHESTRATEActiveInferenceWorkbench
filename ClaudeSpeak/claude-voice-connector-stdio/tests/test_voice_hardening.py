@@ -284,6 +284,12 @@ def test_pyproject_declares_the_piper_import():
     src = (ROOT / "src" / "claude_voice_connector" / "piper_tts.py").read_text(encoding="utf-8")
     assert "from piper" in src or "import piper" in src
     assert "piper-tts" in names, "piper_tts.py imports piper but pyproject does not declare piper-tts"
+    # piper_tts.py uses piper.config.SynthesisConfig and AudioChunk.audio_int16_bytes. piper-tts
+    # 1.2.0 has neither; both arrived in 1.3.0, so a lower floor installs a piper the code cannot run.
+    assert "SynthesisConfig" in src and "audio_int16_bytes" in src
+    (piper,) = [d for d in deps if re.split(r"[<>=!~ ;\[]", d, 1)[0].lower().replace("_", "-") == "piper-tts"]
+    floor = re.search(r">=\s*([0-9][0-9.]*)", piper)
+    assert floor and tuple(int(x) for x in floor.group(1).split(".")) >= (1, 3), piper
 
 
 # ------------------------------------------------------------------ #226

@@ -6,10 +6,10 @@ A runnable Elixir/OTP umbrella that extracts, classifies, and operationalises
 the mathematics of *Active Inference* (Parr, Pezzulo, Friston 2022). It
 ships:
 
-1. A **source-traced equation registry** of 33 records spanning Chapters 2,
+1. A **source-traced equation registry** of 34 records spanning Chapters 2,
    3, 4, 7, 8 and Appendix B, each with verbatim source form, normalized
-   LaTeX, model-family tag and verification status; 25 of the 33 also carry a
-   symbol glossary (the other 8 have an empty `symbols` list).
+   LaTeX, model-family tag and verification status; 27 of the 34 also carry a
+   symbol glossary (the other 7 have an empty `symbols` list).
 2. A **model taxonomy** with 8 model-family records, each grounded in the
    equation ids above and annotated for MVP suitability.
 3. A **two-plane architecture** separating `world_plane` (generative
@@ -31,7 +31,7 @@ Inspected locally before building (bash shell, Windows 11):
 
 | Check            | Finding                                                      |
 | ---------------- | ------------------------------------------------------------ |
-| Working dir      | `C:/Users/mpolz/Documents/WorldModels`                       |
+| Working dir      | the repository root (a Windows checkout)                     |
 | Source materials | `book_9780262369978 (1).txt` — Parr/Pezzulo/Friston 2022     |
 | Elixir           | 1.19.5                                                       |
 | Erlang/OTP       | 28 (erts 16.3.1)                                             |
@@ -80,7 +80,7 @@ for fidelity audits.
 
 The full ledger is
 `apps/active_inference_core/lib/active_inference_core/equations.ex`. The
-following table is the executive summary (a subset of the 33 records).
+following table is the executive summary (a subset of the 34 records).
 
 | ID                                      | # | Chapter        | Family                    | Type        | Status |
 | --------------------------------------- | - | -------------- | ------------------------- | ----------- | ------ |
@@ -99,6 +99,7 @@ following table is the executive summary (a subset of the 33 records).
 | eq_4_12_mean_field                      | 4.12 | Ch 4   | Variational Inference     | discrete    | V‑src  |
 | eq_4_13_state_belief_update             | 4.13 | Ch 4   | VMP                       | discrete    | V‑s&a  |
 | eq_4_14_policy_posterior                | 4.14 | Ch 4   | Policy Inference          | discrete    | V‑s&a  |
+| eq_4_19_laplace_quadratic_free_energy   | 4.19 | Ch 4   | Continuous Inference      | continuous  | V‑s&a  |
 | eq_7_4_efe_epistemic_pragmatic          | 7.4  | Ch 7   | EFE                       | discrete    | V‑s&a  |
 | eq_7_8_info_gain                        | 7.8  | Ch 7   | Epistemic Value           | discrete    | V‑src  |
 | eq_7_10_dirichlet_update                | 7.10 | Ch 7   | Dirichlet Learning        | discrete    | V‑s&a  |
@@ -113,11 +114,15 @@ following table is the executive summary (a subset of the 33 records).
 | eq_B_29_info_gain_linear_algebra        | B.29 | App B  | EFE                       | discrete    | V‑s&a  |
 | eq_B_30_efe_per_time                    | B.30 | App B  | EFE                       | discrete    | V‑s&a  |
 | eq_B_42_laplace_free_energy_continuous  | B.42 | App B  | Continuous Inference      | continuous  | V‑src  |
-| eq_B_47_predictive_coding_hierarchy     | B.47 | App B  | Hierarchical PC           | continuous  | V‑src  |
+| eq_B_47_predictive_coding_hierarchy     | B.47 | App B  | Hierarchical PC           | continuous  | C‑err  |
 | eq_B_48_continuous_action               | B.48 | App B  | Continuous Control        | continuous  | V‑src  |
 
 Legend: **V‑src** = verified against source chapter. **V‑s&a** = verified
 against both source chapter and Appendix B, with divergences reconciled.
+**C‑err** = `:corrected_apparent_erratum`: the book prints an apparent sign
+error (B.47's μ̃_v line ends in +Π̃_v ε̃_v; the derivation from B.44–B.46 gives
+−); the printed form is kept in `source_text_equation`, the corrected one is
+in `normalized_latex`.
 
 Equations carrying both Ch-N and Appendix-B forms (eq. 4.13 ↔ B.5, eq. 4.14
 ↔ B.9, eq. 4.10 ↔ B.30) were reconciled: the appendix adds the habit term
@@ -274,7 +279,7 @@ that the runtime is verified today: open correctness issues are tracked in the
 issue tracker, and equation-level status lives in the registry
 (`verification_status`).
 
-- Equation registry (33 records) with full source traceability and
+- Equation registry (34 records) with full source traceability and
   verification metadata.
 - Model taxonomy (8 families).
 - Two-plane architecture with mix.exs-enforced separation.

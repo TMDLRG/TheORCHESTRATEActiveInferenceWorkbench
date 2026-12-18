@@ -96,9 +96,14 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
         </div>
       </div>
       <div style="flex:0 0 auto;">
+        <%!-- The Narrator hook (app.js) reads the whole chapter text in segments
+             through the voice service's job API (narration.js); its controls go into
+             the ignored container below, so LiveView patches leave them alone. --%>
         <button
-          phx-click="narrate_chapter"
-          phx-value-num={@chapter.num}
+          id="narrate-chapter-btn"
+          phx-hook="Narrator"
+          data-chapter={@chapter.num}
+          data-controls="narrate-chapter-controls"
           class="btn"
           style="background:#d8b56c;border-color:#d8b56c;color:#1b1410;"
         >
@@ -126,6 +131,7 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
           🎓 Ask Ch <%= @chapter.num %> specialist
         </a>
       </div>
+      <div id="narrate-chapter-controls" phx-update="ignore" style="flex:1 1 100%;"></div>
     </div>
 
     <h2 style="color:#d8b56c;"><%= length(@sessions) %> learning sessions</h2>
@@ -179,6 +185,8 @@ defmodule WorkbenchWeb.LearningLive.Chapter do
     """
   end
 
+  # The button now drives the Narrator hook directly; a pushed `narrate_chapter` event
+  # still starts that same narrator (app.js), for anything that sends it.
   @impl true
   def handle_event("narrate_chapter", %{"num" => num}, socket) do
     {:noreply,

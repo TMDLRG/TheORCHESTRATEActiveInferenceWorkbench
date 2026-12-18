@@ -8,15 +8,24 @@ defmodule WorkbenchWeb.GlassLive.Signal do
     fetched from `ActiveInferenceCore.Equations`,
   - the composition spec (via provenance.spec_id → AgentRegistry.fetch_spec),
   - the family (via provenance.family_id → Models.fetch/1).
+
+  ## Whose signal (issues #43, #86, #145)
+
+  A signal is shown only to the owner of the agent it belongs to (its
+  `provenance.agent_id`, claimed in `WorkbenchWeb.RunOwners`, the Studio rule).
+  An event of another browser's agent, of a logged agent with no recorded
+  owner, or one that names no agent at all (owned by nobody) gets the same
+  "Signal not found" page as an id that does not exist.
   """
   use WorkbenchWeb, :live_view
 
   alias ActiveInferenceCore.{Equations, Models}
+  alias WorkbenchWeb.RunOwners
   alias WorldModels.{AgentRegistry, EventLog}
 
   @impl true
   def mount(%{"signal_id" => id}, _session, socket) do
-    case EventLog.fetch_event(id) do
+    case fetch_own_event(id, socket.assigns[:owner_id]) do
       {:ok, event} ->
         equation =
           case Map.get(event.provenance, :equation_id) do
@@ -65,13 +74,27 @@ defmodule WorkbenchWeb.GlassLive.Signal do
     end
   end
 
+  # Deny by default: a foreign, unowned or agent-less event is "not found" (#86).
+  defp fetch_own_event(id, owner_id) do
+    with {:ok, %{provenance: %{agent_id: agent_id}} = event} when is_binary(agent_id) <-
+           EventLog.fetch_event(id),
+         true <- RunOwners.agent_owner?(agent_id, owner_id) do
+      {:ok, event}
+    else
+      _ -> :error
+    end
+  end
+
   @impl true
   def render(%{event: nil} = assigns) do
     ~H"""
     <h1>Signal not found</h1>
     <p>
-      No event matched that id. Events may have been purged by the Janitor
+      No event of yours matched that id. Events may have been purged by the Janitor
       or never landed on disk. <.link navigate={~p"/glass"}>back to Glass</.link>
+    </p>
+    <p style="color:#9cb0d6;">
+      Glass shows a signal only to the browser that started its agent.
     </p>
     """
   end
@@ -125,7 +148,8 @@ defmodule WorkbenchWeb.GlassLive.Signal do
                       — chapter <%= @equation.chapter %></p>
             <p>number: <code class="inline">eq. <%= @equation.equation_number %></code></p>
             <p>verification:
-              <span class="tag verified"><%= @equation.verification_status %></span>
+              <%!-- The record's own status, labelled as on the /equations pages. --%>
+              <.tag value={@equation.verification_status} />
             </p>
 
             <h3>source text (verbatim — "π" for policy posterior etc.)</h3>

@@ -33,8 +33,10 @@ defmodule WorldModels.EventLog do
   `:mnesia.transaction/1` cost dominated `Episode.step/1` wall time
   (60–80s for 2 Resonant birds). The writer batches up to 200 events
   per Mnesia transaction and flushes every 50 ms, amortising the log
-  cost ~10-100×. Durability trade-off: on a hard BEAM crash we lose at
-  most one un-flushed batch (≤50 ms of events).
+  cost ~10-100×. Durability trade-off: a hard BEAM crash loses what is
+  still buffered (normally under 50 ms of events; more while persistence
+  is failing), and that loss cannot be counted (issue #72; the writer's
+  moduledoc lists what is counted).
 
   Call-sites that need write-then-read consistency (tests, audit
   exports) can call `WorldModels.EventLog.Writer.flush/0` first.
@@ -104,9 +106,9 @@ defmodule WorldModels.EventLog do
   the last observation channels and the `terminal?` flag -- enough for Glass
   Engine's timeline scrub to hydrate the state tree at any past ts.
 
-  Rows after `ts` are discarded on the record key before any event is decoded,
-  so scrubbing to an early timestamp is proportional to the prefix, not the
-  agent's whole history.
+  The agent's own index is walked from its oldest event and the walk stops at
+  the first key after `ts`, so the cost is the agent's prefix up to `ts`: it does
+  not grow with the agent's later events or with other agents' events (#186).
   """
   @spec snapshot_at(String.t(), integer()) :: %{events: [Event.t()], state: map()}
   def snapshot_at(agent_id, ts_usec) when is_binary(agent_id) and is_integer(ts_usec) do
@@ -210,21 +212,14 @@ defmodule WorldModels.EventLog do
     end
   end
 
-  # Events of one agent up to `ts_usec`, ascending. Picks the cheaper access path
-  # from where `ts_usec` falls in the log's time span: an early timestamp walks
-  # the (short) key-range prefix, a late one reads the agent's index.
+  # Events of one agent up to `ts_usec`, ascending: the agent's index from its
+  # oldest key up to `ts_usec`. (It used to walk the whole log's key range, every
+  # agent's rows, when `ts_usec` fell in the first half of the log's time span, and
+  # read and re-sort the agent's full history otherwise; issue #186.)
   defp prefix_events(agent_id, ts_usec) do
-    with {lo, _} <- :mnesia.dirty_first(@table),
-         {hi, _} <- :mnesia.dirty_last(@table),
-         true <- (ts_usec - lo) / max(hi - lo, 1) < 0.5 do
-      filters = %{agent_id: agent_id, to_ts: ts_usec}
-
-      filters
-      |> walk(:asc, :infinity)
-      |> Enum.map(&from_record/1)
-    else
-      _ -> query(agent_id: agent_id, to_ts: ts_usec)
-    end
+    :agent
+    |> indexed_walk(agent_id, %{agent_id: agent_id, to_ts: ts_usec}, :asc, :infinity)
+    |> Enum.map(&from_record/1)
   end
 
   defp safe_take(map, keys) when is_map(map) do
@@ -287,7 +282,7 @@ defmodule WorldModels.EventLog do
   defp from_record({@table, _key, _aid, _type, _sid, _wid, event}), do: event
 
   # Walk one index prefix in `order`, reading each event by key, until `limit` rows
-  # satisfy the remaining filters.
+  # (`:infinity`: the whole `from_ts..to_ts` range) satisfy the remaining filters.
   defp indexed_walk(kind, value, filters, order, limit) do
     range = {Map.get(filters, :from_ts), Map.get(filters, :to_ts)}
 
@@ -297,7 +292,7 @@ defmodule WorldModels.EventLog do
           [row] ->
             if row_matches?(row, filters) do
               acc = [row | acc]
-              {if(n + 1 >= limit, do: :halt, else: :cont), {acc, n + 1}}
+              {if(limit != :infinity and n + 1 >= limit, do: :halt, else: :cont), {acc, n + 1}}
             else
               {:cont, {acc, n}}
             end

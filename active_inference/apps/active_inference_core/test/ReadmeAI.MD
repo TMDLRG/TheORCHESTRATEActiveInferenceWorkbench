@@ -22,7 +22,7 @@ Tests for the pure math library. All use `ExUnit.Case, async: true` — no GenSe
 
 ## Verification status
 
-- `:verified` — 20 tests, all passing.
+- `:verified` — all tests pass in CI.
 
 ## Related
 

@@ -15,7 +15,7 @@
     "policy_depth": 1,
     "preference_strength": 0.0,
     "d_prior": "uniform",
-    "expected_outcome": "The run only perceives: the agent does not move, and the belief heat map shows the belief after each observation, starting from a uniform prior. No page shows complexity or accuracy, and the run page shows no F for this recipe (Min F reads a dash, because nothing plans). Called from code, the variational_free_energy skill returns f, accuracy and entropy."
+    "expected_outcome": "The run only perceives: the agent does not move, and the belief heat map shows the belief after each observation, starting from a uniform prior. No page shows complexity or accuracy, and the run page shows no F for this recipe (Min F reads a dash, because nothing plans). Called from code, the variational_free_energy skill returns f, negative_energy (E_q[ln p(o, s)], also under its old key accuracy, which is not the accuracy term above) and entropy."
   },
   "runnable": {
     "builder_url": "/builder/new?recipe=vfe-decompose-complexity-accuracy",
@@ -40,8 +40,8 @@
   "session_refs": ["low-road/s2"],
   "labs": ["forge"],
   "orchestrate": {
-    "objective": "Decompose F into complexity and accuracy and visualise the tradeoff across a belief sweep.",
-    "role": "Variational-calculus tutor; grounds the free-energy minimisation intuition in two visible quantities.",
+    "objective": "Decompose F into complexity and accuracy and read the tradeoff from the numbers the variational_free_energy skill returns for a belief sweep (no page plots it).",
+    "role": "Variational-calculus tutor; grounds the free-energy minimisation intuition in two quantities the skill returns, complexity and accuracy.",
     "context": "tiny_open_goal with 1 observation; F is a scalar. No page plots it."
   },
   "credits": [

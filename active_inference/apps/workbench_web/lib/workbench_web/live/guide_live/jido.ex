@@ -60,7 +60,7 @@ defmodule WorkbenchWeb.GuideLive.Jido do
     </div>
 
     <div class="card">
-      <h2>Curated knowledgebase (27 topics, 5700+ lines)</h2>
+      <h2>Curated knowledgebase (<%= length(@topics) %> topics and the master index, 5700+ lines)</h2>
       <p style="color:#9cb0d6;">
         Curated locally for this suite under <code class="inline">knowledgebase/jido/</code>.
         Read the MASTER-INDEX below, then drill into any topic.

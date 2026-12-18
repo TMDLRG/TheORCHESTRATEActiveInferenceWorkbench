@@ -36,6 +36,41 @@ defmodule WorkbenchWeb.Regressions.Issue124Test do
     assert %{"errors" => _} = Jason.decode!(body)
   end
 
+  # The errors above came back as HTML when the client sent no Accept header, or `*/*`:
+  # they happen before the router's pipeline picks the format.
+  test "with no Accept header, or */*, an unknown /api route is a JSON 404" do
+    for accept <- [nil, "*/*"] do
+      conn = build_conn()
+      conn = if accept, do: Plug.Conn.put_req_header(conn, "accept", accept), else: conn
+      conn = get(conn, "/api/nope")
+
+      assert conn.status == 404, inspect(accept)
+      assert [ctype] = Plug.Conn.get_resp_header(conn, "content-type")
+      assert ctype =~ "application/json", inspect(accept)
+      assert %{"errors" => %{"detail" => "Not Found"}} = Jason.decode!(conn.resp_body)
+    end
+  end
+
+  test "with no Accept header a malformed JSON body is a JSON 400" do
+    {400, headers, body} =
+      assert_error_sent 400, fn ->
+        build_conn()
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> post("/api/uber-help", "{bad")
+      end
+
+    assert {"content-type", ctype} = List.keyfind(headers, "content-type", 0)
+    assert ctype =~ "application/json"
+    assert %{"errors" => %{"detail" => "Bad Request"}} = Jason.decode!(body)
+  end
+
+  test "pages outside /api/ keep their HTML error pages" do
+    conn = get(build_conn(), "/no-such-page")
+    assert conn.status == 404
+    assert [ctype] = Plug.Conn.get_resp_header(conn, "content-type")
+    assert ctype =~ "text/html"
+  end
+
   test "LevelBadge tolerates bad input and has no level 0" do
     for bad <- [nil, "3", 0, 9] do
       html = render_component(&LevelBadge.level_badge/1, level: bad)

@@ -69,7 +69,44 @@ const SNAPSHOTS = {
     }
     return out;
   },
+  // #39 note: the BayesChips baseline used to be checked for existence only.
+  BayesChips() {
+    const out = {};
+    const counts = lab => {
+      const s = lab.run('getState()');
+      const sel = { selectedGold: s.selectedGold, selectedSteel: s.selectedSteel, selectedTotal: s.selectedTotal };
+      return { s, sel, posterior: s.selectedGold / s.selectedTotal };
+    };
+    const cold = loadLab('BayesChips.html');
+    const d0 = counts(cold);
+    out.default = { a: d0.s.a, b: d0.s.b, c: d0.s.c, d: d0.s.d, observe: cold.run('observe'), ...d0.sel, posterior: d0.posterior };
+    bayesPresets().forEach(({ a, b, c, obs, label }, i) => {
+      const lab = bayesPreset({ a, b, c, obs });
+      const p = counts(lab);
+      out[`preset_${i}_${obs === 'E' ? 'E' : 'notE'}`] = { a: p.s.a, b: p.s.b, c: p.s.c, observe: lab.run('observe'), ...p.sel, posterior: p.posterior, label };
+    });
+    return out;
+  },
 };
+
+// The preset buttons' own data-* values and labels, read from the markup. The harness's
+// document.querySelectorAll does not reach static `.presetBtn` buttons, so a preset is
+// applied by replaying exactly what their click handler does, then the Update step is shown.
+function bayesPresets() {
+  const src = loadLab('BayesChips.html').src;
+  const re = /<button[^>]*\bpresetBtn\b[^>]*\bdata-a="(\d+)" data-b="(\d+)" data-c="(\d+)" data-obs="([^"]+)"[^>]*>([^<]+)<\/button>/g;
+  const presets = [...src.matchAll(re)].map(([, a, b, c, obs, label]) => ({ a, b, c, obs, label: label.trim() }));
+  assert.equal(presets.length, 4, 'BayesChips preset buttons not found in the markup');
+  return presets;
+}
+
+function bayesPreset({ a, b, c, obs }) {
+  const lab = loadLab('BayesChips.html');
+  lab.set('aSlider', a); lab.run('clampSliders()');
+  lab.set('bSlider', b); lab.set('cSlider', c);
+  lab.run(`setObserve(${JSON.stringify(obs)}); buildWorld(); stepTo(4)`);
+  return lab;
+}
 
 for (const [name, snap] of Object.entries(SNAPSHOTS)) {
   test(`baseline ${name}`, () => {
@@ -80,8 +117,16 @@ for (const [name, snap] of Object.entries(SNAPSHOTS)) {
   });
 }
 
+test('BayesChips shows the baseline posterior at the Update step of every preset', () => {
+  const base = read('BayesChips');
+  bayesPresets().forEach((p, i) => {
+    const want = base[`preset_${i}_${p.obs === 'E' ? 'E' : 'notE'}`].posterior;
+    assert.equal(bayesPreset(p).text('stripPost'), want.toFixed(3), `preset ${i}`);
+  });
+});
+
 test('every sim has a baseline file (a missing baseline fails the suite)', () => {
-  for (const name of [...Object.keys(SNAPSHOTS), 'BayesChips']) {
+  for (const name of Object.keys(SNAPSHOTS)) {
     assert.ok(fs.existsSync(path.join(dir, `${name}.baseline.json`)), `missing _baselines/${name}.baseline.json`);
   }
 });

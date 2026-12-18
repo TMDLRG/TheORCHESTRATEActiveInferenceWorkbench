@@ -82,14 +82,15 @@ defmodule WorkbenchWeb.GuideLive.Studio do
       <h2>Future: custom world builder</h2>
       <p>
         The <code class="inline">WorldPlane.WorldBehaviour</code> contract is narrow
-        (8 callbacks: <code class="inline">id/0</code>, <code class="inline">name/0</code>,
+        (9 required callbacks: <code class="inline">id/0</code>, <code class="inline">name/0</code>,
         <code class="inline">blanket/0</code>, <code class="inline">dims/0</code>,
         <code class="inline">boot/1</code>, <code class="inline">step/2</code>,
         <code class="inline">terminal?/1</code>, <code class="inline">reset/1</code>,
         <code class="inline">stop/1</code>).  <code class="inline">WorldPlane.WorldRegistry</code> boots and
         steps any module that implements it (add it under
         <code class="inline">config :world_plane, :behaviour_worlds</code>), and
-        <code class="inline">WorkbenchWeb.Episode</code> runs it.  <%= WorkbenchWeb.StudioWorlds.sentence() %>
+        <code class="inline">WorkbenchWeb.Episode</code> runs it if it also implements the optional
+        <code class="inline">current_observation/1</code>.  <%= WorkbenchWeb.StudioWorlds.sentence() %>
       </p>
     </div>
     """

@@ -1,7 +1,8 @@
 defmodule WorkbenchWeb.Plugs.ApiGuard do
   @moduledoc """
-  Guard for the cost-bearing JSON endpoints (`/api/uber-help`, `/speech/speak`,
-  `/speech/narrate/chapter/:num`) -- issues #88, #93, #100, #163.
+  Guard for the cost-bearing JSON endpoints (`/api/uber-help`, `/speech/speak`, and
+  the narration job API `/speech/submit`, `/speech/audio/:job_id`,
+  `/speech/stop/:job_id`) -- issues #88, #93, #100, #163.
 
   These routes sit outside the CSRF-protected `:browser` pipeline (the page's
   JS calls them with `fetch`), so this plug supplies the equivalent checks:

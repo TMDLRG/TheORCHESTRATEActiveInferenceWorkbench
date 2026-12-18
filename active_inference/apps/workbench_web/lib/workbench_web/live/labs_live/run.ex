@@ -18,7 +18,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
   use WorkbenchWeb, :live_view
 
   alias SharedContracts.Blanket
-  alias WorkbenchWeb.Components.{MazeView, PolicyVisual}
+  alias WorkbenchWeb.Components.{FreeEnergy, MazeView, PolicyVisual}
   alias WorkbenchWeb.Cookbook.RecipeSpec
   alias WorkbenchWeb.{Episode, RunControls, SpecCompiler}
   alias WorldModels.{AgentRegistry, Bus}
@@ -318,6 +318,8 @@ defmodule WorkbenchWeb.LabsLive.Run do
 
     # Issue #87: the creator owns the run (chip + /studio/run/:id); released on stop.
     :ok = WorkbenchWeb.RunOwners.claim(session_id, socket.assigns[:owner_id])
+    # ... and its agent, whose trace Glass shows only to this browser.
+    :ok = WorkbenchWeb.RunOwners.claim_agent(agent_id, socket.assigns[:owner_id])
 
     if connected?(socket), do: Bus.subscribe_agent(agent_id)
 
@@ -588,7 +590,7 @@ defmodule WorkbenchWeb.LabsLive.Run do
             <h2>Telemetry</h2>
             <p>Last action: <code class="inline"><%= inspect(@summary.agent.last_action) %></code></p>
             <p>
-              Min F = <%= min_fmt(@summary.agent.last_f) %>
+              <FreeEnergy.min_f f={@summary.agent.last_f} f_exact={@summary.agent[:last_f_exact]} />
               &nbsp; Min G = <%= min_fmt(@summary.agent.last_g) %>
             </p>
           </div>

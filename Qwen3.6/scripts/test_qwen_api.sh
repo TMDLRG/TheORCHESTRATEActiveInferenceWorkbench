@@ -95,7 +95,13 @@ code=$(cat "$RESP/on.code"); reasoning=$(field "$RESP/on" reasoning_content); co
 check $? "reasoning mode returned its reasoning (reasoning_content or <think>)" \
          "reasoning mode (HTTP $code) returned neither reasoning_content nor <think>"
 [[ "$code" == 200 && "$content$reasoning" == *391* ]]
-check $? "reasoning mode answered 391" "reasoning mode (HTTP $code) did not answer 391"
+check $? "reasoning mode produced 391 (in its reasoning or its final answer)" "reasoning mode (HTTP $code) produced no 391"
+# On a slow machine the 2048-token limit can end the reasoning before the final answer: then
+# 391 is in the reasoning only and "content" is empty. Say so, rather than let the line above
+# read as "the model answered".
+if [[ "$code" == 200 && -z "$content" ]]; then
+  echo "NOTE: reasoning mode returned no final answer (finish_reason: $(field "$RESP/on" finish_reason)); 391 is in its reasoning only. Raise max_tokens to see the answer." | tee -a "$OUT"
+fi
 
 # Direct mode must NOT have a reasoning_content field (other than empty), nor a <think> block.
 code=$(cat "$RESP/off.code"); reasoning=$(field "$RESP/off" reasoning_content); content=$(field "$RESP/off" content)
