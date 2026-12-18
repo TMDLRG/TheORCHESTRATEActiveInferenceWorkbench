@@ -15,7 +15,12 @@
 
 groups:
   # -------- Chapter tours (one group per chapter) --------
-  - name: "Ch 1 - Active Inference Overview"
+  # A chapter group is named "Ch N - <title>" with the book's own chapter title,
+  # as in active_inference/apps/workbench_web/lib/workbench_web/book/chapters.ex.
+  # A command written for chapter N is called chN-... and sits in that group;
+  # tests/test_prompt_chapters.py checks both, and every chapter, figure and
+  # equation a command cites. Chapter 9 has no slash command of its own.
+  - name: "Ch 1 - Overview"
     category: "chapter"
     oneliner: "Kick-start prompts for Chapter 1 of Parr, Pezzulo and Friston (2022)."
     prompts:
@@ -36,7 +41,7 @@ groups:
           Objective: quiz me on Chapter 1 with {{count}} short questions, one per core idea.
           Handoff: ask questions one at a time, wait for my answer, then reveal a 1-line rubric before the next question.
 
-  - name: "Ch 2 - The Low Road: Bayesian Inference"
+  - name: "Ch 2 - The Low Road to Active Inference"
     category: "chapter"
     oneliner: "Walk-throughs for the Bayesian belief-updating machinery of Chapter 2."
     prompts:
@@ -57,37 +62,33 @@ groups:
           Objective: for the BayesChips preset "{{preset}}" ({{a}} gold out of 100; {{b}} obs among gold; {{c}} obs among steel), derive the posterior.
           Structure: likelihoods -> normalise -> posterior -> 1-line intuition.
 
-  - name: "Ch 3 - Hidden States and Belief"
+  - name: "Ch 3 - The High Road to Active Inference"
     category: "chapter"
     prompts:
-      - command: "ch3-hidden"
+      - command: "ch3-act"
         prompt: |
-          Objective: define "hidden state" as Ch 3 uses it, and distinguish hidden states from observations in the Jumping Frog lab.
-          Structure: definition -> one visual-channel example -> one auditory-channel example.
-      - command: "ch3-concept"
-        prompt: |
-          Objective: compare the book's multi-modal frog example to a {{domain}} example of your choice.
-          Structure: features that make inference easier -> features that make it harder -> 1-line takeaway.
+          Objective: compare "action as inference" to classical optimal control, as Ch 3 sets them side by side.
+          Structure: which information-theoretic quantity replaces the value function -> 1-line on why the swap matters.
 
-  - name: "Ch 4 - Generative Models and Free Energy"
+  - name: "Ch 4 - The Generative Models of Active Inference"
     category: "chapter"
-    oneliner: "Variational free energy (Eq 4.19), generative models, and the POMDP skeleton."
+    oneliner: "Laplace free energy (Eq 4.19), generative models, and the POMDP skeleton."
     prompts:
       - command: "eq-419"
         prompt: |
-          Objective: walk through Eq 4.19 (F = E_q[ln q(s) - ln p(o,s)]) term by term.
-          Structure: plain-word gloss per term -> KL-divergence rewrite -> why minimising F reduces both surprise and complexity.
-          Example: close with one numeric worked example at prior 0.5, likelihood 0.8, q(s) 0.5.
+          Objective: walk through Eq 4.19 (Laplace free energy F = 1/2 sum of e' Pi e over sensory, dynamics and cause errors) term by term.
+          Structure: plain-word gloss per error -> what each precision Pi weights -> why minimising F pulls the modes toward data and priors.
+          Example: close with one numeric worked example at e_y 0.5, e_x 0.2, e_v 0.1, precisions 1, 2, 4.
       - command: "pomdp"
         prompt: |
           Objective: describe the POMDP underlying Ch 4.
           Structure: list S, O, A, T, Z -> one line per component on how active inference treats it -> close with the single line distinguishing active inference from classical RL.
       - command: "ch4-forge"
         prompt: |
-          Objective: in the Free Energy Forge with prior {{prior}}, likelihood {{likelihood}}, q(s) {{q}}, compute F and identify the dominant term.
+          Objective: in the Free Energy Forge with errors e_y {{e_y}}, e_x {{e_x}}, e_v {{e_v}} and precisions {{pi_y}}, {{pi_x}}, {{pi_v}}, compute F and identify the dominant term.
           Structure: each term of Eq 4.19 separately -> dominant term named -> 1-line reason it dominates.
 
-  - name: "Ch 5 - Message Passing and Predictive Coding"
+  - name: "Ch 5 - Message Passing and Neurobiology"
     category: "chapter"
     prompts:
       - command: "ch5-pc"
@@ -100,22 +101,30 @@ groups:
           Structure: affected errors -> 1-line tie back to Eq 4.19.
       - command: "ch5-fig55"
         prompt: |
-          Objective: label every arrow in Figure 5.5 (the compact anatomy of a predictive-coding unit).
-          Structure: prediction -> error -> precision -> state; one line each.
+          Objective: label every arrow in Figure 5.5 (anatomy of inference: two decision levels above a continuous motor level).
+          Structure: habits -> policies -> predictions -> errors; one line each.
+      - command: "ch5-anatomy"
+        prompt: |
+          Objective: map predictive coding's predictions and errors onto the canonical cortical microcircuit of Ch 5 (Figure 5.1).
+          Structure: neuron populations that carry predictions -> populations that carry errors.
+      - command: "ch5-neuromod"
+        prompt: |
+          Objective: link the Atlas lab's neuromodulators (ACh, NA, dopamine) to the precision Ch 5 gives each (likelihood, transitions, policies).
+          Structure: one line per modulator + one behavioural example of altered precision.
 
-  - name: "Ch 6 - Action and Planning as Inference"
+  - name: "Ch 6 - A Recipe for Designing Active Inference Models"
     category: "chapter"
     prompts:
-      - command: "ch6-plan"
+      - command: "ch6-hidden"
         prompt: |
-          Objective: summarise Ch 6's "planning as inference" and decompose expected free energy G into epistemic + pragmatic.
-          Structure: decomposition -> one intuitive example where the epistemic term dominates -> one where the pragmatic term dominates.
-      - command: "ch6-act"
+          Objective: define "hidden state" as Ch 6 uses it to set up a generative model, and distinguish hidden states from observations in the Jumping Frog lab.
+          Structure: definition -> one visual-channel example -> one auditory-channel example.
+      - command: "ch6-concept"
         prompt: |
-          Objective: compare "action as inference" to classical optimal control.
-          Structure: which information-theoretic quantity replaces the value function -> 1-line on why the swap matters.
+          Objective: compare the book's multi-modal frog example (Figure 6.2) to a {{domain}} example of your choice.
+          Structure: features that make inference easier -> features that make it harder -> 1-line takeaway.
 
-  - name: "Ch 7 - Learning and Model Selection"
+  - name: "Ch 7 - Active Inference in Discrete Time"
     category: "chapter"
     prompts:
       - command: "ch7-learn"
@@ -126,8 +135,12 @@ groups:
         prompt: |
           Objective: in the POMDP Machine, predict which generative-model parameters typically update (and in which direction) across {{n}} learning episodes.
           Structure: A-matrix -> B-matrix -> D-vector, one line each -> 1-line intuition.
+      - command: "ch7-plan"
+        prompt: |
+          Objective: summarise Ch 7's "planning as inference" and decompose expected free energy G into epistemic + pragmatic.
+          Structure: decomposition -> one intuitive example where the epistemic term dominates -> one where the pragmatic term dominates.
 
-  - name: "Ch 8 - Continuous Time and Path Integrals"
+  - name: "Ch 8 - Active Inference in Continuous Time"
     category: "chapter"
     prompts:
       - command: "ch8-continuous"
@@ -136,27 +149,15 @@ groups:
           Structure: what changes in the free-energy expression -> what stays the same.
       - command: "ch8-forge-continuous"
         prompt: |
-          Objective: explain how F is computed over a path of {{seconds}} seconds in the Free Energy Forge.
+          Objective: the Free Energy Forge shows F at one instant; explain how Ch 8 accumulates F over a path of {{seconds}} seconds (its time integral).
           Structure: integrand -> accumulated terms -> 1-line takeaway.
 
-  - name: "Ch 9 - The Brain and Anatomy"
-    category: "chapter"
-    prompts:
-      - command: "ch9-anatomy"
-        prompt: |
-          Objective: map the predictive-coding unit (Fig 5.5) onto the cortical canonical microcircuits of Ch 9.
-          Structure: neuron populations that carry predictions -> populations that carry errors.
-      - command: "ch9-neuromod"
-        prompt: |
-          Objective: link the Atlas lab's neuromodulators (ACh, NE, dopamine) to precision, salience, and pragmatic value.
-          Structure: one line per modulator + one behavioural example of altered precision.
-
-  - name: "Ch 10 - A Unified Framework"
+  - name: "Ch 10 - Active Inference as a Unified Theory of Sentient Behavior"
     category: "chapter"
     prompts:
       - command: "ch10-unified"
         prompt: |
-          Objective: summarise Ch 10's unification of Bayesian inference, predictive coding, and cortical anatomy under active inference.
+          Objective: summarise how Ch 10 relates active inference to theories of perception (Bayesian brain), action (optimal control) and decision-making (reinforcement learning).
           Structure: the three threads -> one line each -> 1-line closing on how the loop stitches them.
       - command: "ch10-misconception"
         prompt: |
@@ -201,7 +202,7 @@ groups:
           Tone: math first, intuition second; <= 6 lines total.
       - command: "forge-eq"
         prompt: |
-          Objective: in the Free Energy Forge, compute F for prior {{prior}}, likelihood {{likelihood}}, q(s) {{q}}.
+          Objective: in the Free Energy Forge, compute F for errors e_y {{e_y}}, e_x {{e_x}}, e_v {{e_v}} and precisions {{pi_y}}, {{pi_x}}, {{pi_v}}.
           Tone: show each term of Eq 4.19 separately; end by naming which term dominates.
       - command: "tower-level"
         prompt: |
@@ -209,7 +210,7 @@ groups:
           Tone: precise; name the levels explicitly.
       - command: "anatomy-fig55"
         prompt: |
-          Objective: in the Anatomy Studio, name which neuron type corresponds to prediction / error / state in Fig 5.5, citing Ch 9.
+          Objective: in the Anatomy Studio, name where Fig 5.5 puts habits / policies / predictions / errors, citing Ch 5.
           Tone: diagram-first; cite the chapter section used.
       - command: "atlas-slider"
         prompt: |

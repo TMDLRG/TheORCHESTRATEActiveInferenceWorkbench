@@ -1200,7 +1200,7 @@ defmodule WorkbenchWeb.Book.Sessions do
         equation:
           "F = ½ Σ_i ε̃_i^T Π_i ε̃_i; ε̃y = ỹ − g(μ̃x, μ̃v); ε̃x = D μ̃x − f(μ̃x, μ̃v); ε̃v = μ̃v − η̃.",
         derivation:
-          "Under Laplace approximation with Gaussian noise, F collapses to this quadratic. Precisions are the negative inverse Hessian of ln p(o,s) at the mode."
+          "Under the Laplace approximation F reduces to −ln p(ỹ, μ̃x, μ̃v), and with Gaussian fluctuations that is this quadratic, up to constants. Each Π̃ is the precision of one fluctuation of the model (sensory noise, noise on the flow, the prior on the causes), built from its assumed smoothness (B.43). It is not the posterior precision: that is the curvature of −ln p at the mode (B.42), which fixes the posterior's spread but does not weight these errors."
       },
       labs: [%{slug: "free-energy-forge", beat: 7}],
       workbench: [%{route: "/equations", label: "Eq. 4.19 record"}],

@@ -17,7 +17,7 @@ Post-deploy checks: **`python tools/librechat_seed/verify_suite.py`** (see `scri
 | `agents.yaml`   | Declarative agent catalogue — eleven agents (four path tutors + seven lab coaches). |
 | `agents.py`     | Creates/updates agents, attaches `voice` MCP tools, wires RAG file lists. |
 | `files.py`      | Uploads `priv/book/chapters/ch*.txt` to LibreChat and returns a `{slug → file_id}` map. |
-| `prompts.yaml`  | Hand-authored prompts (13 groups, 39 prompts), each with a slash `command:`. The seeder reads it directly only when `prompts.generated.yaml` is missing. |
+| `prompts.yaml`  | Hand-authored prompts (12 groups, 39 prompts), each with a slash `command:`. The seeder reads it directly only when `prompts.generated.yaml` is missing. |
 | `prompts_from_content.py` | Writes `prompts.generated.yaml`: prompt groups generated from `scripts/.suite/state/suite_content.json`, then one group per authored slash command (see below). |
 | `prompts.generated.yaml` | The committed catalogue the seeder uses: 16 generated groups (66 prompts) and 39 slash-command groups. |
 | `prompts.py`    | Seeds LibreChat PromptGroups from `prompts.generated.yaml` (else `prompts.yaml`), with each group's slash command. |
@@ -55,7 +55,10 @@ The 39 slash commands are written in `prompts.yaml`, one per prompt. LibreChat g
 prompt group one command, and the command inserts the group's first prompt, so
 `prompts_from_content.py` puts each command-bearing prompt in a group of its own,
 `<group> / <command>`, at the end of `prompts.generated.yaml`. A chapter group is named
-after the chapter's real title (`Ch 3 - The High Road to Active Inference / ch3-hidden`).
+after the chapter's real title (`Ch 3 - The High Road to Active Inference / ch3-act`).
+A command named `chN-...` belongs to chapter N; `tests/test_prompt_chapters.py` checks each
+command's chapter, and the chapters, figures and equations its text cites, against
+`active_inference/apps/workbench_web/lib/workbench_web/book/chapters.ex` and the equation registry.
 
 After editing `prompts.yaml`, regenerate:
 

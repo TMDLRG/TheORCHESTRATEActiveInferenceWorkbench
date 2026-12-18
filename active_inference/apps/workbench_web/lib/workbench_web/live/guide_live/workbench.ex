@@ -73,7 +73,8 @@ defmodule WorkbenchWeb.GuideLive.Workbench do
       <h2>/equations -- the registry</h2>
       <p>
         <%= length(ActiveInferenceCore.Equations.all()) %> equations from Parr, Pezzulo &amp; Friston (2022) with source-traced LaTeX.  Filter by
-        chapter, verification status, or family.  Open <.link navigate={~p"/equations"}>/equations</.link>.
+        model type or by model family.  Each row shows the equation number and the record's verification status.
+        Open <.link navigate={~p"/equations"}>/equations</.link>.
       </p>
     </div>
 
